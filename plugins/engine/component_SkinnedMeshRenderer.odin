@@ -15,14 +15,12 @@ package engine
 // to the mesh's joints by name. A clip writes the skeleton's pose, this reads
 // where each bone is. The skeleton is the one the renderer names, else the
 // first in the parent's subtree, where a model puts it beside the mesh.
-//
-// A scene made while joints were objects has no Skeleton. There the joints
-// are scene transforms found by name under `root_bone`, as before.
+// With no Skeleton to be found the mesh draws in its bind pose.
 //
 // The renderer's OWN transform does not move the mesh. Skin matrices already
 // carry each joint's world transform, so the result is world space and the
-// draw uses an identity model matrix. Moving a character means moving its root
-// bone, which is the glTF rule and Unity's.
+// draw uses an identity model matrix. Moving a character means moving the
+// object that carries its Skeleton, or one above it.
 
 import "core:math/linalg"
 import "core:slice"
@@ -42,25 +40,20 @@ SkinnedMeshRenderer :: struct {
     // in the parent's subtree, which is where a model puts it next to the mesh.
     skeleton: Ref_Local `ref:"Skeleton"`,
 
-    // With no Skeleton to be found, the joints are objects: where their names
-    // are resolved from. Unset searches the parent's subtree.
-    root_bone: Ref_Local `ref:"Transform"`,
-
     // The passes it draws in, like MeshRenderer.
     cast_shadows: Shadow_Casting,
     reflections:  Reflection_Visibility,
 
-    // Runtime. `joints` is parallel to the mesh's joint_names, `gpu` the
-    // palette and the posed vertex buffer the compute pass writes.
-    joints:      [dynamic]Transform_Handle `json:"-" inspect:"-"`,
-    // Posed by a Skeleton: the component, the bone of each of the mesh's
-    // joints (-1 for a joint the skeleton has no bone for) and the skeleton's
-    // version they were looked up at.
+    // Runtime. The Skeleton that poses the mesh, the bone of each of the
+    // mesh's joints (-1 for a joint the skeleton has no bone for) and the
+    // skeleton's version they were looked up at. `gpu` is the palette and the
+    // posed vertex buffer the compute pass writes.
     bound_skeleton: Handle `json:"-" inspect:"-"`,
     bone_of_joint:  [dynamic]i32 `json:"-" inspect:"-"`,
     bones_version:  u32 `json:"-" inspect:"-"`,
+    warned:         bool `json:"-" inspect:"-"`, // said once that no Skeleton was found
     gpu:         gfx.Skinned_Mesh `json:"-" inspect:"-"`,
-    bound_guid:  Asset_GUID `json:"-" inspect:"-"`, // what `joints` was built for
+    bound_guid:  Asset_GUID `json:"-" inspect:"-"`, // the mesh `gpu` was made for
     bound_part:  i32 `json:"-" inspect:"-"`,
     bound_root:  Transform_Handle `json:"-" inspect:"-"`, // the subtree it searched
     bound_ready: bool `json:"-" inspect:"-"`,
@@ -94,48 +87,17 @@ skinned_mesh_world_bounds :: proc(smr: ^SkinnedMeshRenderer) -> (lo, hi: [3]f32,
 
 type_cleanup_SkinnedMeshRenderer :: proc(smr: ^SkinnedMeshRenderer) {
     if smr.bound_ready do gfx.skinned_mesh_destroy(&smr.gpu)
-    delete(smr.joints)
     delete(smr.bone_of_joint)
     delete(smr.palette)
     if smr.materials != nil do delete(smr.materials)
     comp_zero(smr)
 }
 
-// False when a joint that RESOLVED at bind time is dead now: the skeleton was
-// rebuilt under us by a delete and recreate, an undo, or a prefab reload.
-// Holding the dead handle would pose that joint's bind pose forever, so the
-// binding is thrown away and the names are resolved again.
-//
-// A joint that never resolved stays zero and is not a reason to rebind — it is
-// already reported at bind time and rebinding would just repeat the search.
-skin_joints_alive :: proc(smr: ^SkinnedMeshRenderer) -> bool {
-    w := ctx_world()
-    for h in smr.joints {
-        if h == {} do continue
-        if !pool_valid(&w.transforms, Handle(h)) do return false
-    }
-    return true
-}
-
-// Re-resolve the joints by name. Renaming a bone is not observable from here —
-// no hierarchy version exists and names are written directly — so a rename after
-// bind needs this. A deleted joint or a repointed root bone rebinds on its own.
-@(inspector_button={label="Rebind Joints", row=-1})
-skinned_mesh_rebind :: proc(smr: ^SkinnedMeshRenderer) {
-    smr.bound_ready = false
-}
-
-// The subtree joint names are looked up in: the explicit root bone, else the
-// renderer's parent (mesh and armature usually sit side by side), else the
-// renderer itself.
+// The subtree a Skeleton is looked for in: the renderer's parent, where a
+// model puts the two side by side, else the renderer itself.
 @(private = "file")
 _skin_search_root :: proc(smr: ^SkinnedMeshRenderer) -> Transform_Handle {
     w := ctx_world()
-    if world_pool_valid(w, smr.root_bone.handle) {
-        if base := cast(^CompData)world_pool_get(w, smr.root_bone.handle); base != nil {
-            return base.owner
-        }
-    }
     if t := pool_get(&w.transforms, Handle(smr.owner)); t != nil && t.parent.handle != {} {
         return Transform_Handle(t.parent.handle)
     }
@@ -143,7 +105,7 @@ _skin_search_root :: proc(smr: ^SkinnedMeshRenderer) -> Transform_Handle {
 }
 
 // The Skeleton that poses the mesh: the one the renderer names, else the
-// first in the search root's subtree. Nil when the joints are objects.
+// first in the search root's subtree. Nil when there is none.
 @(private = "file")
 _skin_skeleton :: proc(smr: ^SkinnedMeshRenderer, root: Transform_Handle) -> ^Skeleton {
     w := ctx_world()
@@ -153,8 +115,8 @@ _skin_skeleton :: proc(smr: ^SkinnedMeshRenderer, root: Transform_Handle) -> ^Sk
     return _skeleton_under(root)
 }
 
-// The Skeleton found at the last bind, nil when the joints are objects or it
-// is gone. No search: this runs every frame.
+// The Skeleton found at the last bind, nil when none was found or it is
+// gone. No search: this runs every frame.
 @(private = "file")
 _skin_bound_skeleton :: proc(smr: ^SkinnedMeshRenderer) -> ^Skeleton {
     if smr.bound_skeleton.type_key != .Skeleton do return nil
@@ -203,40 +165,31 @@ _skin_bind_bones :: proc(smr: ^SkinnedMeshRenderer, mesh: ^Mesh, s: ^Skeleton) {
     smr.bones_version = s.version
 }
 
-// Resolve every joint name to a transform and allocate the skinning buffers.
-// Rebuilt when the referenced mesh changes; a joint that never resolves stays
-// zero and contributes its bind pose, so a partial skeleton deforms what it
-// can rather than collapsing the mesh.
+// Finds the skeleton, looks the mesh's joints up among its bones and
+// allocates the skinning buffers. Done again when the mesh or the renderer's
+// parent changes. With no skeleton the mesh keeps its bind pose, and the
+// collector binds again once one is there.
 @(private = "file")
 _skin_bind :: proc(smr: ^SkinnedMeshRenderer, mesh: ^Mesh, guid: Asset_GUID, part: i32) -> bool {
     root := _skin_search_root(smr)
-    // The search root counts as part of the binding: repointing root_bone must
-    // re-resolve the joints, not keep the ones found under the old subtree.
+    // The search root counts as part of the binding: a renderer moved under
+    // another parent looks for its skeleton there.
     if smr.bound_ready && smr.bound_guid == guid && smr.bound_part == part && smr.bound_root == root {
         return true
     }
     if smr.bound_ready do gfx.skinned_mesh_destroy(&smr.gpu)
-    clear(&smr.joints)
     // A new buffer holds nothing yet, so the next pose is built whatever it is.
     clear(&smr.palette)
     smr.bound_ready = false
     smr.posed_ok = false
 
     smr.bound_skeleton = {}
+    clear(&smr.bone_of_joint)
     if s := _skin_skeleton(smr, root); s != nil {
         _skin_bind_bones(smr, mesh, s)
-    } else {
-        missing := 0
-        if smr.joints == nil do smr.joints = make([dynamic]Transform_Handle)
-        for name in mesh.joint_names {
-            h, ok := transform_find_in_children(root, name)
-            if !ok do missing += 1
-            append(&smr.joints, h)
-        }
-        if missing > 0 {
-            log.infof("[Skin] %d of %d joints not found under %q — those vertices keep their bind pose",
-                missing, len(mesh.joint_names), _transform_name(root))
-        }
+    } else if !smr.warned {
+        smr.warned = true
+        log.warningf("[Skin] '%s' has no Skeleton: none is named and none is in its parent's subtree, the mesh keeps its bind pose", _transform_name(Transform_Handle(smr.owner)))
     }
 
     smr.gpu = gfx.skinned_mesh_create(int(mesh.skin_gpu.vertex_count), len(mesh.inverse_binds), mesh.gpu.ibuf, mesh.gpu.index_count)
@@ -253,51 +206,15 @@ _transform_name :: proc(h: Transform_Handle) -> string {
     return t != nil ? t.name : "<gone>"
 }
 
-// A skeleton's joints while their world values are worked out (_skin_pose).
-@(private = "file")
-_Joint_Worlds :: struct {
-    handles: []Transform_Handle,
-    worlds:  []Transform_World,
-    done:    []bool,
-    index:   map[Transform_Handle]int, // a joint's place in `handles`
-}
-
-// Joint `j`'s world value, the same as transform_world gives: from its
-// parent's when the parent is a joint, worked out once and kept.
-@(private = "file")
-_joint_world :: proc(w: ^World, joints: ^_Joint_Worlds, j: int) -> Transform_World {
-    if joints.done[j] do return joints.worlds[j]
-    h := joints.handles[j]
-    world := Transform_World{{}, QUAT_IDENTITY, {1, 1, 1}}
-    if t := pool_get(&w.transforms, Handle(h)); t != nil {
-        parent := Transform_Handle(t.parent.handle)
-        if !pool_valid(&w.transforms, Handle(parent)) {
-            world = {t.position, _quat_safe(t.rotation), t.scale}
-        } else if pj, is_joint := joints.index[parent]; is_joint && pj != j {
-            world = transform_world_under(t, _joint_world(w, joints, pj))
-        } else {
-            world = transform_world_under(t, transform_world(parent))
-        }
-    }
-    joints.worlds[j] = world
-    joints.done[j] = true
-    return world
-}
-
-// Build the palette from the current joint world transforms and, when it
+// Build the palette from where the skeleton's bones are now and, when it
 // changed, queue it for the skinning pass (render_collect_commands runs it).
 @(private = "file")
 _skin_pose :: proc(smr: ^SkinnedMeshRenderer, mesh: ^Mesh) {
     prof.zone()
-    w := ctx_world()
-    // skin[j] = joint world * inverse bind. The inverse bind puts a vertex into
-    // the joint's local space at bind time, the world matrix puts it back where
-    // the joint is now.
-    //
-    // A joint's world value is its parent's and its own step. The parent is a
-    // joint too for all but the skeleton's root, so each joint's value is
-    // worked out once and its children read it: one step a joint, where
-    // asking transform_world for each walked every chain to the scene's root.
+    // skin[j] = bone world * inverse bind. The inverse bind puts a vertex into
+    // the bone's space at bind time, the bone's world matrix puts it back
+    // where the bone is now. A joint with no bone, and every joint when
+    // there is no skeleton, keeps the bind pose.
     palette := make([]matrix[4, 4]f32, len(mesh.inverse_binds), context.temp_allocator)
     if s := _skin_bound_skeleton(smr); s != nil {
         // Posed by a Skeleton: each bone under the skeleton's object, which
@@ -321,21 +238,9 @@ _skin_pose :: proc(smr: ^SkinnedMeshRenderer, mesh: ^Mesh) {
         _skin_palette_set(smr, mesh, palette)
         return
     }
-    n := min(len(palette), len(smr.joints))
-    joints := _Joint_Worlds{
-        handles = smr.joints[:n],
-        worlds  = make([]Transform_World, n, context.temp_allocator),
-        done    = make([]bool, n, context.temp_allocator),
-        index   = make(map[Transform_Handle]int, n, context.temp_allocator),
-    }
-    for h, j in joints.handles do joints.index[h] = j
-    for j in 0 ..< len(palette) {
-        palette[j] = linalg.MATRIX4F32_IDENTITY
-        if j >= n do continue
-        if !pool_valid(&w.transforms, Handle(joints.handles[j])) do continue
-        tw := _joint_world(w, &joints, j)
-        palette[j] = trs_matrix(tw.position, tw.rotation, tw.scale) * mesh.inverse_binds[j]
-    }
+    // No skeleton: the bind pose, placed where a skeleton would be looked for.
+    at := transform_world(smr.bound_root)
+    for &m in palette do m = trs_matrix(at.position, at.rotation, at.scale)
     _skin_palette_set(smr, mesh, palette)
 }
 
@@ -405,12 +310,11 @@ collect_skinned_meshes :: proc(view: Render_View, out: ^[dynamic]Render_Command)
         mesh, mesh_ok := mesh_load(mf.mesh.guid, part)
         if !mesh_ok || !mesh_is_skinned(mesh) do continue
 
-        // Checked before the bind, so a frame is never drawn through a palette
-        // that holds a dead joint.
-        if smr.bound_ready && !skin_joints_alive(smr) do smr.bound_ready = false
-        // The skeleton it was bound to went away: bound again. One added
-        // where the joints were objects takes Rebind Joints.
-        if smr.bound_ready && smr.bound_skeleton != {} && _skin_bound_skeleton(smr) == nil do smr.bound_ready = false
+        // The skeleton it was bound to went away, or it had none and one may
+        // be there now: bound again.
+        if smr.bound_ready && _skin_bound_skeleton(smr) == nil {
+            if smr.bound_skeleton != {} || _skin_skeleton(smr, _skin_search_root(smr)) != nil do smr.bound_ready = false
+        }
         if !_skin_bind(smr, mesh, mf.mesh.guid, part) do continue
         // Safe because nothing moves a joint between two collects of one
         // frame: the editor loop runs sim_tick and preview.apply_all before

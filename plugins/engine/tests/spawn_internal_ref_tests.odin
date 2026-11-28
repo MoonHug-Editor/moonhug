@@ -39,15 +39,15 @@ test_spawned_prefab_keeps_its_internal_references :: proc(t: ^testing.T) {
 	defer teardown(tc)
 	w := &tc.world
 
-	// The prefab: Rig, with a Bone under it that Rig's renderer names.
+	// The prefab: Rig, with a Bone under it that Rig's canvas names.
 	rig := engine.transform_new("Rig")
 	engine.scene_set_root(tc.scene, rig)
 	bone := engine.transform_new("Bone", rig)
-	_, smr := engine.transform_get_or_add_comp(rig, engine.SkinnedMeshRenderer)
-	testing.expect(t, smr != nil, "a renderer on the rig")
-	if smr == nil do return
+	_, canvas := engine.transform_get_or_add_comp(rig, engine.Canvas)
+	testing.expect(t, canvas != nil, "a canvas on the rig")
+	if canvas == nil do return
 	bt := engine.pool_get(&w.transforms, engine.Handle(bone))
-	smr.root_bone = {local_id = bt.local_id, handle = engine.Handle(bone)}
+	canvas.render_camera = {local_id = bt.local_id, handle = engine.Handle(bone)}
 	testing.expect(t, engine.scene_save(tc.scene, path), "the prefab saves")
 
 	engine.asset_db_init(dir)
@@ -67,11 +67,11 @@ test_spawned_prefab_keeps_its_internal_references :: proc(t: ^testing.T) {
 		testing.expectf(t, spawned != {}, "spawn %d", i)
 		if spawned == {} do return
 		own_bone := _child_named(w, spawned, "Bone")
-		_, r := engine.transform_get_comp(spawned, engine.SkinnedMeshRenderer)
-		testing.expectf(t, own_bone != {} && r != nil, "spawn %d has its bone and renderer", i)
+		_, r := engine.transform_get_comp(spawned, engine.Canvas)
+		testing.expectf(t, own_bone != {} && r != nil, "spawn %d has its bone and canvas", i)
 		if own_bone == {} || r == nil do return
 		ob := engine.pool_get(&w.transforms, engine.Handle(own_bone))
-		testing.expectf(t, r.root_bone.handle == engine.Handle(own_bone), "spawn %d: root_bone is the spawn's own bone", i)
-		testing.expectf(t, r.root_bone.local_id == ob.local_id, "spawn %d: root_bone's id is the bone's (%d), not %d", i, ob.local_id, r.root_bone.local_id)
+		testing.expectf(t, r.render_camera.handle == engine.Handle(own_bone), "spawn %d: the reference is the spawn's own bone", i)
+		testing.expectf(t, r.render_camera.local_id == ob.local_id, "spawn %d: the reference's id is the bone's (%d), not %d", i, ob.local_id, r.render_camera.local_id)
 	}
 }
