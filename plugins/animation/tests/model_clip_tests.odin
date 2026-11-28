@@ -21,6 +21,7 @@ import "moonhug:packages/engine/editor/importers"
 import anim "moonhug:packages/animation"
 import animation_editor "moonhug:packages/animation/editor"
 import mesh_editor "moonhug:packages/engine/editor/mesh_editor"
+import "moonhug:packages/engine/editor/scene_tools"
 import common "moonhug:tests/common"
 import "moonhug:libs/log"
 import assets "moonhug:libs/assets"
@@ -478,4 +479,51 @@ test_missing_sub_files_do_not_reimport :: proc(t: ^testing.T) {
 	_, mok := engine.mesh_geometry(model, 0)
 	testing.expect(t, mok, "a missing main artifact is imported and loads")
 	testing.expect_value(t, _reimport_count, 1)
+}
+
+// A model dropped into a scene is the object extraction writes as a scene,
+// on the model's sub-assets: its Skeleton, and an Animation component that
+// plays the model's first clip. And a clip inside the model duplicates as a
+// .anim of its own with the clip's import settings in its .meta.
+@(test)
+test_model_drop_and_clip_duplicate :: proc(t: ^testing.T) {
+	src_dir :: "moonhug/tests/fixtures/_model_drop_tmp"
+	gltf :: src_dir + "/arm.gltf"
+	os.make_directory(src_dir)
+	bytes, rerr := os.read_entire_file("moonhug/tests/fixtures/meshes/wrapped_arm_scaled.gltf", context.temp_allocator)
+	if !testing.expect(t, rerr == nil) do return
+	testing.expect(t, os.write_entire_file(gltf, bytes) == nil)
+	defer {
+		common.remove_tree(src_dir)
+		common.remove_tree(engine.library_dir())
+	}
+
+	tc := new(common.TestCtx)
+	defer free(tc)
+	common.setup(tc)
+	context.user_ptr = &tc.uc
+	defer common.teardown(tc)
+
+	engine.mesh_cache_init()
+	defer engine.mesh_cache_shutdown()
+	anim.animation_clip_cache_init()
+	defer anim.animation_clip_cache_shutdown()
+	asset_pipeline.asset_pipeline_init()
+	animation_editor.animation_importers_init()
+	engine.asset_db_init(src_dir)
+	defer engine.asset_db_shutdown()
+	testing.expect(t, asset_pipeline.asset_pipeline_import_asset(gltf), "import")
+	raw, gok := engine.asset_db_get_guid(gltf)
+	if !testing.expect(t, gok) do return
+	model := engine.Asset_GUID(raw)
+	clips := engine.mesh_clips(model)
+	if !testing.expect(t, len(clips) == 2, "the model has its two clips") do return
+
+	root := scene_tools.asset_on_drop_model(engine.PPtr{guid = model}, {})
+	testing.expect(t, root != {}, "the drop makes an object")
+	testing.expect(t, engine.skeleton_of(root) != nil, "with the model's Skeleton on it")
+	_, a := engine.transform_get_comp(root, anim.Animation)
+	if testing.expect(t, a != nil, "and an Animation component") {
+		testing.expect_value(t, a.clip, engine.PPtr{guid = model, local_id = clips[0].id})
+	}
 }

@@ -17,9 +17,12 @@ package animation_editor
 // the model without extracting anything.
 
 import "base:runtime"
+import cgltf "vendor:cgltf"
 import "core:encoding/json"
+import "core:encoding/uuid"
 import "core:fmt"
 import "core:strings"
+import "moonhug:libs/serialization"
 import im "moonhug:external/odin-imgui"
 import "moonhug:packages/engine"
 import "moonhug:editor/inspector"
@@ -30,6 +33,59 @@ import anim "moonhug:packages/animation"
 @(phase={key=engine.Phase.EditorInit, order=1, mode=Editor})
 model_clips_install :: proc() {
 	subassets.clip_sampler = _sample_clip
+	subassets.register_exporter("anim", _export_model_clip)
+}
+
+// A clip inside a model as a .anim of its own: its glTF animation converted
+// as the model's import converts it (its scale, its namespace rule, its rest
+// rows setting), with the clip's own import settings for the new file's
+// .meta. The curves are the file's, before the settings: the new file's
+// import applies them, as the model's does.
+@(private = "file")
+_export_model_clip :: proc(ref: engine.PPtr, dst: string) -> (ok: bool, settings: any) {
+	index, found := engine.mesh_clip_index(ref.guid, ref.local_id)
+	if !found do return false, nil
+	path, pok := engine.asset_db_get_path(uuid.Identifier(ref.guid))
+	if !pok do return false, nil
+	path_c := strings.clone_to_cstring(path, context.temp_allocator)
+	data, res := cgltf.parse_file({}, path_c)
+	if res != .success do return false, nil
+	defer cgltf.free(data)
+	if cgltf.load_buffers({}, data, path_c) != .success do return false, nil
+	if int(index) >= len(data.animations) do return false, nil
+
+	// The clip and its settings are temp-allocated: they live until the
+	// caller has written the file and its .meta, within the frame.
+	context.allocator = context.temp_allocator
+	clip_settings := new(anim.Animation_Clip_Settings)
+	for c in engine.mesh_clips(ref.guid) do if c.id == ref.local_id {
+		if s, sok := _model_clip_settings_value(ref.guid, c.id); sok {
+			engine._settings_overlay(any{clip_settings, typeid_of(anim.Animation_Clip_Settings)}, s)
+		}
+	}
+	anim.type_on_validate_Animation_Clip_Settings(clip_settings)
+
+	scale, strip := engine.mesh_import_options(ref.guid)
+	skel, _, sok := engine.gltf_skeleton(data, scale, strip)
+	if !sok do return false, nil
+	clip, cok := anim.animation_clip_from_gltf(data, &data.animations[index], &skel, clip_settings.keep_rest_rows)
+	if !cok do return false, nil
+	if !serialization.write_asset_to_path(dst, engine.get_guid_by_type_key(engine.TypeKey.AnimationClip), clip) do return false, nil
+	return true, any{clip_settings, typeid_of(anim.Animation_Clip_Settings)}
+}
+
+// A model clip's settings in the model's import settings (Mesh_Clip.settings),
+// as JSON.
+@(private = "file")
+_model_clip_settings_value :: proc(guid: engine.Asset_GUID, id: engine.Local_ID) -> (json.Value, bool) {
+	path, pok := engine.asset_db_get_path(uuid.Identifier(guid))
+	if !pok do return nil, false
+	settings, sok := engine.asset_pipeline_get_settings(path, context.temp_allocator)
+	if !sok do return nil, false
+	ms, is_mesh := settings.(engine.MeshSettings)
+	if !is_mesh do return nil, false
+	for c in ms.clips do if c.id == id && c.settings != nil do return c.settings, true
+	return nil, false
 }
 
 @(doc_on_changed={type=anim.AnimationClip})

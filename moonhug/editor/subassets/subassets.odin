@@ -235,6 +235,30 @@ kind_title :: proc(kind: string) -> string {
 	return kind
 }
 
+// --- Sub-assets an importer makes, as files -----------------------------------------
+
+// Writes the sub-asset `ref` as a file of its own at `dst`, for a sub-asset
+// an importer makes from its file (a model's clip), which has no document to
+// copy. `settings` is what the new file's import settings start as, nil for
+// its importer's defaults: the caller saves them in its .meta once the file
+// is an asset. The package that owns the kind registers it
+// (register_exporter).
+Exporter :: proc(ref: core.PPtr, dst: string) -> (ok: bool, settings: any)
+
+@(private = "file") _exporters: map[string]Exporter
+
+// Installs the exporter for the sub-assets of `kind` ("anim").
+register_exporter :: proc(kind: string, exporter: Exporter) {
+	context.allocator = runtime.default_allocator()
+	if _exporters == nil do _exporters = make(map[string]Exporter)
+	_exporters[kind] = exporter
+}
+
+// The exporter for `kind`, nil for none.
+exporter_of :: proc(kind: string) -> Exporter {
+	return _exporters[kind]
+}
+
 // --- Model clips ------------------------------------------------------------------
 
 // Poses the node hierarchy under `root` by the clip asset `clip` at `t`

@@ -475,9 +475,9 @@ project_ops_paste :: proc() {
 project_ops_duplicate :: proc() {
 	srcs := slice.clone(sel_proj_items(), context.temp_allocator)
 	if len(srcs) == 0 {
-		// Sub-assets only: each gets a copy inside its file, an undo step
-		// like any edit of that file. A file of its own is Duplicate as Asset.
-		if !project_ops_duplicate_as_sub_asset() do fmt.println("[Editor] Duplicate: select files first")
+		// Sub-assets only: each gets a file of its own, beside its file. A
+		// copy inside the file is Duplicate as Sub-Asset.
+		if !project_ops_duplicate_as_asset() do fmt.println("[Editor] Duplicate: select files first")
 		return
 	}
 	dups := make([dynamic]string, context.temp_allocator)
@@ -536,22 +536,31 @@ project_ops_duplicate_as_sub_asset :: proc() -> bool {
 	return true
 }
 
-// Duplicate as Asset: a copy of each selected sub-asset as a file of its own,
-// beside the file that holds it and named after the sub-asset, where the
-// sub-asset is a document. The file's unsaved edits are in the copy, and the
-// file does not have to be open. The new files are selected. Like every file
-// operation it is not an undo step. Returns whether the selection held a
-// sub-asset.
+// Duplicate of a sub-asset: a copy of each selected sub-asset as a file of
+// its own, beside the file that holds it and named after the sub-asset. A
+// sub-asset that is a document is copied with the file's unsaved edits, and
+// the file does not have to be open. One an importer makes (a model's clip)
+// is written by its kind's exporter (subassets.register_exporter). The new
+// files are selected. Like every file operation it is not an undo step.
+// Returns whether the selection held a sub-asset.
 project_ops_duplicate_as_asset :: proc() -> bool {
 	subs := _project_selected_sub_assets()
 	if len(subs) == 0 do return false
 	made := make([dynamic]string, context.temp_allocator)
+	// The import settings an exporter hands the new files, saved once the
+	// refresh below makes them assets.
+	Pending :: struct {
+		path:     string,
+		settings: any,
+	}
+	settings := make([dynamic]Pending, context.temp_allocator)
 	for e in subs {
 		ref, _, ok := _project_sub_ref(e.path, e.sub_id)
 		source, found := subassets.get(ref)
 		doc := inspector.asset_doc_get_ref(ref) if ok && found else nil
-		if doc == nil || source.kind == "" {
-			fmt.printf("[Editor] Duplicate: the importer of %s makes its sub-assets, they have no data of their own to copy\n", e.path)
+		exporter := subassets.exporter_of(source.kind) if found && source.kind != "" else nil
+		if (doc == nil && exporter == nil) || source.kind == "" {
+			fmt.printf("[Editor] Duplicate: %s of %s has no file form to copy into\n", source.name if found else "a sub-asset", e.path)
 			continue
 		}
 		// A sub-asset's name is free text, a file's is not.
@@ -559,13 +568,24 @@ project_ops_duplicate_as_asset :: proc() -> bool {
 		file, _ = strings.replace_all(file, ":", "_", context.temp_allocator)
 		if file == "" do file = "Sub-Asset"
 		dst := _project_unique_dest(filepath.dir(e.path), fmt.tprintf("%s.%s", file, source.kind))
-		if !serialization.save_to_file(dst, doc.data) {
+		written: bool
+		if doc != nil {
+			written = serialization.save_to_file(dst, doc.data)
+		} else {
+			file_settings: any
+			written, file_settings = exporter(ref, dst)
+			if written && file_settings != nil do append(&settings, Pending{dst, file_settings})
+		}
+		if !written {
 			fmt.printf("[Editor] Duplicate: failed to write %s\n", dst)
 			continue
 		}
 		append(&made, dst)
 	}
 	asset_pipeline.asset_db_refresh()
+	for p in settings {
+		if !asset_pipeline.asset_pipeline_save_settings(p.path, p.settings) do fmt.printf("[Editor] Duplicate: %s keeps its importer's default settings\n", p.path)
+	}
 	project_dir_cache_invalidate()
 	_project_select_paths(made[:])
 	_project_inspectors_refresh()
@@ -748,7 +768,7 @@ _project_selection_renameable :: proc() -> bool {
 
 // Whether the selection's last entry is a sub-asset the inspector edits as a
 // document: one with data of its own, which a copy can take. What shows
-// Duplicate as Asset.
+// Duplicate as Sub-Asset.
 @(private)
 _project_sub_asset_is_document :: proc() -> bool {
 	path, sub, is_sub := _project_selected_sub()
@@ -758,8 +778,8 @@ _project_sub_asset_is_document :: proc() -> bool {
 }
 
 @(private)
-_project_can_duplicate_as_asset :: proc() -> bool {
-	return _project_sub_asset_is_document() || keymap.disabled("Select a sub-asset that has data of its own: a scene's material, not a model's part")
+_project_can_duplicate_as_sub_asset :: proc() -> bool {
+	return _project_sub_asset_is_document() || keymap.disabled("Select a sub-asset that its file holds as data: a scene's material, not a model's clip")
 }
 
 @(menu_item = {path = "Assets/Reveal in Finder", order = -69, shortcut = "", help = "Shows the selected file in the OS file browser"})
@@ -774,9 +794,9 @@ project_menu_open :: proc() {
 	file_open_in_os(sel)
 }
 
-@(menu_item = {path = "Assets/Duplicate as Asset", order = -66, enabled = _project_can_duplicate_as_asset, visible = _project_sub_asset_is_document, help = "Copies the selected sub-asset into a file of its own, beside the file that holds it"})
-project_menu_duplicate_as_asset :: proc() {
-	project_ops_duplicate_as_asset()
+@(menu_item = {path = "Assets/Duplicate as Sub-Asset", order = -66, enabled = _project_can_duplicate_as_sub_asset, visible = _project_sub_asset_is_document, help = "Copies the selected sub-asset inside the file that holds it. Duplicate makes a file of its own"})
+project_menu_duplicate_as_sub_asset :: proc() {
+	project_ops_duplicate_as_sub_asset()
 }
 
 @(menu_item = {path = "Assets/Copy Path", order = -65, enabled = _project_has_selection, help = "Copies the selected file's path"})

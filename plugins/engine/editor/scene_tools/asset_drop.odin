@@ -16,6 +16,7 @@ import cgltf "vendor:cgltf"
 import "moonhug:editor/drag"
 import "moonhug:editor/session"
 import "moonhug:packages/engine"
+import "moonhug:packages/engine/editor/importers"
 import undo "moonhug:packages/engine/editor/undo"
 
 // Builds what a dropped asset becomes under `parent` and returns its root,
@@ -121,9 +122,11 @@ asset_on_drop_scene :: proc(ref: engine.PPtr, parent: engine.Transform_Handle) -
 	return engine.scene_instantiate_guid_nested(ref.guid, parent)
 }
 
-// A model becomes its node hierarchy, each mesh node with its part. The
-// material slots stay empty, so the default material draws: Assets > Extract
-// Assets gives a scene with the model's own materials.
+// A model becomes the object Assets > Extract Assets writes as a scene, built
+// by the same code, with the model's own sub-assets where extraction writes
+// files: each mesh node with its part, its Skeleton, and an Animation
+// component that plays the model's first clip. The material slots stay
+// empty, so the default material draws.
 @(asset_on_drop={kind="glb gltf"})
 asset_on_drop_model :: proc(ref: engine.PPtr, parent: engine.Transform_Handle) -> engine.Transform_Handle {
 	path, ok := engine.asset_db_get_path(uuid.Identifier(ref.guid))
@@ -134,6 +137,15 @@ asset_on_drop_model :: proc(ref: engine.PPtr, parent: engine.Transform_Handle) -
 	defer cgltf.free(data)
 	root := engine.transform_new(filepath.stem(path), parent)
 	engine.scene_gltf_populate(data, root, ref.guid, nil)
+	// The component that plays the first clip, as extraction puts it on its
+	// scene's root (importers.gltf_clip_extractor, the animation package).
+	if decorate := importers.gltf_clip_extractor.decorate; decorate != nil {
+		for c in engine.mesh_clips(ref.guid) {
+			if c.orphan do continue
+			decorate(root, engine.PPtr{guid = ref.guid, local_id = c.id})
+			break
+		}
+	}
 	return root
 }
 

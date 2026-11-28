@@ -130,6 +130,7 @@ ICON_MD_ACCESSIBILITY_NEW       :: "\ue92c" // accessibility_new
 ICON_MD_DRAG_PAN                :: "\uf71e" // drag_pan (the Transform header)
 ICON_MD_COMPONENT               :: "\ue873" // the header of a component that names no icon (the glyph at ef42, which the codepoints file does not name)
 ICON_MD_ADS_CLICK               :: "\ue762" // ads_click
+ICON_MD_PET_SUPPLIES            :: "\uefb1" // pet_supplies, a bone (the BoneAttachment header)
 ICON_MD_ARROW_DROP_DOWN_CIRCLE  :: "\ue5c6" // arrow_drop_down_circle
 ICON_MD_ASPECT_RATIO            :: "\ue85b" // aspect_ratio
 ICON_MD_AUTO_AWESOME            :: "\ue65f" // auto_awesome

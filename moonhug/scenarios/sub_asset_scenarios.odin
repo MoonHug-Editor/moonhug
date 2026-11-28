@@ -202,16 +202,17 @@ sub_asset_is_deleted_renamed_and_created :: proc(t: ^testing.T) {
 	frames(r, 3)
 	testing.expectf(t, as_int(at(_sub_asset_record(r, SCENE, "Stone"), "local_id")) == marble, "the scene's save writes the new name")
 
-	// Duplicate copies the selected sub-asset inside its scene, an undo step.
+	// Duplicate as Sub-Asset copies the selected sub-asset inside its scene,
+	// an undo step.
 	call(r, "ping_asset", select_marble)
 	frames(r, 3)
-	call(r, "invoke_menu", `{"path":"Edit/Duplicate"}`)
+	call(r, "invoke_menu", `{"path":"Assets/Duplicate as Sub-Asset"}`)
 	frames(r, 3)
 	call(r, "invoke_menu", `{"path":"File/Save"}`)
 	frames(r, 3)
 	copy_id := as_int(at(_sub_asset_record(r, SCENE, "Stone 1"), "local_id"))
 	copy_doc := fmt.tprintf(`{{"path":%q,"sub_id":%d}}`, SCENE, copy_id)
-	testing.expectf(t, copy_id != 0 && copy_id != marble, "Duplicate adds a copy to the scene")
+	testing.expectf(t, copy_id != 0 && copy_id != marble, "Duplicate as Sub-Asset adds a copy to the scene")
 	call(r, "invoke_menu", `{"path":"Edit/Undo"}`)
 	frames(r, 3)
 	_, undone, _ := call_raw(r, "asset_document", copy_doc)
@@ -221,13 +222,13 @@ sub_asset_is_deleted_renamed_and_created :: proc(t: ^testing.T) {
 	_, redone, _ := call_raw(r, "asset_document", copy_doc)
 	testing.expectf(t, redone == "", "redo makes it again under the same id")
 
-	// Duplicate as Asset makes a file of the selected sub-asset, beside its
-	// scene. The file uses the scene's noise map, named by the scene's guid.
+	// Duplicate makes a file of the selected sub-asset, beside its scene. The
+	// file uses the scene's noise map, named by the scene's guid.
 	call(r, "ping_asset", select_marble)
 	frames(r, 3)
-	call(r, "invoke_menu", `{"path":"Assets/Duplicate as Asset"}`)
+	call(r, "invoke_menu", `{"path":"Edit/Duplicate"}`)
 	frames(r, 5)
-	if testing.expect(t, os.exists(project_path(r, "assets/Stone.mat")), "Duplicate as Asset writes the material as a file named after it") {
+	if testing.expect(t, os.exists(project_path(r, "assets/Stone.mat")), "Duplicate writes the material as a file named after it") {
 		file := project_json(r, "assets/Stone.mat")
 		testing.expectf(t, as_int(at(file, "texture", "local_id")) == as_int(at(_sub_asset_record(r, SCENE, "Stone"), "data", "texture", "local_id")), "the file keeps the material's texture, got %v", at(file, "texture"))
 		testing.expectf(t, as_string(at(file, "texture", "guid")) != ZERO_GUID, "named by the scene's file")
@@ -401,13 +402,13 @@ sub_assets_of_a_closed_scene_are_managed_like_files :: proc(t: ^testing.T) {
 	call(r, "input", fmt.tprintf(TYPE_AND_ENTER, "Stone"))
 	testing.expectf(t, as_int(at(_sub_asset_record(r, SCENE, "Stone"), "local_id")) == marble, "Rename writes the name into the file")
 
-	// Duplicate.
+	// Duplicate as Sub-Asset.
 	select(r, marble)
-	call(r, "invoke_menu", `{"path":"Edit/Duplicate"}`)
+	call(r, "invoke_menu", `{"path":"Assets/Duplicate as Sub-Asset"}`)
 	frames(r, 4)
 	copied := _sub_asset_record(r, SCENE, "Stone 1")
 	copy_id := as_int(at(copied, "local_id"))
-	testing.expectf(t, copy_id != 0 && copy_id != marble && as_string(at(copied, "type")) == "mat", "Duplicate writes a copy into the file, got %v", copied)
+	testing.expectf(t, copy_id != 0 && copy_id != marble && as_string(at(copied, "type")) == "mat", "Duplicate as Sub-Asset writes a copy into the file, got %v", copied)
 	testing.expectf(t, as_string(at(copied, "data", "texture", "guid")) == ZERO_GUID && as_int(at(copied, "data", "texture", "local_id")) != 0, "which uses the scene's noise map, written without the file's guid")
 
 	// Create.

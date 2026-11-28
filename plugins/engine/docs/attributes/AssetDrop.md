@@ -20,7 +20,7 @@ A file or sub-asset dragged from the Project window into the Scene window or the
 | Asset | Kind | Becomes |
 |---|---|---|
 | Scene (a prefab) | `scene` | a nested instance of it |
-| Model | `glb`, `gltf` | its node hierarchy, each mesh node with its part, a skinned one with a SkinnedMeshRenderer. The material slots stay empty, so the default material draws. Assets, Extract Assets gives a scene with the model's own materials. |
+| Model | `glb`, `gltf` | the object Assets > Extract Assets writes as a scene, built by the same code, with the model's sub-assets where extraction writes files: its node hierarchy with each mesh node on its part, a skinned one with a SkinnedMeshRenderer, its Skeleton, and an Animation component that plays the model's first clip. The material slots stay empty, so the default material draws. |
 | Model part | `mesh` | one object with a MeshFilter naming the part and a MeshRenderer |
 | Texture, with the sprites plugin | `png`, `jpg`, `jpeg`, `bmp` | an object with a SpriteRenderer drawing the whole texture, or its first slice when it is sliced |
 | Sprite, with the sprites plugin | `sprite` | an object with a SpriteRenderer drawing the slice, named after it |

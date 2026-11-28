@@ -45,7 +45,7 @@ project_context_menu_shows_what_fits_the_selected_asset :: proc(t: ^testing.T) {
 	testing.expect(t, !shows(r, "Open Scene Additive"), "and no Open Scene Additive")
 	testing.expect(t, shows(r, "Rename") && shows(r, "Duplicate") && shows(r, "Create"), "with the items for any asset and the Create submenu")
 	testing.expect(t, !shows(r, "Refresh AssetDB"), "Refresh AssetDB is not in the Project window's menu")
-	testing.expect(t, !shows(r, "Duplicate as Asset"), "nor is an item for sub-assets")
+	testing.expect(t, !shows(r, "Duplicate as Sub-Asset"), "nor is an item for sub-assets")
 	_, refused, _ := call_raw(r, "invoke_menu", `{"path":"Assets/Open Scene Additive"}`)
 	testing.expect(t, refused != "", "Open Scene Additive cannot run on a model")
 

@@ -26,7 +26,7 @@ Bone_Attachment_Mode :: enum u8 {
 	Drive,  // the object moves the bone
 }
 
-@(component={menu="Mesh/BoneAttachment", icon="LINK"})
+@(component={menu="Mesh/BoneAttachment", icon="PET_SUPPLIES"})
 @(typ_guid={guid = "3c9e5a71-d4b2-4f08-8e6c-a17f2b903d54"})
 BoneAttachment :: struct {
 	using base: CompData `inspect:"-"`,
