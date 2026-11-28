@@ -443,7 +443,9 @@ type_cleanup_AnimationClip :: proc(clip: ^AnimationClip) {
 // The float row of a channel. A channel of another kind is a caller bug.
 animation_channel_floats :: proc(ch: ^Animation_Channel) -> ^[dynamic][4]f32 {
 	f, ok := &ch.values.([dynamic][4]f32)
-	fmt.assertf(ok, "animation: channel %q %q holds %v keys, not floats", ch.target, ch.field, reflect.union_variant_typeid(ch.values))
+	// The message's values are read only on a failure: this runs for every
+	// row of every playing clip, every frame.
+	if !ok do fmt.panicf("animation: channel %q %q holds %v keys, not floats", ch.target, ch.field, reflect.union_variant_typeid(ch.values))
 	return f
 }
 
@@ -786,6 +788,67 @@ _animation_channel_sample :: proc(ch: ^Animation_Channel, time: f32) -> [4]f32 {
 	return v
 }
 
+// _animation_channel_sample with the key search skipped: `cursor` holds the
+// key the row was found at the last time, and a clip that plays forward is at
+// that key or the next one. A cursor that does not fit (the first call, a
+// jump in time, a row whose keys changed) falls back to the search, so any
+// cursor value gives the right answer.
+animation_channel_sample_at :: proc(ch: ^Animation_Channel, time: f32, cursor: ^u32) -> [4]f32 {
+	vals := animation_channel_floats(ch)[:]
+	times := ch.times[:]
+	n := len(times)
+	if n == 0 do return {}
+	// A row holds a value for each key (the key procs keep them parallel), so
+	// every index below is inside both lists once this holds.
+	assert(len(vals) >= n, "animation: a float row has fewer values than keys")
+	#no_bounds_check {
+	if time <= times[0] do return vals[0]
+	if time >= times[n - 1] do return vals[n - 1]
+
+	// The bracket: times[lo] <= time < times[lo + 1].
+	lo := int(cursor^)
+	if lo + 1 >= n || times[lo] > time || time >= times[lo + 1] {
+		if lo + 2 < n && times[lo + 1] <= time && time < times[lo + 2] {
+			lo += 1
+		} else {
+			lo, _ = _animation_key_bracket(times, time)
+		}
+		cursor^ = u32(lo)
+	}
+	// Every key Linear, the usual imported row: no mode or tangent to read.
+	if len(ch.modes) == 0 && !ch.step {
+		span := times[lo + 1] - times[lo]
+		if span <= 0 do return vals[lo + 1]
+		s := (time - times[lo]) / span
+		if ch.path == .Rotation && !animation_channel_is_property(ch) do return quat_slerp(vals[lo], vals[lo + 1], s)
+		return vals[lo] + (vals[lo + 1] - vals[lo]) * s
+	}
+	v, _ := _animation_segment_eval(ch, vals, lo, lo + 1, time)
+	return v
+	}
+}
+
+// The rotation `s` of the way from `a` to `b` along the shorter arc, at a
+// constant turning speed. Two rotations less than about 4 degrees apart, the
+// usual pair of neighbouring keys, blend straight and are made unit length
+// again: the difference from the arc is below a millionth of a radian.
+quat_slerp :: proc "contextless" (a, b: [4]f32, s: f32) -> [4]f32 {
+	b := b
+	cos_angle := a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w
+	if cos_angle < 0 {
+		b = -b
+		cos_angle = -cos_angle
+	}
+	if cos_angle > 0.9995 {
+		r := a + (b - a) * s
+		l := math.sqrt(r.x * r.x + r.y * r.y + r.z * r.z + r.w * r.w)
+		return r / l if l > 0 else a
+	}
+	angle := math.acos(cos_angle)
+	sin_angle := math.sin(angle)
+	return (math.sin((1 - s) * angle) / sin_angle) * a + (math.sin(s * angle) / sin_angle) * b
+}
+
 // Value of any row at `time`. Float rows interpolate as
 // _animation_channel_sample does, the other kinds hold the last key at or
 // before `time` (the first key before it). A string is borrowed from the row.
@@ -903,9 +966,7 @@ _animation_segment_eval :: proc(ch: ^Animation_Channel, vals: [][4]f32, lo, hi: 
 	if span <= 0 do return vals[hi], {}
 	s := (time - ch.times[lo]) / span
 	if ch.path == .Rotation && !animation_channel_is_property(ch) {
-		a := engine.quat_to_native(vals[lo])
-		b := engine.quat_to_native(vals[hi])
-		return engine.quat_from_native(linalg.quaternion_slerp(a, b, s)), {}
+		return quat_slerp(vals[lo], vals[hi], s), {}
 	}
 	mb := _animation_key_mode(ch, hi)
 	if ma == .Linear && (mb == .Linear || mb == .Step) {

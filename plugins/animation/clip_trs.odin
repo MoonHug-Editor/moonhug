@@ -29,7 +29,11 @@ Clip_TRS :: struct {
 // with no keys adds nothing.
 animation_trs_add :: proc(trs: ^Clip_TRS, ch: ^Animation_Channel, t: f32) {
 	if animation_channel_is_property(ch) || len(ch.times) == 0 do return
-	v := _animation_channel_sample(ch, t)
+	animation_trs_add_value(trs, ch, _animation_channel_sample(ch, t))
+}
+
+// Adds the value `v` that transform row `ch` holds at some time to `trs`.
+animation_trs_add_value :: proc(trs: ^Clip_TRS, ch: ^Animation_Channel, v: [4]f32) {
 	// What animation_channel_lanes_off answers for a transform row, without
 	// its questions: three lanes with the row's mask, or a Rotation row,
 	// which has four and ignores it.

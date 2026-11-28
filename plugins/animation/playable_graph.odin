@@ -345,6 +345,10 @@ Animation_Binding :: struct {
 	// -1 for a row with no slot. Keyed by the clip's channel list. A frame
 	// then reads a number where it looked the row's path up by its text.
 	clip_slots: map[rawptr][]i32,
+	// Beside clip_slots: the key each row of the clip was sampled at last, so
+	// the next frame starts its key search there
+	// (animation_channel_sample_at).
+	clip_cursors: map[rawptr][]u32,
 }
 
 animation_binding_init :: proc(b: ^Animation_Binding, owner: engine.Transform_Handle) {
@@ -367,6 +371,7 @@ animation_binding_destroy :: proc(b: ^Animation_Binding) {
 	delete(b.by_prop)
 	_clip_slots_clear(b)
 	delete(b.clip_slots)
+	delete(b.clip_cursors)
 	b^ = {}
 }
 
@@ -374,6 +379,8 @@ animation_binding_destroy :: proc(b: ^Animation_Binding) {
 _clip_slots_clear :: proc(b: ^Animation_Binding) {
 	for _, slots in b.clip_slots do delete(slots)
 	clear(&b.clip_slots)
+	for _, cursors in b.clip_cursors do delete(cursors)
+	clear(&b.clip_cursors)
 }
 
 // Fills clip_slots for the clips just bound.
@@ -393,6 +400,7 @@ _clip_slots_fill :: proc(b: ^Animation_Binding, clips: []^AnimationClip) {
 			}
 		}
 		b.clip_slots[key] = slots
+		b.clip_cursors[key] = make([]u32, len(clip.channels))
 	}
 }
 
@@ -732,8 +740,13 @@ _eval_node :: proc(
 		trs: []Clip_TRS
 		// A running game has each row's slot as a number (clip_slots).
 		known: []i32
+		cursors: []u32
 		if len(b.clip_slots) > 0 {
-			if slots, kept := b.clip_slots[rawptr(raw_data(clip.channels))]; kept && len(slots) == len(clip.channels) do known = slots
+			key := rawptr(raw_data(clip.channels))
+			if slots, kept := b.clip_slots[key]; kept && len(slots) == len(clip.channels) {
+				known = slots
+				cursors = b.clip_cursors[key]
+			}
 		}
 		for &ch, ci in clip.channels {
 			// No keys, nothing to contribute: sampling would write zeros over
@@ -769,7 +782,11 @@ _eval_node :: proc(
 			}
 			if !found do continue
 			if trs == nil do trs = make([]Clip_TRS, len(out.trs), allocator)
-			animation_trs_add(&trs[idx], &ch, t)
+			if cursors != nil {
+				animation_trs_add_value(&trs[idx], &ch, animation_channel_sample_at(&ch, t, &cursors[ci]))
+			} else {
+				animation_trs_add(&trs[idx], &ch, t)
+			}
 		}
 		for &entry, idx in trs {
 			pv := &out.trs[idx]
@@ -783,6 +800,19 @@ _eval_node :: proc(
 			}
 		}
 	case Playable_Mixer:
+		// One input at full weight, a state playing alone: its pose is the
+		// mixer's, made straight into `out` with no pose of its own and no
+		// pass to add it. What reads a pose reads its values normalized and
+		// its weights clamped to 1, so the unscaled pose reads the same.
+		only, active := -1, 0
+		for inp, i in n.inputs do if inp.weight > PLAYABLE_WEIGHT_EPS {
+			active += 1
+			only = i
+		}
+		if active == 1 && n.inputs[only].weight >= 1 {
+			_eval_node(g, n.inputs[only].node, b, out, path_weight * n.inputs[only].weight, scripts, allocator)
+			return
+		}
 		for inp in n.inputs {
 			if inp.weight <= PLAYABLE_WEIGHT_EPS do continue
 			child := _pose_make(b, allocator)
@@ -824,10 +854,10 @@ _lane_acc_leaf :: proc(a: ^Lane_Acc, v: [4]f32, off: Lane_Set) {
 // lane only some of the child's clips animate counts as fully animated by the
 // child.
 @(private = "file")
-_lane_acc_add :: proc(o: ^Lane_Acc, c: Lane_Acc, w: f32) {
+_lane_acc_add :: proc(o: ^Lane_Acc, c: ^Lane_Acc, w: f32) {
 	if c.w <= PLAYABLE_WEIGHT_EPS do return
 	cw := w * min(c.w, 1)
-	for l in 0 ..< 4 {
+	#no_bounds_check for l in 0 ..< 4 {
 		if c.lw[l] <= PLAYABLE_WEIGHT_EPS do continue
 		o.v[l] += cw * (c.v[l] / c.lw[l])
 		o.lw[l] += cw
@@ -839,10 +869,10 @@ _lane_acc_add :: proc(o: ^Lane_Acc, c: Lane_Acc, w: f32) {
 // values at weight 1): each lane the layer animates lerps toward the layer's
 // value by the layer's effective weight, the other lanes stay.
 @(private = "file")
-_lane_acc_over :: proc(o: ^Lane_Acc, c: Lane_Acc, layer_w: f32) {
+_lane_acc_over :: proc(o: ^Lane_Acc, c: ^Lane_Acc, layer_w: f32) {
 	if c.w <= PLAYABLE_WEIGHT_EPS do return
 	eff := layer_w * min(c.w, 1)
-	for l in 0 ..< 4 {
+	#no_bounds_check for l in 0 ..< 4 {
 		if c.lw[l] <= PLAYABLE_WEIGHT_EPS do continue
 		top := c.v[l] / c.lw[l]
 		// A lane the base does not hold has nothing to lerp from: the layer
@@ -862,7 +892,7 @@ _lane_acc_over :: proc(o: ^Lane_Acc, c: Lane_Acc, layer_w: f32) {
 //   - otherwise the lane's own blend (v / lw), and below full row weight the
 //     rest of the weight from the default
 @(private = "file")
-_lane_acc_finalize :: proc(a: Lane_Acc, animated: Lane_Set, def, cur: [4]f32) -> [4]f32 {
+_lane_acc_finalize :: proc(a: ^Lane_Acc, animated: Lane_Set, def, cur: [4]f32) -> [4]f32 {
 	r := cur
 	for l in animated {
 		if a.w <= PLAYABLE_WEIGHT_EPS || a.lw[l] <= PLAYABLE_WEIGHT_EPS {
@@ -893,13 +923,15 @@ _pose_accumulate :: proc(out, child: Pose, w: f32, b: ^Animation_Binding) {
 			}
 			continue
 		}
-		_lane_acc_add(&o.acc, c.acc, w)
+		_lane_acc_add(&o.acc, &c.acc, w)
 	}
-	for i in 0 ..< len(out.trs) {
+	// The two lists are as long as the binding's slots: one length to check.
+	n := min(len(out.trs), len(child.trs))
+	#no_bounds_check for i in 0 ..< n {
 		c := &child.trs[i]
 		o := &out.trs[i]
-		_lane_acc_add(&o.pos, c.pos, w)
-		_lane_acc_add(&o.scl, c.scl, w)
+		if c.pos.w > PLAYABLE_WEIGHT_EPS do _lane_acc_add(&o.pos, &c.pos, w)
+		if c.scl.w > PLAYABLE_WEIGHT_EPS do _lane_acc_add(&o.scl, &c.scl, w)
 		if c.rot_w > PLAYABLE_WEIGHT_EPS {
 			cw := min(c.rot_w, 1)
 			q := (1.0 / c.rot_w) * c.rot
@@ -962,13 +994,14 @@ _pose_blend_over :: proc(out, child: Pose, layer_w: f32, b: ^Animation_Binding) 
 			o.w = 1
 			continue
 		}
-		_lane_acc_over(&o.acc, c.acc, layer_w)
+		_lane_acc_over(&o.acc, &c.acc, layer_w)
 	}
-	for i in 0 ..< len(out.trs) {
+	n := min(len(out.trs), len(child.trs))
+	#no_bounds_check for i in 0 ..< n {
 		c := &child.trs[i]
 		o := &out.trs[i]
-		_lane_acc_over(&o.pos, c.pos, layer_w)
-		_lane_acc_over(&o.scl, c.scl, layer_w)
+		if c.pos.w > PLAYABLE_WEIGHT_EPS do _lane_acc_over(&o.pos, &c.pos, layer_w)
+		if c.scl.w > PLAYABLE_WEIGHT_EPS do _lane_acc_over(&o.scl, &c.scl, layer_w)
 		if c.rot_w > PLAYABLE_WEIGHT_EPS {
 			eff := layer_w * min(c.rot_w, 1)
 			q := (1.0 / c.rot_w) * c.rot
@@ -1023,18 +1056,21 @@ playable_output_tick :: proc(o: ^Playable_Output) {
 animation_pose_apply :: proc(b: ^Animation_Binding, pose: Pose) {
 	prof.zone()
 	w := engine.ctx_world()
-	for i in 0 ..< len(pose.trs) {
+	n := min(len(pose.trs), len(b.slots))
+	#no_bounds_check for i in 0 ..< n {
 		s := &b.slots[i]
-		if !s.resolved || !engine.pool_valid(&w.transforms, engine.Handle(s.target)) {
+		// One lookup: a target that died answers nil and is found again.
+		t := engine.pool_get(&w.transforms, engine.Handle(s.target)) if s.resolved else nil
+		if t == nil {
 			_binding_resolve(b, s)
 			if !s.resolved do continue
+			t = engine.pool_get(&w.transforms, engine.Handle(s.target))
+			if t == nil do continue
 		}
-		t := engine.pool_get(&w.transforms, engine.Handle(s.target))
-		if t == nil do continue
 		p := &pose.trs[i]
-		if .Position in s.animated do t.position = _finalize_vec(p.pos, s.pos_lanes, s.default_pos, t.position)
+		if .Position in s.animated do t.position = _finalize_vec(&p.pos, s.pos_lanes, s.default_pos, t.position)
 		if .Rotation in s.animated do t.rotation = _finalize_quat(p.rot, p.rot_w, s.default_rot)
-		if .Scale in s.animated do t.scale = _finalize_vec(p.scl, s.scl_lanes, s.default_scl, t.scale)
+		if .Scale in s.animated do t.scale = _finalize_vec(&p.scl, s.scl_lanes, s.default_scl, t.scale)
 	}
 	for i in 0 ..< len(pose.props) {
 		s := &b.prop_slots[i]
@@ -1057,7 +1093,7 @@ animation_pose_apply :: proc(b: ^Animation_Binding, pose: Pose) {
 		}
 		def, _ := _channel_value_floats(s.default)
 		cur := _prop_read(ptr, s.loc.kind, s.loc.leaf)
-		_prop_write_value(ptr, s.loc.kind, s.loc.leaf, _lane_acc_finalize(p.acc, _prop_slot_lanes(s), def, cur))
+		_prop_write_value(ptr, s.loc.kind, s.loc.leaf, _lane_acc_finalize(&p.acc, _prop_slot_lanes(s), def, cur))
 	}
 }
 
@@ -1071,7 +1107,12 @@ playable_scripts_fire :: proc(scripts: []Script_Invocation) {
 
 // A position or scale: _lane_acc_finalize over the first three lanes.
 @(private = "file")
-_finalize_vec :: proc(a: Lane_Acc, animated: Lane_Set, def, cur: [3]f32) -> [3]f32 {
+_finalize_vec :: proc(a: ^Lane_Acc, animated: Lane_Set, def, cur: [3]f32) -> [3]f32 {
+	// Every lane animated and covered at full weight, the usual row: the
+	// lanes' own blend, with no lane to keep and no default to mix in.
+	if animated == {0, 1, 2} && a.w >= 1 && a.lw.x > PLAYABLE_WEIGHT_EPS && a.lw.y > PLAYABLE_WEIGHT_EPS && a.lw.z > PLAYABLE_WEIGHT_EPS {
+		return a.v.xyz / a.lw.xyz
+	}
 	r := _lane_acc_finalize(a, animated, {def.x, def.y, def.z, 0}, {cur.x, cur.y, cur.z, 0})
 	return r.xyz
 }
