@@ -4,8 +4,12 @@ package rigging
 // bones of a limb so the limb's end reaches a target. The three joints are
 // `root` (shoulder, hip), `mid` (elbow, knee) and `tip` (hand, foot).
 //
-// - Only `tip` has to be set: `mid` and `root` default to its parent and
-//   grandparent.
+// - The joints are objects, or bones of a Skeleton. For objects only `tip`
+//   has to be set: `mid` and `root` default to its parent and grandparent.
+// - With no `tip` object the limb is in a Skeleton: the one `skeleton`
+//   names, else the one on this object, else the nearest one above it.
+//   `limb` picks an arm or a leg by role (humanoid.odin), or `tip_bone`
+//   names the limb's end and the two bones above it are the limb.
 // - The bones keep their lengths. A target further than the limb is long
 //   leaves the limb straight toward it.
 // - The limb bends the way it is already bent. `hint` chooses the side
@@ -21,6 +25,12 @@ import "moonhug:packages/engine"
 @(typ_guid={guid="8b89d019-7d2f-46ac-b2d3-a3ac5b8ddd63"})
 TwoBoneIK :: struct {
 	using base:     engine.CompData `inspect:"-"`,
+	// A limb of bones: the skeleton (empty = on this object, else the nearest
+	// above), and an arm or a leg by role, or the name of the limb's end.
+	skeleton:       engine.Ref_Local `ref:"Skeleton"`,
+	limb:           Limb,
+	tip_bone:       string `show_if:"limb=Custom"`,
+	// A limb of objects.
 	tip:            engine.Ref_Local `ref:"Transform"`, // the limb's end: a hand, a foot
 	mid:            engine.Ref_Local `ref:"Transform"`, // the middle joint, empty = the tip's parent
 	root:           engine.Ref_Local `ref:"Transform"`, // the first joint, empty = the middle joint's parent
@@ -28,15 +38,97 @@ TwoBoneIK :: struct {
 	hint:           engine.Ref_Local `ref:"Transform"`, // the middle joint bends toward it, empty = as posed
 	weight:         f32 `decor:range(0, 1)`,
 	match_rotation: bool, // the tip takes the target's rotation too
+	// Runtime: the limb's bones in the skeleton found last, at its version.
+	bones:          [3]i32 `json:"-" inspect:"-"`,
+	bones_of:       engine.Handle `json:"-" inspect:"-"`,
+	bones_version:  u32 `json:"-" inspect:"-"`,
+}
+
+// Which limb of a skeleton a TwoBoneIK bends.
+Limb :: enum {
+	Custom, // the bone `tip_bone` names, and the two above it
+	Left_Arm,
+	Right_Arm,
+	Left_Leg,
+	Right_Leg,
 }
 
 type_reset_TwoBoneIK :: proc(ik: ^TwoBoneIK) {
-	engine.comp_zero(ik)
+	type_cleanup_TwoBoneIK(ik)
 	ik.weight = 1
 }
 
-// The limb's three joints, the defaults filled in. ok false when one is
-// missing.
+type_cleanup_TwoBoneIK :: proc(ik: ^TwoBoneIK) {
+	delete(ik.tip_bone)
+	engine.comp_zero(ik)
+}
+
+// After a load and after an edit: the bones are looked up again.
+type_on_validate_TwoBoneIK :: proc(ik: ^TwoBoneIK) {
+	ik.bones_of = {}
+}
+
+// The skeleton a rigging component on `owner` works on: the one `ref`
+// names, else the one on `owner`, else the nearest one above it.
+rig_skeleton :: proc(owner: engine.Transform_Handle, ref: engine.Ref_Local) -> (s: ^engine.Skeleton, handle: engine.Handle) {
+	w := engine.ctx_world()
+	if ref.handle.type_key == .Skeleton && engine.world_pool_valid(w, ref.handle) {
+		return cast(^engine.Skeleton)engine.world_pool_get(w, ref.handle), ref.handle
+	}
+	for at := owner; at != {}; {
+		if owned, found := engine.transform_get_comp(at, engine.Skeleton); found != nil do return found, owned.handle
+		t := engine.pool_get(&w.transforms, engine.Handle(at))
+		if t == nil do break
+		at = engine.Transform_Handle(t.parent.handle)
+	}
+	return nil, {}
+}
+
+// The limb's three bones in its skeleton, root, middle and tip, looked up
+// when the skeleton or its bone list is new. ok false for a limb of
+// objects, for no skeleton, and for a limb the skeleton does not have.
+two_bone_bones :: proc(ik: ^TwoBoneIK) -> (s: ^engine.Skeleton, bones: [3]i32, ok: bool) {
+	if ik.tip.handle != {} do return
+	handle: engine.Handle
+	s, handle = rig_skeleton(ik.owner, ik.skeleton)
+	if s == nil do return
+	list := engine.skeleton_bones(s) // first: it brings the version up to date
+	if ik.bones_of != handle || ik.bones_version != s.version {
+		ik.bones_of, ik.bones_version = handle, s.version
+		ik.bones = {-1, -1, -1}
+		if ik.limb == .Custom {
+			if tip, found := engine.skeleton_find(s, ik.tip_bone); found {
+				mid := list[tip].parent
+				root := mid >= 0 ? list[mid].parent : -1
+				ik.bones = {root, mid, tip}
+			}
+		} else {
+			roles := humanoid_roles(list)
+			switch ik.limb {
+			case .Custom:
+			case .Left_Arm:  ik.bones = {roles[.Left_Upper_Arm], roles[.Left_Lower_Arm], roles[.Left_Hand]}
+			case .Right_Arm: ik.bones = {roles[.Right_Upper_Arm], roles[.Right_Lower_Arm], roles[.Right_Hand]}
+			case .Left_Leg:  ik.bones = {roles[.Left_Upper_Leg], roles[.Left_Lower_Leg], roles[.Left_Foot]}
+			case .Right_Leg: ik.bones = {roles[.Right_Upper_Leg], roles[.Right_Lower_Leg], roles[.Right_Foot]}
+			}
+		}
+	}
+	for b in ik.bones do if b < 0 do return s, ik.bones, false
+	return s, ik.bones, true
+}
+
+// Where the limb's three joints are in the world, for a limb of objects or
+// of bones. ok false when one is missing.
+two_bone_points :: proc(ik: ^TwoBoneIK) -> (a, b, c: [3]f32, ok: bool) {
+	if s, bones, in_skeleton := two_bone_bones(ik); in_skeleton {
+		return engine.skeleton_bone_world(s, bones[0]).position, engine.skeleton_bone_world(s, bones[1]).position, engine.skeleton_bone_world(s, bones[2]).position, true
+	}
+	root, mid, tip := two_bone_joints(ik) or_return
+	return engine.transform_world(root).position, engine.transform_world(mid).position, engine.transform_world(tip).position, true
+}
+
+// The three joints of a limb of objects, the defaults filled in. ok false
+// when one is missing.
 two_bone_joints :: proc(ik: ^TwoBoneIK) -> (root, mid, tip: engine.Transform_Handle, ok: bool) {
 	w := engine.ctx_world()
 	parent_of :: proc(w: ^engine.World, h: engine.Transform_Handle) -> engine.Transform_Handle {
@@ -119,12 +211,21 @@ two_bone_apply :: proc(ik: ^TwoBoneIK) {
 	w := engine.ctx_world()
 	target := engine.Transform_Handle(ik.target.handle)
 	if target == {} || !engine.pool_valid(&w.transforms, engine.Handle(target)) do return
-	root, mid, tip, ok := two_bone_joints(ik)
-	if !ok do return
-
-	rw := engine.transform_world(root)
-	mw := engine.transform_world(mid)
-	tw := engine.transform_world(tip)
+	s, bones, in_skeleton := two_bone_bones(ik)
+	root, mid, tip: engine.Transform_Handle
+	rw, mw, tw: engine.Transform_World
+	if in_skeleton {
+		rw = engine.skeleton_bone_world(s, bones[0])
+		mw = engine.skeleton_bone_world(s, bones[1])
+		tw = engine.skeleton_bone_world(s, bones[2])
+	} else {
+		ok: bool
+		root, mid, tip, ok = two_bone_joints(ik)
+		if !ok do return
+		rw = engine.transform_world(root)
+		mw = engine.transform_world(mid)
+		tw = engine.transform_world(tip)
+	}
 	goal := engine.transform_world(target)
 	hint := engine.Transform_Handle(ik.hint.handle)
 	has_hint := hint != {} && engine.pool_valid(&w.transforms, engine.Handle(hint))
@@ -143,6 +244,18 @@ two_bone_apply :: proc(ik: ^TwoBoneIK) {
 	}
 	root_rot := root_turn * engine.quat_to_native(rw.rotation)
 	mid_rot := root_turn * mid_turn * engine.quat_to_native(mw.rotation)
+	if in_skeleton {
+		// Root first, then the bones under it are placed again: a bone's
+		// rotation is kept relative to its parent's.
+		_bone_set_world_rotation(s, bones[0], linalg.quaternion_normalize(root_rot))
+		_bone_set_world_rotation(s, bones[1], linalg.quaternion_normalize(mid_rot))
+		if ik.match_rotation {
+			now := engine.quat_to_native(engine.skeleton_bone_world(s, bones[2]).rotation)
+			want := engine.quat_to_native(goal.rotation)
+			_bone_set_world_rotation(s, bones[2], linalg.quaternion_slerp(now, want, weight))
+		}
+		return
+	}
 	// Root first: a world rotation is stored relative to the parent's.
 	engine.transform_set_world_rotation(root, engine.quat_from_native(linalg.quaternion_normalize(root_rot)))
 	engine.transform_set_world_rotation(mid, engine.quat_from_native(linalg.quaternion_normalize(mid_rot)))
@@ -151,6 +264,16 @@ two_bone_apply :: proc(ik: ^TwoBoneIK) {
 		want := engine.quat_to_native(goal.rotation)
 		engine.transform_set_world_rotation(tip, engine.quat_from_native(linalg.quaternion_slerp(now, want, weight)))
 	}
+}
+
+// Turns one bone of a skeleton to a world rotation, by writing its pose
+// under its parent.
+@(private)
+_bone_set_world_rotation :: proc(s: ^engine.Skeleton, bone: i32, rotation: Quat) {
+	// The bone's parent in the world: the bone above, or the skeleton's object.
+	above := engine.quat_to_native(engine.skeleton_bone_world(s, engine.skeleton_bones(s)[bone].parent).rotation)
+	engine.skeleton_pose(s)[bone].rotation = engine.quat_from_native(linalg.quaternion_normalize(linalg.quaternion_inverse(above) * rotation))
+	engine.skeleton_pose_changed(s)
 }
 
 @(late_update={order=0})

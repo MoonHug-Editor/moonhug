@@ -86,6 +86,7 @@ mesh_cache_init :: proc() {
     _mesh_parts = make(map[Asset_GUID][]Mesh_Part, runtime.default_allocator())
     _mesh_clips = make(map[Asset_GUID][]Mesh_Clip, runtime.default_allocator())
     _mesh_hull_sets = make(map[Asset_GUID][]Mesh_Hull_Set, runtime.default_allocator())
+    _mesh_skeletons = make(map[Asset_GUID]Local_ID, runtime.default_allocator())
     _mesh_cache_ready = true
 }
 
@@ -128,6 +129,9 @@ mesh_cache_shutdown :: proc() {
     for _, sets in _mesh_hull_sets do delete(sets, runtime.default_allocator())
     delete(_mesh_hull_sets)
     _mesh_hull_sets = nil
+    delete(_mesh_skeletons)
+    _mesh_skeletons = nil
+    skeleton_assets_unload()
     _mesh_cache_ready = false
 }
 
@@ -239,6 +243,25 @@ mesh_hull_sets :: proc(guid: Asset_GUID) -> []Mesh_Hull_Set {
     return out
 }
 
+// The skeleton sub-asset of a model (skeleton_asset.odin), from its settings,
+// cached the same way as parts. 0 for a model with no skin, or one not
+// imported yet.
+@(private = "file") _mesh_skeletons: map[Asset_GUID]Local_ID
+
+mesh_skeleton_id :: proc(guid: Asset_GUID) -> Local_ID {
+    if _mesh_cache_ready {
+        if id, ok := _mesh_skeletons[guid]; ok do return id
+    }
+    id: Local_ID
+    if path, pok := asset_db_get_path(uuid.Identifier(guid)); pok {
+        if settings, sok := asset_pipeline_get_settings(path, context.temp_allocator); sok {
+            if ms, is_mesh := settings.(MeshSettings); is_mesh do id = ms.skeleton
+        }
+    }
+    if _mesh_cache_ready do _mesh_skeletons[guid] = id
+    return id
+}
+
 // The convex decomposition a reference names, when it names one.
 mesh_hull_set_of :: proc(ref: PPtr) -> (Mesh_Hull_Set, bool) {
     if ref.local_id == 0 do return {}, false
@@ -256,6 +279,7 @@ mesh_new_sub_id :: proc(guid: Asset_GUID, taken: []Local_ID = nil) -> Local_ID {
         used := false
         for p in mesh_parts(guid) do if p.id == id { used = true; break }
         for c in mesh_clips(guid) do if c.id == id { used = true; break }
+        if mesh_skeleton_id(guid) == id do used = true
         for s in mesh_hull_sets(guid) do if s.id == id { used = true; break }
         for t in taken do if t == id { used = true; break }
         if !used do return id
@@ -483,6 +507,8 @@ _mesh_geometry_free :: proc(g: ^Mesh_Geometry) {
 // Drops every cached part of the asset, and lets failed parts try again — this
 // is the call a re-import makes, and the new artifact deserves a fresh attempt.
 mesh_unload :: proc(guid: Asset_GUID) {
+    skeleton_assets_unload(guid)
+    delete_key(&_mesh_skeletons, guid)
     _mesh_parts_free(guid)
     delete_key(&_mesh_parts, guid)
     _mesh_clips_free(guid)

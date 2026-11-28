@@ -19,11 +19,20 @@ Head               SpringBoneCollider radius 0.12
 
 While the game runs the three ponytail bones swing as the head moves and stay out of the head's sphere. Ponytail End has no child: it marks where the last bone ends and only follows.
 
+On a skinned character the chain is bones of its Skeleton, named by the first one:
+
+```
+Character
+└── Armature       Skeleton (... tail_01, tail_02, tail_03, tail_end ...), SpringBones root_bone tail_01
+```
+
 ## Properties
 
 | Field | Default | What it does |
 |---|---|---|
-| `root` | none | The chain's first bone. None is this object. |
+| `root` | none | For a chain of objects: its first bone. None is this object. |
+| `skeleton` | none | For a chain of bones: the Skeleton they are in. None takes the one on this object, else the nearest one above it. |
+| `root_bone` | empty | The name of the first bone of a chain in the skeleton. Set, the chain is bones and `root` is not used. |
 | `stiffness` | 1 | How hard a bone returns to its pose. 0 leaves it to inertia and gravity. |
 | `drag` | 0.4 | The part of its motion a bone loses each frame. 0 swings for long, 1 does not swing. |
 | `gravity` | 0, 0, 0 | A steady pull, in world units per second. |
@@ -32,9 +41,10 @@ While the game runs the three ponytail bones swing as the head moves and stay ou
 
 ## Behavior
 
-- Every bone under `root` that has a child swings, branches included. A bone points at its first child, so the next bone of the chain goes before any other child, such as a mesh.
+- Every bone under the first that has a child swings, branches included. A bone points at its first child, so the next bone of the chain goes before any other child, such as a mesh.
 - A bone with no child is the end of a chain. It does not swing itself.
 - The bones keep their lengths and positions. Only rotations change.
+- A `root_bone` the skeleton does not have swings nothing.
 - The pose the bones return to is the one they have when the game starts. When animation or code writes a bone's rotation, that rotation is the pose to return to from then on.
 - The chain runs in the late update while the game runs, after animation and after [TwoBoneIK](TwoBoneIK.md).
 - Selected, it draws each swinging bone with a sphere of `radius` at its end, and its colliders.

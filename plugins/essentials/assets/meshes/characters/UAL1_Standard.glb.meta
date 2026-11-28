@@ -266,13 +266,14 @@
     "hull_sets": [
 
     ],
-    "next_id": 45,
+    "next_id": 46,
     "parts": [
       {
         "id": 1,
         "name": "Mannequin"
       }
     ],
-    "scale": 1.0
+    "scale": 1.0,
+    "skeleton": 45
   }
 }

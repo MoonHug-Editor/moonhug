@@ -51,12 +51,17 @@ _index_model_sub_assets :: proc(guid: engine.Asset_GUID, path: string, data: []b
 		name := c.orphan ? fmt.tprintf("%s (missing)", c.name) : c.name
 		append(&list, assets.Asset_Sub_Info{id = c.id, name = name, kind = "anim"})
 	}
+	if ms.skeleton != 0 do append(&list, assets.Asset_Sub_Info{id = ms.skeleton, name = SKELETON_NAME, kind = "skeleton"})
 	for st in ms.hull_sets do append(&list, assets.Asset_Sub_Info{id = st.id, name = hull_set_name(guid, st), kind = "hulls"})
 	assets.asset_db_sub_assets_set(guid, list[:])
 }
 
+// The name a model's skeleton is listed under: a model has one.
+SKELETON_NAME :: "Skeleton"
+
 // Parts first, then the clips baked from the model's animations
-// (engine.Mesh_Clip), then its convex decompositions (engine.Mesh_Hull_Set).
+// (engine.Mesh_Clip), then its skeleton, then its convex decompositions
+// (engine.Mesh_Hull_Set).
 // An orphan clip, gone from the model but still referenced, stays listed so
 // its section can remap it.
 _model_sub_assets :: proc(path: string, allocator: runtime.Allocator) -> []subassets.Sub_Asset {
@@ -65,13 +70,15 @@ _model_sub_assets :: proc(path: string, allocator: runtime.Allocator) -> []subas
 	parts := engine.mesh_parts(engine.Asset_GUID(guid))
 	clips := engine.mesh_clips(engine.Asset_GUID(guid))
 	sets := engine.mesh_hull_sets(engine.Asset_GUID(guid))
-	if len(parts) + len(clips) + len(sets) == 0 do return nil
+	skeleton := engine.mesh_skeleton_id(engine.Asset_GUID(guid))
+	if len(parts) + len(clips) + len(sets) == 0 && skeleton == 0 do return nil
 	out := make([dynamic]subassets.Sub_Asset, 0, len(parts) + len(clips) + len(sets), allocator)
 	for p in parts do append(&out, subassets.Sub_Asset{id = p.id, name = p.name})
 	for c in clips {
 		name := c.orphan ? fmt.aprintf("%s (missing)", c.name, allocator = allocator) : c.name
 		append(&out, subassets.Sub_Asset{id = c.id, name = name, kind = "anim"})
 	}
+	if skeleton != 0 do append(&out, subassets.Sub_Asset{id = skeleton, name = SKELETON_NAME, kind = "skeleton"})
 	for st in sets do append(&out, subassets.Sub_Asset{id = st.id, name = strings.clone(hull_set_name(engine.Asset_GUID(guid), st), allocator)})
 	return out[:]
 }

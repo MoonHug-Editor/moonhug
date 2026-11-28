@@ -11,6 +11,7 @@ package engine
 // use so it's testable without the editor.
 
 import cgltf "vendor:cgltf"
+import "base:runtime"
 import "core:fmt"
 import "core:strings"
 
@@ -75,9 +76,11 @@ scene_from_gltf :: proc(data: ^cgltf.data, name: string, mesh_guid: Asset_GUID, 
 // `material_guids` may be nil: slots stay empty and the default material draws.
 //
 // A model with a skin gets a Skeleton and no object per joint: the joints,
-// and the nodes between two joints, are the skeleton's bones
-// (gltf_bone_nodes). The Skeleton sits on the object of the node the bones
-// hang under, `parent` when they hang under no node. A node that is not a
+// and the nodes between two joints, are the bones (gltf_skeleton_bones),
+// which the model's import keeps as its skeleton sub-asset. The Skeleton
+// names that sub-asset and sits on the object of the node the bones hang
+// under, `parent` when they hang under no node. With no model guid the
+// Skeleton holds the bone list itself. A node that is not a
 // bone but sits under one, a mesh held in a hand, is an object under the
 // skeleton's object with a BoneAttachment that follows the bone. A clip's
 // row paths are the same node names either way, so they resolve.
@@ -88,14 +91,23 @@ scene_gltf_populate :: proc(data: ^cgltf.data, parent: Transform_Handle, mesh_gu
 		material_guids = material_guids,
 		parent         = parent,
 	}
-	build.is_bone, build.attach = gltf_bone_nodes(data)
+	build.bones, build.bone_of_node, _ = gltf_skeleton_bones(data)
 	for &node in data.nodes {
 		if node.parent == nil do _scene_gltf_add_node(&build, &node, parent)
 	}
-	if build.any_bone {
+	if len(build.bones) > 0 {
 		if build.skeleton_on == {} do build.skeleton_on = parent
 		_, raw := transform_add_comp(build.skeleton_on, .Skeleton)
-		skeleton_set_bones(cast(^Skeleton)raw, build.bones[:])
+		s := cast(^Skeleton)raw
+		if mesh_guid == {} {
+			skeleton_set_bones(s, build.bones)
+		} else {
+			// A model not imported yet gets the id its first import gives the
+			// skeleton: the one after its parts and clips.
+			id := mesh_skeleton_id(mesh_guid)
+			if id == 0 && len(mesh_parts(mesh_guid)) == 0 do id = Local_ID(len(data.meshes) + len(data.animations) + 1)
+			s.asset = PPtr{guid = mesh_guid, local_id = id}
+		}
 	}
 }
 
@@ -105,15 +117,49 @@ _Gltf_Build :: struct {
 	mesh_guid:      Asset_GUID,
 	material_guids: []Asset_GUID,
 	parent:         Transform_Handle,
-	// Which nodes are bones, by node index, and the node they hang under.
-	is_bone:        []bool,
-	attach:         ^cgltf.node,
-	any_bone:       bool,
-	// The bones in list order, a parent before its children, and each bone
-	// node's place in the list.
-	bones:          [dynamic]Skeleton_Bone,
-	bone_of_node:   map[^cgltf.node]i32,
+	// The bones in list order and each node's place in that list, by node
+	// index, -1 for a node that is no bone (gltf_skeleton_bones).
+	bones:          []Skeleton_Bone,
+	bone_of_node:   []i32,
+	// The object that carries the Skeleton: the parent of the first bone met.
+	skeleton_set:   bool,
 	skeleton_on:    Transform_Handle,
+}
+
+// The bones of a model with a skin, in list order: a parent before its
+// children, the order the nodes are met walking the tree from its roots.
+// `bone_of_node` is each node's place in the list by node index, -1 for a
+// node that is no bone, and `attach` the node the bones hang under, nil when
+// they hang under no node. Nothing for a model with no skin. The import
+// writes this list as the model's skeleton, and the scene built from the
+// model leaves these nodes out.
+gltf_skeleton_bones :: proc(data: ^cgltf.data, allocator := context.temp_allocator) -> (bones: []Skeleton_Bone, bone_of_node: []i32, attach: ^cgltf.node) {
+	is_bone: []bool
+	is_bone, attach = gltf_bone_nodes(data, allocator)
+	if is_bone == nil do return
+	bone_of_node = make([]i32, len(data.nodes), allocator)
+	for &at in bone_of_node do at = -1
+	list := make([dynamic]Skeleton_Bone, allocator)
+	walk :: proc(data: ^cgltf.data, node: ^cgltf.node, under: i32, is_bone: []bool, bone_of_node: []i32, list: ^[dynamic]Skeleton_Bone, allocator: runtime.Allocator) {
+		ni := int(cgltf.node_index(data, node))
+		under := under
+		if is_bone[ni] {
+			bone := Skeleton_Bone{name = strings.clone(gltf_node_name(data, node), allocator), parent = under, rotation = QUAT_IDENTITY, scale = {1, 1, 1}}
+			if node.has_translation do bone.position = node.translation
+			if node.has_rotation do bone.rotation = node.rotation
+			if node.has_scale do bone.scale = node.scale
+			append(list, bone)
+			under = i32(len(list) - 1)
+			bone_of_node[ni] = under
+		} else {
+			// A node that is no bone starts over: bones under it hang under
+			// no bone of the list.
+			under = -1
+		}
+		for child in node.children do walk(data, child, under, is_bone, bone_of_node, list, allocator)
+	}
+	for &node in data.nodes do if node.parent == nil do walk(data, &node, -1, is_bone, bone_of_node, &list, allocator)
+	return list[:], bone_of_node, attach
 }
 
 // The nodes of a model that are bones, by node index: every joint of every
@@ -173,22 +219,15 @@ gltf_bone_nodes :: proc(data: ^cgltf.data, allocator := context.temp_allocator) 
 _scene_gltf_add_node :: proc(build: ^_Gltf_Build, node: ^cgltf.node, parent: Transform_Handle, under_bone: i32 = -1) {
 	data, mesh_guid := build.data, build.mesh_guid
 	ni := int(cgltf.node_index(data, node))
-	if build.is_bone != nil && build.is_bone[ni] {
+	if build.bone_of_node != nil && build.bone_of_node[ni] >= 0 {
 		// A bone: an entry of the skeleton's list, no object. The first one
 		// met says which object carries the skeleton.
-		if !build.any_bone {
-			build.any_bone = true
+		if !build.skeleton_set {
+			build.skeleton_set = true
 			build.skeleton_on = parent
-			build.bones = make([dynamic]Skeleton_Bone, context.temp_allocator)
-			build.bone_of_node = make(map[^cgltf.node]i32, context.temp_allocator)
 		}
-		bone := Skeleton_Bone{name = gltf_node_name(data, node), parent = under_bone, rotation = QUAT_IDENTITY, scale = {1, 1, 1}}
-		if node.has_translation do bone.position = node.translation
-		if node.has_rotation do bone.rotation = node.rotation
-		if node.has_scale do bone.scale = node.scale
-		append(&build.bones, bone)
-		at := i32(len(build.bones) - 1)
-		build.bone_of_node[node] = at
+		at := build.bone_of_node[ni]
+		bone := build.bones[at]
 		// A bone that draws a mesh itself: an object that follows it.
 		if node.mesh != nil && mesh_guid != {} {
 			holder := transform_new(bone.name, build.skeleton_on)

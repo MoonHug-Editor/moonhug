@@ -19,12 +19,9 @@ RIG_COLLIDER_COLOR :: [4]f32{1, 0.4, 0.8, 0.8}
 @(comp_on_draw_gizmos={component=TwoBoneIK})
 comp_on_draw_gizmos_TwoBoneIK :: proc(ik: ^rigging.TwoBoneIK, ctx: handles.Gizmo_Context) {
 	if .In_Selection not_in ctx.state do return
-	root, mid, tip, ok := rigging.two_bone_joints(ik)
+	a, b, c, ok := rigging.two_bone_points(ik)
 	if !ok do return
 	w := engine.ctx_world()
-	a := engine.transform_world(root).position
-	b := engine.transform_world(mid).position
-	c := engine.transform_world(tip).position
 	gizmos.with_depth_test(false)
 	gizmos.with_color(RIG_COLOR)
 	gizmos.line(a, b)
@@ -46,19 +43,10 @@ comp_on_draw_gizmos_SpringBones :: proc(s: ^rigging.SpringBones, ctx: handles.Gi
 	w := engine.ctx_world()
 	gizmos.with_depth_test(false)
 	gizmos.with_color(RIG_COLOR)
-	// The hierarchy as it is now, so the chain shows before the game runs.
-	stack := make([dynamic]engine.Transform_Handle, context.temp_allocator)
-	append(&stack, rigging.spring_bones_root(s))
-	for len(stack) > 0 {
-		h := pop(&stack)
-		t := engine.pool_get(&w.transforms, engine.Handle(h))
-		if t == nil do continue
-		for c in t.children do append(&stack, engine.Transform_Handle(c.handle))
-		if len(t.children) == 0 do continue
-		head := engine.transform_world(h).position
-		tail := engine.transform_world(engine.Transform_Handle(t.children[0].handle)).position
-		gizmos.line(head, tail)
-		if s.radius > 0 do gizmos.wire_sphere(tail, s.radius, 12)
+	// The chain as it is now, so it shows before the game runs.
+	for seg in rigging.spring_bones_segments(s) {
+		gizmos.line(seg[0], seg[1])
+		if s.radius > 0 do gizmos.wire_sphere(seg[1], s.radius, 12)
 	}
 	under := engine.Transform_Handle(s.colliders.handle)
 	if !engine.pool_valid(&w.transforms, engine.Handle(under)) do return

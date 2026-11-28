@@ -44,6 +44,7 @@ Each part and clip has an id, its sub-asset id, kept in the model's import setti
 - a first import gives part i the id i + 1, every later new part or clip takes `MeshSettings.next_id`, which only grows: an id a removed part or clip held is never given to another one, so a reference to it stays broken instead of naming a newcomer
 - a meta written before `next_id` starts it above every part and clip id it lists
 - a mesh with no triangles (points or lines only) still gets its part file, with zero vertices, indices and submeshes. It loads and draws nothing
+- a model with a skin has one more sub-asset, its skeleton: the bones as a list of names, parents and rest poses, in its own file. Its id is `MeshSettings.skeleton`, taken from `next_id` at the first import that finds a skin and kept after that. A [Skeleton](components/Skeleton.md) component names it, and the Project window lists it under the model as `Skeleton`. The file holds no mesh data and loads with no GPU device
 
 In both, indices are grouped **by glTF material** into submeshes (primitives
 sharing a material merge into one submesh, ordered by first appearance;

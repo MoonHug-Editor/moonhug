@@ -1,8 +1,8 @@
 package rigging
 
 // Rigging (plugins/rigging/docs/_index.md): components that change a pose
-// after animation wrote it, so they work on any hierarchy of objects, with
-// or without the animation plugin.
+// after animation wrote it. They work on the bones of a Skeleton and on any
+// hierarchy of objects, with or without the animation plugin.
 //
 // - TwoBoneIK bends a limb of two bones so its end reaches a target.
 // - SpringBones lets a chain of bones lag and swing as its root moves.

@@ -9,7 +9,9 @@ package importers
 //   positions them at draw time. A mesh with no triangles gets an empty one,
 //   since every listed sub-asset has a file (the export fails on a referenced
 //   id without one);
-// - one CLIP artifact per glTF animation (<key>_s<clip id>.bin).
+// - one CLIP artifact per glTF animation (<key>_s<clip id>.bin);
+// - the SKELETON artifact of a model with a skin (<key>_s<skeleton id>.bin):
+//   its bones, the list engine.gltf_skeleton_bones gives.
 // Indices are grouped BY MATERIAL into submeshes (Unity model: primitives
 // sharing a glTF material merge into one submesh, ordered by first
 // appearance — across the file for the whole model, within the mesh for a
@@ -121,6 +123,16 @@ _import_mesh :: proc(source_path: string, artifact_path: string, settings: rawpt
             }
         }
     }
+
+    // The bones of a model with a skin, as a sub-asset of their own.
+    if ms.skeleton != 0 {
+        bones, _, _ := engine.gltf_skeleton_bones(data)
+        out := engine.artifact_sub_path(artifact_path, ms.skeleton, context.temp_allocator)
+        if write_err := os.write_entire_file(out, engine.skeleton_artifact_bytes(bones)); write_err != nil {
+            fmt.printf("[Pipeline] Failed to write skeleton artifact: %s\n", out)
+            return false
+        }
+    }
     return true
 }
 
@@ -141,13 +153,14 @@ _mesh_refresh_ids :: proc(ms: ^engine.MeshSettings, data: ^cgltf.data) {
     ms.parts = make([dynamic]engine.Mesh_Part, context.temp_allocator)
     ms.clips = make([dynamic]engine.Mesh_Clip, context.temp_allocator)
     first_import := len(old) == 0 && len(old_clips) == 0 && ms.next_id == 0
-    // Parts, clips and hull sets share one id space (a sub-asset id must be
+    // Parts, clips, hull sets and the skeleton share one id space (a sub-asset id must be
     // unique within its model, and it names the sub-asset's file). A meta
     // from before next_id starts it above every part and clip id it lists.
     // Hull set ids are random (engine.mesh_new_sub_id), so new ids skip them
     // instead of climbing above them.
     for p in old do ms.next_id = max(ms.next_id, p.id + 1)
     for c in old_clips do ms.next_id = max(ms.next_id, c.id + 1)
+    ms.next_id = max(ms.next_id, ms.skeleton + 1)
     ms.next_id = max(ms.next_id, 1)
     next :: proc(ms: ^engine.MeshSettings) -> engine.Local_ID {
         for {
@@ -191,6 +204,13 @@ _mesh_refresh_ids :: proc(ms: ^engine.MeshSettings, data: ^cgltf.data) {
         }
         if entry.id == 0 do entry.id = next(ms)
         append(&ms.clips, entry)
+    }
+    // The skeleton keeps its id while the model has a skin. A model that
+    // lost its skin loses the sub-asset, and a skin added later gets a new id.
+    if len(data.skins) == 0 {
+        ms.skeleton = 0
+    } else if ms.skeleton == 0 {
+        ms.skeleton = next(ms)
     }
     // A clip the model lost keeps its entry as an orphan, so references to it
     // still name something and it can be remapped to a renamed clip.

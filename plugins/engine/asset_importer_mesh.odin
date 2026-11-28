@@ -8,7 +8,9 @@ package engine
 //   vertices left in node-local space, so a transform hierarchy (extracted
 //   scene, animation) positions them at draw time;
 // - one CLIP artifact per glTF animation (<key>_s<clip id>.bin), baked by
-//   the animation package.
+//   the animation package;
+// - the SKELETON artifact of a model with a skin (<key>_s<skeleton id>.bin,
+//   skeleton_asset.odin): its bones, which a Skeleton component names.
 // Indices are grouped BY MATERIAL into submeshes (Unity model: primitives
 // sharing a glTF material merge into one submesh, ordered by first
 // appearance — across the file for the whole model, within the mesh for a
@@ -92,6 +94,9 @@ MeshSettings :: struct {
     // The reflected drawer must not walk it, since each entry's settings is a
     // raw JSON value.
     clips: [dynamic]Mesh_Clip `inspect:"-"`,
+    // The skeleton sub-asset of a model with a skin (skeleton_asset.odin), 0
+    // for a model with none. Minted once and kept across reimports.
+    skeleton: Local_ID `inspect:"-"`,
     // Drawn by the physics3d package's section (Convex Decompositions).
     hull_sets: [dynamic]Mesh_Hull_Set `inspect:"-"`,
 }

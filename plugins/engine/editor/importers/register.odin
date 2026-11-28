@@ -49,7 +49,7 @@ texture_importer :: proc() -> asset_pipeline.Importer_Desc {
 mesh_importer :: proc() -> asset_pipeline.Importer_Desc {
 	return {
 		name         = "mesh",
-		version      = 10, // 2: artifacts carry skin data. 3: clips baked to a fan-out. 4: re-bake the clips the startup sweep deleted. 5: vertex tangents. 6: a second uv set. 7: the clips listed as subs in the meta. 8: part and clip files named by id (_s<id>). 9: a part with no triangles gets an empty file, ids are never reused (next_id). 10: cubic glTF clips bake their tangents
+		version      = 11, // 2: artifacts carry skin data. 3: clips baked to a fan-out. 4: re-bake the clips the startup sweep deleted. 5: vertex tangents. 6: a second uv set. 7: the clips listed as subs in the meta. 8: part and clip files named by id (_s<id>). 9: a part with no triangles gets an empty file, ids are never reused (next_id). 10: cubic glTF clips bake their tangents. 11: a model with a skin writes its skeleton
 		extensions   = _MESH_EXTS,
 		settings_tid = typeid_of(engine.MeshSettings),
 		run          = _import_mesh,

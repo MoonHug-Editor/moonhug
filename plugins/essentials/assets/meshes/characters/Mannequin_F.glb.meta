@@ -9,13 +9,14 @@
     "hull_sets": [
 
     ],
-    "next_id": 2,
+    "next_id": 3,
     "parts": [
       {
         "id": 1,
         "name": "Mannequin"
       }
     ],
-    "scale": 1.0
+    "scale": 1.0,
+    "skeleton": 2
   }
 }

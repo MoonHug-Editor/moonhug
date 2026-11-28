@@ -5,8 +5,12 @@ package engine_tests
 // (component_BoneAttachment.odin).
 
 import "core:math"
+import "core:os"
 import "core:testing"
+import cgltf "vendor:cgltf"
+import asset_pipeline "moonhug:editor/assets"
 import "moonhug:packages/engine"
+import "moonhug:packages/engine/editor/importers"
 import common "moonhug:tests/common"
 
 @(private = "file")
@@ -143,4 +147,135 @@ test_bone_attachment_follows_and_drives :: proc(t: ^testing.T) {
 	// The literals above are not the components' to free.
 	follow.bone = ""
 	drive.bone = ""
+}
+
+// skinned_arm.gltf: Armature over the joints root and tip (tip 2 up), a
+// skinned triangle Body, and a node Prop under tip, half a unit along x.
+SKINNED_ARM :: "moonhug/tests/fixtures/meshes/skinned_arm.gltf"
+
+// A model with a skin imports its bones as a sub-asset of their own, under
+// an id that a reimport keeps. A model with no skin has none.
+@(test)
+test_model_import_writes_its_skeleton :: proc(t: ^testing.T) {
+	tmp :: "moonhug/tests/fixtures/_skeleton_import_tmp"
+	artifact := tmp + "/arm.bin"
+	defer _remove_tree(tmp)
+
+	ms := engine.MeshSettings{scale = 1}
+	testing.expect(t, importers._import_mesh(SKINNED_ARM, artifact, &ms), "import failed")
+	// One part, no clips: the skeleton takes the id after them.
+	testing.expect_value(t, ms.skeleton, engine.Local_ID(2))
+	if ms.skeleton == 0 do return
+
+	blob, err := os.read_entire_file(engine.artifact_sub_path(artifact, ms.skeleton, context.temp_allocator), context.temp_allocator)
+	testing.expect(t, err == nil, "the skeleton has a file")
+	if err != nil do return
+	d: engine.Skeleton_Data
+	defer engine.skeleton_data_destroy(&d)
+	testing.expect(t, engine.skeleton_artifact_parse(blob, &d), "the file parses")
+	testing.expect_value(t, len(d.bones), 2)
+	if len(d.bones) != 2 do return
+	testing.expect(t, d.bones[0].name == "root" && d.bones[0].parent == -1, "root hangs under no bone")
+	testing.expect(t, d.bones[1].name == "tip" && d.bones[1].parent == 0, "tip hangs under root")
+	testing.expect(t, _near3(d.bones[1].position, {0, 2, 0}), "tip rests 2 up")
+	testing.expect(t, d.by_name["tip"] == 1, "a bone is found by name")
+
+	// Half a file is not a skeleton.
+	half: engine.Skeleton_Data
+	testing.expect(t, !engine.skeleton_artifact_parse(blob[:len(blob) - 3], &half), "a cut file does not parse")
+
+	testing.expect(t, importers._import_mesh(SKINNED_ARM, artifact, &ms), "reimport failed")
+	testing.expect_value(t, ms.skeleton, engine.Local_ID(2))
+
+	plain := engine.MeshSettings{scale = 1}
+	testing.expect(t, importers._import_mesh(CUBE_GLB, tmp + "/cube.bin", &plain), "cube import failed")
+	testing.expect_value(t, plain.skeleton, engine.Local_ID(0))
+}
+
+// The scene built from a skinned model names the model's skeleton and holds
+// no bone list: the Skeleton reads the bones from the import, an object
+// under a joint follows its bone, and a reimport gives the Skeleton the new
+// list with a new version.
+@(test)
+test_scene_from_a_skinned_model_names_its_skeleton :: proc(t: ^testing.T) {
+	src_dir :: "moonhug/tests/fixtures/_skeleton_asset_tmp"
+	path :: src_dir + "/arm.gltf"
+	os.make_directory(src_dir)
+	bytes, rerr := os.read_entire_file(SKINNED_ARM, context.temp_allocator)
+	testing.expect(t, rerr == nil)
+	if rerr != nil do return
+	testing.expect(t, os.write_entire_file(path, bytes) == nil)
+	defer {
+		_remove_tree(src_dir)
+		_remove_tree(engine.library_dir())
+	}
+
+	tc := new(common.TestCtx)
+	defer free(tc)
+	common.setup(tc)
+	context.user_ptr = &tc.uc
+	defer common.teardown(tc)
+
+	engine.mesh_cache_init()
+	defer engine.mesh_cache_shutdown()
+	asset_pipeline.asset_pipeline_init()
+	engine.asset_db_init(src_dir)
+	defer engine.asset_db_shutdown()
+	testing.expect(t, asset_pipeline.asset_pipeline_import_asset(path), "import")
+	raw_guid, gok := engine.asset_db_get_guid(path)
+	testing.expect(t, gok)
+	if !gok do return
+	model := engine.Asset_GUID(raw_guid)
+	id := engine.mesh_skeleton_id(model)
+	testing.expect(t, id != 0, "the model lists a skeleton")
+
+	data, res := cgltf.parse_file({}, path)
+	testing.expect(t, res == .success)
+	if res != .success do return
+	defer cgltf.free(data)
+	testing.expect(t, cgltf.load_buffers({}, data, path) == .success)
+
+	root := engine.transform_new("Character")
+	engine.scene_gltf_populate(data, root, model, nil)
+
+	armature, aok := engine.transform_find_in_children(root, "Armature")
+	testing.expect(t, aok, "the node above the bones is an object")
+	if !aok do return
+	_, no_root := engine.transform_find_in_children(root, "root")
+	testing.expect(t, !no_root, "a joint is no object")
+	s := engine.skeleton_of(armature)
+	testing.expect(t, s != nil, "the Skeleton sits on the object the bones hang under")
+	if s == nil do return
+	testing.expect(t, s.asset == engine.PPtr{guid = model, local_id = id}, "it names the model's skeleton")
+
+	bones := engine.skeleton_bones(s)
+	testing.expect_value(t, len(bones), 2)
+	if len(bones) != 2 do return
+	tip, tok := engine.skeleton_find(s, "tip")
+	testing.expect(t, tok && tip == 1, "tip is found by name")
+	testing.expect(t, _near3(engine.skeleton_model(s)[1].position, {0, 2, 0}), "the pose starts at rest")
+
+	// Prop sat under the tip joint: an object under the skeleton's object
+	// that follows the bone.
+	prop, pok := engine.transform_find_in_children(armature, "Prop")
+	testing.expect(t, pok, "the node under a joint is an object")
+	if !pok do return
+	engine.bone_attachments_update()
+	pt := engine.pool_get(&tc.world.transforms, engine.Handle(prop))
+	testing.expect(t, _near3(pt.position, {0.5, 2, 0}), "Prop follows tip")
+
+	// A second Skeleton on the same asset reads the same list.
+	other := engine.transform_new("Other")
+	_, raw := engine.transform_add_comp(other, .Skeleton)
+	s2 := cast(^engine.Skeleton)raw
+	s2.asset = s.asset
+	testing.expect(t, raw_data(engine.skeleton_bones(s2)) == raw_data(bones), "instances share one bone list")
+
+	// A reimport reads the list again, and whoever kept an index learns it.
+	version := s.version
+	engine.skeleton_pose(s)[1].position = {0, 9, 0}
+	testing.expect(t, asset_pipeline.asset_pipeline_reimport(path), "reimport")
+	testing.expect_value(t, len(engine.skeleton_bones(s)), 2)
+	testing.expect(t, s.version != version, "the version changes with a reimport")
+	testing.expect(t, _near3(engine.skeleton_pose(s)[1].position, {0, 2, 0}), "the pose is made again from rest")
 }

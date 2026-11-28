@@ -134,7 +134,7 @@ bone_attachments_update :: proc() {
 				// The object's transform is the bone under the skeleton's
 				// object: taken back under the bone's parent, it is the pose.
 				local := Transform_World{t.position, _quat_safe(t.rotation), t.scale}
-				parent := s.bones[bone].parent
+				parent := skeleton_bones(s)[bone].parent
 				if parent >= 0 do local = _world_into(local, skeleton_model(s)[parent])
 				skeleton_pose(s)[bone] = {local.position, local.rotation, local.scale}
 				skeleton_pose_changed(s)
