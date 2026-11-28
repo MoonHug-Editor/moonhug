@@ -21,6 +21,7 @@ import "moonhug:editor/subassets"
 import "moonhug:editor/icons"
 import "moonhug:editor/widgets"
 import "moonhug:editor/thumbnails"
+import "moonhug:packages/engine/editor/scene_tools"
 
 // The pane's choices, kept for the person on this machine: the shape a
 // material previews on, the light of the 3D previews, and whether models,
@@ -110,8 +111,7 @@ asset_previews_shutdown :: proc() {
 	// Just drop the handle: the instance lives in the preview world, and
 	// preview_world_shutdown destroys that world with everything in it.
 	// Reaching into the world here would rebuild it after it was torn down.
-	_scene_pv_root = {}
-	_scene_pv_guid = {}
+	_spawn_pv = {}
 	// Same for the clip rig's transforms.
 	_clip_pv.rig = {}
 	if _mesh_pv_rt != nil {
@@ -356,19 +356,19 @@ _pv_needs_draw :: proc(key: _Pv_Key) -> bool {
 
 // Asset content changes: the live previews redraw (_pv_needs_draw). A file
 // changed or went away, or an artifact changed (a model, a texture, a
-// shader). The previewed scene's own asset respawns its instance.
+// shader). The previewed scene's or model's own asset respawns its instance.
 @(asset_on_changed)
 asset_on_changed_previews :: proc(guid: engine.Asset_GUID, path: string, change: engine.Asset_Change) {
 	_pv_content += 1
-	if guid == _scene_pv_guid do _scene_pv_stale = true
+	if guid == _spawn_pv.guid do _spawn_pv.stale = true
 }
 
 // --- Live mesh preview --------------------------------------------------------
-// The mesh preview: the model (or the selected part) rendered into an RT at
-// pane size when its picture changes, orbited by dragging, zoomed by wheel. No scene spawn —
-// one Draw_Mesh command straight through render_execute (white unlit, the
-// filter carries no materials).
-
+// The model preview, rendered into an RT at pane size when its picture
+// changes, orbited by dragging, zoomed by wheel. The whole model is the
+// object a drop into the scene builds, with the model's own materials, kept
+// between frames (_preview_spawned). A selected part draws alone with no
+// material: one draw straight to the RT, white and lit.
 _mesh_pv_rt: ^gfx.Render_Target
 _PV_YAW :: f32(0.8)
 _PV_PITCH :: f32(0.5)
@@ -408,11 +408,16 @@ _preview_model :: proc(path: string) {
 	if _mesh_pv_rt == nil do _mesh_pv_rt = gfx.rt_create(1, 1)
 	gfx.rt_resize(_mesh_pv_rt, i32(avail.x), i32(avail.y))
 
-	if _pv_needs_draw({kind = .Model, guid = guid, sub = i64(part), size = {i32(avail.x), i32(avail.y)}}) {
+	if part == 0 {
+		if !_preview_spawned(guid, .Model, avail) {
+			im.TextDisabled("model not loadable")
+			return
+		}
+	} else if _pv_needs_draw({kind = .Model, guid = guid, sub = i64(part), size = {i32(avail.x), i32(avail.y)}}) {
 		center := (mesh.aabb_min + mesh.aabb_max) * 0.5
 		radius := max(linalg.length(mesh.aabb_max - mesh.aabb_min) * 0.5, 0.01)
 		rv, forward := _pv_view(center, radius, avail)
-		// The mesh draws directly, with no material: white, lit.
+		// The part draws directly, with no material: white, lit.
 		draw_mesh :: proc(data: rawptr) {
 			mesh := (^engine.Mesh)(data)
 			for sub in mesh.submeshes {
@@ -609,35 +614,86 @@ _pv_render_commands :: proc(rv: engine.Render_View, forward, center: [3]f32, rad
 	_pv_render(rv, forward, center, radius, floor_y, {color = color, depth = depth, data = &c})
 }
 
-// Prefab (.scene) preview: the prefab instantiated and orbited live, rendered
-// when its picture changes (_pv_needs_draw). Content goes on the reserved
-// preview layer and the view masks to it, so the open scene's content never
-// bleeds in.
-// The scene instance behind the preview, kept alive between frames. Spawning
-// is a full deserialize of the scene file and every object it creates, so
-// doing it per frame pegged a core on a 35-object scene. It holds the preview
-// world's one kept instance (preview_world_hold): the world is rendered
-// whole, so a clip preview's rig or a previous scene left in it would be
-// drawn into this picture.
-@(private = "file") _scene_pv_guid: engine.Asset_GUID
-@(private = "file") _scene_pv_root: engine.Transform_Handle
-@(private = "file") _scene_pv_center: [3]f32
-@(private = "file") _scene_pv_radius: f32
-@(private = "file") _scene_pv_objects: int
-@(private = "file") _scene_pv_floor: f32
-// The previewed scene's file changed since it was spawned (asset_on_changed_previews).
-@(private = "file") _scene_pv_stale: bool
-
-// Frees the instance. Must run inside preview_world_begin/end — its
-// transforms live in the preview world's pools.
-@(private = "file")
-_scene_pv_release :: proc() {
-	if _scene_pv_root == {} do return
-	engine.transform_destroy(_scene_pv_root)
-	_scene_pv_root = {}
-	_scene_pv_guid = {}
+// The asset instance behind the whole-model and the scene previews, kept
+// alive between frames. Spawning is a full build of the asset's objects
+// (a deserialize of the scene file, the model's node tree), so doing it per
+// frame pegged a core on a 35-object scene. It holds the preview world's one
+// kept instance (preview_world_hold): the world is rendered whole, so a clip
+// preview's rig or a previous instance left in it would be drawn into this
+// picture. Content goes on the reserved preview layer and the view masks to
+// it, so the open scene's content never bleeds in.
+@(private = "file") _spawn_pv: struct {
+	guid:    engine.Asset_GUID,
+	kind:    _Pv_Kind, // .Model or .Scene: how the instance is spawned
+	root:    engine.Transform_Handle,
+	center:  [3]f32,
+	radius:  f32,
+	objects: int,
+	floor:   f32,
+	// The asset's file changed or was reimported since it was spawned
+	// (asset_on_changed_previews).
+	stale:   bool,
 }
 
+// Frees the instance. Must run inside preview_world_begin/end: its
+// transforms live in the preview world's pools.
+@(private = "file")
+_spawn_pv_release :: proc() {
+	if _spawn_pv.root == {} do return
+	engine.transform_destroy(_spawn_pv.root)
+	_spawn_pv.root = {}
+	_spawn_pv.guid = {}
+	_spawn_pv.kind = .None
+}
+
+// Renders the asset `guid` spawned as `kind` into _mesh_pv_rt at `avail`: a
+// scene file instantiated, or a model built as a drop into the scene builds
+// it, with its own materials. The instance respawns only when the selection
+// moves to another asset or the asset's file changed. Bounds come from the
+// same pass, so the tree is walked once per instance rather than once per
+// frame. Returns false when the asset spawns nothing drawable.
+@(private = "file")
+_preview_spawned :: proc(guid: engine.Asset_GUID, kind: _Pv_Kind, avail: im.Vec2) -> bool {
+	respawn := guid != _spawn_pv.guid || kind != _spawn_pv.kind || _spawn_pv.root == {} || _spawn_pv.stale
+	draw := _pv_needs_draw({kind = kind, guid = guid, size = {i32(avail.x), i32(avail.y)}})
+	if !respawn && !draw do return true
+
+	prev := preview_world_begin()
+	defer preview_world_end(prev)
+
+	if respawn {
+		preview_world_hold(_spawn_pv_release)
+		_spawn_pv_release()
+		_spawn_pv.stale = false
+		spawned: engine.Transform_Handle
+		#partial switch kind {
+		case .Scene: spawned = engine.scene_instantiate_guid(guid, preview_world_root())
+		case .Model: spawned = scene_tools.asset_on_drop_model(engine.PPtr{guid = guid}, preview_world_root())
+		case: panic("_preview_spawned: a kind that spawns no instance")
+		}
+		if spawned == {} do return false
+		_thumb_set_layer(spawned)
+		bmin, bmax, bok := _thumb_bounds(spawned)
+		if !bok {
+			engine.transform_destroy(spawned)
+			return false
+		}
+		_spawn_pv.guid = guid
+		_spawn_pv.kind = kind
+		_spawn_pv.root = spawned
+		_spawn_pv.center = (bmin + bmax) * 0.5
+		_spawn_pv.radius = max(linalg.length(bmax - bmin) * 0.5, 0.01)
+		_spawn_pv.objects = _pv_count_objects(spawned)
+		_spawn_pv.floor = bmin.y
+	}
+
+	rv, forward := _pv_view(_spawn_pv.center, _spawn_pv.radius, avail)
+	_pv_render_commands(rv, forward, _spawn_pv.center, _spawn_pv.radius, _spawn_pv.floor)
+	return true
+}
+
+// Prefab (.scene) preview: the prefab instantiated (_preview_spawned) and
+// orbited live, rendered when its picture changes (_pv_needs_draw).
 _preview_scene :: proc(path: string) {
 	raw_guid, gok := engine.asset_db_get_guid(path)
 	if !gok do return
@@ -656,47 +712,14 @@ _preview_scene :: proc(path: string) {
 	if _mesh_pv_rt == nil do _mesh_pv_rt = gfx.rt_create(1, 1)
 	gfx.rt_resize(_mesh_pv_rt, i32(avail.x), i32(avail.y))
 
-	// Respawn only when the selection moved to another scene or the scene's
-	// file changed. Bounds come from the same pass, so the tree is walked
-	// once per instance rather than once per frame.
-	respawn := guid != _scene_pv_guid || _scene_pv_root == {} || _scene_pv_stale
-	draw := _pv_needs_draw({kind = .Scene, guid = guid, size = {i32(avail.x), i32(avail.y)}})
-	if respawn || draw {
-		prev := preview_world_begin()
-		defer preview_world_end(prev)
-
-		if respawn {
-			preview_world_hold(_scene_pv_release)
-			_scene_pv_release()
-			_scene_pv_stale = false
-			spawned := engine.scene_instantiate_guid(guid, preview_world_root())
-			if spawned == {} {
-				im.TextDisabled("scene not loadable")
-				return
-			}
-			_thumb_set_layer(spawned)
-			bmin, bmax, bok := _thumb_bounds(spawned)
-			if !bok {
-				engine.transform_destroy(spawned)
-				return
-			}
-			_scene_pv_guid = guid
-			_scene_pv_root = spawned
-			_scene_pv_center = (bmin + bmax) * 0.5
-			_scene_pv_radius = max(linalg.length(bmax - bmin) * 0.5, 0.01)
-			_scene_pv_objects = _pv_count_objects(spawned)
-			_scene_pv_floor = bmin.y
-		}
-
-		rv, forward := _pv_view(_scene_pv_center, _scene_pv_radius, avail)
-		_pv_render_commands(rv, forward, _scene_pv_center, _scene_pv_radius, _scene_pv_floor)
+	if !_preview_spawned(guid, .Scene, avail) {
+		im.TextDisabled("scene not loadable")
+		return
 	}
 
 	_pv_image_orbit(_mesh_pv_rt, avail)
-	if _scene_pv_root != {} {
-		d := _scene_pv_radius * 2
-		_pv_info(fmt.tprintf("%d %s  about %.1f across", _scene_pv_objects, "object" if _scene_pv_objects == 1 else "objects", d))
-	}
+	d := _spawn_pv.radius * 2
+	_pv_info(fmt.tprintf("%d %s  about %.1f across", _spawn_pv.objects, "object" if _spawn_pv.objects == 1 else "objects", d))
 }
 
 // The objects in the tree under `root`, `root` included.
@@ -713,7 +736,7 @@ _pv_count_objects :: proc(root: engine.Transform_Handle) -> int {
 // A clip inside a model: the model's skeleton posed by the clip, scrubbed by a
 // slider or playing, orbitable like the other 3D previews. The rig lives in
 // the preview world between frames as its one kept instance (see
-// _preview_scene) and is rebuilt when the selection moves to another clip.
+// _preview_spawned) and is rebuilt when the selection moves to another clip.
 @(private = "file") _clip_pv: struct {
 	owner:   engine.Asset_GUID,
 	id:      engine.Local_ID,
