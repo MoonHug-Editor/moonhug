@@ -29,7 +29,7 @@ TwoBoneIK :: struct {
 	// above), and an arm or a leg by role, or the name of the limb's end.
 	skeleton:       engine.Ref_Local `ref:"Skeleton"`,
 	limb:           Limb,
-	tip_bone:       string `show_if:"limb=Custom"`,
+	tip_bone:       engine.Bone_Name `show_if:"limb=Custom"`,
 	// A limb of objects.
 	tip:            engine.Ref_Local `ref:"Transform"`, // the limb's end: a hand, a foot
 	mid:            engine.Ref_Local `ref:"Transform"`, // the middle joint, empty = the tip's parent
@@ -59,7 +59,7 @@ type_reset_TwoBoneIK :: proc(ik: ^TwoBoneIK) {
 }
 
 type_cleanup_TwoBoneIK :: proc(ik: ^TwoBoneIK) {
-	delete(ik.tip_bone)
+	delete(string(ik.tip_bone))
 	engine.comp_zero(ik)
 }
 
@@ -75,13 +75,7 @@ rig_skeleton :: proc(owner: engine.Transform_Handle, ref: engine.Ref_Local) -> (
 	if ref.handle.type_key == .Skeleton && engine.world_pool_valid(w, ref.handle) {
 		return cast(^engine.Skeleton)engine.world_pool_get(w, ref.handle), ref.handle
 	}
-	for at := owner; at != {}; {
-		if owned, found := engine.transform_get_comp(at, engine.Skeleton); found != nil do return found, owned.handle
-		t := engine.pool_get(&w.transforms, engine.Handle(at))
-		if t == nil do break
-		at = engine.Transform_Handle(t.parent.handle)
-	}
-	return nil, {}
+	return engine.skeleton_above(owner)
 }
 
 // The limb's three bones in its skeleton, root, middle and tip, looked up
@@ -97,7 +91,7 @@ two_bone_bones :: proc(ik: ^TwoBoneIK) -> (s: ^engine.Skeleton, bones: [3]i32, o
 		ik.bones_of, ik.bones_version = handle, s.version
 		ik.bones = {-1, -1, -1}
 		if ik.limb == .Custom {
-			if tip, found := engine.skeleton_find(s, ik.tip_bone); found {
+			if tip, found := engine.skeleton_find(s, string(ik.tip_bone)); found {
 				mid := list[tip].parent
 				root := mid >= 0 ? list[mid].parent : -1
 				ik.bones = {root, mid, tip}

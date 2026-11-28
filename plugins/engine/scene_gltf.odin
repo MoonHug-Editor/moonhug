@@ -189,7 +189,7 @@ _scene_gltf_attach :: proc(tH: Transform_Handle, bone: string, offset: Transform
 	if !follows do return
 	_, raw := transform_add_comp(tH, .BoneAttachment)
 	a := cast(^BoneAttachment)raw
-	a.bone = strings.clone(bone)
+	a.bone = Bone_Name(strings.clone(bone))
 	a.mode = .Follow
 	a.position, a.rotation, a.scale = offset.position, offset.rotation, offset.scale
 	a.index = -1

@@ -37,6 +37,12 @@ Skeleton_Bone :: struct {
 	scale:    [3]f32,
 }
 
+// The name of a bone of a Skeleton, in a component that works on one bone.
+// Saved as a plain string. The Inspector draws it as a list of the bones of
+// the Skeleton on the component's object, else the nearest one above it
+// (skeleton_above).
+Bone_Name :: distinct string
+
 // A bone's pose under its parent.
 Bone_Pose :: struct {
 	position: [3]f32,
@@ -232,6 +238,19 @@ world_under :: proc(local: Transform_World, parent: Transform_World) -> Transfor
 		rotation = quat_from_native(quat_to_native(parent.rotation) * quat_to_native(local.rotation)),
 		scale    = parent.scale * local.scale,
 	}
+}
+
+// The Skeleton on `tH`, else on the nearest object above it, with its
+// component handle. Nil for none.
+skeleton_above :: proc(tH: Transform_Handle) -> (s: ^Skeleton, handle: Handle) {
+	w := ctx_world()
+	for at := tH; at != {}; {
+		if owned, found := transform_get_comp(at, Skeleton); found != nil do return found, owned.handle
+		t := pool_get(&w.transforms, Handle(at))
+		if t == nil do break
+		at = Transform_Handle(t.parent.handle)
+	}
+	return nil, {}
 }
 
 // The Skeleton on `tH`, nil for none.

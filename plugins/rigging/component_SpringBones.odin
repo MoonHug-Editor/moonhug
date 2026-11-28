@@ -33,7 +33,7 @@ SpringBones :: struct {
 	// A chain of bones: the skeleton (empty = on this object, else the
 	// nearest above) and the name of the chain's first bone.
 	skeleton:   engine.Ref_Local `ref:"Skeleton"`,
-	root_bone:  string,
+	root_bone:  engine.Bone_Name,
 	stiffness:  f32 `decor:min(0)`,      // how hard a bone returns to its pose
 	drag:       f32 `decor:range(0, 1)`, // the part of its motion a bone loses each frame
 	gravity:    [3]f32,                   // a steady pull, world units per second
@@ -82,7 +82,7 @@ type_reset_SpringBones :: proc(s: ^SpringBones) {
 type_cleanup_SpringBones :: proc(s: ^SpringBones) {
 	delete(s.joints)
 	delete(s.under)
-	delete(s.root_bone)
+	delete(string(s.root_bone))
 	engine.comp_zero(s)
 }
 
@@ -207,7 +207,7 @@ spring_bones_chain :: proc(s: ^SpringBones) -> (skeleton: ^engine.Skeleton, hand
 	if s.root_bone == "" do return
 	skeleton, handle = rig_skeleton(s.owner, s.skeleton)
 	if skeleton == nil do return
-	first = engine.skeleton_find(skeleton, s.root_bone) or_return
+	first = engine.skeleton_find(skeleton, string(s.root_bone)) or_return
 	return skeleton, handle, first, true
 }
 

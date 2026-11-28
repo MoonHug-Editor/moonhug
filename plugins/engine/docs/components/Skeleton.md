@@ -27,6 +27,7 @@ A model with a skin builds this tree when it is dropped into a scene or extracte
 ## Behavior
 
 - **The bones belong to the model.** Every character made from one model reads one bone list, and a scene saves only which skeleton it uses. A reimport of the model gives each of them the new bones, with the pose back at rest. `engine.skeleton_bones(s)` gives the list to read.
+- **A bone name field** in a component (`engine.Bone_Name`, a string when saved) is a dropdown in the Inspector: the bones of the Skeleton the component works on, the one on its object, else the nearest one above it, as a tree with a search field and None. A name the skeleton does not have shows in the warning colour. With no skeleton there or above, the field is typed. A component whose skeleton is set elsewhere, such as TwoBoneIK's `skeleton` field, still lists the nearest one.
 - **A skeleton built in code** has a list of its own: `engine.skeleton_set_bones(s, bones)` copies one in and the component then names no asset. That list is not saved with the scene.
 - **The pose** is a position, rotation and scale per bone, beside the bone list. It starts at rest. `engine.skeleton_pose(s)` gives it to read and write, and `engine.skeleton_pose_changed(s)` says it was written.
 - **Where the bones are** follows from the pose in one pass over the list, a parent before its children, and is kept until the pose changes: `engine.skeleton_model(s)` under the skeleton's object, `engine.skeleton_bone_world(s, index)` in the world.

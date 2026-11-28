@@ -32,7 +32,7 @@ BoneAttachment :: struct {
 	using base: CompData `inspect:"-"`,
 
 	// The bone's name in the Skeleton on the object's parent.
-	bone: string,
+	bone: Bone_Name,
 	mode: Bone_Attachment_Mode,
 
 	// Follow: where the object sits under the bone.
@@ -53,7 +53,7 @@ type_reset_BoneAttachment :: proc(a: ^BoneAttachment) {
 }
 
 type_cleanup_BoneAttachment :: proc(a: ^BoneAttachment) {
-	delete(a.bone)
+	delete(string(a.bone))
 	comp_zero(a)
 }
 
@@ -80,7 +80,7 @@ _attachment_bone :: proc(a: ^BoneAttachment, s: ^Skeleton) -> i32 {
 	pose := skeleton_pose(s)
 	if a.bones_version != s.version || a.index >= i32(len(pose)) {
 		a.bones_version = s.version
-		index, ok := skeleton_find(s, a.bone)
+		index, ok := skeleton_find(s, string(a.bone))
 		a.index = index if ok else -1
 		if !ok && !a.warned {
 			a.warned = true

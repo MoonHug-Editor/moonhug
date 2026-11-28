@@ -129,7 +129,7 @@ test_two_bone_ik_bends_a_limb_of_bones :: proc(t: ^testing.T) {
 	// The limb's end by name gives the same limb: the two bones above it.
 	engine.skeleton_pose_rest(s)
 	ik.limb = .Custom
-	ik.tip_bone = strings.clone("hand_r")
+	ik.tip_bone = engine.Bone_Name(strings.clone("hand_r"))
 	rigging.type_on_validate_TwoBoneIK(ik)
 	rigging.two_bone_apply(ik)
 	testing.expectf(t, _near(_at(s, "hand_r"), goal), "the hand named by tip_bone reaches the target: %v", _at(s, "hand_r"))
@@ -164,7 +164,7 @@ test_spring_bones_swing_a_chain_of_bones :: proc(t: ^testing.T) {
 	rigging.type_reset_SpringBones(sp)
 	sp.enabled = true
 	sp.stiffness = 4
-	sp.root_bone = strings.clone("tail_01")
+	sp.root_bone = engine.Bone_Name(strings.clone("tail_01"))
 
 	rest_end := _at(s, "tail_end")
 	hand := _at(s, "hand_r")

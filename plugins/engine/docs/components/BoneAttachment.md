@@ -22,7 +22,7 @@ The sword stays in the hand as the character animates. The head bone takes the p
 
 | Field | Default | What it does |
 |---|---|---|
-| `bone` | empty | The bone's name in the Skeleton on the object's parent. |
+| `bone` | empty | The bone's name in the Skeleton on the object's parent. The Inspector shows it as a dropdown of that skeleton's bones, as a tree with a search field. |
 | `mode` | Follow | Follow: the bone moves the object. Drive: the object moves the bone. |
 | `position`, `rotation`, `scale` | none, none, 1 | Follow only: where the object sits under the bone. |
 

@@ -31,7 +31,7 @@ Character          Skeleton (... tail_01, tail_02, tail_03, tail_end ...), Sprin
 |---|---|---|
 | `root` | none | For a chain of objects: its first bone. None is this object. |
 | `skeleton` | none | For a chain of bones: the Skeleton they are in. None takes the one on this object, else the nearest one above it. |
-| `root_bone` | empty | The name of the first bone of a chain in the skeleton. Set, the chain is bones and `root` is not used. |
+| `root_bone` | empty | The name of the first bone of a chain in the skeleton. Set, the chain is bones and `root` is not used. A dropdown of the bones of `skeleton` when it is set, else of the Skeleton on this object or the nearest one above it. |
 | `stiffness` | 1 | How hard a bone returns to its pose. 0 leaves it to inertia and gravity. |
 | `drag` | 0.4 | The part of its motion a bone loses each frame. 0 swings for long, 1 does not swing. |
 | `gravity` | 0, 0, 0 | A steady pull, in world units per second. |
