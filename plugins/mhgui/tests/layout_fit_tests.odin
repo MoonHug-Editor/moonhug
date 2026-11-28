@@ -258,6 +258,7 @@ test_canvas_group_fades_and_turns_off :: proc(t: ^testing.T) {
 	alpha :: proc(node: engine.Transform_Handle) -> f32 {
 		view := engine.render_view_make(linalg.MATRIX4F32_IDENTITY, linalg.MATRIX4F32_IDENTITY, 800, 600, 0xFFFFFFFF)
 		out := make([dynamic]engine.Render_Command, context.temp_allocator)
+		engine.canvas_frame_build() // a frame: canvases are made at its build point
 		engine.canvas_collect_graphics(view, &out)
 		for cmd in out do if cmd.owner == node do return cmd.variant.(engine.Draw_Quad).color.a
 		return -1

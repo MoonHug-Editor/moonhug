@@ -40,6 +40,7 @@ _mnode :: proc(name: string, parent: engine.Transform_Handle, pos: [2]f32, size:
 _quad_of :: proc(node: engine.Transform_Handle) -> (engine.Draw_Quad, bool) {
 	view := engine.render_view_make(linalg.MATRIX4F32_IDENTITY, linalg.MATRIX4F32_IDENTITY, 800, 600, 0xFFFFFFFF)
 	out := make([dynamic]engine.Render_Command, context.temp_allocator)
+	engine.canvas_frame_build() // a frame: canvases are made at its build point
 	engine.canvas_collect_graphics(view, &out)
 	for cmd in out do if cmd.owner == node {
 		q, ok := cmd.variant.(engine.Draw_Quad)
@@ -138,6 +139,7 @@ test_mask_children_share_one_clip :: proc(t: ^testing.T) {
 	b, _ := _mnode("B", viewport, {60, 0}, {50, 50})
 	view := engine.render_view_make(linalg.MATRIX4F32_IDENTITY, linalg.MATRIX4F32_IDENTITY, 800, 600, 0xFFFFFFFF)
 	out := make([dynamic]engine.Render_Command, context.temp_allocator)
+	engine.canvas_frame_build() // a frame: canvases are made at its build point
 	engine.canvas_collect_graphics(view, &out)
 	qa, qb: engine.Draw_Quad
 	for cmd in out {

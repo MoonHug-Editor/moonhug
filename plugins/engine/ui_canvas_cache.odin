@@ -3,7 +3,7 @@ package engine
 // What a canvas draws, kept from one collect to the next.
 //
 // The collector (canvas_collect_graphics) runs for every view of every
-// frame. Most of what it does for a canvas gives the same answer each time:
+// frame. Most of what it would do for a canvas gives the same answer each time:
 // resolving every node's rect through the layouts, asking each graphic for
 // its quads, running the effects over them. So a canvas keeps that answer,
 // and a collect only places the kept quads in its view.
@@ -19,12 +19,21 @@ package engine
 //
 // A graphic whose quads depend on something else, the time or a global,
 // calls canvas_content_changed when that changes.
+//
+// When it is made. A canvas is checked, and made again when it changed, once
+// a frame: at the build point, canvas_frame_build, which the frame's tick
+// runs after every update and before anything is drawn (frame_tick). The
+// views of the frame then place what was made, with no check of their own.
+// A frame with no tick (the editor outside a run) checks a canvas at the
+// first view that draws it. Code that changes a canvas after the build point
+// and wants it drawn in the same frame calls canvas_rebuild.
 
 import "base:runtime"
 import "core:hash/xxhash"
 import "core:mem"
 import "core:strings"
 import "moonhug:libs/prof"
+import gfx "moonhug:libs/gfx"
 
 @(private = "file")
 _content_epoch: u64 = 1
@@ -53,11 +62,17 @@ _Kept_Node :: struct {
 
 @(private)
 _Canvas_Kept :: struct {
+	world:  rawptr, // the world the canvas is in: a handle alone names one in each
 	canvas: Transform_Handle,
 	screen: [2]f32,
 	print:  u64,
 	epoch:  u64,
 	built:  bool,
+	// The frame it was last checked in and last drawn in, as _frame_stamp
+	// gives it. `forced`: canvas_rebuild asked for it.
+	checked: u64,
+	seen:    u64,
+	forced:  bool,
 	used:   u64, // _kept_clock at the last use, for dropping the oldest
 	nodes:  [dynamic]Node_Rect,
 	drawn:  [dynamic]_Kept_Node,
@@ -79,8 +94,9 @@ _kept_clock: u64
 @(private)
 _canvas_kept :: proc(canvas_tH: Transform_Handle, root: Rect, screen: [2]f32) -> ^_Canvas_Kept {
 	_kept_clock += 1
+	world := rawptr(ctx_world())
 	k: ^_Canvas_Kept
-	for e in _kept do if e.canvas == canvas_tH && e.screen == screen {
+	for e in _kept do if e.world == world && e.canvas == canvas_tH && e.screen == screen {
 		k = e
 		break
 	}
@@ -93,7 +109,7 @@ _canvas_kept :: proc(canvas_tH: Transform_Handle, root: Rect, screen: [2]f32) ->
 			unordered_remove(&_kept, oldest)
 		}
 		k = new(_Canvas_Kept)
-		k.canvas, k.screen = canvas_tH, screen
+		k.world, k.canvas, k.screen = world, canvas_tH, screen
 		k.nodes = make([dynamic]Node_Rect)
 		k.drawn = make([dynamic]_Kept_Node)
 		k.quads = make([dynamic]Graphic_Quad)
@@ -101,12 +117,59 @@ _canvas_kept :: proc(canvas_tH: Transform_Handle, root: Rect, screen: [2]f32) ->
 		append(&_kept, k)
 	}
 	k.used = _kept_clock
-	print := canvas_fingerprint(canvas_tH)
-	if !k.built || k.print != print || k.epoch != _content_epoch {
+	k.seen = _frame_stamp()
+	// Checked already this frame, at the build point or by an earlier view:
+	// placed as it is. A loaded texture or font still counts at once.
+	if k.built && !k.forced && k.checked == k.seen && k.epoch == _content_epoch do return k
+	_kept_check(k, root)
+	return k
+}
+
+// The frame, never zero.
+@(private = "file")
+_frame_stamp :: proc() -> u64 {
+	return gfx.frame_index + 1
+}
+
+// Makes the kept answer again when what it came from changed, and marks it
+// checked for this frame.
+@(private = "file")
+_kept_check :: proc(k: ^_Canvas_Kept, root: Rect) {
+	print := canvas_fingerprint(k.canvas)
+	if !k.built || k.forced || k.print != print || k.epoch != _content_epoch {
 		_kept_build(k, root)
 		k.print, k.epoch, k.built = print, _content_epoch, true
 	}
-	return k
+	k.forced = false
+	k.checked = _frame_stamp()
+}
+
+// The build point of a frame: every canvas of the current world that was
+// drawn lately is checked, and made again when something under it changed.
+// The frame's tick runs it after every update (frame_tick), so the views
+// drawn after it only place what is kept. A canvas not drawn yet, or at a
+// new screen size, is made by the first view that draws it.
+canvas_frame_build :: proc() {
+	if len(_kept) == 0 do return
+	prof.zone()
+	world := rawptr(ctx_world())
+	stamp := _frame_stamp()
+	w := ctx_world()
+	for k in _kept {
+		// Not drawn in this frame or the one before: nothing shows it.
+		if k.world != world || k.seen + 1 < stamp do continue
+		if pool_get(&w.transforms, Handle(k.canvas)) == nil do continue
+		root, _, _ := canvas_placement(k.canvas, k.screen)
+		_kept_check(k, root)
+	}
+}
+
+// Asks for a canvas to be made again the next time it is drawn, this frame
+// included: for code that changes it after the frame's build point
+// (canvas_frame_build) and wants the change drawn in the same frame.
+canvas_rebuild :: proc(canvas_tH: Transform_Handle) {
+	world := rawptr(ctx_world())
+	for k in _kept do if k.world == world && k.canvas == canvas_tH do k.forced = true
 }
 
 @(private = "file")

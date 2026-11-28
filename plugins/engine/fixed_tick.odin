@@ -49,6 +49,9 @@ frame_tick :: proc(hooks: Tick_Hooks, dt: f32, step := false) {
 	if hooks.update != nil do hooks.update(frame_dt)
 	if hooks.late_update != nil do hooks.late_update(frame_dt)
 	transform_destroy_pending()
+	// The frame's updates are over: canvases that changed are made again
+	// once, before any view draws them (ui_canvas_cache.odin).
+	canvas_frame_build()
 }
 
 // 60 rather than Unity's 50: with view interpolation deferred, 60 aligns

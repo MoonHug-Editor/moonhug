@@ -28,13 +28,14 @@ _knode :: proc(name: string, parent: engine.Transform_Handle, pos, size: [2]f32)
 	return node, rt
 }
 
-// One collect of every canvas. How many quads came out, and how many
-// canvases were collected afresh for it.
+// One frame: its build point, then one view's collect of every canvas. How
+// many quads came out, and how many canvases were made again for it.
 @(private = "file")
 _kcollect :: proc() -> (quads, rebuilt: int, out: [dynamic]engine.Render_Command) {
 	view := engine.render_view_make(linalg.MATRIX4F32_IDENTITY, linalg.MATRIX4F32_IDENTITY, 800, 600, 0xFFFFFFFF)
 	out = make([dynamic]engine.Render_Command, context.temp_allocator)
 	before := engine.canvas_rebuilds
+	engine.canvas_frame_build()
 	engine.canvas_collect_graphics(view, &out)
 	return len(out), engine.canvas_rebuilds - before, out
 }
@@ -178,4 +179,79 @@ test_canvas_fingerprint_holds_while_controls_rest :: proc(t: ^testing.T) {
 		mhgui.ui_tick(0.016)
 		testing.expectf(t, engine.canvas_fingerprint(canvas) == rest, "frame %d at rest changed something under the canvas", frame)
 	}
+}
+
+// A canvas is checked at the frame's build point, not by each view: a change
+// made after it waits for the next build point, unless canvas_rebuild asks
+// for the canvas in the same frame. One frame makes a canvas once however
+// many views draw it.
+@(test)
+test_canvas_is_made_at_the_build_point :: proc(t: ^testing.T) {
+	tc := new(common.TestCtx)
+	defer free(tc)
+	common.setup(tc)
+	context.user_ptr = &tc.uc
+	defer common.teardown(tc)
+	engine.canvas_kept_clear()
+	defer engine.canvas_kept_clear()
+
+	canvas := engine.transform_new("Canvas")
+	_kadd(canvas, .Canvas)
+	card, _ := _knode("Card", canvas, {0, 0}, {200, 100})
+	_kadd(card, .CanvasRenderer)
+	img := cast(^mhgui.Image)_kadd(card, .Image)
+	mhgui.type_reset_Image(img)
+
+	view := engine.render_view_make(linalg.MATRIX4F32_IDENTITY, linalg.MATRIX4F32_IDENTITY, 800, 600, 0xFFFFFFFF)
+	collect :: proc(view: engine.Render_View) -> (rebuilt: int, out: [dynamic]engine.Render_Command) {
+		out = make([dynamic]engine.Render_Command, context.temp_allocator)
+		before := engine.canvas_rebuilds
+		engine.canvas_collect_graphics(view, &out)
+		return engine.canvas_rebuilds - before, out
+	}
+	color :: proc(out: [dynamic]engine.Render_Command) -> [4]f32 {
+		return out[0].variant.(engine.Draw_Quad).color
+	}
+
+	// The first view to draw a canvas makes it. More views of the frame place
+	// what is kept.
+	rebuilt, out := collect(view)
+	testing.expect_value(t, rebuilt, 1)
+	for _ in 0 ..< 3 {
+		rebuilt, out = collect(view)
+		testing.expect_value(t, rebuilt, 0)
+	}
+
+	// A change after the build point: the views of this frame still draw
+	// what was made.
+	img.color = {0.5, 0, 0, 1}
+	rebuilt, out = collect(view)
+	testing.expect_value(t, rebuilt, 0)
+	testing.expect_value(t, color(out), [4]f32{1, 1, 1, 1})
+
+	// canvas_rebuild asks for it in the same frame: made once, at the next
+	// view, and not again by the views after it.
+	engine.canvas_rebuild(canvas)
+	rebuilt, out = collect(view)
+	testing.expect_value(t, rebuilt, 1)
+	testing.expect_value(t, color(out), [4]f32{0.5, 0, 0, 1})
+	rebuilt, out = collect(view)
+	testing.expect_value(t, rebuilt, 0)
+
+	// The next frame's build point sees a change with no call, and makes
+	// the canvas once. The views after it make nothing.
+	img.color = {0, 0.5, 0, 1}
+	before := engine.canvas_rebuilds
+	engine.canvas_frame_build()
+	testing.expect_value(t, engine.canvas_rebuilds - before, 1)
+	for _ in 0 ..< 3 {
+		rebuilt, out = collect(view)
+		testing.expect_value(t, rebuilt, 0)
+		testing.expect_value(t, color(out), [4]f32{0, 0.5, 0, 1})
+	}
+
+	// A build point with nothing changed makes nothing.
+	before = engine.canvas_rebuilds
+	engine.canvas_frame_build()
+	testing.expect_value(t, engine.canvas_rebuilds - before, 0)
 }

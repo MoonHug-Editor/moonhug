@@ -132,6 +132,7 @@ test_collect_emits_one_quad_per_renderer_in_game_views :: proc(t: ^testing.T) {
 	view := engine.render_view_make(linalg.MATRIX4F32_IDENTITY, linalg.MATRIX4F32_IDENTITY, 200, 100, 0xFFFFFFFF)
 	out := make([dynamic]engine.Render_Command)
 	defer delete(out)
+	engine.canvas_frame_build() // a frame: canvases are made at its build point
 	engine.canvas_collect_graphics(view, &out)
 	testing.expect_value(t, len(out), 1)
 	if len(out) != 1 do return
@@ -148,6 +149,7 @@ test_collect_emits_one_quad_per_renderer_in_game_views :: proc(t: ^testing.T) {
 	engine.canvas_set_game_viewport({200, 100})
 	scene_view := engine.render_view_make(linalg.MATRIX4F32_IDENTITY, linalg.MATRIX4F32_IDENTITY, 640, 480, 0xFFFFFFFF, .SceneView)
 	clear(&out)
+	engine.canvas_frame_build() // a frame: canvases are made at its build point
 	engine.canvas_collect_graphics(scene_view, &out)
 	testing.expect_value(t, len(out), 1)
 	if len(out) != 1 do return
@@ -158,6 +160,7 @@ test_collect_emits_one_quad_per_renderer_in_game_views :: proc(t: ^testing.T) {
 	// Previews show neither.
 	preview := engine.render_view_make(linalg.MATRIX4F32_IDENTITY, linalg.MATRIX4F32_IDENTITY, 64, 64, 0xFFFFFFFF, .Preview)
 	clear(&out)
+	engine.canvas_frame_build() // a frame: canvases are made at its build point
 	engine.canvas_collect_graphics(preview, &out)
 	testing.expect_value(t, len(out), 0)
 }
@@ -1102,6 +1105,7 @@ test_shape_draws_with_its_material_and_values :: proc(t: ^testing.T) {
 	view := engine.render_view_make(linalg.MATRIX4F32_IDENTITY, linalg.MATRIX4F32_IDENTITY, 200, 100, 0xFFFFFFFF)
 	out := make([dynamic]engine.Render_Command)
 	defer delete(out)
+	engine.canvas_frame_build() // a frame: canvases are made at its build point
 	engine.canvas_collect_graphics(view, &out)
 	if !testing.expect_value(t, len(out), 1) do return
 	q, is_quad := out[0].variant.(engine.Draw_Quad)

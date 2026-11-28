@@ -75,6 +75,15 @@ The kept answer is used while nothing it came from changed:
 
 A graphic whose quads depend on something outside its node's components, the time or a global, calls `engine.canvas_content_changed()` when that changes. A graphic that draws from its own fields needs nothing.
 
+### When a canvas is made
+
+A canvas is checked once a frame, and made again when it changed, at the frame's build point: `engine.canvas_frame_build()`, which `engine.frame_tick` runs after every update and before anything is drawn. The views of the frame then place what was made, with no check of their own, so a frame makes a canvas at most once however many views draw it.
+
+- A canvas drawn for the first time, or at a new screen size, is made by the first view that draws it.
+- A frame with no tick, the editor outside a run, checks a canvas at the first view that draws it.
+- A change made after the build point is drawn in the next frame. Code that wants it drawn in the same frame calls `engine.canvas_rebuild(canvas)`: the canvas is made again by the next view that draws it.
+- A loaded texture or font (`engine.canvas_content_changed()`) counts at once, in the same frame.
+
 - A canvas with something moving in it collects afresh each frame, as before. Put what changes every frame on a canvas of its own and the rest stays kept.
 - A component that counts time in one of its fields while it rests makes its canvas collect afresh every frame. The plugin's controls do not.
 - `engine.canvas_rebuilds` counts the fresh collects.

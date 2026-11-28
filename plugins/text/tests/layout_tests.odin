@@ -296,6 +296,7 @@ test_collector_emits_glyph_quads_through_any_backend :: proc(t: ^testing.T) {
 	view := engine.render_view_make(linalg.MATRIX4F32_IDENTITY, linalg.MATRIX4F32_IDENTITY, 200, 100, 0xFFFFFFFF)
 	out := make([dynamic]engine.Render_Command)
 	defer delete(out)
+	engine.canvas_frame_build() // a frame: canvases are made at its build point
 	engine.canvas_collect_graphics(view, &out)
 	testing.expect_value(t, len(out), 2) // one quad per glyph
 	if len(out) != 2 do return
