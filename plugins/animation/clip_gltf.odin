@@ -34,7 +34,13 @@ import "core:strings"
 //   - any other node: the row is the name path of the object the scene
 //     built from the model has for it, and its position keys take the
 //     import scale
-animation_clip_from_gltf :: proc(data: ^cgltf.data, an: ^cgltf.animation, skel: ^engine.Gltf_Skeleton = nil) -> (clip: AnimationClip, ok: bool) {
+//
+// A row that never changes is not kept as the file has it, a key on every
+// frame an exporter sampled:
+//   - a row that holds its bone or object at the rest pose for the whole clip
+//     is left out, unless `keep_rest_rows`: the bone rests there with no row
+//   - any other row that never changes keeps one key
+animation_clip_from_gltf :: proc(data: ^cgltf.data, an: ^cgltf.animation, skel: ^engine.Gltf_Skeleton = nil, keep_rest_rows := false) -> (clip: AnimationClip, ok: bool) {
 	skel := skel
 	own: engine.Gltf_Skeleton
 	if skel == nil {
@@ -143,6 +149,21 @@ animation_clip_from_gltf :: proc(data: ^cgltf.data, an: ^cgltf.animation, skel: 
 		}
 
 		for tm in times do clip.length = max(clip.length, tm)
+		// A row that never changes: none when it is the rest pose, else one key.
+		still := len(tangents) == 0
+		// Within what an exporter's rounding leaves: a millionth of a unit, a
+		// thousandth of a degree.
+		for v in values[1:] do if still && !animation_values_near(path, v, values[0], path == .Rotation ? 0.001 : 1e-6) do still = false
+		if still {
+			if !keep_rest_rows {
+				rest := _gltf_rest_value(data, skel, node, path)
+				if animation_values_near(path, values[0], rest, path == .Rotation ? 0.01 : 1e-5) do continue
+			}
+			resize(&times, 1)
+			resize(&values, 1)
+			times[0] = 0
+			if modes != nil do resize(&modes, 1)
+		}
 		append(&clip.channels, Animation_Channel{
 			target   = target,
 			path     = path,
@@ -154,7 +175,34 @@ animation_clip_from_gltf :: proc(data: ^cgltf.data, an: ^cgltf.animation, skel: 
 		})
 	}
 	for top in resampled do _gltf_resample_top(data, an, skel, top, &clip)
-	return clip, len(clip.channels) > 0
+	// A clip whose every row rests is still a clip: it has its length.
+	return clip, len(clip.channels) > 0 || clip.length > 0
+}
+
+// What a row of `node` holds at rest, in the space its keys are given in: a
+// bone's rest pose in the skeleton, an object's transform as the scene built
+// from the model has it.
+@(private = "file")
+_gltf_rest_value :: proc(data: ^cgltf.data, skel: ^engine.Gltf_Skeleton, node: ^cgltf.node, path: Animation_Path) -> (v: [4]f32) {
+	ni := cgltf.node_index(data, node)
+	pos, scl: [3]f32
+	rot: [4]f32
+	if b := skel.bone_of_node[ni]; b >= 0 {
+		pos, rot, scl = skel.bones[b].position, skel.bones[b].rotation, skel.bones[b].scale
+	} else {
+		trs := engine.gltf_node_trs(node)
+		spread: f32 = 1
+		if node.parent != nil && skel.bone_of_node[cgltf.node_index(data, node.parent)] >= 0 {
+			spread = skel.spread[cgltf.node_index(data, node.parent)]
+		}
+		pos, rot, scl = trs.position * spread * skel.scale, trs.rotation, trs.scale * spread
+	}
+	#partial switch path {
+	case .Position: v.xyz = pos
+	case .Rotation: v = rot
+	case .Scale:    v.xyz = scl
+	}
+	return
 }
 
 // A point under a topmost bone's parent node, under the model's root.

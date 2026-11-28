@@ -48,6 +48,7 @@ _Sheet :: struct {
 	edits:    u64,
 	window_gen: u64,
 	places_hash: u64, // sheet_places_hash of the places the rows are built from
+	unloads:     u64, // anim.animation_clip_unloads at build time
 	nch:      int,
 	base:     [^]anim.Animation_Channel, // the clip's channel storage at build time, compared, never read
 	rows:     [dynamic]Sheet_Row,
@@ -93,6 +94,8 @@ _pv_sheet :: proc(doc: ^inspector.Asset_Doc, clip: ^anim.AnimationClip) -> ^_She
 @(private = "file")
 _sheet_current :: proc(s: ^_Sheet, doc: ^inspector.Asset_Doc, clip: ^anim.AnimationClip, places_hash: u64) -> bool {
 	if s.clip != clip || s.nch != len(clip.channels) || s.window_gen != _av.window_gen || s.places_hash != places_hash do return false
+	// A cached clip was freed since: the rows' target strings may be its.
+	if s.unloads != anim.animation_clip_unloads do return false
 	if doc == nil do return s.doc == nil
 	return s.doc == doc && s.edits == doc.edits
 }
@@ -105,6 +108,7 @@ _sheet_build :: proc(s: ^_Sheet, doc: ^inspector.Asset_Doc, clip: ^anim.Animatio
 	s.edits = doc != nil ? doc.edits : 0
 	s.window_gen = _av.window_gen
 	s.places_hash = places_hash
+	s.unloads = anim.animation_clip_unloads
 	s.nch = len(clip.channels)
 	s.base = raw_data(clip.channels[:])
 	n := len(clip.channels)

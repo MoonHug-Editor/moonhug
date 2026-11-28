@@ -22,6 +22,9 @@ Shown in the Project Inspector when the clip is selected, applied with Apply.
 | `frame_rate` | 60 | The frame grid the Animation window snaps keys and the playhead to. Authoring only: playback is continuous in seconds. |
 | `cycle_offset` | 0 | Where in a loop sampling starts, as a fraction of the clip. 0.5 starts halfway, so two characters sharing one walk do not march in step. |
 | `trim_start`, `trim_stop` | 0, 0 | The part of the source clip to keep, in source seconds. A stop at or before the start keeps the whole clip. |
+| `keep_rest_rows` | off | For a clip inside a model: keep the rows that hold a bone or an object at its rest pose for the whole clip. Off, the import leaves them out. |
+| `reduce_keys` | off | Remove a key when the keys beside it give the same value within the errors below. |
+| `position_error`, `rotation_error`, `scale_error` | 0.001, 0.5, 0.001 | With `reduce_keys`: how far a reduced row may be off. A position in units, a rotation in degrees (an Euler row per angle), a scale as a factor. |
 | `events` | none | Named moments, each a time in source seconds and a name. Playback crossing one tells the components of the playing object ([Animation events](../concepts/Events.md)). |
 
 The settings live in the `.meta` rather than the `.anim` because a clip extracted from a model is a generated file: extracting again rewrites it, and the settings have to survive that. A `.anim` holds only `length` and `channels`.
@@ -32,6 +35,23 @@ The settings live in the `.meta` rather than the `.anim` because a clip extracte
 - The events are baked the same way: sorted by time, moved with the trim, and dropped outside it.
 - `cycle_offset` is applied where every clip is sampled, so the Animation component, the editor preview and a timeline track all honour it.
 - The runtime loads the artifact and never opens the `.meta`.
+
+## Rows that never change, and key reduction
+
+An exporter often writes a key for every bone on every frame, whether the bone moves or not. A clip inside a model is cleaned of that at import:
+
+- A row that holds its bone or object at the rest pose for the whole clip is left out. The bone rests there with no row: a bone no playing clip animates is at its rest pose. `keep_rest_rows` keeps these rows, for a clip that plays on an upper layer to hold bones at rest over what a lower layer does to them.
+- Any other row that never changes keeps one key.
+- "Never changes" allows for an exporter's rounding: a millionth of a unit, a thousandth of a degree.
+- The clip keeps its length.
+
+`reduce_keys` goes further, for any clip, and is off by default since it changes the curve by up to the errors:
+
+- A key is removed when the line between the key kept before it and the next key, for a rotation the arc, passes within the error of it and of every key removed since.
+- The first and the last key of a row stay.
+- Only Position, Rotation, Scale and Euler rows whose keys are all linear are reduced. A row with stepped keys or tangents, and a component field's row, is left as its author made it.
+
+On the 43 clips of the essentials character, sampled at 30 keys a second by its exporter, the file's 8,385 rows and 396,000 keys import as 2,064 rows and 63,000 keys, and as 16,000 keys with `reduce_keys` at its default errors.
 
 ## Clips inside a model
 

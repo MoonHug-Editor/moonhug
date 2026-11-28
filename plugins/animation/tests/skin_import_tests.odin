@@ -18,6 +18,7 @@ import cgltf "vendor:cgltf"
 import "core:fmt"
 import "core:math/linalg"
 import "core:os"
+import "core:slice"
 import "core:testing"
 import gfx "moonhug:libs/gfx"
 import "moonhug:packages/engine"
@@ -489,5 +490,104 @@ test_skeleton_names_wrappers_and_refusals :: proc(t: ^testing.T) {
 		data.nodes[0].scale = {0.01, 0.02, 0.01}
 		_, message, sok := engine.gltf_skeleton(data)
 		testing.expect(t, !sok && message != "", "a scale above the bones that differs by axis is refused")
+	}
+}
+
+// A row an exporter sampled on every frame without it ever changing is not
+// kept that way: at the rest pose it is left out (kept with keep_rest_rows),
+// anywhere else it is one key. A clip of only such rows keeps its length.
+@(test)
+test_clip_rows_that_never_change :: proc(t: ^testing.T) {
+	data, ok := _open(t, "wrapped_arm_scaled.gltf")
+	if !ok do return
+	defer cgltf.free(data)
+	skel, _, _ := engine.gltf_skeleton(data)
+
+	// "Bend": the tip turns, the root slides and turns. Make the root's two
+	// rows constant by pointing every key at the first: the slide at rest,
+	// the turn at rest too.
+	an := &data.animations[0]
+	rows :: proc(clip: ^anim.AnimationClip, target: string, path: anim.Animation_Path) -> (count, keys: int) {
+		for &ch in clip.channels do if ch.target == target && ch.path == path {
+			count += 1
+			keys = len(ch.times)
+		}
+		return
+	}
+	before, bok := anim.animation_clip_from_gltf(data, an, &skel)
+	testing.expect(t, bok)
+	n, _ := rows(&before, "root", .Position)
+	testing.expect_value(t, n, 1) // it moves: kept
+
+	// The file's own buffers are edited in place: the root's position output
+	// gets its first key (the rest position) in every key.
+	for &ch in an.channels {
+		if ch.target_node != &data.nodes[2] do continue
+		out := ch.sampler.output
+		base := ([^]f32)(rawptr(uintptr(out.buffer_view.buffer.data) + uintptr(out.buffer_view.offset) + uintptr(out.offset)))
+		comps := ch.target_path == .rotation ? 4 : 3
+		for k in 1 ..< int(out.count) do for c in 0 ..< comps do base[k * comps + c] = base[c]
+	}
+	clip, cok := anim.animation_clip_from_gltf(data, an, &skel)
+	testing.expect(t, cok)
+	n, _ = rows(&clip, "root", .Position)
+	testing.expect_value(t, n, 0) // at rest for the whole clip: no row
+	n, _ = rows(&clip, "root", .Rotation)
+	testing.expect_value(t, n, 0)
+	n, _ = rows(&clip, "tip", .Rotation)
+	testing.expect_value(t, n, 1) // it turns: untouched
+	testing.expect(t, clip.length == before.length, "the clip keeps its length")
+
+	kept, kok := anim.animation_clip_from_gltf(data, an, &skel, keep_rest_rows = true)
+	testing.expect(t, kok)
+	keys: int
+	n, keys = rows(&kept, "root", .Position)
+	testing.expect(t, n == 1 && keys == 1, "keep_rest_rows keeps the row, as one key")
+}
+
+// Key reduction removes the keys a straight line or an arc stands for and
+// keeps the rest within the error.
+@(test)
+test_clip_key_reduction :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	context.allocator = context.temp_allocator
+	clip := anim.AnimationClip{length = 3}
+	clip.channels = make([dynamic]anim.Animation_Channel)
+	// A position on a line for 31 keys, then a corner, then a line again.
+	pos := anim.Animation_Channel{target = "a", path = .Position}
+	pos_values := make([dynamic][4]f32)
+	// A rotation turning steadily about z: every key is on the arc.
+	rot := anim.Animation_Channel{target = "a", path = .Rotation}
+	rot_values := make([dynamic][4]f32)
+	// A stepped row is left alone.
+	held := anim.Animation_Channel{target = "a", path = .Scale, step = true}
+	held_values := make([dynamic][4]f32)
+	for i in 0 ..= 60 {
+		time := f32(i) / 20
+		x := f32(i) if i <= 30 else f32(60 - i)
+		append(&pos.times, time)
+		append(&pos_values, [4]f32{x, 0.0002 * f32(i % 2), 0, 0}) // a jitter under the error
+		append(&rot.times, time)
+		append(&rot_values, engine.quat_from_euler_xyz(0, 0, f32(i) * 2))
+		append(&held.times, time)
+		append(&held_values, [4]f32{1, 1, 1, 0})
+	}
+	pos.values, rot.values, held.values = pos_values, rot_values, held_values
+	append(&clip.channels, pos, rot, held)
+	original := [2][dynamic][4]f32{slice.clone_to_dynamic(pos_values[:]), slice.clone_to_dynamic(rot_values[:])}
+	times := slice.clone(pos.times[:])
+
+	anim.animation_clip_reduce_keys(&clip, 0.001, 0.5, 0.001)
+	testing.expect_value(t, len(clip.channels[0].times), 3) // the two ends and the corner
+	testing.expect_value(t, clip.channels[0].times[1], f32(1.5))
+	testing.expect_value(t, len(clip.channels[1].times), 2) // one arc
+	testing.expect_value(t, len(clip.channels[2].times), 61) // stepped: untouched
+
+	// Every key that went is still where the reduced row puts it, within the error.
+	for time, i in times {
+		p := anim._animation_channel_sample(&clip.channels[0], time)
+		testing.expectf(t, anim.animation_values_near(.Position, p, original[0][i], 0.0011), "position at %v: %v, was %v", time, p, original[0][i])
+		r := anim._animation_channel_sample(&clip.channels[1], time)
+		testing.expectf(t, anim.animation_values_near(.Rotation, r, original[1][i], 0.51), "rotation at %v", time)
 	}
 }

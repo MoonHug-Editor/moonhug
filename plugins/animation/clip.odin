@@ -344,7 +344,15 @@ _clip_job_finish :: proc(job: ^engine.Asset_Job) {
 	_animation_clip_owned[ref] = true
 }
 
+// Counts animation_clip_unload calls. Whoever keeps something that points
+// into a cached clip beyond the frame (the Animation window's rows borrow
+// their target strings from it) keeps the count with it, and builds again
+// when the count has moved: an unload frees the clip, and its reload can
+// land at the same address with the same number of rows.
+animation_clip_unloads: u64
+
 animation_clip_unload :: proc(ref: engine.PPtr) {
+	animation_clip_unloads += 1
 	if clip, ok := &animation_clip_cache[ref]; ok {
 		_animation_clip_entry_free(ref, clip)
 		delete_key(&animation_clip_cache, ref)

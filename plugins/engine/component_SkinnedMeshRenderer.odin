@@ -57,6 +57,7 @@ SkinnedMeshRenderer :: struct {
     bound_part:  i32 `json:"-" inspect:"-"`,
     bound_root:  Transform_Handle `json:"-" inspect:"-"`, // the subtree it searched
     bound_ready: bool `json:"-" inspect:"-"`,
+    bound_unloads: u64 `json:"-" inspect:"-"`, // mesh_unload_count the mesh was taken at
     posed_frame: u64 `json:"-" inspect:"-"`, // gfx.frame_index the skinning last ran in
     // The skin matrices the posed buffer was built from. A frame whose palette
     // is equal keeps the buffer: an idle pose costs one palette build and
@@ -174,7 +175,9 @@ _skin_bind :: proc(smr: ^SkinnedMeshRenderer, mesh: ^Mesh, guid: Asset_GUID, par
     root := _skin_search_root(smr)
     // The search root counts as part of the binding: a renderer moved under
     // another parent looks for its skeleton there.
-    if smr.bound_ready && smr.bound_guid == guid && smr.bound_part == part && smr.bound_root == root {
+    // So does the mesh as loaded: the posed mesh draws with the loaded mesh's
+    // index buffer, which a reimport frees.
+    if smr.bound_ready && smr.bound_guid == guid && smr.bound_part == part && smr.bound_root == root && smr.bound_unloads == mesh_unload_count {
         return true
     }
     if smr.bound_ready do gfx.skinned_mesh_destroy(&smr.gpu)
@@ -182,6 +185,7 @@ _skin_bind :: proc(smr: ^SkinnedMeshRenderer, mesh: ^Mesh, guid: Asset_GUID, par
     clear(&smr.palette)
     smr.bound_ready = false
     smr.posed_ok = false
+    smr.posed_frame = max(u64) // posed again in this frame, into the new buffer
 
     smr.bound_skeleton = {}
     clear(&smr.bone_of_joint)
@@ -196,6 +200,7 @@ _skin_bind :: proc(smr: ^SkinnedMeshRenderer, mesh: ^Mesh, guid: Asset_GUID, par
     if smr.gpu.index_count == 0 do return false
 
     smr.bound_guid, smr.bound_part, smr.bound_root, smr.bound_ready = guid, part, root, true
+    smr.bound_unloads = mesh_unload_count
     return true
 }
 

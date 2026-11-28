@@ -274,6 +274,12 @@ mesh_import_scale :: proc(guid: Asset_GUID) -> f32 {
     return 1
 }
 
+// Counts mesh_unload calls. Whoever keeps something of a loaded mesh beyond
+// the frame (a SkinnedMeshRenderer draws with the mesh's index buffer) keeps
+// the count with it, and takes the mesh again when the count has moved: an
+// unload frees the mesh's buffers.
+mesh_unload_count: u64
+
 // The convex decomposition a reference names, when it names one.
 mesh_hull_set_of :: proc(ref: PPtr) -> (Mesh_Hull_Set, bool) {
     if ref.local_id == 0 do return {}, false
@@ -519,6 +525,7 @@ _mesh_geometry_free :: proc(g: ^Mesh_Geometry) {
 // Drops every cached part of the asset, and lets failed parts try again — this
 // is the call a re-import makes, and the new artifact deserves a fresh attempt.
 mesh_unload :: proc(guid: Asset_GUID) {
+    mesh_unload_count += 1
     skeleton_assets_unload(guid)
     delete_key(&_mesh_skeletons, guid)
     _mesh_parts_free(guid)

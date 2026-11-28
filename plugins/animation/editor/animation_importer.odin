@@ -70,13 +70,13 @@ bake_gltf_clip :: proc(data: ^cgltf.data, an: ^cgltf.animation, skel: ^engine.Gl
 	// the settings and everything the bake adds to the clip go there too, and
 	// nothing of it is freed by hand.
 	context.allocator = context.temp_allocator
-	clip, ok := anim.animation_clip_from_gltf(data, an, skel)
-	if !ok do return false
 	s: anim.Animation_Clip_Settings
 	if settings != nil {
 		engine._settings_overlay(any{&s, typeid_of(anim.Animation_Clip_Settings)}, settings)
 	}
 	anim.type_on_validate_Animation_Clip_Settings(&s)
+	clip, ok := anim.animation_clip_from_gltf(data, an, skel, s.keep_rest_rows)
+	if !ok do return false
 	anim.animation_clip_apply_settings(&clip, s)
 	return serialization.write_asset_to_path(
 		out_path, engine.get_guid_by_type_key(engine.TypeKey.AnimationClip), clip)

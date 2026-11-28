@@ -17,8 +17,11 @@ package animation
 //   do not add.
 // Each becomes worth adding the day the system behind it exists.
 
+import "core:math"
+import "core:math/linalg"
 import "core:slice"
 import "core:strings"
+import "moonhug:packages/engine"
 
 @(typ_guid={guid = "6b1f9d3a-7c42-4e85-b0a6-1d28e5f47c93", })
 Animation_Clip_Settings :: struct {
@@ -48,7 +51,28 @@ Animation_Clip_Settings :: struct {
 	// as the trim's are: the importer shifts them with the trim and drops the
 	// ones it cuts.
 	events: [dynamic]Animation_Clip_Event,
+
+	// A clip inside a model: keep the rows that hold a bone or an object at
+	// its rest pose for the whole clip. Off, the default, the import leaves
+	// them out, since the bone rests there anyway. On is for a clip that
+	// plays on an upper layer to HOLD bones at rest over what a lower layer
+	// does to them.
+	keep_rest_rows: bool,
+
+	// Remove a key when the keys beside it give the same value within the
+	// errors below. For a clip an exporter sampled on every frame. Only rows
+	// of position, rotation, scale and Euler with linear keys are reduced.
+	reduce_keys:    bool,
+	// How far a reduced row may be off: a position in units, a rotation in
+	// degrees (an Euler row per angle), a scale as a factor.
+	position_error: f32 `show_if:"reduce_keys=true" decor:min(0)`,
+	rotation_error: f32 `show_if:"reduce_keys=true" decor:min(0)`,
+	scale_error:    f32 `show_if:"reduce_keys=true" decor:min(0)`,
 }
+
+ANIMATION_REDUCE_POSITION_ERROR :: 0.001
+ANIMATION_REDUCE_ROTATION_ERROR :: 0.5
+ANIMATION_REDUCE_SCALE_ERROR :: 0.001
 
 // A named moment in a clip.
 Animation_Clip_Event :: struct {
@@ -58,6 +82,9 @@ Animation_Clip_Event :: struct {
 
 type_reset_Animation_Clip_Settings :: proc(p: ^Animation_Clip_Settings) {
 	p.frame_rate = ANIMATION_FRAME_RATE_DEFAULT
+	p.position_error = ANIMATION_REDUCE_POSITION_ERROR
+	p.rotation_error = ANIMATION_REDUCE_ROTATION_ERROR
+	p.scale_error = ANIMATION_REDUCE_SCALE_ERROR
 }
 
 // Frees the events, on the allocator the settings were read with.
@@ -70,6 +97,10 @@ type_cleanup_Animation_Clip_Settings :: proc(p: ^Animation_Clip_Settings) {
 // A zero frame rate (an entry from before the field, or typed) is the default.
 type_on_validate_Animation_Clip_Settings :: proc(p: ^Animation_Clip_Settings) {
 	if p.frame_rate <= 0 do p.frame_rate = ANIMATION_FRAME_RATE_DEFAULT
+	// A zero error is no value (an entry with no such field): the default.
+	if p.position_error <= 0 do p.position_error = ANIMATION_REDUCE_POSITION_ERROR
+	if p.rotation_error <= 0 do p.rotation_error = ANIMATION_REDUCE_ROTATION_ERROR
+	if p.scale_error <= 0 do p.scale_error = ANIMATION_REDUCE_SCALE_ERROR
 }
 
 // The sample time for a clip node: the driver's time, shifted by the clip's
@@ -95,6 +126,76 @@ animation_clip_apply_settings :: proc(clip: ^AnimationClip, s: Animation_Clip_Se
 	clip.cycle_offset = s.cycle_offset
 	_animation_clip_bake_events(clip, s)
 	_animation_clip_trim(clip, s.trim_start, s.trim_stop)
+	if s.reduce_keys do animation_clip_reduce_keys(clip, s.position_error, s.rotation_error, s.scale_error)
+}
+
+// Whether two values of a row are the same within `error`: a position in
+// units, a scale as a factor, an Euler row per angle in degrees, a rotation
+// by the angle between the two in degrees.
+animation_values_near :: proc(path: Animation_Path, a, b: [4]f32, error: f32) -> bool {
+	if path == .Rotation {
+		// From the distance between the two, the short way: an angle from
+		// their dot product loses everything under a few hundredths of a
+		// degree to rounding.
+		other := linalg.dot(a, b) < 0 ? -b : b
+		return math.to_degrees(4 * math.asin(min(linalg.length(a - other) * 0.5, 1))) <= error
+	}
+	return abs(a.x - b.x) <= error && abs(a.y - b.y) <= error && abs(a.z - b.z) <= error
+}
+
+// Removes the keys of `clip` that the keys beside them stand for: a key goes
+// when the line (a rotation: the arc) between the key kept before it and the
+// next key passes within the error of it and of every key removed since.
+// The first and the last key stay, so the clip's length and its ends do not
+// change. Only transform rows whose keys are all linear are touched: a row
+// with stepped keys or tangents is as its author made it.
+animation_clip_reduce_keys :: proc(clip: ^AnimationClip, position_error, rotation_error, scale_error: f32) {
+	for &ch in clip.channels {
+		if ch.component != "" || ch.step || len(ch.modes) > 0 || len(ch.tangents) > 0 do continue
+		values, is_float := &ch.values.([dynamic][4]f32)
+		if !is_float || len(ch.times) < 3 || len(values) != len(ch.times) do continue
+		error: f32
+		#partial switch ch.path {
+		case .Position: error = position_error
+		case .Rotation, .Euler: error = rotation_error
+		case .Scale: error = scale_error
+		case: continue
+		}
+		n := len(ch.times)
+		kept := 1 // keys 0 ..< kept are final, the last of them the anchor
+		anchor := 0
+		for next := 2; next < n; next += 1 {
+			// Can the keys between the anchor and `next` all go?
+			fits := true
+			for mid in anchor + 1 ..< next {
+				span := ch.times[next] - ch.times[anchor]
+				u := span > 0 ? (ch.times[mid] - ch.times[anchor]) / span : 0
+				at: [4]f32
+				if ch.path == .Rotation {
+					b := values[next]
+					if linalg.dot(values[anchor], b) < 0 do b = -b
+					at = engine.quat_from_native(linalg.quaternion_slerp(engine.quat_to_native(values[anchor]), engine.quat_to_native(b), u))
+				} else {
+					at = values[anchor] + (values[next] - values[anchor]) * u
+				}
+				if !animation_values_near(ch.path, at, values[mid], error) {
+					fits = false
+					break
+				}
+			}
+			if fits do continue
+			// No: the key before `next` stays and is the anchor from here.
+			anchor = next - 1
+			ch.times[kept] = ch.times[anchor]
+			values[kept] = values[anchor]
+			kept += 1
+		}
+		ch.times[kept] = ch.times[n - 1]
+		values[kept] = values[n - 1]
+		kept += 1
+		resize(&ch.times, kept)
+		resize(values, kept)
+	}
 }
 
 // The settings' events onto the clip: in the clip's own time once the trim
