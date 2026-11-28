@@ -9,7 +9,7 @@ This guide builds what the `animation_sample` ships: an imported character with 
 
 ## 1. Bring in the character
 
-Import a glTF model that has animations, such as the essentials plugin's `meshes/characters/UAL1_Standard.glb`. In the Project window the model expands to its parts and its clips. The clips play from the model as they are, with nothing to extract.
+Import a glTF model that has animations, such as the essentials plugin's `meshes/characters/UAL1_Standard.glb`. In the Project window the model expands to its parts and its clips. The clips play from the model as they are.
 
 Drag the model into the scene.
 

@@ -14,7 +14,7 @@ package animation_editor
 // plugins/engine/editor/mesh_editor, which lists parts and clips. A clip row drags as
 // (model guid, clip id), which a clip field turns back into the clip's own
 // guid (property_drawer_asset_guid.odin), so a clip is assigned straight from
-// the model without extracting anything.
+// the model.
 
 import "base:runtime"
 import cgltf "vendor:cgltf"

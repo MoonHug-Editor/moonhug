@@ -10,8 +10,8 @@ package animation
 //
 // Channels target transforms by NAME PATH relative to the Animation owner:
 // "" is the owner itself, "Body/Arm" walks children by name (the curve
-// binding paths). "Assets/Extract Assets" turns glTF animations into .anim
-// files whose paths mirror the glTF node hierarchy.
+// binding paths). A clip from a glTF animation has paths that mirror the
+// glTF node hierarchy.
 
 import "base:runtime"
 import "core:encoding/json"

@@ -28,16 +28,7 @@ white, lit — the fallback, not an error. A sprite or other quad without a
 material stays unlit, so 2D art is never shaded by accident. A new material
 starts as Lit.
 
-**Extract from glTF**: select a `.glb`/`.gltf` in the Project window →
-right-click → `Extract Textures & Material`. Embedded images are written as
-plain files next to the model (`<model>_<image>.png/jpg`) and one `.mat`
-per glTF material is created with its slots wired — albedo into `texture`,
-metal-rough/normal/ao/emissive into the pbr.glsl rows (built-in Lit with
-albedo only when that shader asset is missing). Everything extracted is an
-ordinary editable asset, not a read-only sub-asset of the model,
-and existing files are skipped so re-running never overwrites your edits.
-Materials come out in submesh order — assign them to
-`MeshRenderer.materials` in file order.
+**Materials of a glTF model**: a model's import makes each glTF material a material sub-asset of the model, with its maps wired into the Lit block, and a model dropped into a scene draws with them ([Meshes](Meshes.md#materials-and-images)). They are read-only. Duplicate one in the Project window to get an editable `.mat`.
 
 **SpriteRenderer** takes one material too: the material's
 shader, color (multiplied with the sprite color) and custom-shader
@@ -60,7 +51,7 @@ merge into one draw.
 
 `Material.lit` is the built-in Lit's surface, the metal/roughness model glTF uses, in the terms of the engine's Lit material: `metallic`, `smoothness` (1 minus roughness), a `metallic_roughness_map` in glTF's packing (green roughness, blue metallic), a `normal_map` with its `normal_scale`, an `occlusion_map` (red) with its `occlusion_strength`, an `emission_map` with its `emission_color` (brighter than 1 for HDR emission). Each map multiplies its factor, an unassigned map is white, and an unassigned normal map leaves the vertex normal. `uv_scale` and `uv_offset` place every map (uv times scale plus offset, glTF's `KHR_texture_transform`), and `uv_clamp` reads them clamped to their edges instead of repeating, so a decal smaller than the surface fills the rest with its edge pixels. Each map, the `texture` included, reads the first texture coordinate set so placed, or with its `_uv_set` field the mesh's second set as it is (glTF `TEXCOORD_1`, where a baked occlusion atlas usually sits beside a tiled first set). A material file without the block gets a dielectric of smoothness 0.5. Unlit and custom shaders ignore it.
 
-Diffuse is not divided by pi, so a light of intensity 1 on white albedo lights it to 1, as the earlier Lambert did, and scenes keep their brightness. A model's import and Assets/Extract Assets map a glTF material straight onto the block, its linear factors stored as sRGB colors like everything the inspector authors, the base color's `KHR_texture_transform` and clamped sampler onto `uv_scale`, `uv_offset` and `uv_clamp`, and `KHR_materials_transmission` onto a Transparent surface with a pane's refraction and an alpha of one minus the transmission factor, so fully transmissive glass keeps no diffuse body. `KHR_materials_variants` is not read: the primitives' own materials are the ones imported. Each map's `texCoord` picks its uv set (meshes carry two, a map on a later set is left out).
+Diffuse is not divided by pi, so a light of intensity 1 on white albedo lights it to 1, as the earlier Lambert did, and scenes keep their brightness. A model's import maps a glTF material straight onto the block, its linear factors stored as sRGB colors like everything the inspector authors, the base color's `KHR_texture_transform` and clamped sampler onto `uv_scale`, `uv_offset` and `uv_clamp`, and `KHR_materials_transmission` onto a Transparent surface with a pane's refraction and an alpha of one minus the transmission factor, so fully transmissive glass keeps no diffuse body. `KHR_materials_variants` is not read: the primitives' own materials are the ones imported. Each map's `texCoord` picks its uv set (meshes carry two, a map on a later set is left out).
 
 ### Alpha clipping
 

@@ -1,7 +1,7 @@
 package animation
 
 // glTF animation → AnimationClip conversion, used by the mesh importer's
-// clip bake and by the editor's "Assets/Extract Assets". Lives beside the
+// clip bake and by Duplicate of a model's clip. Lives beside the
 // clip format so it is testable without the editor.
 
 import cgltf "vendor:cgltf"

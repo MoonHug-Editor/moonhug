@@ -3,11 +3,10 @@ package engine
 // A glTF material as a Material: the built-in Lit, glTF's metal/roughness
 // model, its factors stored the way the material inspector authors them
 // (colors in sRGB, smoothness instead of roughness). The model's import
-// makes one per glTF material as a sub-asset of the model, and Assets >
-// Extract Assets writes one per glTF material as a file: both build it here.
-// `texture` gives the reference a map uses for a texture view, whatever the
-// caller keeps textures as (a sub-asset of the model, or a file), {} for none.
-// The images a file holds inside it are read here for both as well.
+// makes one per glTF material as a sub-asset of the model.
+// `texture` gives the reference a map uses for a texture view (a texture
+// sub-asset of the model, or a file beside it), {} for none.
+// The images a file holds inside it are read here as well.
 
 import "core:encoding/base64"
 import "core:strings"

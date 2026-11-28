@@ -672,7 +672,7 @@ _pv_draw_toolbar :: proc(clip: ^anim.AnimationClip, length: f32, read_only: bool
 	if read_only {
 		im.SameLine(0, 16)
 		im.TextDisabledUnformatted(icons.ICON_MD_LOCK + " Read-Only")
-		widgets.tooltip("A clip inside a model is read-only. Assets/Extract Assets makes an editable .anim")
+		widgets.tooltip("A clip inside a model is read-only. Duplicate it in the Project window to get an editable .anim")
 	}
 
 	// No Save button: the tab menu saves and discards the clip, File/Save

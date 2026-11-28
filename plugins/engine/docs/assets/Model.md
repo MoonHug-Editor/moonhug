@@ -1,12 +1,12 @@
 ---
 title: "Model"
-description: "A glTF model: its meshes as parts, its animation clips, its convex decompositions, and Extract Assets"
+description: "A glTF model: its meshes as parts, its materials and images, its skeleton, its animation clips and its convex decompositions"
 weight: 20
 tags: ["engine", "assets"]
 path: engine/assets
 ---
 
-A `.glb` or `.gltf` file. The importer bakes its meshes and lists them as parts a MeshFilter names. The animation plugin adds its clips, and the physics3d plugin its convex decompositions ([Meshes](../Meshes.md)).
+A `.glb` or `.gltf` file. The importer bakes its meshes and lists them as parts a MeshFilter names, with its materials, the images it holds and its skeleton. The animation plugin adds its clips, and the physics3d plugin its convex decompositions ([Meshes](../Meshes.md)).
 
 ## Import settings
 
@@ -26,6 +26,7 @@ Shown in the Project Inspector when the model is selected, and applied with Appl
 
 ## In the editor
 
-- In the Project window a model expands to its parts, clips and hull sets.
-- Dragging a model into the Scene window or the Hierarchy makes an object of its node hierarchy, with the default material, and dragging a part makes one object drawing it ([Asset drop](../attributes/AssetDrop.md)).
-- Assets, Extract Assets turns the selected model into ordinary editable assets next to it: its embedded images as image files, one `.mat` per glTF material with its maps wired into the Lit block, one clip per glTF animation with the animation plugin, and a `.scene` of its node hierarchy that uses them all. A file that already exists is skipped, so running it again keeps your edits.
+- In the Project window a model expands to its parts, clips, skeleton, materials, images and hull sets.
+- Dragging a model into the Scene window or the Hierarchy makes an object of its node hierarchy, drawn with the model's own materials, and dragging a part makes one object drawing it ([Asset drop](../attributes/AssetDrop.md)).
+- What the import makes is read-only. Edit, Duplicate on a clip, a material or an image writes an editable copy beside the model: a `.anim`, a `.mat`, a `.png` or `.jpg` ([Sub-assets](../../../../docs/core/SubAssets.md)).
+- To keep an edited setup of a model, drop it into a scene, point its slots at the copies and drag the object into the Project window to make a prefab.

@@ -5,8 +5,8 @@ package engine
 // - the WHOLE-MODEL artifact (<key>.bin): every node's world transform baked
 //   into one vertex blob — what a reference with no local id draws
 // - one PART artifact per glTF mesh (<key>_s<part id>.bin, artifact_sub_path):
-//   vertices left in node-local space, so a transform hierarchy (extracted
-//   scene, animation) positions them at draw time
+//   vertices left in node-local space, so a transform hierarchy (a dropped
+//   model, animation) positions them at draw time
 // - one CLIP artifact per glTF animation (<key>_s<clip id>.bin), baked by
 //   the animation package
 // - the SKELETON artifact of a model with a skin (<key>_s<skeleton id>.bin,

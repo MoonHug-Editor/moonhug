@@ -5,7 +5,7 @@ package animation_tests
 // model's artifact, named by the clip's stable id, and lists it in the
 // model's settings. The clip loader reads that file for {model guid, clip id},
 // and the catalog carries the identity so a build and an export resolve it
-// too. Nothing is extracted.
+// too.
 
 import "base:runtime"
 import "core:encoding/json"
@@ -484,8 +484,8 @@ test_missing_sub_files_do_not_reimport :: proc(t: ^testing.T) {
 	testing.expect_value(t, _reimport_count, 1)
 }
 
-// A model dropped into a scene is the object extraction writes as a scene,
-// on the model's sub-assets: its Skeleton, and an Animation component that
+// A model dropped into a scene is its node hierarchy on the model's
+// sub-assets: its Skeleton, and an Animation component that
 // plays the model's first clip. And a clip inside the model duplicates as a
 // .anim of its own with the clip's import settings in its .meta.
 @(test)

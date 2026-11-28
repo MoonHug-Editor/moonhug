@@ -132,7 +132,7 @@ test_model_materials_load_and_fill_the_renderer :: proc(t: ^testing.T) {
 	testing.expect(t, cgltf.load_buffers({}, data, path) == .success)
 
 	root := engine.transform_new("Model")
-	engine.scene_gltf_populate(data, root, model, nil)
+	engine.scene_gltf_populate(data, root, model)
 	quads, found := engine.transform_find(root, "Quads")
 	testing.expect(t, found, "the mesh node is an object")
 	if !found do return
@@ -140,12 +140,4 @@ test_model_materials_load_and_fill_the_renderer :: proc(t: ^testing.T) {
 	testing.expect(t, mr != nil, "it has a MeshRenderer")
 	if mr == nil do return
 	testing.expectf(t, len(mr.materials) == 2 && mr.materials[0] == painted && mr.materials[1] == red, "its slots are the model's materials in submesh order: %v", mr.materials)
-
-	// Materials given by the caller win: Extract Assets passes its files.
-	other := engine.transform_new("Extracted")
-	given := []engine.PPtr{{}, red}
-	engine.scene_gltf_populate(data, other, model, given)
-	q2, _ := engine.transform_find(other, "Quads")
-	_, mr2 := engine.transform_get_comp(q2, engine.MeshRenderer)
-	testing.expect(t, mr2 != nil && len(mr2.materials) == 2 && mr2.materials[0] == {} && mr2.materials[1] == red, "the caller's list fills the slots")
 }

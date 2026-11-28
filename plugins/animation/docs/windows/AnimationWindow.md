@@ -72,7 +72,7 @@ A vector row is joined, one channel whose lanes share key times, or split, one c
 ### Rotation rows
 
 - Recording and Add Property create Euler rows for a transform's rotation: angles in degrees, one lane per axis.
-- Convert to Euler in a Rotation row's context menu turns its quaternion keys into an Euler row with unwound angles, so an extracted clip can be edited per axis. Keys that interpolated become Linear, Step keys stay Step. The motion between keys changes from one arc to per-axis interpolation where keys turn on more than one axis.
+- Convert to Euler in a Rotation row's context menu turns its quaternion keys into an Euler row with unwound angles, so a clip that came from a model can be edited per axis. Keys that interpolated become Linear, Step keys stay Step. The motion between keys changes from one arc to per-axis interpolation where keys turn on more than one axis.
 
 ## Values in the rows
 
@@ -148,7 +148,7 @@ In the curve view every Free key of the plotted row shows its tangent handles: a
 
 ## Model clips
 
-A clip inside a model opens read-only: the window shows its keys and curves, previews, plays and scrubs it, and selects keys to show their values, but adds, moves and deletes nothing, and Record is off. The toolbar shows Read-Only and the clip list marks such clips. Assets, Extract Assets makes an editable `.anim`.
+A clip inside a model opens read-only: the window shows its keys and curves, previews, plays and scrubs it, and selects keys to show their values, but adds, moves and deletes nothing, and Record is off. The toolbar shows Read-Only and the clip list marks such clips. Edit, Duplicate on the clip in the Project window makes an editable `.anim`.
 
 A missing or unreadable `.anim` edits nothing either, but is not marked Read-Only: the sheet says the clip is missing.
 

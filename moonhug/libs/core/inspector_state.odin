@@ -124,8 +124,8 @@ inspector_take_pending_ping :: proc() -> (Transform_Handle, bool) {
 
 // Posts a cross-package "select this asset" request: reveal it AND make it the
 // Project window's active file, without the activation an open would do. Menu
-// actions that read `projectWindowData.selectedFile` — Extract Assets, Create
-// Scene Variant — act on it afterwards.
+// actions that read `projectWindowData.selectedFile`, such as Create Scene
+// Variant, act on it afterwards.
 inspector_request_select_asset :: proc(guid: Asset_GUID) {
     _inspector.pending_select_asset = guid
 }

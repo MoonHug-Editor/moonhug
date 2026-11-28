@@ -25,4 +25,4 @@ The MeshFilter names the mesh and the MeshRenderer draws it with its material.
 ## Behavior
 
 - The reference is the model's guid and the part's id, so it survives a reimport that keeps the part ([Meshes](../Meshes.md)).
-- Extracted scenes use parts, so animated node transforms move real geometry.
+- A model dropped into a scene uses parts, so animated node transforms move real geometry.

@@ -1,14 +1,13 @@
 package engine
 
-// glTF → .scene extraction, used by the editor's "Assets/Extract Assets"
-// (asset_extract_gltf.odin) — the Unity model-prefab analog: a scene asset
-// whose transform hierarchy mirrors the glTF nodes (names + local TRS), so
-// extracted AnimationClip target paths resolve. Each mesh-bearing node
-// carries MeshFilter (part = its glTF mesh, node-local artifact) +
-// MeshRenderer (that mesh's material order), so animated node transforms
-// move real geometry; the root carries the Animation component when a clip
-// guid is provided. Lives in the engine next to the mesh importer's cgltf
-// use so it's testable without the editor.
+// A glTF model as objects: a transform hierarchy that mirrors the glTF nodes
+// (names and local TRS), so the target paths of the model's clips resolve.
+// Each mesh node carries MeshFilter (its glTF mesh as a part, in node-local
+// space) and a renderer on the model's own materials in that mesh's material
+// order, so animated node transforms move real geometry. The editor builds a
+// model dropped into a scene, its thumbnail and its clip previews from this.
+// Lives in the engine next to the mesh importer's cgltf use so it is testable
+// without the editor.
 
 import cgltf "vendor:cgltf"
 import "core:fmt"
@@ -16,9 +15,9 @@ import "moonhug:libs/log"
 import "core:strings"
 
 // Transform name for a glTF node. Unnamed nodes get "node_<index>" so
-// sibling placeholders stay unique — animation channel paths
-// (animation_clip_from_gltf) and the extracted scene hierarchy
-// (scene_from_gltf) must produce IDENTICAL names or clips won't resolve.
+// sibling placeholders stay unique. Animation channel paths
+// (animation_clip_from_gltf) and the object hierarchy (scene_gltf_populate)
+// must produce IDENTICAL names or clips won't resolve.
 gltf_node_name :: proc(data: ^cgltf.data, node: ^cgltf.node) -> string {
 	if node.name != nil && len(string(node.name)) > 0 do return string(node.name)
 	return fmt.tprintf("node_%d", cgltf.node_index(data, node))
@@ -43,39 +42,10 @@ gltf_mesh_materials :: proc(mesh: ^cgltf.mesh, alloc := context.temp_allocator) 
 	return order
 }
 
-// Author a .scene at out_path: root named `name`, children mirroring the
-// glTF node tree, mesh-bearing nodes wired to their part of the model.
-// `materials` is indexed by glTF material index (data.materials order, an
-// empty reference stays white). Nil takes the model's own material
-// sub-assets. An empty mesh guid skips the mesh components.
-// `decorate_root` runs on the root before saving — the caller adds root
-// components the engine doesn't know (the editor's extraction wires the
-// animation package's Animation component this way). The scene is built in
-// a TEMPORARY active scene and torn down after saving — the caller's active
-// scene and selection are untouched.
-scene_from_gltf :: proc(data: ^cgltf.data, name: string, mesh_guid: Asset_GUID, materials: []PPtr, out_path: string, decorate_root: proc(root: Transform_Handle, user: rawptr) = nil, user: rawptr = nil) -> bool {
-	prev := sm_scene_get_active()
-	s := scene_new()
-	sm_scene_set_active(s)
-	// LIFO: unload (destroys the temp transforms, active → -1), then restore.
-	defer sm_scene_set_active(prev)
-	defer sm_scene_unload(s)
-
-	root := transform_new(name)
-	scene_set_root(s, root)
-
-	if decorate_root != nil do decorate_root(root, user)
-
-	scene_gltf_populate(data, root, mesh_guid, materials)
-	return scene_save(s, out_path)
-}
-
 // The model's node hierarchy as LIVE transforms under `parent`, in the active
 // scene and world, with MeshFilter and renderer components pointing at the
-// model's parts. The write-to-file path above and the editor's clip previews
-// and thumbnails (a posed model needs its skeleton) both build from this.
-// `materials` is indexed by glTF material index. Nil takes the model's own
-// material sub-assets, which its import makes (asset_importer_mesh.odin).
+// model's parts and its own material sub-assets, which its import makes
+// (asset_importer_mesh.odin). A slot of a model not imported yet stays empty.
 //
 // A model with a skin gets a Skeleton on `parent`, the model's root object,
 // and no object per bone (gltf_skeleton.odin says which nodes are bones).
@@ -87,20 +57,14 @@ scene_from_gltf :: proc(data: ^cgltf.data, name: string, mesh_guid: Asset_GUID, 
 // - A node that is not a bone but sits under one, a mesh held in a hand, is
 //   an object under `parent` with a BoneAttachment that follows the bone.
 // - An object's position takes the model's import scale, as vertices do.
-scene_gltf_populate :: proc(data: ^cgltf.data, parent: Transform_Handle, mesh_guid: Asset_GUID, materials: []PPtr) {
-	materials := materials
-	if materials == nil && mesh_guid != {} {
-		own := mesh_looks(mesh_guid).materials
-		list := make([]PPtr, len(own), context.temp_allocator)
-		for m, i in own do list[i] = PPtr{guid = mesh_guid, local_id = m.id}
-		materials = list
-	}
+scene_gltf_populate :: proc(data: ^cgltf.data, parent: Transform_Handle, mesh_guid: Asset_GUID) {
 	build := _Gltf_Build{
-		data           = data,
-		mesh_guid      = mesh_guid,
-		materials      = materials,
-		parent         = parent,
+		data      = data,
+		mesh_guid = mesh_guid,
+		parent    = parent,
 	}
+	// The model's materials, by glTF material index.
+	if mesh_guid != {} do build.materials = mesh_looks(mesh_guid).materials
 	message: string
 	ok: bool
 	scale, strip := mesh_import_options(mesh_guid)
@@ -129,13 +93,13 @@ scene_gltf_populate :: proc(data: ^cgltf.data, parent: Transform_Handle, mesh_gu
 
 @(private = "file")
 _Gltf_Build :: struct {
-	data:           ^cgltf.data,
-	mesh_guid:      Asset_GUID,
-	materials:      []PPtr,
+	data:      ^cgltf.data,
+	mesh_guid: Asset_GUID,
+	materials: []Mesh_Part,
 	// The model's root object: it carries the Skeleton, and objects that
 	// follow a bone hang under it.
-	parent:         Transform_Handle,
-	skel:           Gltf_Skeleton,
+	parent:    Transform_Handle,
+	skel:      Gltf_Skeleton,
 }
 
 // One object per glTF node that is no bone and not folded away, recursing
@@ -208,7 +172,7 @@ _scene_gltf_attach :: proc(tH: Transform_Handle, bone: string, offset: Transform
 // The mesh components of a node that draws a mesh, on `tH`.
 @(private = "file")
 _scene_gltf_add_mesh :: proc(build: ^_Gltf_Build, node: ^cgltf.node, tH: Transform_Handle) {
-	data, mesh_guid, material_refs := build.data, build.mesh_guid, build.materials
+	data, mesh_guid := build.data, build.mesh_guid
 
 	if node.mesh != nil && mesh_guid != {} {
 		_, mf_raw := transform_add_comp(tH, .MeshFilter)
@@ -230,7 +194,7 @@ _scene_gltf_add_mesh :: proc(build: ^_Gltf_Build, node: ^cgltf.node, tH: Transfo
 			r: PPtr
 			if m != nil {
 				mi := int(cgltf.material_index(data, m))
-				if mi < len(material_refs) do r = material_refs[mi]
+				if mi < len(build.materials) do r = PPtr{guid = mesh_guid, local_id = build.materials[mi].id}
 			}
 			append(&materials, r)
 		}

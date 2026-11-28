@@ -5,7 +5,7 @@ package importers
 // - the WHOLE-MODEL artifact (<key>.bin): every node's world transform baked
 //   into one vertex blob — what a reference with no local id draws;
 // - one PART artifact per glTF mesh (<key>_s<part id>.bin): vertices left in
-//   node-local space, so a transform hierarchy (extracted scene, animation)
+//   node-local space, so a transform hierarchy (a dropped model, animation)
 //   positions them at draw time. A mesh with no triangles gets an empty one,
 //   since every listed sub-asset has a file (the export fails on a referenced
 //   id without one);
@@ -76,7 +76,7 @@ _import_mesh :: proc(source_path: string, artifact_path: string, settings: rawpt
         world := transmute(matrix[4, 4]f32)world_flat // cgltf is column-major, same as Odin
 
         // One skin per artifact. A file with several skinned characters is a
-        // scene, not a mesh — extract it and each character gets its own.
+        // scene, not a mesh: split it and each character gets its own.
         if node.skin != nil do _mesh_take_skin(&whole, data, &skel, node.skin)
         if !_mesh_append_mesh(&whole, node.mesh, world, scale, source_path, node.skin) do return false
     }
@@ -154,8 +154,8 @@ _import_mesh :: proc(source_path: string, artifact_path: string, settings: rawpt
         }
     }
 
-    // Each glTF material as a material sub-asset, built as Extract Assets
-    // builds its files (engine.gltf_material). A map on an image the file
+    // Each glTF material as a material sub-asset (engine.gltf_material). A
+    // map on an image the file
     // holds names that texture with no guid: the model's own, as a scene
     // file's records name each other. A map on an image the file names by
     // path uses that file beside the model.

@@ -5,7 +5,7 @@ package animation_editor
 // A clip needs no format conversion — the source is already the runtime shape —
 // so this exists for its SETTINGS. Making the clip importer-backed is what puts
 // wrap, frame rate, cycle offset and the trim range in the .meta instead of the
-// file, which is what lets extraction rewrite a clip without losing them.
+// file: a clip inside a model keeps them in the model's .meta the same way.
 //
 // The artifact is the source with the settings baked in, so the runtime reads
 // one file and never opens a meta.
@@ -39,23 +39,14 @@ animation_importers_init :: proc() {
 	if done do return
 	done = true
 	// The mesh importer hands every glTF animation here, so a model's clips
-	// bake to its own artifacts and need no extraction to be played.
+	// bake to its own artifacts and play from the model.
 	importers.gltf_clip_baker = bake_gltf_clip
-	importers.gltf_clip_extractor = {write = _extract_gltf_clip, decorate = _play_extracted_clip}
+	importers.gltf_clip_player = _play_model_clip
 }
 
-// One glTF animation as a standalone .anim, for extraction: the curves only.
-// Its settings live in the .meta beside it, like any .anim.
+// An Animation component playing `clip` on the root object of a dropped model.
 @(private = "file")
-_extract_gltf_clip :: proc(data: ^cgltf.data, an: ^cgltf.animation, out_path: string) -> bool {
-	clip, ok := anim.animation_clip_from_gltf(data, an)
-	if !ok do return false
-	return serialization.write_asset_to_path(out_path, engine.get_guid_by_type_key(engine.TypeKey.AnimationClip), clip)
-}
-
-// An Animation component playing `clip` on the root of the extracted scene.
-@(private = "file")
-_play_extracted_clip :: proc(root: engine.Transform_Handle, clip: engine.PPtr) {
+_play_model_clip :: proc(root: engine.Transform_Handle, clip: engine.PPtr) {
 	_, a_raw := engine.transform_add_comp(root, .Animation)
 	(cast(^anim.Animation)a_raw).clip = clip
 }

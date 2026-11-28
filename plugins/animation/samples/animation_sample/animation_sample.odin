@@ -8,8 +8,8 @@ package animation_sample
 // over walk and run plus Idle, Jump and Death, playing the model's own clips.
 // animation_demo.odin plays those states by name and drives the blend.
 //
-// The scene holds the model's node hierarchy, as the engine's scene_from_gltf
-// writes it, wrapped in a camera, a light and a floor.
+// The scene holds the model's node hierarchy, as the engine's
+// scene_gltf_populate builds it, wrapped in a camera, a light and a floor.
 //
 // The sequencer and TimelineAnimator samples are the sibling timeline_sample
 // package.

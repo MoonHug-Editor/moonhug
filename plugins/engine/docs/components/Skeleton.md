@@ -16,7 +16,7 @@ Character          Animation, Skeleton asset Character.glb Skeleton (65 bones: r
 └── Sword          MeshFilter, MeshRenderer, BoneAttachment bone hand_r
 ```
 
-A model with a skin builds this tree when it is dropped into a scene or extracted. The Skeleton is on the model's root object, whatever nodes the file has. Its joints, and the nodes between two joints, are the bones: the import keeps them as the model's skeleton, a sub-asset listed under the model in the Project window ([Skinned models](../Meshes.md#skinned-models)). A node that is not a joint but hung under one, the sword, is an object with a [BoneAttachment](BoneAttachment.md).
+A model with a skin builds this tree when it is dropped into a scene. The Skeleton is on the model's root object, whatever nodes the file has. Its joints, and the nodes between two joints, are the bones: the import keeps them as the model's skeleton, a sub-asset listed under the model in the Project window ([Skinned models](../Meshes.md#skinned-models)). A node that is not a joint but hung under one, the sword, is an object with a [BoneAttachment](BoneAttachment.md).
 
 ## Properties
 

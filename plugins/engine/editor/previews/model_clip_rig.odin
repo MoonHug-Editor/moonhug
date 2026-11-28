@@ -32,7 +32,7 @@ model_clip_rig_build :: proc(path: string, owner: engine.Asset_GUID, clip_id: en
 	defer cgltf.free(data)
 
 	rig.root = engine.transform_new(filepath.stem(path), parent)
-	engine.scene_gltf_populate(data, rig.root, owner, nil)
+	engine.scene_gltf_populate(data, rig.root, owner)
 	rig.clip = clip
 	rig.length = 1
 	if length, sok := subassets.clip_sampler(rig.root, clip, 0); sok && length > 0 do rig.length = length

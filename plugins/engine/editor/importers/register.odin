@@ -17,18 +17,11 @@ import asset_pipeline "moonhug:editor/assets"
 Gltf_Clip_Baker :: proc(data: ^cgltf.data, an: ^cgltf.animation, skel: ^engine.Gltf_Skeleton, settings: json.Value, out_path: string) -> bool
 gltf_clip_baker: Gltf_Clip_Baker
 
-// What the editor's glTF extraction ("Assets/Extract Assets") writes for
-// animations. Installed with the baker, by the animation package. nil procs =
-// extraction writes no clips.
-// - `write`: one glTF animation of `data` as a clip asset at `out_path`.
-//   false when the animation has no usable channels or the write failed.
-// - `decorate`: puts the component that plays `clip` on `root`, the root of
-//   the scene extraction writes.
-Gltf_Clip_Extractor :: struct {
-	write:    proc(data: ^cgltf.data, an: ^cgltf.animation, out_path: string) -> bool,
-	decorate: proc(root: engine.Transform_Handle, clip: engine.PPtr),
-}
-gltf_clip_extractor: Gltf_Clip_Extractor
+// Puts the component that plays `clip` on `root`, the root object of a model
+// dropped into a scene. Installed with the baker, by the animation package.
+// nil = a dropped model gets no component that plays its clips.
+Gltf_Clip_Player :: proc(root: engine.Transform_Handle, clip: engine.PPtr)
+gltf_clip_player: Gltf_Clip_Player
 
 _TEXTURE_EXTS := []string{".png", ".jpg", ".jpeg", ".bmp", ".hdr"} // .hdr decodes to a linear float texture
 _MESH_EXTS    := []string{".glb", ".gltf"}

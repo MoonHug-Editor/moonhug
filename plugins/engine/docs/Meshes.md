@@ -35,8 +35,8 @@ glTF mesh:
   primitives BAKED (node world transforms applied) into one vertex blob.
 - **Parts** (`MeshFilter.part == N` = glTF mesh N−1): that mesh's primitives
   in NODE-LOCAL space — the transform hierarchy positions them at draw time,
-  so animated node transforms move real geometry. "Extract Assets" writes a
-  .scene wiring mesh nodes to their parts.
+  so animated node transforms move real geometry. A model dropped into a
+  scene has its mesh nodes on their parts.
 
 Each part and clip has an id, its sub-asset id, kept in the model's import settings:
 
@@ -68,12 +68,12 @@ part):
 
 ## Materials and images
 
-A model's import makes each glTF material a [Material](Materials.md) sub-asset of the model, built as Assets > Extract Assets builds its `.mat` files (`engine.gltf_material`), and each image the file holds inside it (in a buffer, or as a data URI) a texture sub-asset. The Project window lists them under the model after its skeleton, an unnamed material as `material_<index>` and an unnamed image as `image_<index>`.
+A model's import makes each glTF material a [Material](Materials.md) sub-asset of the model (`engine.gltf_material`), and each image the file holds inside it (in a buffer, or as a data URI) a texture sub-asset. The Project window lists them under the model after its skeleton, an unnamed material as `material_<index>` and an unnamed image as `image_<index>`.
 
 - a material's map on an image the file holds names the model's image sub-asset. A map on an image the file names by path names that file beside the model, as an asset of its own
 - their ids come from `next_id` and match by name across reimports, as parts do (`MeshSettings.materials`, `MeshSettings.textures`)
-- the objects a drop or Extract Assets builds take the model's materials in their renderers' slots, one per submesh, unless the caller passes its own list (extraction passes its `.mat` files)
-- they are read-only. To change one, Duplicate it into a `.mat` file (an image into a `.png` or `.jpg`) and point the slot at the copy, or Extract Assets
+- the objects a drop builds take the model's materials in their renderers' slots, one per submesh
+- they are read-only. To change one, Duplicate it into a `.mat` file (an image into a `.png` or `.jpg`) and point the slot at the copy. A prefab made of the dropped model keeps the changed slots for every instance
 - an image of the model loads as a texture with the default texture settings
 - `textured_quads.gltf` (tests/fixtures/meshes) is the test model: two materials, an image in a buffer view, one as a data URI, one by path
 

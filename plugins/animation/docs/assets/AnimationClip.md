@@ -5,7 +5,7 @@ weight: 10
 tags: ["animation", "assets"]
 ---
 
-A clip is keyframed animation: channels that move transforms and component fields over time. It is a `.anim` file, or a clip inside a glTF model that plays without being extracted. Both are imported assets: their settings live in the `.meta` and are baked into the artifact the runtime loads.
+A clip is keyframed animation: channels that move transforms and component fields over time. It is a `.anim` file, or a clip inside a glTF model, which plays from the model. Both are imported assets: their settings live in the `.meta` and are baked into the artifact the runtime loads.
 
 ## Example
 
@@ -27,7 +27,7 @@ Shown in the Project Inspector when the clip is selected, applied with Apply.
 | `position_error`, `rotation_error`, `scale_error` | 0.001, 0.5, 0.001 | With `reduce_keys`: how far a reduced row may be off. A position in units, a rotation in degrees (an Euler row per angle), a scale as a factor. |
 | `events` | none | Named moments, each a time in source seconds and a name. Playback crossing one tells the components of the playing object ([Animation events](../concepts/Events.md)). |
 
-The settings live in the `.meta` rather than the `.anim` because a clip extracted from a model is a generated file: extracting again rewrites it, and the settings have to survive that. A `.anim` holds only `length` and `channels`.
+The settings live in the `.meta` rather than the `.anim`, as a clip inside a model keeps them in the model's `.meta`. A `.anim` holds only `length` and `channels`.
 
 ## Artifact
 
@@ -64,7 +64,7 @@ On the 43 clips of the essentials character, sampled at 30 keys a second by its 
 - Selecting a clip under a model shows the model's import settings and, below them, that clip's own settings. They live in the clip's entry in the model's `.meta` and bake on Apply.
 - The Preview pane poses the model's skeleton with the clip, playing or scrubbed by a slider. The project grid shows each clip at its midpoint.
 - A clip that disappears from the model, renamed in the modelling tool for instance, stays in the list as an orphan so references to it keep resolving. Its section offers to remap it onto one of the model's current clips, which then takes over its references.
-- A model clip is read-only. Assets, Extract Assets writes an editable `.anim` copy.
+- A model clip is read-only. Edit, Duplicate on it in the Project window writes an editable `.anim` copy, with the clip's settings in its `.meta`.
 - What lands in the repository is the model and a few lines of its `.meta`. The curve data stays in `library/` and is rebuilt from the model on any machine.
 - An export ships only the clips something references. A model under a `resources` folder ships every clip.
 

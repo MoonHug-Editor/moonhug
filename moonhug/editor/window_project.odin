@@ -368,7 +368,7 @@ _project_go_up :: proc() {
 //
 // A .anim is NOT here: it is importer-backed, so it routes to the import
 // settings panel below and its wrap, frame rate, cycle offset and trim are
-// edited there — in the .meta, which survives re-extracting the model.
+// edited there, in the .meta.
 _is_inspector_asset :: proc(path: string) -> bool {
     if strings.has_suffix(path, ".asset") || strings.has_suffix(path, ".mat") do return true
     // The file of an @(asset) type no importer reads: its document.

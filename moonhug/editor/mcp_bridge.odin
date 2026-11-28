@@ -480,7 +480,7 @@ mcp_tool_open_scene :: proc(id: i64, params: json.Object) -> (string, Mcp_Error)
 }
 
 @(mcp_tool={
-	description="Ping an asset in the Project window — reveal its folder and flash it, the same as clicking a scene title or a Ref field value. Navigating the Project window also renders thumbnails for the revealed folder. Pass select to also make it the active file, which is what Assets menu actions like Extract Assets act on.",
+	description="Ping an asset in the Project window — reveal its folder and flash it, the same as clicking a scene title or a Ref field value. Navigating the Project window also renders thumbnails for the revealed folder. Pass select to also make it the active file, which is what Assets menu actions like Create Scene Variant act on.",
 	param_path="string:Asset path relative to the project root",
 	param_select="boolean:Also select it, so Assets menu actions target it",
 	param_sub_id="integer:With select: the sub-asset of the file to select, by its local id (a sprite slice, a material a scene file holds)",

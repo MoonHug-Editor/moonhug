@@ -234,7 +234,7 @@ test_scene_from_a_skinned_model_names_its_skeleton :: proc(t: ^testing.T) {
 	testing.expect(t, cgltf.load_buffers({}, data, path) == .success)
 
 	root := engine.transform_new("Character")
-	engine.scene_gltf_populate(data, root, model, nil)
+	engine.scene_gltf_populate(data, root, model)
 
 	_, armature := engine.transform_find_in_children(root, "Armature")
 	testing.expect(t, !armature, "the node above the bones, with nothing else under it, is no object")

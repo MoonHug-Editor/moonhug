@@ -142,10 +142,11 @@ test_animation_clip_from_gltf :: proc(t: ^testing.T) {
 		"rotation quat should unpack xyzw")
 }
 
-// Scene extraction: the .scene mirrors the glTF node hierarchy and the root
-// carries the wired MeshFilter/MeshRenderer/Animation references.
+// A model built as objects and saved as a scene, as a dropped model made a
+// prefab is: the .scene mirrors the glTF node hierarchy, the mesh node names
+// its part, and the root carries the Animation.
 @(test)
-test_scene_from_gltf :: proc(t: ^testing.T) {
+test_scene_gltf_populate_saves_as_a_scene :: proc(t: ^testing.T) {
 	tc := new(common.TestCtx)
 	defer free(tc)
 	common.setup(tc)
@@ -163,21 +164,26 @@ test_scene_from_gltf :: proc(t: ^testing.T) {
 	mesh_guid := engine.Asset_GUID(mesh_id)
 	clip_guid := engine.PPtr{guid = engine.Asset_GUID(clip_id)}
 
-	out :: "moonhug/tests/fixtures/_test_extracted_model.scene"
+	out :: "moonhug/tests/fixtures/_test_model_objects.scene"
 	defer os.remove(out)
-	// The same decorate_root wiring the editor's extraction uses: the engine
-	// authors the scene, the package puts the Animation component on the root.
-	add_animation := proc(root: engine.Transform_Handle, user: rawptr) {
-		_, a_raw := engine.transform_add_comp(root, .Animation)
-		a := cast(^anim.Animation)a_raw
-		a.clip = (cast(^engine.PPtr)user)^
+	// The engine builds the objects, the package puts the Animation component
+	// on the root, as a drop does.
+	{
+		built := engine.scene_new()
+		engine.sm_scene_set_active(built)
+		defer engine.sm_scene_unload(built)
+		built_root := engine.transform_new("AnimatedCube")
+		engine.scene_set_root(built, built_root)
+		_, a_raw := engine.transform_add_comp(built_root, .Animation)
+		(cast(^anim.Animation)a_raw).clip = clip_guid
+		engine.scene_gltf_populate(data, built_root, mesh_guid)
+		ok := engine.scene_save(built, out)
+		testing.expect(t, ok, "the built scene should save")
+		if !ok do return
 	}
-	ok := engine.scene_from_gltf(data, "AnimatedCube", mesh_guid, {}, out, add_animation, &clip_guid)
-	testing.expect(t, ok, "scene_from_gltf should save")
-	if !ok do return
 
 	s := engine.scene_load(out)
-	testing.expect(t, s != nil, "extracted scene should load")
+	testing.expect(t, s != nil, "the saved scene should load")
 	if s == nil do return
 
 	w := engine.ctx_world()

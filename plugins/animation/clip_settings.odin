@@ -1,9 +1,9 @@
 package animation
 
 // Import settings for a clip (plugins/animation/docs/assets/AnimationClip.md). These live in the
-// asset's .meta, never in the .anim itself, because a clip extracted from a
-// model is a GENERATED file: re-extracting rewrites it, and anything authored
-// must survive that. The meta is a separate file, so it does.
+// asset's .meta, never in the .anim itself: a .anim holds the curves alone,
+// the same split a clip inside a model has, whose settings are in the
+// model's .meta. Duplicate of a model's clip writes both files that way.
 //
 // The importer bakes these into the artifact, so the runtime reads a clip that
 // already has them and never opens a meta.

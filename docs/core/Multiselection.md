@@ -45,7 +45,7 @@ The project status line shows the count.
   object's pivot or the selection center (Pivot/Center overlay toggle)
 - **F** frames the selection (bounds union)
 - Single-target actions use the active item: rename, Create Empty
-  Child/Parent, project open/rename/Extract/Scene Variant, drag-drop payloads
+  Child/Parent, project open/rename/Scene Variant, drag-drop payloads
 
 ## Multiedit
 

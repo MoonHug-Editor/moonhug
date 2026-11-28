@@ -364,7 +364,7 @@ test_scene_from_a_wrapped_model :: proc(t: ^testing.T) {
 	defer common.teardown(tc)
 
 	root := engine.transform_new("Character")
-	engine.scene_gltf_populate(data, root, {}, nil)
+	engine.scene_gltf_populate(data, root, {})
 
 	s := engine.skeleton_of(root)
 	if !testing.expect(t, s != nil, "the Skeleton is on the model's root object") do return
@@ -476,7 +476,7 @@ test_skeleton_names_wrappers_and_refusals :: proc(t: ^testing.T) {
 		// root.
 		data.nodes[1].skin = nil
 		root := engine.transform_new("Kept")
-		engine.scene_gltf_populate(data, root, {}, nil)
+		engine.scene_gltf_populate(data, root, {})
 		armature, kept := engine.transform_find(root, "Armature")
 		testing.expect(t, kept, "a node above the bones with a plain mesh under it stays an object")
 		_, body := engine.transform_find(root, "Armature/Body")
