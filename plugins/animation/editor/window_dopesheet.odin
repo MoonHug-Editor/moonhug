@@ -102,7 +102,7 @@ _pv_sheet_dopesheet :: proc(doc: ^inspector.Asset_Doc, clip: ^anim.AnimationClip
 		ry := rows_y + f32(i) * _ANIM_ROW_H
 		ky := ry + _ANIM_ROW_H * 0.5
 		if r.kind == .Object {
-			im.DrawList_AddRectFilled(dl, im.Vec2{x0, ry}, im.Vec2{x1, ry + _ANIM_ROW_H}, im.GetColorU32(.FrameBg, 0.6))
+			im.DrawList_AddRectFilled(dl, im.Vec2{x0, ry}, im.Vec2{x1, ry + _ANIM_ROW_H}, _pv_obj_band_col())
 		} else if i % 2 == 1 {
 			im.DrawList_AddRectFilled(dl, im.Vec2{x0, ry}, im.Vec2{x1, ry + _ANIM_ROW_H}, im.GetColorU32(.FrameBg, 0.25))
 		}

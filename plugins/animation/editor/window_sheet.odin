@@ -202,17 +202,27 @@ _pv_draw_sheet :: proc(doc: ^inspector.Asset_Doc, clip: ^anim.AnimationClip, cli
 	if row_at >= nrows do row_at = -1
 
 	// A press on an Object row's arrow (or the indent left of it) collapses or
-	// expands it, in both modes. This frame keeps the rows it built, the next
+	// expands it, in both modes. An Alt press does the same to every object
+	// and bone under it. This frame keeps the rows it built, the next
 	// frame shows the change. A click on its name pings the transform in the
 	// hierarchy, a double-click selects it (the first click of the pair pings).
 	root_name := _pv_root_name()
 	if row_at >= 0 && rows[row_at].kind == .Object && mp.x < left_x1 {
 		r := rows[row_at]
-		name_x := _pv_obj_name_x(origin.x, _pv_row_indent(r))
-		if im.IsItemActivated() && mp.x < name_x do _pv_collapse_toggle(r.target)
+		name_x := _pv_row_label_x(origin.x, r)
+		if im.IsItemActivated() && mp.x < name_x {
+			// With Alt, the whole subtree: every object and bone under this
+			// one takes the state this one gets, as in the Hierarchy.
+			if im.GetIO().KeyAlt {
+				_pv_collapse_set_deep(rows, row_at, !_av.collapsed[r.target])
+			} else {
+				_pv_collapse_toggle(r.target)
+			}
+		}
 		if !(_av.path_edit && _av.path_target == r.target) {
 			full := r.target == "" ? root_name : r.target
 			tH, ok := anim._animation_resolve_target(_pv.owner, r.target)
+			if bone, is_bone := _pv_bone_label(r.target); is_bone do full = bone
 			if ok {
 				widgets.tooltip_unchecked(fmt.ctprintf("%s\nClick: ping\nDouble-click: select", full))
 				if mp.x >= name_x {
@@ -242,11 +252,11 @@ _pv_draw_sheet :: proc(doc: ^inspector.Asset_Doc, clip: ^anim.AnimationClip, cli
 	for r, i in rows {
 		ry := rows_y + f32(i) * _ANIM_ROW_H
 		if r.kind == .Object {
-			im.DrawList_AddRectFilled(dl, im.Vec2{origin.x, ry}, im.Vec2{left_x1, ry + _ANIM_ROW_H}, im.GetColorU32(.FrameBg, 0.6))
-			name_x := _pv_obj_name_x(origin.x, _pv_row_indent(r))
+			im.DrawList_AddRectFilled(dl, im.Vec2{origin.x, ry}, im.Vec2{left_x1, ry + _ANIM_ROW_H}, _pv_obj_band_col())
+			name_x := _pv_row_label_x(origin.x, r)
 			_pv_draw_collapse_arrow(dl, im.Vec2{name_x - 4 - _ANIM_ARROW_W * 0.5, ry + _ANIM_ROW_H * 0.5}, !_av.collapsed[r.target])
 			if _av.path_edit && _av.path_target == r.target do continue // the path field covers the name
-			_pv_draw_obj_label(dl, r.target, root_name, name_x, ry, left_x1 - 4)
+			_pv_draw_obj_label(dl, clip, r, root_name, origin.x, ry, left_x1 - 4)
 			continue
 		}
 		ch := &clip.channels[r.ch]
@@ -257,7 +267,10 @@ _pv_draw_sheet :: proc(doc: ^inspector.Asset_Doc, clip: ^anim.AnimationClip, cli
 			}
 			lane_names := [4]cstring{"x", "y", "z", "w"}
 			comp_cols := _ANIM_COMP_COLS
+			// The thin weight, as on a property row: only an Object row is a header.
+			im.PushFontFloat(widgets.font_rows, 0)
 			im.DrawList_AddText(dl, im.Vec2{_pv_row_label_x(origin.x, r), ry + 3}, im.GetColorU32ImVec4(comp_cols[r.lane]), lane_names[r.lane])
+			im.PopFont()
 			continue
 		}
 		// A split row is selected when any of its lane channels is.
@@ -271,6 +284,7 @@ _pv_draw_sheet :: proc(doc: ^inspector.Asset_Doc, clip: ^anim.AnimationClip, cli
 			im.DrawList_AddRectFilled(dl, im.Vec2{origin.x, ry}, im.Vec2{left_x1, ry + _ANIM_ROW_H}, im.GetColorU32(.FrameBg, 0.25))
 		}
 		label_x := _pv_row_label_x(origin.x, r)
+		_pv_draw_glyph(dl, sheet_glyph_icon(sheet_row_glyph(clip, r)), label_x, ry, im.GetColorU32(.Text, 0.75))
 		if anim.animation_channel_mask_width(ch) >= 2 {
 			open := _av.expanded[sheet_channel_key(ch, context.temp_allocator)]
 			_pv_draw_collapse_arrow(dl, im.Vec2{label_x - 4 - _ANIM_ARROW_W * 0.5, ry + _ANIM_ROW_H * 0.5}, open)
@@ -279,7 +293,11 @@ _pv_draw_sheet :: proc(doc: ^inspector.Asset_Doc, clip: ^anim.AnimationClip, cli
 		col := resolved ? im.GetColorU32(.Text) : im.GetColorU32ImVec4(_ANIM_WARN_COL)
 		name_x1 := left_x1 - _pv_row_values_w(ch) - 8
 		im.DrawList_PushClipRect(dl, im.Vec2{origin.x, ry}, im.Vec2{max(name_x1, origin.x), ry + _ANIM_ROW_H}, true)
-		im.DrawList_AddText(dl, im.Vec2{label_x, ry + 3}, col, label)
+		// A property's label is in the editor's thin weight and an Object row's
+		// name in the medium one, so the two differ at a glance.
+		im.PushFontFloat(widgets.font_rows, 0)
+		im.DrawList_AddText(dl, im.Vec2{_pv_row_text_x(origin.x, r), ry + 3}, col, label)
+		im.PopFont()
 		im.DrawList_PopClipRect(dl)
 	}
 	im.DrawList_PopClipRect(dl)
@@ -499,4 +517,23 @@ _pv_draw_sheet :: proc(doc: ^inspector.Asset_Doc, clip: ^anim.AnimationClip, cli
 	if widgets.splitter("##anim_split", true, &left_w, &canvas_w, _ANIM_MIN_LEFT_W, _ANIM_MIN_CANVAS_W) {
 		_av.left_w = left_w
 	}
+}
+
+// The tooltip head of a bone target's Object row: the path of the object that
+// carries the skeleton, the bone chain from the top bone down, and a line
+// naming that object. False for a target that is no bone.
+@(private = "file")
+_pv_bone_label :: proc(target: string) -> (label: string, ok: bool) {
+	t := anim.animation_target_resolve(_pv.owner, target) or_return
+	if t.bone < 0 do return "", false
+	bones := engine.skeleton_bones(engine.skeleton_of(t.object))
+	chain := make([dynamic]string, context.temp_allocator)
+	for b := t.bone; b >= 0; b = bones[b].parent do append(&chain, bones[b].name)
+	slice.reverse(chain[:])
+	joined := strings.join(chain[:], " / ", context.temp_allocator)
+	parent, _, _ := sheet_target_split(target)
+	owner_name := _pv_root_name()
+	if ot := engine.pool_get(&engine.ctx_world().transforms, engine.Handle(t.object)); ot != nil && ot.name != "" do owner_name = ot.name
+	head := parent == "" ? joined : fmt.tprintf("%s: %s", parent, joined)
+	return fmt.tprintf("%s\nBone of the Skeleton on %s", head, owner_name), true
 }

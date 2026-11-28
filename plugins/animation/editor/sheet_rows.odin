@@ -4,15 +4,19 @@ package animation_editor
 // they animate, and by the property they animate. Pure, no imgui, so the
 // grouping is testable on its own.
 //
-// - One Object row per distinct channel target, in order of first appearance
-//   among the channels. "" is the animated object itself.
+// - One Object row per distinct channel target. "" is the animated object
+//   itself. With places (sheet_places.odin) the targets go in hierarchy
+//   order, each at its place's level, and the targets with no place follow
+//   at level 0 in order of first appearance among the channels. With none
+//   every target goes in order of first appearance, at level 0.
 // - A Channel row per property of that target, in order of the property's
 //   first channel, right after its Object row, unless the target is
 //   collapsed. A property is one channel (a joined row), or one channel per
 //   lane (a split row, lane_split.odin): the channels sharing the row's
 //   sheet_channel_key. The row's `ch` is the property's first channel and
 //   `split` says whether there are more (sheet_group_channels lists them).
-// - An Object row has depth 0, its Channel rows 1, their Lane rows 2.
+// - An Object row has depth 0, its Channel rows 1, their Lane rows 2. Every
+//   row of a target carries the target's level besides.
 // - A Channel row of a vector (a float row with a lane mask of 2 to 4 lanes,
 //   anim.animation_channel_mask_width: Position, Scale, Euler, a vector
 //   field, never Rotation) is expandable: expanded, a Lane row per enabled
@@ -39,8 +43,25 @@ Sheet_Row :: struct {
 	target: string, // the channel target, borrowed from the clip
 	ch:     int,    // channel index, -1 for an Object row: a Channel row's first channel, a Lane row's own
 	depth:  int,    // indent level: 0 for an Object row, 1 for its Channel rows, 2 for their Lane rows
+	level:  int,    // the target's level in the hierarchy (Sheet_Place), 0 without places
 	lane:   int,    // a Lane row's lane, 0 x to 3 w, -1 for the other kinds
 	split:  bool,   // a Channel row whose property has a channel per lane
+}
+
+// The target of the Object row at `at` and of every Object row under it in
+// the hierarchy: the Object rows that follow with a deeper level, up to the
+// first that is not deeper. Rows built with no places are all at level 0, so
+// there the row stands alone.
+sheet_rows_subtree :: proc(rows: []Sheet_Row, at: int, allocator := context.allocator) -> []string {
+	out := make([dynamic]string, allocator)
+	if at < 0 || at >= len(rows) || rows[at].kind != .Object do return out[:]
+	append(&out, rows[at].target)
+	for r in rows[at + 1:] {
+		if r.kind != .Object do continue
+		if r.level <= rows[at].level do break
+		append(&out, r.target)
+	}
+	return out[:]
 }
 
 // One key of a clip: channel index and key index in it.
@@ -51,25 +72,52 @@ Sheet_Key :: struct {
 
 // The visible rows of `clip`. A target in `collapsed` (value true) shows its
 // Object row only. A vector Channel row whose sheet_channel_key is in
-// `expanded` (value true) shows a Lane row per enabled lane.
-sheet_rows :: proc(clip: ^anim.AnimationClip, collapsed: map[string]bool, expanded: map[string]bool, allocator := context.allocator) -> []Sheet_Row {
+// `expanded` (value true) shows a Lane row per enabled lane. `places`
+// (sheet_places) orders and indents the targets, nil keeps the clip's order
+// at level 0.
+sheet_rows :: proc(clip: ^anim.AnimationClip, collapsed: map[string]bool, expanded: map[string]bool, allocator := context.allocator, places: map[string]Sheet_Place = nil) -> []Sheet_Row {
+	// Each target once: its first channel, and its place when it has one.
+	Target :: struct {
+		first: int,
+		place: Sheet_Place,
+		ok:    bool,
+	}
+	targets := make([dynamic]Target, context.temp_allocator)
+	for &c, i in clip.channels {
+		if _sheet_target_seen(clip, c.target, i) do continue
+		p, ok := places[c.target]
+		append(&targets, Target{first = i, place = p, ok = ok})
+	}
+	if places != nil {
+		slice.sort_by(targets[:], proc(a, b: Target) -> bool {
+			if a.ok != b.ok do return a.ok
+			if a.ok {
+				if sheet_place_less(a.place, b.place) do return true
+				if sheet_place_less(b.place, a.place) do return false
+			}
+			return a.first < b.first
+		})
+	}
+
 	rows := make([dynamic]Sheet_Row, 0, len(clip.channels) * 2, allocator)
-	for &first, i in clip.channels {
-		if _sheet_target_seen(clip, first.target, i) do continue
-		append(&rows, Sheet_Row{kind = .Object, target = first.target, ch = -1, depth = 0, lane = -1})
-		if collapsed[first.target] do continue
+	for tg in targets {
+		i := tg.first
+		target := clip.channels[i].target
+		level := tg.place.level
+		append(&rows, Sheet_Row{kind = .Object, target = target, ch = -1, depth = 0, level = level, lane = -1})
+		if collapsed[target] do continue
 		for &c, j in clip.channels[i:] {
-			if c.target != first.target do continue
+			if c.target != target do continue
 			group := sheet_group_channels(clip, i + j, context.temp_allocator)
 			if group[0] != i + j do continue // grouped into an earlier row
-			append(&rows, Sheet_Row{kind = .Channel, target = c.target, ch = i + j, depth = 1, lane = -1, split = len(group) > 1})
+			append(&rows, Sheet_Row{kind = .Channel, target = c.target, ch = i + j, depth = 1, level = level, lane = -1, split = len(group) > 1})
 			if len(expanded) == 0 do continue
 			width := anim.animation_channel_mask_width(&c)
 			if width < 2 || !expanded[sheet_channel_key(&c, context.temp_allocator)] do continue
 			for l in 0 ..< width {
 				lc := sheet_lane_channel(clip, group, l)
 				if lc < 0 do continue
-				append(&rows, Sheet_Row{kind = .Lane, target = c.target, ch = lc, depth = 2, lane = l})
+				append(&rows, Sheet_Row{kind = .Lane, target = c.target, ch = lc, depth = 2, level = level, lane = l})
 			}
 		}
 	}
@@ -112,7 +160,7 @@ sheet_channel_key :: proc(ch: ^anim.Animation_Channel, allocator := context.allo
 }
 
 // Whether a channel before index `before` already has `target`.
-@(private = "file")
+@(private)
 _sheet_target_seen :: proc(clip: ^anim.AnimationClip, target: string, before: int) -> bool {
 	for &c in clip.channels[:before] {
 		if c.target == target do return true

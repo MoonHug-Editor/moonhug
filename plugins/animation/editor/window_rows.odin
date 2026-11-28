@@ -13,10 +13,13 @@ import engine "moonhug:packages/engine"
 import anim "moonhug:packages/animation"
 import "moonhug:editor/inspector"
 import "moonhug:editor/undo"
+import "moonhug:editor/icons"
 
 @(private = "file") _ANIM_VAL_W :: f32(42)  // one value field of a row
 @(private = "file") _ANIM_VAL_GAP :: f32(2)
 @(private = "file") _ANIM_INDENT :: f32(14) // a property row's indent under its Object row
+@(private = "file") _ANIM_LEVEL_INDENT :: f32(8) // a target's indent per hierarchy level (Sheet_Row.level)
+@(private = "file") _ANIM_GLYPH_DY :: f32(0) // a glyph's shift down against its label's baseline
 
 // Collapses or expands `target`'s Object row in the current copy.
 @(private)
@@ -30,6 +33,17 @@ _pv_collapse_toggle :: proc(target: string) {
 	}
 	if _av.collapsed == nil do _av.collapsed = make(map[string]bool)
 	_av.collapsed[strings.clone(target)] = true
+}
+
+// Collapses or expands the Object row at `at` and the Object row of every
+// target under it. The rows follow the hierarchy, a target before what is
+// under it, so those are the Object rows after it with a deeper level, up to
+// the first that is not deeper.
+@(private)
+_pv_collapse_set_deep :: proc(rows: []Sheet_Row, at: int, collapsed: bool) {
+	for target in sheet_rows_subtree(rows, at, context.temp_allocator) {
+		if (target in _av.collapsed) != collapsed do _pv_collapse_toggle(target)
+	}
 }
 
 // Shows or hides the Lane rows of the vector row with sheet_channel_key `key`
@@ -62,9 +76,8 @@ _pv_root_name :: proc() -> string {
 	return "(self)"
 }
 
-// How far a row indents: an Object row sits at the column's edge whatever its
-// path depth (the dimmed parent path says where it is), its property rows one
-// step in, a vector row's Lane rows two.
+// How far a row indents within its target: an Object row at its level, its
+// property rows one step in, a vector row's Lane rows two.
 @(private)
 _pv_row_indent :: proc(r: Sheet_Row) -> int {
 	switch r.kind {
@@ -75,30 +88,83 @@ _pv_row_indent :: proc(r: Sheet_Row) -> int {
 	unreachable()
 }
 
-// Where a row's label starts: after its indent and an arrow's width, so the
-// labels of property rows line up whether or not they have an arrow.
+// Where a row's label starts: after its target's level (_ANIM_LEVEL_INDENT
+// each), its indent within the target (_ANIM_INDENT each) and an arrow's
+// width, so the labels of property rows line up whether or not they have an
+// arrow. An Object row's arrow sits just left of it. The row's leading glyph
+// (sheet_row_glyph) starts here, its text at _pv_row_text_x.
 @(private)
 _pv_row_label_x :: proc(x0: f32, r: Sheet_Row) -> f32 {
-	return _pv_obj_name_x(x0, _pv_row_indent(r))
+	return x0 + 6 + f32(r.level) * _ANIM_LEVEL_INDENT + f32(_pv_row_indent(r)) * _ANIM_INDENT + _ANIM_ARROW_W + 4
 }
 
-// Where an Object row's name starts: its indent, then the arrow.
+// Where a row's label text starts: after its leading glyph and a 4 px gap.
+// A Lane row has no glyph, its text starts at _pv_row_label_x.
 @(private)
-_pv_obj_name_x :: proc(x0: f32, depth: int) -> f32 {
-	return x0 + 6 + f32(depth) * _ANIM_INDENT + _ANIM_ARROW_W + 4
+_pv_row_text_x :: proc(x0: f32, r: Sheet_Row) -> f32 {
+	x := _pv_row_label_x(x0, r)
+	if r.kind == .Lane do return x
+	return x + _pv_glyph_w() + 4
 }
 
-// An Object row's label from `x` up to `x_max`: the transform's name only.
-// The full path is in the tooltip and the path field. Warning colour when the
-// target does not resolve under the animated object.
+// The width of one icon font glyph in the regular font. The icons are square
+// and share one advance.
 @(private)
-_pv_draw_obj_label :: proc(dl: ^im.DrawList, target, root_name: string, x, y, x_max: f32) {
-	name := sheet_target_name(target, root_name)
-	_, resolved := anim._animation_resolve_target(_pv.owner, target)
-	col := resolved ? im.GetColorU32(.Text) : im.GetColorU32ImVec4(_ANIM_WARN_COL)
+_pv_glyph_w :: proc() -> f32 {
+	return im.CalcTextSize(icons.ICON_MD_DEPLOYED_CODE).x
+}
+
+// The band behind an Object row, in the left column and the key area alike.
+@(private)
+_pv_obj_band_col :: proc() -> u32 {
+	return im.GetColorU32(.Header, 0.35)
+}
+
+// What `target` resolves to under the animated object, for its Object row's
+// leading glyph.
+@(private)
+_pv_target_kind :: proc(target: string) -> Sheet_Target_Kind {
+	t, ok := anim.animation_target_resolve(_pv.owner, target)
+	if !ok do return .Missing
+	return t.bone >= 0 ? .Bone : .Object
+}
+
+// A row's leading glyph at `x`, row top `y`.
+@(private)
+_pv_draw_glyph :: proc(dl: ^im.DrawList, glyph: cstring, x, y: f32, col: u32) {
+	if glyph == "" do return
+	im.DrawList_AddText(dl, im.Vec2{x, y + 3 + _ANIM_GLYPH_DY}, col, glyph)
+}
+
+// An Object row from its label x up to `x_max`: the target's glyph, the
+// transform's name in the header font and, on a collapsed row, the strip of
+// what the target animates (sheet_target_glyphs). An open row has no strip:
+// its property rows show the same glyphs. The full path is in the tooltip and
+// the path field. Warning colour when the target does not resolve under the animated
+// object.
+@(private)
+_pv_draw_obj_label :: proc(dl: ^im.DrawList, clip: ^anim.AnimationClip, r: Sheet_Row, root_name: string, x0, y, x_max: f32) {
+	x := _pv_row_label_x(x0, r)
+	kind := _pv_target_kind(r.target)
+	col := kind != .Missing ? im.GetColorU32(.Text) : im.GetColorU32ImVec4(_ANIM_WARN_COL)
 	im.DrawList_PushClipRect(dl, im.Vec2{x, y}, im.Vec2{max(x_max, x), y + _ANIM_ROW_H}, true)
 	defer im.DrawList_PopClipRect(dl)
-	im.DrawList_AddText(dl, im.Vec2{x, y + 3}, col, fmt.ctprintf("%s", name))
+	_pv_draw_glyph(dl, sheet_glyph_icon(sheet_row_glyph(clip, r, kind)), x, y, col)
+	tx := _pv_row_text_x(x0, r)
+	name := fmt.ctprintf("%s", sheet_target_name(r.target, root_name))
+	// The editor's medium weight marks the row as a header.
+	im.PushFontFloat(widgets.font_headers, 0)
+	im.DrawList_AddText(dl, im.Vec2{tx, y + 3}, col, name)
+	gx := tx + im.CalcTextSize(name).x + 6
+	im.PopFont()
+	if !_av.collapsed[r.target] do return
+	strip_col := im.GetColorU32(.Text, 0.6)
+	for g in sheet_target_glyphs(clip, r.target, context.temp_allocator) {
+		if gx >= x_max do break
+		glyph := sheet_glyph_icon(g)
+		_pv_draw_glyph(dl, glyph, gx, y, strip_col)
+		gx += im.CalcTextSize(glyph).x + 4
+	}
 }
 
 // An Object row's collapse arrow centered on `c`: pointing down when open,
@@ -150,7 +216,7 @@ _pv_draw_path_field :: proc(doc: ^inspector.Asset_Doc, rows: []Sheet_Row, x0, ro
 	// Escape commits the typed path, as in every text field (editor/text_input.odin).
 	// A click elsewhere cancels.
 	field_h := _pv_row_field_h()
-	x := _pv_obj_name_x(x0, _pv_row_indent(rows[row]))
+	x := _pv_row_text_x(x0, rows[row])
 	im.PushStyleVarImVec2(.FramePadding, im.Vec2{3, _pv_row_pad_y()})
 	if _av.path_wait > 0 do im.SetKeyboardFocusHere(0)
 	im.SetCursorScreenPos(im.Vec2{x, rows_y + f32(row) * _ANIM_ROW_H + (_ANIM_ROW_H - field_h) * 0.5})

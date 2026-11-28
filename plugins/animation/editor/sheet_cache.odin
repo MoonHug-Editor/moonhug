@@ -5,8 +5,15 @@ package animation_editor
 // channels, and what each channel resolves to on its component. It rebuilds
 // when the document's edit count (inspector.Asset_Doc.edits, bumped by every
 // edit, undo and redo), the clip, or the window's collapse and expand state
-// (_Anim_Window.window_gen) changes. A clip inside a model has no document and
-// never changes, so its model is built once.
+// (_Anim_Window.window_gen) changes, or when the targets' places
+// (sheet_places.odin) change. A clip inside a model has no document and never
+// changes otherwise, so its model is built once per set of places.
+//
+// The places depend on the scene: the animated object, the objects under it
+// and their order, the bone lists of their skeletons. Nothing counts changes
+// to all of these, so every _pv_sheet call works the places out again (temp)
+// and compares their hash (sheet_places_hash) with the one the model is
+// built from.
 //
 // Slices into a model stay readable for the rest of the frame after a
 // rebuild: a replaced model waits in _Anim_Window.sheets_old and is freed at
@@ -40,6 +47,7 @@ _Sheet :: struct {
 	doc:      ^inspector.Asset_Doc,
 	edits:    u64,
 	window_gen: u64,
+	places_hash: u64, // sheet_places_hash of the places the rows are built from
 	nch:      int,
 	base:     [^]anim.Animation_Channel, // the clip's channel storage at build time, compared, never read
 	rows:     [dynamic]Sheet_Row,
@@ -62,38 +70,41 @@ _Sel_Snap :: struct {
 // window (_av_none, the listener running headless) nothing is cached: a
 // temp model is built and returned.
 _pv_sheet :: proc(doc: ^inspector.Asset_Doc, clip: ^anim.AnimationClip) -> ^_Sheet {
+	places := sheet_places(clip, _pv.owner, context.temp_allocator)
+	places_hash := sheet_places_hash(clip, places)
 	if _av == &_av_none {
 		tmp := new(_Sheet, context.temp_allocator)
-		_sheet_build(tmp, doc, clip, context.temp_allocator)
+		_sheet_build(tmp, doc, clip, places, places_hash, context.temp_allocator)
 		return tmp
 	}
 	s := &_av.sheet
-	if _sheet_current(s, doc, clip) do return s
+	if _sheet_current(s, doc, clip, places_hash) do return s
 	// The selection as it stands, while the old indices still hold the
 	// channels they name. An edit snapshots at its begin, this covers undo.
 	if s.clip == clip && s.nch == len(clip.channels) do _pv_sel_snapshot(clip)
 	context.allocator = runtime.default_allocator()
 	if s.clip != nil do append(&_av.sheets_old, s^)
 	s^ = {}
-	_sheet_build(s, doc, clip, runtime.default_allocator())
+	_sheet_build(s, doc, clip, places, places_hash, runtime.default_allocator())
 	_pv_sel_restore(clip)
 	return s
 }
 
 @(private = "file")
-_sheet_current :: proc(s: ^_Sheet, doc: ^inspector.Asset_Doc, clip: ^anim.AnimationClip) -> bool {
-	if s.clip != clip || s.nch != len(clip.channels) || s.window_gen != _av.window_gen do return false
+_sheet_current :: proc(s: ^_Sheet, doc: ^inspector.Asset_Doc, clip: ^anim.AnimationClip, places_hash: u64) -> bool {
+	if s.clip != clip || s.nch != len(clip.channels) || s.window_gen != _av.window_gen || s.places_hash != places_hash do return false
 	if doc == nil do return s.doc == nil
 	return s.doc == doc && s.edits == doc.edits
 }
 
 @(private = "file")
-_sheet_build :: proc(s: ^_Sheet, doc: ^inspector.Asset_Doc, clip: ^anim.AnimationClip, allocator: runtime.Allocator) {
+_sheet_build :: proc(s: ^_Sheet, doc: ^inspector.Asset_Doc, clip: ^anim.AnimationClip, places: map[string]Sheet_Place, places_hash: u64, allocator: runtime.Allocator) {
 	context.allocator = allocator
 	s.clip = clip
 	s.doc = doc
 	s.edits = doc != nil ? doc.edits : 0
 	s.window_gen = _av.window_gen
+	s.places_hash = places_hash
 	s.nch = len(clip.channels)
 	s.base = raw_data(clip.channels[:])
 	n := len(clip.channels)
@@ -115,7 +126,7 @@ _sheet_build :: proc(s: ^_Sheet, doc: ^inspector.Asset_Doc, clip: ^anim.Animatio
 		}
 	}
 	for &c, i in clip.channels do s.meta[i] = _sheet_meta(&c)
-	rows := sheet_rows(clip, _av.collapsed, _av.expanded, context.temp_allocator)
+	rows := sheet_rows(clip, _av.collapsed, _av.expanded, context.temp_allocator, places)
 	s.rows = make([dynamic]Sheet_Row, len(rows))
 	copy(s.rows[:], rows)
 }
