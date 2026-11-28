@@ -98,11 +98,13 @@ _pv_sheet_dopesheet :: proc(doc: ^inspector.Asset_Doc, clip: ^anim.AnimationClip
 	// Row stripes + keys. An Object row shows a summary key at every time any
 	// of its channels has one, the hidden ones included. A split Channel row
 	// does the same over its lane channels.
+	objects := 0 // Object rows so far, for the band's shade
 	for r, i in rows {
 		ry := rows_y + f32(i) * _ANIM_ROW_H
 		ky := ry + _ANIM_ROW_H * 0.5
 		if r.kind == .Object {
-			im.DrawList_AddRectFilled(dl, im.Vec2{x0, ry}, im.Vec2{x1, ry + _ANIM_ROW_H}, _pv_obj_band_col())
+			im.DrawList_AddRectFilled(dl, im.Vec2{x0, ry}, im.Vec2{x1, ry + _ANIM_ROW_H}, _pv_obj_band_col(objects))
+			objects += 1
 		} else if i % 2 == 1 {
 			im.DrawList_AddRectFilled(dl, im.Vec2{x0, ry}, im.Vec2{x1, ry + _ANIM_ROW_H}, im.GetColorU32(.FrameBg, 0.25))
 		}

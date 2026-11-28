@@ -115,9 +115,12 @@ _pv_glyph_w :: proc() -> f32 {
 }
 
 // The band behind an Object row, in the left column and the key area alike.
+// Object rows alternate between two shades, the second a step darker, so a
+// run of them (a folded character) reads row by row. `ordinal` is the row's
+// place among the Object rows. Property rows have their own, fainter stripes.
 @(private)
-_pv_obj_band_col :: proc() -> u32 {
-	return im.GetColorU32(.Header, 0.35)
+_pv_obj_band_col :: proc(ordinal: int) -> u32 {
+	return im.GetColorU32(.Header, ordinal % 2 == 0 ? 0.3 : 0.5)
 }
 
 // What `target` resolves to under the animated object, for its Object row's

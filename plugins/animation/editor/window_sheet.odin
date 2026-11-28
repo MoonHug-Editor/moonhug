@@ -249,10 +249,12 @@ _pv_draw_sheet :: proc(doc: ^inspector.Asset_Doc, clip: ^anim.AnimationClip, cli
 	// value fields sit at the column's right edge and the name is clipped
 	// short of them.
 	im.DrawList_PushClipRect(dl, im.Vec2{origin.x, rows_y}, im.Vec2{left_x1, rows_y + body_h}, true)
+	objects := 0 // Object rows so far, for the band's shade
 	for r, i in rows {
 		ry := rows_y + f32(i) * _ANIM_ROW_H
 		if r.kind == .Object {
-			im.DrawList_AddRectFilled(dl, im.Vec2{origin.x, ry}, im.Vec2{left_x1, ry + _ANIM_ROW_H}, _pv_obj_band_col())
+			im.DrawList_AddRectFilled(dl, im.Vec2{origin.x, ry}, im.Vec2{left_x1, ry + _ANIM_ROW_H}, _pv_obj_band_col(objects))
+			objects += 1
 			name_x := _pv_row_label_x(origin.x, r)
 			_pv_draw_collapse_arrow(dl, im.Vec2{name_x - 4 - _ANIM_ARROW_W * 0.5, ry + _ANIM_ROW_H * 0.5}, !_av.collapsed[r.target])
 			if _av.path_edit && _av.path_target == r.target do continue // the path field covers the name
