@@ -24,6 +24,9 @@ _dock_layout_reset: bool
 // the dock tree the MCP window tools walk (mcp_window_tools.odin).
 dock_space_id: im.ID
 
+// The margin between the editor's edges and the docked windows, in points.
+DOCK_HOST_PADDING :: f32(2)
+
 // Host window under the main toolbar holding the central dockspace. Builds the
 // default layout when the dockspace node has no saved state (fresh imgui.ini)
 // or a reset was requested. Must run before any dockable window's Begin().
@@ -35,7 +38,15 @@ draw_dockspace :: proc() {
 	im.SetNextWindowPos(pos, {}, {0, 0})
 	im.SetNextWindowSize(size, {})
 	flags := im.WindowFlags{.NoTitleBar, .NoResize, .NoMove, .NoScrollbar, .NoCollapse, .NoBringToFrontOnFocus, .NoNavFocus, .NoDocking}
-	if im.Begin("##DockSpaceHost", nil, flags) {
+	// The host keeps a thin margin of its own, DOCK_HOST_PADDING, so the
+	// docked windows sit just off the edges of the area under the toolbar,
+	// and each has its own padding inside. With the theme's padding here
+	// every window at an edge had that much empty space outside it. Popped
+	// right after Begin, so nothing drawn inside inherits it.
+	im.PushStyleVarImVec2(.WindowPadding, im.Vec2{DOCK_HOST_PADDING, DOCK_HOST_PADDING})
+	shown := im.Begin("##DockSpaceHost", nil, flags)
+	im.PopStyleVar()
+	if shown {
 		dockspace_id := im.GetID("DockSpace")
 		dock_space_id = dockspace_id
 		if im.DockBuilderGetNode(dockspace_id) == nil || _dock_layout_reset {

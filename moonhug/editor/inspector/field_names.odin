@@ -82,6 +82,15 @@ row_label_text :: proc(label: cstring) -> cstring {
 	return label
 }
 
+// The width of the fold column: the room left of a row's label where a
+// foldout's arrow goes. A row that does not fold leaves it empty, so labels
+// line up whether or not they fold. It is the gutter's indent, so the column
+// of a row at the panel's edge is inside the content area.
+FOLD_ARROW_GAP :: f32(4)
+fold_column_w :: proc() -> f32 {
+	return GUTTER_INDENT
+}
+
 // A foldout row: `label`'s text where every label of the panel starts, with
 // a small fold arrow LEFT of it, in the room the gutter leaves. So a foldout
 // lines up with the plain rows around it. A click on the arrow or the name
@@ -91,7 +100,6 @@ row_label_text :: proc(label: cstring) -> cstring {
 // tree node keeps its own. When it returns true the rows inside are indented
 // and the caller ends them with im.TreePop().
 row_foldout :: proc(label: cstring, default_open := false) -> bool {
-	FOLD_ARROW_GAP :: f32(4)
 	FOLD_ARROW_ALPHA :: f32(0.6)
 	id := im.GetID(label)
 	storage := im.GetStateStorage()
@@ -101,9 +109,17 @@ row_foldout :: proc(label: cstring, default_open := false) -> bool {
 	text_end := im.FindRenderedTextEnd(text)
 	pos := im.GetCursorScreenPos()
 	height := im.GetFrameHeight()
-	half := im.GetFontSize() * 0.28
-	arrow_w := half * 2 + FOLD_ARROW_GAP
+	arrow_w := fold_column_w()
+	half := (arrow_w - FOLD_ARROW_GAP) * 0.5
 	width := arrow_w + max(im.CalcTextSize(text, text_end).x, 1)
+
+	// The arrow is in the fold column, the room every row has left of its
+	// label: the gutter's indent for a row at the panel's edge, the indent of
+	// the foldout it is under, the column a list element keeps after its
+	// grip. A panel that opened no gutter has no such room, and left of its
+	// rows is the window's padding, which takes no clicks: there the foldout
+	// makes the column itself.
+	if !gutter_open() do pos.x += arrow_w
 
 	// One item over the arrow and the name: the row's context menu and the
 	// length a list draws after it attach to it.

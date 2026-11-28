@@ -1102,6 +1102,14 @@ draw_inspector_default :: proc(ptr: rawptr, tid: typeid, label: cstring, path_pr
     // the end of the block, before the fields draw.
     nested := ctx != nil && ctx.nested
     folds := nested && !ctx.inline
+    // A struct that is not a field of another starts a field area: its rows
+    // are in the gutter, the fold column left of their labels. A panel that
+    // opened the gutter itself (a component's body) already has it, and this
+    // one joins it. So every panel that draws a struct's fields gets the
+    // same rows, and what it draws around them stays at its edge.
+    gutter: Gutter_Scope
+    if !nested do gutter = gutter_begin()
+    defer if !nested do gutter_end(gutter)
     if nested do ctx.menu_drawn = true // the header's menu, or none for inline
     if folds {
         tree_open := row_foldout(label)

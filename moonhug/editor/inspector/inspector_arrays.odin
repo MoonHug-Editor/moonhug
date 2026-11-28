@@ -3,6 +3,7 @@ package inspector
 import "core:c"
 import "core:fmt"
 import "core:mem"
+import "core:reflect"
 import "base:runtime"
 import strings "core:strings"
 import im "moonhug:external/odin-imgui"
@@ -233,18 +234,33 @@ draw_dynamic_array :: proc(da: ^runtime.Raw_Dynamic_Array, elem_ti: ^runtime.Typ
 	to_remove := -1
 	for i in 0 ..< draw_count {
 		im.PushIDInt(c.int(i))
+		// The row's first line, where the remove button goes whatever the
+		// element draws under it.
+		row_pos := im.GetCursorScreenPos()
 		if !reorder_readonly do _draw_reorder_grip(field_ptr, i, da.len)
-		im.AlignTextToFramePadding()
-		im.Text("%d:", i)
-		im.SameLine()
 		elem_ptr := rawptr(uintptr(da.data) + uintptr(i * elem_ti.size))
+		// Every element keeps the fold column before its index, empty unless
+		// it folds, so the indices of a list line up. An element that folds
+		// carries its index as the foldout's name, whose arrow goes in the
+		// column. Any other element has the index, then its value.
+		im.SetCursorPosX(im.GetCursorPosX() + fold_column_w())
+		folds := element_folds(elem_ti.id)
+		// After a folding element's index, with a gap: the same place folded
+		// and unfolded.
+		REMOVE_GAP :: f32(12)
+		remove_x := im.GetCursorScreenPos().x + im.CalcTextSize(fmt.ctprintf("%d", i)).x + REMOVE_GAP
+		if !folds {
+			im.AlignTextToFramePadding()
+			im.Text("%d:", i)
+			im.SameLine()
+		}
 		// The remove button and, with `expand` on the array field, the arrow
 		// take their width from the element, not from the row.
 		expands := expand_shown(elem_ptr, elem_ti.id)
 		trailing := ARRAY_REMOVE_BTN_W + (expands ? EXPAND_BTN_W : 0)
 		current_field_trailing_w = trailing
 		im.SetNextItemWidth(im.GetContentRegionAvail().x - trailing)
-		draw_array_element(elem_ptr, elem_ti.id, "##val", uintptr(i * elem_ti.size))
+		draw_array_element(elem_ptr, elem_ti.id, folds ? fmt.ctprintf("%d###val", i) : "##val", uintptr(i * elem_ti.size))
 		current_field_trailing_w = 0
 		open := false
 		if expands {
@@ -252,7 +268,16 @@ draw_dynamic_array :: proc(da: ^runtime.Raw_Dynamic_Array, elem_ti: ^runtime.Typ
 			ref, _ := expand_ref(elem_ptr, elem_ti.id)
 			open = expand_arrow(ref)
 		}
-		im.SameLine(0, 0)
+		// The remove button: after a value on the same line, and for a
+		// folding element after its index on the row's first line. That
+		// element has drawn its rows under the line by now, so the button is
+		// placed there and the cursor put back after it.
+		after := im.GetCursorScreenPos()
+		if folds {
+			im.SetCursorScreenPos({remove_x, row_pos.y})
+		} else {
+			im.SameLine(0, 0)
+		}
 		if readonly {
 			im.BeginDisabled(true)
 		}
@@ -262,6 +287,7 @@ draw_dynamic_array :: proc(da: ^runtime.Raw_Dynamic_Array, elem_ti: ^runtime.Typ
 		if readonly {
 			im.EndDisabled()
 		}
+		if folds do im.SetCursorScreenPos(after)
 		if open {
 			ref, _ := expand_ref(elem_ptr, elem_ti.id)
 			draw_expanded_asset(ref)
@@ -283,6 +309,13 @@ draw_dynamic_array :: proc(da: ^runtime.Raw_Dynamic_Array, elem_ti: ^runtime.Typ
 	if to_remove >= 0 && !readonly {
 		array_remove_element(da, array_offset, elem_ti, to_remove, multi_prev.peers)
 	}
+}
+
+// Whether a list element of this type draws as a foldout: a struct that
+// reaches the funnel's end of chain, where a nested struct folds under its
+// name (draw_inspector_default).
+element_folds :: proc(tid: typeid) -> bool {
+	return !is_row_kind(tid) && len(_chain_of(tid)) == 0 && reflect.is_struct(type_info_of(tid))
 }
 
 // draw_array_element draws one element the way the field loop draws a field:

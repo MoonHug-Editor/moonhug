@@ -36,10 +36,12 @@ Gutter_Bar_Kind :: enum u8 {
 	Animation,
 }
 
-// How far a field at indent level 0 starts from the panel's content edge. A
-// header bar puts its fold arrow at the same distance, so the labels line up
-// under the arrow.
-GUTTER_INDENT :: f32(8)
+// How far a field at indent level 0 starts from the panel's content edge:
+// the width of the fold column, the room left of every label where a
+// foldout's arrow goes (row_foldout). So an arrow is inside the content area,
+// and a row that does not fold has the same room, empty. A header bar puts
+// its fold arrow at the same distance, so the labels line up under it.
+GUTTER_INDENT :: f32(12)
 
 // The gutter's width: the window's left padding and the indent.
 gutter_width :: proc() -> f32 {
@@ -103,6 +105,12 @@ gutter_begin :: proc() -> Gutter_Scope {
 	_gutter_x = im.GetCursorScreenPos().x - im.GetStyle().WindowPadding.x
 	im.Indent(GUTTER_INDENT)
 	return {outer = true}
+}
+
+// Whether a gutter scope is open: the rows drawn now start GUTTER_INDENT in
+// from the panel's edge, with that much free space to their left.
+gutter_open :: proc() -> bool {
+	return _gutter_depth > 0
 }
 
 gutter_end :: proc(g: Gutter_Scope) {
