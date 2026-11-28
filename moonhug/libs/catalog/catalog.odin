@@ -153,7 +153,7 @@ export :: proc(src: ^File, src_dir: string, data_dir: string, boot_scene := "", 
 	}
 
 	uses: _Uses
-	ship, cok := _closure(src, boot_guid, root, extra_roots, &uses)
+	ship, cok := _closure(src, src_dir, boot_guid, root, extra_roots, &uses)
 	if !cok do return false
 
 	// Every artifact file to copy, decided before the data dir is touched: a
@@ -426,7 +426,7 @@ RESOURCES_DIR :: "resources"
 //
 // `boot_guid == ""` means no root, and the whole catalog ships.
 @(private = "file")
-_closure :: proc(src: ^File, boot_guid: string, root: string, extra_roots: []string, uses: ^_Uses) -> (ship: [dynamic]string, ok: bool) {
+_closure :: proc(src: ^File, src_dir: string, boot_guid: string, root: string, extra_roots: []string, uses: ^_Uses) -> (ship: [dynamic]string, ok: bool) {
 	ship = make([dynamic]string, context.temp_allocator)
 	uses.whole = make(map[string]bool, len(src.assets), context.temp_allocator)
 	uses.itself = make(map[string]bool, len(src.assets), context.temp_allocator)
@@ -467,19 +467,26 @@ _closure :: proc(src: ^File, boot_guid: string, root: string, extra_roots: []str
 		_harvest_guids(string(data), src, &ship, &seen, uses)
 	}
 
-	// Breadth-first over `ship` itself: it grows while it is walked.
-	for i := 0; i < len(ship); i += 1 {
-		entry := src.assets[ship[i]]
-		src_path := _rooted(root, entry.path)
-		if !os.is_dir(src_path) {
-			data, read_err := os.read_entire_file(src_path, context.temp_allocator)
-			if read_err != nil {
-				fmt.eprintfln("[Catalog] export: cannot read %s", src_path)
-				return ship, false
+	// Breadth-first over `ship` itself: it grows while it is walked. Then
+	// the sub-asset files references name, which can name more assets (a
+	// model's material names its images): read until nothing new turns up.
+	read_subs := make(map[string]bool, context.temp_allocator)
+	i := 0
+	for {
+		for ; i < len(ship); i += 1 {
+			entry := src.assets[ship[i]]
+			src_path := _rooted(root, entry.path)
+			if !os.is_dir(src_path) {
+				data, read_err := os.read_entire_file(src_path, context.temp_allocator)
+				if read_err != nil {
+					fmt.eprintfln("[Catalog] export: cannot read %s", src_path)
+					return ship, false
+				}
+				_harvest_guids(string(data), src, &ship, &seen, uses)
 			}
-			_harvest_guids(string(data), src, &ship, &seen, uses)
+			_harvest_guids(entry.settings, src, &ship, &seen, uses)
 		}
-		_harvest_guids(entry.settings, src, &ship, &seen, uses)
+		if !_harvest_sub_files(src, src_dir, &ship, &seen, uses, &read_subs) do break
 	}
 
 	// Ancestor folders of everything shipped.
@@ -505,21 +512,76 @@ _under_resources :: proc(path: string) -> bool {
 
 GUID_LEN :: 36
 
+// The empty guid: in a sub-asset's file, a reference to another sub-asset
+// of the same asset (a model's material on the model's own image).
+EMPTY_GUID :: "00000000-0000-0000-0000-000000000000"
+
+// Reads each sub-asset file that ships and was not read yet, as
+// _harvest_guids reads a source, the empty guid naming the file's own asset:
+// the files a reference names, and all of an asset used whole. An importer
+// writes these files (a model's material is a `_s` file), so the sources
+// alone do not show what they name. A binary file matches nothing. Returns
+// whether any file was read.
+@(private = "file")
+_harvest_sub_files :: proc(src: ^File, src_dir: string, ship: ^[dynamic]string, seen: ^map[string]bool, uses: ^_Uses, read: ^map[string]bool) -> bool {
+	Pending :: struct {
+		guid: string,
+		file: string,
+	}
+	// Collected first: harvesting adds to the maps being walked.
+	pending := make([dynamic]Pending, context.temp_allocator)
+	add :: proc(pending: ^[dynamic]Pending, read: ^map[string]bool, guid, file: string) {
+		if file in read do return
+		read[file] = true
+		append(pending, Pending{guid, file})
+	}
+	for guid_str, ids in uses.ids {
+		entry := src.assets[guid_str]
+		if entry.artifact == "" do continue
+		for id in ids do add(&pending, read, guid_str, fmt.tprintf("%s/artifacts/%s/%s_s%d.bin", src_dir, entry.artifact[:2], entry.artifact, id))
+	}
+	for guid_str in uses.whole {
+		entry := src.assets[guid_str]
+		if entry.artifact == "" || guid_str in read do continue
+		read[guid_str] = true
+		dir := fmt.tprintf("%s/artifacts/%s", src_dir, entry.artifact[:2])
+		handle, oerr := os.open(dir)
+		// A dir that cannot be listed fails the export where the files are listed.
+		if oerr != nil do continue
+		infos, _ := os.read_dir(handle, -1, context.temp_allocator)
+		os.close(handle)
+		prefix := fmt.tprintf("%s_s", entry.artifact)
+		for f in infos do if strings.has_prefix(f.name, prefix) && strings.has_suffix(f.name, ".bin") {
+			add(&pending, read, guid_str, fmt.tprintf("%s/%s", dir, f.name))
+		}
+	}
+	for p in pending {
+		data, err := os.read_entire_file(p.file, context.temp_allocator)
+		// A missing file is reported where the files are listed.
+		if err != nil do continue
+		_harvest_guids(string(data), src, ship, seen, uses, owner = p.guid)
+	}
+	return len(pending) > 0
+}
+
 // Appends every catalog guid that appears in `text` as a 8-4-4-4-12 hex
 // string. Guids are written lowercase everywhere (core:encoding/uuid), so the
-// match is exact. Each occurrence is also recorded in `uses`.
+// match is exact. Each occurrence is also recorded in `uses`. With an
+// `owner`, the empty guid names it.
 @(private = "file")
-_harvest_guids :: proc(text: string, src: ^File, ship: ^[dynamic]string, seen: ^map[string]bool, uses: ^_Uses) {
+_harvest_guids :: proc(text: string, src: ^File, ship: ^[dynamic]string, seen: ^map[string]bool, uses: ^_Uses, owner := "") {
 	if len(text) < GUID_LEN do return
 	for i := 0; i + GUID_LEN <= len(text); i += 1 {
 		g := text[i:i + GUID_LEN]
 		if !_is_guid(g) do continue
+		at := i
+		if owner != "" && g == EMPTY_GUID do g = owner
 		if _, has := src.assets[g]; has {
 			if g not_in seen {
 				seen[g] = true
 				append(ship, g)
 			}
-			if id := _local_id_beside(text, i, i + GUID_LEN); id != 0 {
+			if id := _local_id_beside(text, at, at + GUID_LEN); id != 0 {
 				if g not_in uses.ids do uses.ids[g] = make([dynamic]i64, context.temp_allocator)
 				append(&uses.ids[g], id)
 			} else {

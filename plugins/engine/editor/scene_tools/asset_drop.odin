@@ -125,8 +125,8 @@ asset_on_drop_scene :: proc(ref: engine.PPtr, parent: engine.Transform_Handle) -
 // A model becomes the object Assets > Extract Assets writes as a scene, built
 // by the same code, with the model's own sub-assets where extraction writes
 // files: each mesh node with its part, its Skeleton, and an Animation
-// component that plays the model's first clip. The material slots stay
-// empty, so the default material draws.
+// component that plays the model's first clip, and its renderers on the
+// model's own materials.
 @(asset_on_drop={kind="glb gltf"})
 asset_on_drop_model :: proc(ref: engine.PPtr, parent: engine.Transform_Handle) -> engine.Transform_Handle {
 	path, ok := engine.asset_db_get_path(uuid.Identifier(ref.guid))

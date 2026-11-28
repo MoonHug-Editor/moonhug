@@ -390,6 +390,72 @@ test_asset_catalog_export_fails_on_a_missing_sub_asset_file :: proc(t: ^testing.
 	testing.expect(t, !os.exists(data_dir + "/artifacts/ab/" + MODEL_KEY + ".bin"), "the main artifact does not")
 }
 
+// A sub-asset's file can name other assets: a model's material names the
+// model's own image with the empty guid and an image beside the model by its
+// guid. Both ship with the material, and nothing the material does not name.
+// A model under resources ships whole, and what its files name ships too.
+@(test)
+test_asset_catalog_export_follows_references_inside_sub_asset_files :: proc(t: ^testing.T) {
+	src_dir :: "moonhug/tests/fixtures/_catalog_sub_refs_tmp"
+	lib :: src_dir + "/library"
+	data_dir :: src_dir + "_data"
+	defer {
+		_remove_tree(src_dir)
+		_remove_tree(data_dir)
+	}
+
+	MODEL :: "11111111-2222-4333-8444-555555555555"
+	BESIDE :: "22222222-2222-4333-8444-555555555555"
+	RES_MODEL :: "33333333-2222-4333-8444-555555555555"
+	RES_IMAGE :: "77777777-2222-4333-8444-555555555555"
+	MODEL_KEY :: "ab0123456789abcdef0123456789abcd"
+	BESIDE_KEY :: "cd0123456789abcdef0123456789abcd"
+	RES_KEY :: "ef0123456789abcdef0123456789abcd"
+	RES_IMAGE_KEY :: "990123456789abcdef0123456789abcd"
+
+	// The model: a part (1), a material (2) on its own image (3) and on the
+	// image beside it, a second material (4) on its second image (5).
+	material := `{"texture": {"guid": "00000000-0000-0000-0000-000000000000", "local_id": 3}, "normal_map": {"guid": "` + BESIDE + `", "local_id": 0}}`
+	other := `{"texture": {"local_id": 5, "guid": "00000000-0000-0000-0000-000000000000"}}`
+	res_material := `{"texture": {"guid": "` + RES_IMAGE + `", "local_id": 0}}`
+	files := [?][2]string{
+		{"ab/" + MODEL_KEY + ".bin", "bin"}, {"ab/" + MODEL_KEY + "_s1.bin", "bin"}, {"ab/" + MODEL_KEY + "_s2.bin", material},
+		{"ab/" + MODEL_KEY + "_s3.bin", "png"}, {"ab/" + MODEL_KEY + "_s4.bin", other}, {"ab/" + MODEL_KEY + "_s5.bin", "png"},
+		{"cd/" + BESIDE_KEY + ".bin", "png"},
+		{"ef/" + RES_KEY + ".bin", "bin"}, {"ef/" + RES_KEY + "_s1.bin", res_material},
+		{"99/" + RES_IMAGE_KEY + ".bin", "png"},
+	}
+	for f in files {
+		path := strings.concatenate({lib, "/artifacts/", f[0]}, context.temp_allocator)
+		catalog.ensure_parent_dirs(path)
+		testing.expect(t, os.write_entire_file(path, transmute([]byte)f[1]) == nil)
+	}
+	sources := [?]string{src_dir + "/model.glb", src_dir + "/beside.png", src_dir + "/resources/res.glb", src_dir + "/res_image.png"}
+	for f in sources {
+		catalog.ensure_parent_dirs(f)
+		testing.expect(t, os.write_entire_file(f, transmute([]byte)string("src")) == nil)
+	}
+	cf := catalog.File{version = catalog.VERSION}
+	cf.assets = make(map[string]catalog.Entry, context.temp_allocator)
+	cf.assets[MODEL] = {path = sources[0], artifact = MODEL_KEY}
+	cf.assets[BESIDE] = {path = sources[1], artifact = BESIDE_KEY}
+	cf.assets[RES_MODEL] = {path = sources[2], artifact = RES_KEY}
+	cf.assets[RES_IMAGE] = {path = sources[3], artifact = RES_IMAGE_KEY}
+	boot := src_dir + "/boot.scene"
+	testing.expect(t, os.write_entire_file(boot, transmute([]byte)string(`{"mesh": {"guid": "` + MODEL + `", "local_id": 1}, "materials": [{"guid": "` + MODEL + `", "local_id": 2}]}`)) == nil)
+	cf.assets["44444444-2222-4333-8444-555555555555"] = {path = boot}
+
+	shipped :: proc(dir, name: string) -> bool {
+		return os.exists(strings.concatenate({data_dir, "/artifacts/", dir, "/", name}, context.temp_allocator))
+	}
+	testing.expect(t, catalog.export(&cf, lib, data_dir, boot_scene = boot), "export")
+	testing.expect(t, shipped("ab", MODEL_KEY + "_s2.bin"), "the material the scene names ships")
+	testing.expect(t, shipped("ab", MODEL_KEY + "_s3.bin"), "the model's own image the material names ships")
+	testing.expect(t, shipped("cd", BESIDE_KEY + ".bin"), "the image beside the model the material names ships")
+	testing.expect(t, !shipped("ab", MODEL_KEY + "_s4.bin") && !shipped("ab", MODEL_KEY + "_s5.bin"), "the other material and its image do not ship")
+	testing.expect(t, shipped("ef", RES_KEY + "_s1.bin") && shipped("99", RES_IMAGE_KEY + ".bin"), "a model under resources ships whole, with the image its material names")
+}
+
 
 @(test)
 test_asset_catalog_export_rejects_unknown_boot_scene :: proc(t: ^testing.T) {

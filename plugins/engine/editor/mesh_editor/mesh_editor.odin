@@ -1,8 +1,9 @@
 package mesh_editor
 
 // Editor half of the engine's mesh components: the MeshFilter mesh/part
-// picker and the model files' sub-asset provider (parts, then clips, then
-// convex decompositions, in the project window). This is the ONE provider for model files: the registry
+// picker and the model files' sub-asset provider (parts, clips, skeleton,
+// materials, images, convex decompositions, in the project window). This is
+// the ONE provider for model files: the registry
 // keeps the last registration per extension, so a second provider for .glb
 // silently replaces whichever ran first. Compiled into the editor binary only.
 
@@ -18,6 +19,8 @@ import "moonhug:editor/inspector"
 import "moonhug:editor/subassets"
 import "moonhug:editor/widgets"
 import assets "moonhug:libs/assets"
+import "core:os"
+import ser "moonhug:libs/serialization"
 
 _MODEL_EXTS := [?]string{".glb", ".gltf"}
 
@@ -30,10 +33,47 @@ _is_model_path :: proc(path: string) -> bool {
 @(provider_install)
 mesh_editor_install :: proc() {
 	for ext in _MODEL_EXTS {
-		subassets.register(ext, subassets.Provider{list = _model_sub_assets})
+		// A material of the model is a document shown read-only: never
+		// editable, no store or save, the model's import writes it.
+		subassets.register(ext, subassets.Provider{
+			list     = _model_sub_assets,
+			text     = _model_look_text,
+			load     = _model_look_load,
+			editable = proc(guid: engine.Asset_GUID) -> bool { return false },
+		})
 		// Its sub-assets in the asset database, for a search.
 		assets.asset_db_add_indexer(ext, _index_model_sub_assets, reads_file = false)
 	}
+	// An image the model holds copies out as its bytes. A material copies
+	// out as its document.
+	for kind in ([]string{"png", "jpg"}) do subassets.register_exporter(kind, _export_model_image)
+}
+
+// A material of the model as JSON text (temp), false for any other sub-asset.
+@(private = "file")
+_model_look_text :: proc(ref: engine.PPtr) -> (string, bool) {
+	if engine.mesh_look_type(ref.guid, ref.local_id) != "mat" do return "", false
+	bytes, _, ok := engine.asset_source(engine.asset_key(ref))
+	return string(bytes), ok
+}
+
+// A reference to the model's own image holds no guid in the text and the
+// model's guid in the document.
+@(private = "file")
+_model_look_load :: proc(ref: engine.PPtr, text: string) -> (any, bool) {
+	engine.asset_parse_begin(engine.asset_key(ref))
+	defer engine.asset_parse_end()
+	return ser.load_from_bytes(transmute([]byte)text)
+}
+
+// An image the model holds, written as the file it was inside the model.
+@(private = "file")
+_export_model_image :: proc(ref: engine.PPtr, dst: string) -> (ok: bool, settings: any) {
+	type := engine.mesh_look_type(ref.guid, ref.local_id)
+	if type == "" || type == "mat" do return false, nil
+	bytes, _, read := engine.asset_source(engine.asset_key(ref))
+	if !read do return false, nil
+	return os.write_entire_file(dst, bytes) == nil, nil
 }
 
 // Publishes a model's sub-assets to the asset database, from the import
@@ -52,6 +92,8 @@ _index_model_sub_assets :: proc(guid: engine.Asset_GUID, path: string, data: []b
 		append(&list, assets.Asset_Sub_Info{id = c.id, name = name, kind = "anim"})
 	}
 	if ms.skeleton != 0 do append(&list, assets.Asset_Sub_Info{id = ms.skeleton, name = SKELETON_NAME, kind = "skeleton"})
+	for m in ms.materials do append(&list, assets.Asset_Sub_Info{id = m.id, name = m.name, kind = "mat"})
+	for t in ms.textures do append(&list, assets.Asset_Sub_Info{id = t.id, name = t.name, kind = t.ext})
 	for st in ms.hull_sets do append(&list, assets.Asset_Sub_Info{id = st.id, name = hull_set_name(guid, st), kind = "hulls"})
 	assets.asset_db_sub_assets_set(guid, list[:])
 }
@@ -60,7 +102,8 @@ _index_model_sub_assets :: proc(guid: engine.Asset_GUID, path: string, data: []b
 SKELETON_NAME :: "Skeleton"
 
 // Parts first, then the clips baked from the model's animations
-// (engine.Mesh_Clip), then its skeleton, then its convex decompositions
+// (engine.Mesh_Clip), then its skeleton, then its materials and the images
+// it holds (engine.Mesh_Looks), then its convex decompositions
 // (engine.Mesh_Hull_Set).
 // An orphan clip, gone from the model but still referenced, stays listed so
 // its section can remap it.
@@ -71,14 +114,18 @@ _model_sub_assets :: proc(path: string, allocator: runtime.Allocator) -> []subas
 	clips := engine.mesh_clips(engine.Asset_GUID(guid))
 	sets := engine.mesh_hull_sets(engine.Asset_GUID(guid))
 	skeleton := engine.mesh_skeleton_id(engine.Asset_GUID(guid))
-	if len(parts) + len(clips) + len(sets) == 0 && skeleton == 0 do return nil
-	out := make([dynamic]subassets.Sub_Asset, 0, len(parts) + len(clips) + len(sets), allocator)
+	looks := engine.mesh_looks(engine.Asset_GUID(guid))
+	count := len(parts) + len(clips) + len(sets) + len(looks.materials) + len(looks.textures)
+	if count == 0 && skeleton == 0 do return nil
+	out := make([dynamic]subassets.Sub_Asset, 0, count + 1, allocator)
 	for p in parts do append(&out, subassets.Sub_Asset{id = p.id, name = p.name})
 	for c in clips {
 		name := c.orphan ? fmt.aprintf("%s (missing)", c.name, allocator = allocator) : c.name
 		append(&out, subassets.Sub_Asset{id = c.id, name = name, kind = "anim"})
 	}
 	if skeleton != 0 do append(&out, subassets.Sub_Asset{id = skeleton, name = SKELETON_NAME, kind = "skeleton"})
+	for m in looks.materials do append(&out, subassets.Sub_Asset{id = m.id, name = m.name, kind = "mat"})
+	for t in looks.textures do append(&out, subassets.Sub_Asset{id = t.id, name = t.name, kind = t.ext})
 	for st in sets do append(&out, subassets.Sub_Asset{id = st.id, name = strings.clone(hull_set_name(engine.Asset_GUID(guid), st), allocator)})
 	return out[:]
 }

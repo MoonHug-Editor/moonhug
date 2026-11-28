@@ -3,7 +3,8 @@ package scenarios
 // Dragging assets from the Project window into the scene
 // (plugins/engine/editor/scene_tools/asset_drop.odin): into the Scene window
 // a prefab becomes an instance on the grid under the pointer, into the
-// Hierarchy a model becomes its node hierarchy.
+// Hierarchy a model becomes its node hierarchy, drawn with the model's own
+// materials.
 
 import "core:encoding/json"
 import "core:fmt"
@@ -21,6 +22,7 @@ assets_dragged_into_the_scene_become_objects :: proc(t: ^testing.T) {
 	meshes :: "plugins/essentials/assets/meshes/"
 	project_copy(r, meshes + "Cube.glb", "assets/Cube.glb")
 	project_copy(r, meshes + "Cube.glb.meta", "assets/Cube.glb.meta")
+	project_copy(r, "moonhug/tests/fixtures/meshes/textured_quads.gltf", "assets/TexturedQuads.gltf")
 	for name in ([]string{"Crate", "Main"}) {
 		project_write(r, fmt.tprintf("assets/%s.scene", name), fmt.tprintf(`{{
   "root": 1, "next_local_id": 5,
@@ -62,6 +64,22 @@ assets_dragged_into_the_scene_become_objects :: proc(t: ^testing.T) {
 	drag_mouse(r, model.x + 20, model.y + model[3] / 2, hier.x + hier[2] / 2, hier.y + hier[3] - 20)
 	drawn := _objects(r, `{"component":"MeshFilter"}`)
 	testing.expectf(t, len(drawn) >= 1, "the model's mesh node draws its part, %v MeshFilters", len(drawn))
+
+	// A model with materials: its renderer's slots are the model's own
+	// material sub-assets, one per submesh.
+	call(r, "ping_asset", `{"path":"assets/TexturedQuads.gltf"}`)
+	frames(r, 3)
+	quads, qlisted := item_rect(r, "Project", "TexturedQuads.gltf")
+	if !testing.expectf(t, qlisted, "the Project window lists TexturedQuads.gltf") do return
+	drag_mouse(r, quads.x + 20, quads.y + quads[3] / 2, hier.x + hier[2] / 2, hier.y + hier[3] - 20)
+	slots, _ := at(call(r, "get_property", `{"name":"Quads","component":"MeshRenderer","path":"materials"}`), "value").(json.Array)
+	if testing.expectf(t, len(slots) == 2, "one slot per submesh, got %v", slots) {
+		for slot in slots {
+			id := as_int(at(slot, "local_id"))
+			guid := as_string(at(slot, "guid"))
+			testing.expectf(t, id != 0 && guid != "" && guid != "00000000-0000-0000-0000-000000000000", "a slot names a material inside the model: %v", slot)
+		}
+	}
 
 	// Saved, the scene file holds the instance as a nested scene record.
 	call(r, "invoke_menu", `{"path":"File/Save"}`)

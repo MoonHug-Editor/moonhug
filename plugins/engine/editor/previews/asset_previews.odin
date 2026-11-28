@@ -275,19 +275,21 @@ _preview_texture :: proc(path: string) {
 	}
 }
 
-// The preview of a scene file's sub-asset. A texture source (a noise map) draws its
-// resident texture, sharp at pane size and made again after every edit. A
+// The preview of an asset another file holds: a scene file's sub-asset, or a
+// material or an image a model holds. A texture (a noise map, an image) draws
+// its resident texture, sharp at pane size and made again after every edit. A
 // material gets the preview a material file has. Any other type draws its
 // thumbnail, as its file would.
-_preview_scene_sub_asset :: proc(path: string, scene: engine.Asset_GUID, s: subassets.Sub_Asset) {
-	key := engine.asset_key(engine.PPtr{guid = scene, local_id = s.id})
-	if engine.asset_type(key) == "noise" {
+_preview_held_asset :: proc(path: string, owner: engine.Asset_GUID, s: subassets.Sub_Asset) {
+	key := engine.asset_key(engine.PPtr{guid = owner, local_id = s.id})
+	switch engine.asset_type(key) {
+	case "noise", "png", "jpg":
 		if tex, ok := engine.texture_load(key); ok {
 			_preview_draw_region(gfx.texture_imgui_id(tex.gfx), {0, 0}, {1, 1}, f32(tex.width), f32(tex.height))
+			_pv_info(fmt.tprintf("%d x %d", tex.width, tex.height))
 		}
 		return
-	}
-	if engine.asset_type(key) == "mat" {
+	case "mat":
 		_preview_material_key(key)
 		return
 	}
@@ -387,6 +389,9 @@ _preview_model :: proc(path: string) {
 			part = idx + 1
 		} else if _, cok := engine.mesh_clip_index(guid, s.id); cok {
 			_preview_clip(path, guid, s.id)
+			return
+		} else if engine.mesh_look_type(guid, s.id) != "" {
+			_preview_held_asset(path, guid, s)
 			return
 		}
 	}
@@ -640,7 +645,7 @@ _preview_scene :: proc(path: string) {
 
 	// A selected sub-asset previews itself: an asset the scene file holds.
 	if s, sok := _preview_selected_sub(path); sok {
-		_preview_scene_sub_asset(path, guid, s)
+		_preview_held_asset(path, guid, s)
 		return
 	}
 

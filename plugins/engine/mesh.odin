@@ -87,6 +87,7 @@ mesh_cache_init :: proc() {
     _mesh_clips = make(map[Asset_GUID][]Mesh_Clip, runtime.default_allocator())
     _mesh_hull_sets = make(map[Asset_GUID][]Mesh_Hull_Set, runtime.default_allocator())
     _mesh_skeletons = make(map[Asset_GUID]Local_ID, runtime.default_allocator())
+    _mesh_looks = make(map[Asset_GUID]Mesh_Looks, runtime.default_allocator())
     _mesh_cache_ready = true
 }
 
@@ -131,6 +132,9 @@ mesh_cache_shutdown :: proc() {
     _mesh_hull_sets = nil
     delete(_mesh_skeletons)
     _mesh_skeletons = nil
+    for guid in _mesh_looks do _mesh_looks_free(guid)
+    delete(_mesh_looks)
+    _mesh_looks = nil
     skeleton_assets_unload()
     _mesh_cache_ready = false
 }
@@ -243,6 +247,61 @@ mesh_hull_sets :: proc(guid: Asset_GUID) -> []Mesh_Hull_Set {
     return out
 }
 
+// The material and texture sub-assets of a model, from its settings, cached
+// the same way as parts.
+Mesh_Looks :: struct {
+    materials: []Mesh_Part,
+    textures:  []Mesh_Texture,
+}
+
+@(private = "file") _mesh_looks: map[Asset_GUID]Mesh_Looks
+
+@(private = "file")
+_mesh_looks_free :: proc(guid: Asset_GUID) {
+    alloc := runtime.default_allocator()
+    if l, ok := _mesh_looks[guid]; ok {
+        for m in l.materials do delete(m.name, alloc)
+        delete(l.materials, alloc)
+        for t in l.textures {
+            delete(t.name, alloc)
+            delete(t.ext, alloc)
+        }
+        delete(l.textures, alloc)
+    }
+    delete_key(&_mesh_looks, guid)
+}
+
+mesh_looks :: proc(guid: Asset_GUID) -> Mesh_Looks {
+    if _mesh_cache_ready {
+        if l, ok := _mesh_looks[guid]; ok do return l
+    }
+    cached := _mesh_cache_ready
+    alloc := cached ? runtime.default_allocator() : context.temp_allocator
+    out: Mesh_Looks
+    if path, pok := asset_db_get_path(uuid.Identifier(guid)); pok {
+        if settings, sok := asset_pipeline_get_settings(path, context.temp_allocator); sok {
+            if ms, is_mesh := settings.(MeshSettings); is_mesh {
+                out.materials = make([]Mesh_Part, len(ms.materials), alloc)
+                for m, i in ms.materials do out.materials[i] = {m.id, strings.clone(m.name, alloc)}
+                out.textures = make([]Mesh_Texture, len(ms.textures), alloc)
+                for t, i in ms.textures do out.textures[i] = {t.id, strings.clone(t.name, alloc), strings.clone(t.ext, alloc)}
+            }
+        }
+    }
+    if cached do _mesh_looks[guid] = out
+    return out
+}
+
+// What a sub-asset of a model is by its kind: "mat" for a material, the
+// image's extension for a texture, "" for anything else.
+mesh_look_type :: proc(guid: Asset_GUID, id: Local_ID) -> string {
+    if id == 0 do return ""
+    l := mesh_looks(guid)
+    for m in l.materials do if m.id == id do return "mat"
+    for t in l.textures do if t.id == id do return t.ext
+    return ""
+}
+
 // The skeleton sub-asset of a model (skeleton_asset.odin), from its settings,
 // cached the same way as parts. 0 for a model with no skin, or one not
 // imported yet.
@@ -302,6 +361,7 @@ mesh_new_sub_id :: proc(guid: Asset_GUID, taken: []Local_ID = nil) -> Local_ID {
         for p in mesh_parts(guid) do if p.id == id { used = true; break }
         for c in mesh_clips(guid) do if c.id == id { used = true; break }
         if mesh_skeleton_id(guid) == id do used = true
+        if mesh_look_type(guid, id) != "" do used = true
         for s in mesh_hull_sets(guid) do if s.id == id { used = true; break }
         for t in taken do if t == id { used = true; break }
         if !used do return id
@@ -532,6 +592,12 @@ mesh_unload :: proc(guid: Asset_GUID) {
     mesh_unload_count += 1
     skeleton_assets_unload(guid)
     delete_key(&_mesh_skeletons, guid)
+    // The model's materials and textures leave their caches: a reimport
+    // wrote them again.
+    looks := mesh_looks(guid)
+    for m in looks.materials do material_unload(asset_key(PPtr{guid = guid, local_id = m.id}))
+    for t in looks.textures do texture_unload(asset_key(PPtr{guid = guid, local_id = t.id}))
+    _mesh_looks_free(guid)
     _mesh_parts_free(guid)
     delete_key(&_mesh_parts, guid)
     _mesh_clips_free(guid)

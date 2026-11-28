@@ -88,7 +88,7 @@ texture_load :: proc(guid: Asset_GUID) -> (^Texture2D, bool) {
     // (catalog.export_from copies no source for an imported asset).
     // artifact_file imports a missing one in the editor and reports it once
     // in a game.
-    artifact, artifact_ok := artifact_file(guid)
+    artifact, artifact_ok := _texture_artifact(guid)
     if !artifact_ok do return nil, false
     data, read_err := os.read_entire_file(artifact, context.temp_allocator)
     if read_err != nil {
@@ -111,9 +111,17 @@ texture_load_start :: proc(guid: Asset_GUID) {
         texture_load(guid)
         return
     }
-    artifact, ok := artifact_file(guid)
+    artifact, ok := _texture_artifact(guid)
     if !ok do return
     asset_job_start(PPtr{guid = guid}, artifact, _texture_job_finish, _texture_job_work)
+}
+
+// The artifact file of the texture `key` names: a texture file's, or for a
+// texture a model holds inside it, the model's sub-asset file.
+@(private = "file")
+_texture_artifact :: proc(key: Asset_GUID) -> (string, bool) {
+    if ref, sub := asset_key_ref(key); sub do return artifact_file(ref.guid, ref.local_id)
+    return artifact_file(key)
 }
 
 // An artifact's image, decoded. Made on any thread.
@@ -164,13 +172,16 @@ _texture_job_finish :: proc(job: ^Asset_Job) {
 // settings say about it. Main thread.
 @(private = "file")
 _texture_store :: proc(guid: Asset_GUID, artifact: string, d: ^_Texture_Decoded) -> (^Texture2D, bool) {
-    // The source path is the key for the settings.
-    path, path_ok := asset_db_get_path(uuid.Identifier(guid))
-    if !path_ok do return nil, false
+    // The source path is the key for the settings. A texture a model holds
+    // inside it has none: the defaults.
     ts: TextureSettings
     has_settings := false
-    if settings, sok := asset_pipeline_get_settings(path, context.temp_allocator); sok {
-        ts, has_settings = settings.(TextureSettings)
+    if _, sub := asset_key_ref(guid); !sub {
+        path, path_ok := asset_db_get_path(uuid.Identifier(guid))
+        if !path_ok do return nil, false
+        if settings, sok := asset_pipeline_get_settings(path, context.temp_allocator); sok {
+            ts, has_settings = settings.(TextureSettings)
+        }
     }
     // A texture without settings gets the default: generated mip levels.
     mipmaps := !has_settings || ts.mipmaps == .Generate

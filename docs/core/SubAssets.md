@@ -20,7 +20,7 @@ An asset such as a material or a noise map can live in three places. Where it li
 - Use a **sub-asset** for an asset that belongs with a scene: several objects of that scene can share it, and it moves, copies and ships with the scene.
 - Use an **embedded asset** for an asset only one field needs. The project gets no extra file and nothing to name.
 
-A model's meshes, parts and clips and a texture's sprite slices are sub-assets too. Their importer makes them, so they are read-only (see [Sub-asset files](AssetPipeline.md#sub-asset-files)). The sub-assets this page is about are the ones you make, stored in scene files.
+A model's parts, clips, skeleton, materials and images and a texture's sprite slices are sub-assets too. Their importer makes them, so they are read-only: the inspector shows a model's material greyed out (see [Sub-asset files](AssetPipeline.md#sub-asset-files)). The sub-assets this page is about are the ones you make, stored in scene files.
 
 ## Making one
 
@@ -36,7 +36,7 @@ Other ways to make a sub-asset:
 
 - Assets > Create with a sub-asset selected makes the new asset inside that sub-asset's file. For a type whose files go through an importer it makes a file.
 - Assets > Duplicate as Sub-Asset copies a selected sub-asset inside its file.
-- Edit > Duplicate with a sub-asset selected copies it into a file of its own beside its file. It is a plain copy: its references to the file's other sub-assets keep pointing at them. A sub-asset an importer makes is copied the same way when its kind can be a file: a clip inside a model becomes a `.anim` with the model's curves for it and the clip's import settings in its `.meta`. A model's part or skeleton has no file form and is not copied.
+- Edit > Duplicate with a sub-asset selected copies it into a file of its own beside its file. It is a plain copy: its references to the file's other sub-assets keep pointing at them. A sub-asset an importer makes is copied the same way when its kind can be a file: a clip inside a model becomes a `.anim` with the model's curves for it and the clip's import settings in its `.meta`, a model's material a `.mat` still on the model's images, an image the model holds a `.png` or `.jpg`. A model's part or skeleton has no file form and is not copied.
 
 ## Editing
 

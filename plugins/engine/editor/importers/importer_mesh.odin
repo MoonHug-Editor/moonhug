@@ -28,10 +28,12 @@ import cgltf "vendor:cgltf"
 import "core:fmt"
 import "core:math/linalg"
 import "core:os"
+import "core:path/filepath"
 import "core:strings"
 import "moonhug:packages/engine"
 import gfx "moonhug:libs/gfx"
 import "moonhug:libs/log"
+import "moonhug:libs/serialization"
 
 _import_mesh :: proc(source_path: string, artifact_path: string, settings: rawptr) -> bool {
     mesh_settings := settings != nil ? (cast(^engine.MeshSettings)settings)^ : engine.default_mesh_settings()
@@ -136,6 +138,60 @@ _import_mesh :: proc(source_path: string, artifact_path: string, settings: rawpt
         }
     }
 
+    // The images the file holds inside it, each as a texture sub-asset: the
+    // image's bytes, as a texture file's artifact holds them.
+    embedded := 0
+    for &img in data.images {
+        if !engine.gltf_image_is_inside(&img) do continue
+        id := ms.textures[embedded].id
+        embedded += 1
+        bytes, _, has := engine.gltf_image_inside(&img)
+        if !has do continue
+        out := engine.artifact_sub_path(artifact_path, id, context.temp_allocator)
+        if write_err := os.write_entire_file(out, bytes); write_err != nil {
+            fmt.printf("[Pipeline] Failed to write texture artifact: %s\n", out)
+            return false
+        }
+    }
+
+    // Each glTF material as a material sub-asset, built as Extract Assets
+    // builds its files (engine.gltf_material). A map on an image the file
+    // holds names that texture with no guid: the model's own, as a scene
+    // file's records name each other. A map on an image the file names by
+    // path uses that file beside the model.
+    Look_Refs :: struct {
+        data: ^cgltf.data,
+        ms:   ^engine.MeshSettings,
+        dir:  string,
+    }
+    refs := Look_Refs{data, ms, filepath.dir(source_path)}
+    for &m, mi in data.materials {
+        mat := engine.gltf_material(&m, proc(view: cgltf.texture_view, user: rawptr) -> engine.PPtr {
+            r := cast(^Look_Refs)user
+            if view.texture == nil || view.texture.image_ == nil || view.texcoord > 1 do return {}
+            img := view.texture.image_
+            if !engine.gltf_image_is_inside(img) {
+                path, _ := filepath.join({r.dir, string(img.uri)}, context.temp_allocator)
+                guid, ok := engine.asset_db_get_guid(path)
+                return ok ? engine.PPtr{guid = engine.Asset_GUID(guid)} : {}
+            }
+            // The image's place among those the file holds inside it.
+            at := 0
+            for &other in r.data.images {
+                if !engine.gltf_image_is_inside(&other) do continue
+                if &other == img do return engine.PPtr{local_id = r.ms.textures[at].id}
+                at += 1
+            }
+            return {}
+        }, &refs)
+        out := engine.artifact_sub_path(artifact_path, ms.materials[mi].id, context.temp_allocator)
+        text, text_ok := serialization.save_to_text(mat)
+        if !text_ok || os.write_entire_file(out, transmute([]byte)text) != nil {
+            fmt.printf("[Pipeline] Failed to write material artifact: %s\n", out)
+            return false
+        }
+    }
+
     // The bones of a model with a skin, as a sub-asset of their own.
     if ms.skeleton != 0 {
         out := engine.artifact_sub_path(artifact_path, ms.skeleton, context.temp_allocator)
@@ -172,6 +228,8 @@ _mesh_refresh_ids :: proc(ms: ^engine.MeshSettings, data: ^cgltf.data) {
     for p in old do ms.next_id = max(ms.next_id, p.id + 1)
     for c in old_clips do ms.next_id = max(ms.next_id, c.id + 1)
     ms.next_id = max(ms.next_id, ms.skeleton + 1)
+    for m in ms.materials do ms.next_id = max(ms.next_id, m.id + 1)
+    for t in ms.textures do ms.next_id = max(ms.next_id, t.id + 1)
     ms.next_id = max(ms.next_id, 1)
     next :: proc(ms: ^engine.MeshSettings) -> engine.Local_ID {
         for {
@@ -215,6 +273,39 @@ _mesh_refresh_ids :: proc(ms: ^engine.MeshSettings, data: ^cgltf.data) {
         }
         if entry.id == 0 do entry.id = next(ms)
         append(&ms.clips, entry)
+    }
+    // Materials and the images the file holds inside it keep their ids by
+    // name, as parts do.
+    keep :: proc(old: []engine.Mesh_Part, name: string, matched: []bool) -> engine.Local_ID {
+        for p, i in old do if !matched[i] && p.name == name {
+            matched[i] = true
+            return p.id
+        }
+        return 0
+    }
+    {
+        old_materials := ms.materials
+        ms.materials = make([dynamic]engine.Mesh_Part, context.temp_allocator)
+        matched_m := make([]bool, len(old_materials), context.temp_allocator)
+        for &m, mi in data.materials {
+            name := m.name != nil && len(string(m.name)) > 0 ? string(m.name) : fmt.tprintf("material_%d", mi)
+            id := keep(old_materials[:], name, matched_m)
+            if id == 0 do id = next(ms)
+            append(&ms.materials, engine.Mesh_Part{id = id, name = strings.clone(name, context.temp_allocator)})
+        }
+        old_textures := ms.textures
+        ms.textures = make([dynamic]engine.Mesh_Texture, context.temp_allocator)
+        old_named := make([]engine.Mesh_Part, len(old_textures), context.temp_allocator)
+        for t, i in old_textures do old_named[i] = {t.id, t.name}
+        matched_t := make([]bool, len(old_textures), context.temp_allocator)
+        for &img, ii in data.images {
+            if !engine.gltf_image_is_inside(&img) do continue
+            name := img.name != nil && len(string(img.name)) > 0 ? string(img.name) : fmt.tprintf("image_%d", ii)
+            _, ext, _ := engine.gltf_image_inside(&img)
+            id := keep(old_named, name, matched_t)
+            if id == 0 do id = next(ms)
+            append(&ms.textures, engine.Mesh_Texture{id = id, name = strings.clone(name, context.temp_allocator), ext = ext})
+        }
     }
     // The skeleton keeps its id while the model has a skin. A model that
     // lost its skin loses the sub-asset, and a skin added later gets a new id.

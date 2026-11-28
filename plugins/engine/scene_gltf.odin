@@ -45,14 +45,15 @@ gltf_mesh_materials :: proc(mesh: ^cgltf.mesh, alloc := context.temp_allocator) 
 
 // Author a .scene at out_path: root named `name`, children mirroring the
 // glTF node tree, mesh-bearing nodes wired to their part of the model.
-// `material_guids` is indexed by glTF material index (data.materials order,
-// empty guids stay white); an empty mesh guid skips the mesh components.
+// `materials` is indexed by glTF material index (data.materials order, an
+// empty reference stays white). Nil takes the model's own material
+// sub-assets. An empty mesh guid skips the mesh components.
 // `decorate_root` runs on the root before saving — the caller adds root
 // components the engine doesn't know (the editor's extraction wires the
 // animation package's Animation component this way). The scene is built in
 // a TEMPORARY active scene and torn down after saving — the caller's active
 // scene and selection are untouched.
-scene_from_gltf :: proc(data: ^cgltf.data, name: string, mesh_guid: Asset_GUID, material_guids: []Asset_GUID, out_path: string, decorate_root: proc(root: Transform_Handle, user: rawptr) = nil, user: rawptr = nil) -> bool {
+scene_from_gltf :: proc(data: ^cgltf.data, name: string, mesh_guid: Asset_GUID, materials: []PPtr, out_path: string, decorate_root: proc(root: Transform_Handle, user: rawptr) = nil, user: rawptr = nil) -> bool {
 	prev := sm_scene_get_active()
 	s := scene_new()
 	sm_scene_set_active(s)
@@ -65,7 +66,7 @@ scene_from_gltf :: proc(data: ^cgltf.data, name: string, mesh_guid: Asset_GUID, 
 
 	if decorate_root != nil do decorate_root(root, user)
 
-	scene_gltf_populate(data, root, mesh_guid, material_guids)
+	scene_gltf_populate(data, root, mesh_guid, materials)
 	return scene_save(s, out_path)
 }
 
@@ -73,7 +74,8 @@ scene_from_gltf :: proc(data: ^cgltf.data, name: string, mesh_guid: Asset_GUID, 
 // scene and world, with MeshFilter and renderer components pointing at the
 // model's parts. The write-to-file path above and the editor's clip previews
 // and thumbnails (a posed model needs its skeleton) both build from this.
-// `material_guids` may be nil: slots stay empty and the default material draws.
+// `materials` is indexed by glTF material index. Nil takes the model's own
+// material sub-assets, which its import makes (asset_importer_mesh.odin).
 //
 // A model with a skin gets a Skeleton on `parent`, the model's root object,
 // and no object per bone (gltf_skeleton.odin says which nodes are bones).
@@ -85,11 +87,18 @@ scene_from_gltf :: proc(data: ^cgltf.data, name: string, mesh_guid: Asset_GUID, 
 // - A node that is not a bone but sits under one, a mesh held in a hand, is
 //   an object under `parent` with a BoneAttachment that follows the bone.
 // - An object's position takes the model's import scale, as vertices do.
-scene_gltf_populate :: proc(data: ^cgltf.data, parent: Transform_Handle, mesh_guid: Asset_GUID, material_guids: []Asset_GUID) {
+scene_gltf_populate :: proc(data: ^cgltf.data, parent: Transform_Handle, mesh_guid: Asset_GUID, materials: []PPtr) {
+	materials := materials
+	if materials == nil && mesh_guid != {} {
+		own := mesh_looks(mesh_guid).materials
+		list := make([]PPtr, len(own), context.temp_allocator)
+		for m, i in own do list[i] = PPtr{guid = mesh_guid, local_id = m.id}
+		materials = list
+	}
 	build := _Gltf_Build{
 		data           = data,
 		mesh_guid      = mesh_guid,
-		material_guids = material_guids,
+		materials      = materials,
 		parent         = parent,
 	}
 	message: string
@@ -122,7 +131,7 @@ scene_gltf_populate :: proc(data: ^cgltf.data, parent: Transform_Handle, mesh_gu
 _Gltf_Build :: struct {
 	data:           ^cgltf.data,
 	mesh_guid:      Asset_GUID,
-	material_guids: []Asset_GUID,
+	materials:      []PPtr,
 	// The model's root object: it carries the Skeleton, and objects that
 	// follow a bone hang under it.
 	parent:         Transform_Handle,
@@ -199,7 +208,7 @@ _scene_gltf_attach :: proc(tH: Transform_Handle, bone: string, offset: Transform
 // The mesh components of a node that draws a mesh, on `tH`.
 @(private = "file")
 _scene_gltf_add_mesh :: proc(build: ^_Gltf_Build, node: ^cgltf.node, tH: Transform_Handle) {
-	data, mesh_guid, material_guids := build.data, build.mesh_guid, build.material_guids
+	data, mesh_guid, material_refs := build.data, build.mesh_guid, build.materials
 
 	if node.mesh != nil && mesh_guid != {} {
 		_, mf_raw := transform_add_comp(tH, .MeshFilter)
@@ -216,24 +225,24 @@ _scene_gltf_add_mesh :: proc(build: ^_Gltf_Build, node: ^cgltf.node, tH: Transfo
 		// A node with a SKIN gets the skinned renderer: its mesh is stored in
 		// bind space and only means anything once joint transforms deform it.
 		// A static MeshRenderer would draw the bind pose forever.
-		materials := make([dynamic]Asset_GUID, context.temp_allocator)
+		materials := make([dynamic]PPtr, context.temp_allocator)
 		for m in gltf_mesh_materials(node.mesh) {
-			g: Asset_GUID
+			r: PPtr
 			if m != nil {
 				mi := int(cgltf.material_index(data, m))
-				if mi < len(material_guids) do g = material_guids[mi]
+				if mi < len(material_refs) do r = material_refs[mi]
 			}
-			append(&materials, g)
+			append(&materials, r)
 		}
 		if node.skin != nil {
 			_, smr_raw := transform_add_comp(tH, .SkinnedMeshRenderer)
 			smr := cast(^SkinnedMeshRenderer)smr_raw
 			if smr.materials == nil do smr.materials = make([dynamic]PPtr)
-			for g in materials do append(&smr.materials, PPtr{guid = g})
+			for r in materials do append(&smr.materials, r)
 		} else {
 			_, mr_raw := transform_add_comp(tH, .MeshRenderer)
 			mr := cast(^MeshRenderer)mr_raw
-			for g in materials do append(&mr.materials, PPtr{guid = g})
+			for r in materials do append(&mr.materials, r)
 		}
 	}
 }

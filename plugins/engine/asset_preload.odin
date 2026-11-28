@@ -14,7 +14,8 @@ package engine
 //
 // - The name is the contract: `asset_preload_<name>`, the name free.
 // - `ext` lists the types the proc loads: file extensions without the dot,
-//   or the type of a scene file's sub-asset ("mat", "noise").
+//   or the type of a sub-asset ("mat", "noise"): a scene file's, or a
+//   material or an image a model's import made.
 // - Several procs can name one extension. Each gets the reference and loads
 //   it only when it is its own: a model's file holds mesh parts and clips, the
 //   mesh proc loads a part id and the animation proc loads a clip id.
@@ -76,25 +77,40 @@ asset_preload :: proc(ref: PPtr) -> bool {
 }
 
 // The type of the asset `ref` names, lower case without a dot: the type of a
-// scene file's sub-asset, else the extension of the file. "" for an unknown
-// guid, and for an object of a scene.
+// scene file's sub-asset, of a material or an image a model holds, else the
+// extension of the file. "" for an unknown guid, and for an object of a
+// scene.
 asset_ref_type :: proc(ref: PPtr) -> string {
-	path, ok := asset_db_get_path(uuid.Identifier(ref.guid))
+	ext := _asset_file_ext(ref.guid)
+	if ref.local_id == 0 do return ext
+	switch ext {
+	case "scene":
+		return scene_sub_asset_type(ref)
+	case "glb", "gltf":
+		if type := mesh_look_type(ref.guid, ref.local_id); type != "" do return type
+	}
+	return ext
+}
+
+// The extension of the file `guid` names, lower case without a dot. "" for
+// an unknown guid.
+@(private = "file")
+_asset_file_ext :: proc(guid: Asset_GUID) -> string {
+	path, ok := asset_db_get_path(uuid.Identifier(guid))
 	if !ok do return ""
 	ext := filepath.ext(path)
 	if len(ext) > 0 do ext = ext[1:]
-	ext = strings.to_lower(ext, context.temp_allocator)
-	if ext == "scene" && ref.local_id != 0 do return scene_sub_asset_type(ref)
-	return ext
+	return strings.to_lower(ext, context.temp_allocator)
 }
 
 // --- The engine's asset types ---------------------------------------------------
 
 @(asset_preload={ext="png,jpg,jpeg,bmp,hdr,noise"})
 asset_preload_texture :: proc(ref: PPtr) {
-	// A sprite is {texture, sprite id}: the texture holds every sprite.
-	// A noise map can be a sub-asset of a scene file, loaded by its key.
-	texture_load_start(asset_key(ref) if asset_ref_type(ref) == "noise" else ref.guid)
+	// A sprite is {texture, sprite id}: the texture holds every sprite. A
+	// texture another file holds (a noise map of a scene file, an image of a
+	// model) loads by its key.
+	texture_load_start(ref.guid if _asset_file_ext(ref.guid) == asset_ref_type(ref) else asset_key(ref))
 }
 
 @(asset_preload={ext="glb,gltf"})

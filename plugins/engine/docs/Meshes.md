@@ -61,12 +61,21 @@ part):
 - vertex format = `gfx.Vertex` (position, normal, uv, color, tangent) — normals feed
   the built-in lit shader, tangents decode normal maps
 - tangents: the file's `TANGENT` attribute when present (xyz direction, w the bitangent sign, transformed like a direction and flipped by a mirroring node), else generated per triangle from positions and uvs and made orthogonal to the normal (`importers.mesh_generate_tangents`), close to the MikkTSpace tangents glTF asks for. A primitive without uvs gets none, and shaders fall back to a frame from screen-space derivatives
-- glTF material PROPERTIES (base color, textures) are not imported — moonhug
-  materials are authored as `.mat` assets; the glTF materials only define the
-  submesh split
+- glTF materials also define the submesh split (see "Materials and images" below)
 
 `multimat_cube.glb` (assets/meshes) is a generated two-material test model:
 4 side faces = submesh 0, top+bottom = submesh 1.
+
+## Materials and images
+
+A model's import makes each glTF material a [Material](Materials.md) sub-asset of the model, built as Assets > Extract Assets builds its `.mat` files (`engine.gltf_material`), and each image the file holds inside it (in a buffer, or as a data URI) a texture sub-asset. The Project window lists them under the model after its skeleton, an unnamed material as `material_<index>` and an unnamed image as `image_<index>`.
+
+- a material's map on an image the file holds names the model's image sub-asset. A map on an image the file names by path names that file beside the model, as an asset of its own
+- their ids come from `next_id` and match by name across reimports, as parts do (`MeshSettings.materials`, `MeshSettings.textures`)
+- the objects a drop or Extract Assets builds take the model's materials in their renderers' slots, one per submesh, unless the caller passes its own list (extraction passes its `.mat` files)
+- they are read-only. To change one, Duplicate it into a `.mat` file (an image into a `.png` or `.jpg`) and point the slot at the copy, or Extract Assets
+- an image of the model loads as a texture with the default texture settings
+- `textured_quads.gltf` (tests/fixtures/meshes) is the test model: two materials, an image in a buffer view, one as a data URI, one by path
 
 ## Skinned models
 

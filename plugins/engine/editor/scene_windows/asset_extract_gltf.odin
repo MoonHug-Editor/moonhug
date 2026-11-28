@@ -22,7 +22,6 @@ import "core:strings"
 import engine "moonhug:packages/engine"
 import asset_pipeline "moonhug:editor/assets"
 import "moonhug:packages/engine/editor/importers"
-import gfx "moonhug:libs/gfx"
 import "moonhug:libs/serialization"
 
 @(menu_separator={path="Assets", order=-45})
@@ -63,7 +62,7 @@ extract_gltf_assets :: proc(model_path: string) {
 	written, skipped := 0, 0
 	missing := 0
 	for &img, i in data.images {
-		if img.uri != nil {
+		if !engine.gltf_image_is_inside(&img) {
 			path, _ := filepath.join({dir, string(img.uri)}, context.temp_allocator)
 			// An external image the model names but that is not beside it:
 			// every map reading it stays empty, said once here rather than
@@ -76,20 +75,17 @@ extract_gltf_assets :: proc(model_path: string) {
 			img_paths[&img] = path
 			continue
 		}
-		if img.buffer_view == nil do continue
-		ext := ".png"
-		if img.mime_type != nil && string(img.mime_type) == "image/jpeg" do ext = ".jpg"
+		bytes, ext, has := engine.gltf_image_inside(&img)
+		if !has do continue
 		name := fmt.tprintf("%d", i)
 		if img.name != nil && len(string(img.name)) > 0 do name = string(img.name)
-		out, _ := filepath.join({dir, fmt.tprintf("%s_%s%s", stem, name, ext)}, context.temp_allocator)
+		out, _ := filepath.join({dir, fmt.tprintf("%s_%s.%s", stem, name, ext)}, context.temp_allocator)
 		img_paths[&img] = out
 		if os.exists(out) {
 			skipped += 1
 			continue
 		}
-		bytes := cgltf.buffer_view_data(img.buffer_view)
-		if bytes == nil do continue
-		if write_err := os.write_entire_file(out, bytes[:img.buffer_view.size]); write_err != nil {
+		if write_err := os.write_entire_file(out, bytes); write_err != nil {
 			fmt.printf("[Editor] Extract: failed to write %s\n", out)
 			continue
 		}
@@ -98,21 +94,6 @@ extract_gltf_assets :: proc(model_path: string) {
 	// Mint .meta files + guids for whatever was just written.
 	asset_pipeline.asset_db_refresh()
 
-	tex_guid := proc(view: cgltf.texture_view, img_paths: ^map[^cgltf.image]string) -> engine.Asset_GUID {
-		if view.texture == nil || view.texture.image_ == nil do return {}
-		if view.texture.image_ not_in img_paths do return {} // missing beside the model, reported above
-		// Meshes carry two texture coordinate sets: a map on a third or later
-		// one has nothing to read through and is left out.
-		if view.texcoord > 1 {
-			fmt.printf("[Editor] Extract: a map on texture coordinate set %d skipped (meshes carry two)\n", view.texcoord)
-			return {}
-		}
-		path, has := img_paths[view.texture.image_]
-		if !has do return {}
-		guid, ok := engine.asset_db_get_guid(path)
-		if !ok do return {}
-		return engine.Asset_GUID(guid)
-	}
 
 	// 2) One .mat per glTF material — the mesh importer orders submeshes by
 	// material first-appearance, so these assign to MeshRenderer.materials
@@ -125,66 +106,9 @@ extract_gltf_assets :: proc(model_path: string) {
 			continue
 		}
 
-		// The built-in Lit: glTF's metal/roughness model, its factors stored
-		// the way the material inspector authors them (colors in sRGB,
-		// smoothness instead of roughness).
-		mat := engine.Material{shader = .Lit, color = {1, 1, 1, 1}, alpha_cutoff = engine.MATERIAL_ALPHA_CUTOFF_DEFAULT, lit = engine.MATERIAL_LIT_DEFAULT}
-		mat.lit.metallic = 1
-		mat.lit.smoothness = 0
-		if m.has_pbr_metallic_roughness {
-			pmr := m.pbr_metallic_roughness
-			mat.color = gfx.linear_to_srgb(pmr.base_color_factor)
-			mat.texture = engine.PPtr{guid = tex_guid(pmr.base_color_texture, &img_paths)}
-			mat.lit.metallic_roughness_map = engine.PPtr{guid = tex_guid(pmr.metallic_roughness_texture, &img_paths)}
-			mat.lit.metallic = pmr.metallic_factor
-			mat.lit.smoothness = 1 - pmr.roughness_factor
-		}
-		mat.lit.normal_map = engine.PPtr{guid = tex_guid(m.normal_texture, &img_paths)}
-		mat.lit.normal_scale = m.normal_texture.texture != nil ? m.normal_texture.scale : 1
-		mat.lit.occlusion_map = engine.PPtr{guid = tex_guid(m.occlusion_texture, &img_paths)}
-		mat.lit.occlusion_strength = m.occlusion_texture.texture != nil ? m.occlusion_texture.scale : 1
-		mat.lit.emission_map = engine.PPtr{guid = tex_guid(m.emissive_texture, &img_paths)}
-		// The set each map reads: glTF's texCoord (a baked occlusion atlas
-		// usually sits on the second).
-		uv_set := proc(view: cgltf.texture_view) -> engine.Material_Uv_Set { return view.texcoord == 1 ? .Second : .First }
-		if m.has_pbr_metallic_roughness {
-			mat.lit.texture_uv_set = uv_set(m.pbr_metallic_roughness.base_color_texture)
-			mat.lit.metallic_roughness_uv_set = uv_set(m.pbr_metallic_roughness.metallic_roughness_texture)
-		}
-		mat.lit.normal_uv_set = uv_set(m.normal_texture)
-		mat.lit.occlusion_uv_set = uv_set(m.occlusion_texture)
-		mat.lit.emission_uv_set = uv_set(m.emissive_texture)
-		ef := m.emissive_factor
-		mat.lit.emission_color = gfx.linear_to_srgb({ef.r, ef.g, ef.b, 1})
-		// glTF MASK: texels below the cutoff are not drawn (alpha clipping).
-		if m.alpha_mode == .mask {
-			mat.alpha_clip = true
-			mat.alpha_cutoff = m.alpha_cutoff
-		}
-		// glTF doubleSided: both faces drawn, no back-face culling.
-		if m.double_sided do mat.render_face = .Both
-		// KHR_texture_transform on the base colour, taken for every map of
-		// the material, and a sampler clamped to the edge (a decal placed by
-		// the transform, its edge pixels filling the rest).
-		if m.has_pbr_metallic_roughness {
-			if v := m.pbr_metallic_roughness.base_color_texture; v.has_transform {
-				mat.lit.uv_scale = v.transform.scale
-				mat.lit.uv_offset = v.transform.offset
-			}
-			if v := m.pbr_metallic_roughness.base_color_texture; v.texture != nil && v.texture.sampler != nil && v.texture.sampler.wrap_s == .clamp_to_edge {
-				mat.lit.uv_clamp = true
-			}
-		}
-		// KHR_materials_transmission: glass. Transparent and refracting a
-		// little (a pane's thickness), the transmitted light in place of
-		// the diffuse by the factor, as glTF has it: the alpha of a
-		// refracting material is how much of its diffuse body remains, its
-		// highlights and reflections stay whole.
-		if m.has_transmission && m.transmission.transmission_factor > 0 {
-			mat.surface = .Transparent
-			mat.color.a = 1 - min(m.transmission.transmission_factor, 1)
-			mat.refraction = 0.02
-		}
+		mat := engine.gltf_material(&m, proc(view: cgltf.texture_view, user: rawptr) -> engine.PPtr {
+			return engine.PPtr{guid = _extract_tex_guid(view, cast(^map[^cgltf.image]string)user)}
+		}, &img_paths)
 
 		if !serialization.write_asset_to_path(out, engine.get_guid_by_type_key(engine.TypeKey.Material), mat) {
 			fmt.printf("[Editor] Extract: failed to write %s\n", out)
@@ -232,9 +156,9 @@ extract_gltf_assets :: proc(model_path: string) {
 		mesh_guid := path_guid(model_path)
 
 		// Indexed by glTF material index (scene_from_gltf's contract).
-		mats := make([dynamic]engine.Asset_GUID, context.temp_allocator)
+		mats := make([dynamic]engine.PPtr, context.temp_allocator)
 		for &m, mi in data.materials {
-			append(&mats, path_guid(_gltf_mat_out_path(dir, stem, &m, mi)))
+			append(&mats, engine.PPtr{guid = path_guid(_gltf_mat_out_path(dir, stem, &m, mi))})
 		}
 
 		// The engine authors the scene. The component that plays the first
@@ -277,4 +201,22 @@ _gltf_anim_out_path :: proc(dir, stem: string, an: ^cgltf.animation, index: int)
 	if an.name != nil && len(string(an.name)) > 0 do name = string(an.name)
 	out, _ := filepath.join({dir, fmt.tprintf("%s_%s.anim", stem, name)}, context.temp_allocator)
 	return out
+}
+
+// The texture file a map of an extracted material reads, {} for none.
+@(private = "file")
+_extract_tex_guid :: proc(view: cgltf.texture_view, img_paths: ^map[^cgltf.image]string) -> engine.Asset_GUID {
+	if view.texture == nil || view.texture.image_ == nil do return {}
+	if view.texture.image_ not_in img_paths do return {} // missing beside the model, reported above
+	// Meshes carry two texture coordinate sets: a map on a third or later
+	// one has nothing to read through and is left out.
+	if view.texcoord > 1 {
+		fmt.printf("[Editor] Extract: a map on texture coordinate set %d skipped (meshes carry two)\n", view.texcoord)
+		return {}
+	}
+	path, has := img_paths[view.texture.image_]
+	if !has do return {}
+	guid, ok := engine.asset_db_get_guid(path)
+	if !ok do return {}
+	return engine.Asset_GUID(guid)
 }

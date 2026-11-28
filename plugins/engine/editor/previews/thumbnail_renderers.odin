@@ -26,7 +26,7 @@ register_thumbnail_renderers :: proc() {
 	thumbnails.register(".mat", _thumb_render_material)
 	thumbnails.register(".glb", _thumb_render_model)
 	thumbnails.register(".gltf", _thumb_render_model)
-	// The only rendered sub-assets are a model's parts and clips. Sprite
+	// A model's sub-assets render but for its skeleton and hulls. Sprite
 	// slices preview as crops of the resident texture, no render.
 	thumbnails.register_sub(".glb", _thumb_render_model_sub)
 	thumbnails.register_sub(".gltf", _thumb_render_model_sub)
@@ -53,6 +53,13 @@ _thumb_render_model_sub :: proc(path: string, guid: engine.Asset_GUID, sub: engi
 	}
 	if _, is_clip := engine.mesh_clip_index(guid, sub); is_clip {
 		return _thumb_render_clip(guid, sub, path, target)
+	}
+	// A material or an image the model holds renders as a file of its type.
+	key := engine.asset_key(engine.PPtr{guid = guid, local_id = sub})
+	switch engine.mesh_look_type(guid, sub) {
+	case "":    break
+	case "mat": return _thumb_render_material(path, key, 0, target)
+	case:       return _thumb_render_image(path, key, 0, target)
 	}
 	// The skeleton or a convex decomposition: no picture of its own, the
 	// Project window draws its glyph.

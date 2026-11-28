@@ -556,12 +556,17 @@ draw_asset_doc :: proc(doc: ^Asset_Doc) {
     defer sub_asset_scope = prev_scope
     // A sub-asset whose file is not open and cannot be written to
     // (subassets.Provider.save) is shown, not edited.
-    read_only := false
+    // One its importer makes (no store either) is never edited.
+    read_only, imported := false, false
     if doc.ref.local_id != 0 && !subassets.editable(doc.ref.guid) {
         p, _, has := subassets.of(doc.ref.guid)
         read_only = !has || p.save == nil
+        imported = has && p.save == nil && p.store == nil
     }
-    if read_only {
+    if imported {
+        im.TextDisabledUnformatted(fmt.ctprintf("The import of %s makes this. Duplicate it to edit a copy.", filepath_base(doc.path)))
+        im.BeginDisabled()
+    } else if read_only {
         im.TextDisabledUnformatted(fmt.ctprintf("Open %s to edit this.", filepath_base(doc.path)))
         im.BeginDisabled()
     }

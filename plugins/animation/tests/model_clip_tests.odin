@@ -264,7 +264,8 @@ test_missing_artifacts_are_reported_once :: proc(t: ^testing.T) {
 }
 
 // The Project window lists a model's sub-assets through the ONE model provider
-// (plugins/engine/editor/mesh_editor): its parts, then its clips. The failure it
+// (plugins/engine/editor/mesh_editor): its parts, then its clips, then its
+// materials. The failure it
 // guards: a second provider for .glb replaced this one, and the clips never
 // showed while the parts did.
 @(test)
@@ -295,11 +296,13 @@ test_model_provider_lists_parts_then_clips :: proc(t: ^testing.T) {
 	clips := engine.mesh_clips(model)
 	testing.expect(t, len(parts) >= 1 && len(clips) >= 1, "the fixture has parts and a clip")
 
+	looks := engine.mesh_looks(model)
 	rows := mesh_editor._model_sub_assets(gltf, context.temp_allocator)
-	testing.expect_value(t, len(rows), len(parts) + len(clips))
-	if len(rows) == len(parts) + len(clips) {
+	testing.expect_value(t, len(rows), len(parts) + len(clips) + len(looks.materials))
+	if len(rows) == len(parts) + len(clips) + len(looks.materials) {
 		for p, i in parts do testing.expect(t, rows[i].id == p.id, "parts come first, in order")
 		for c, i in clips do testing.expect(t, rows[len(parts) + i].id == c.id, "clips follow the parts, in order")
+		for m, i in looks.materials do testing.expect(t, rows[len(parts) + len(clips) + i].id == m.id && rows[len(parts) + len(clips) + i].kind == "mat", "materials follow the clips, in order")
 	}
 }
 

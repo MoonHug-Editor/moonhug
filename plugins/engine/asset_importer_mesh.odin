@@ -3,14 +3,21 @@ package engine
 // glTF mesh importer (plugins/engine/docs/SDL3Renderer.md #5, plugins/engine/docs/Meshes.md). One import
 // writes:
 // - the WHOLE-MODEL artifact (<key>.bin): every node's world transform baked
-//   into one vertex blob — what a reference with no local id draws;
+//   into one vertex blob — what a reference with no local id draws
 // - one PART artifact per glTF mesh (<key>_s<part id>.bin, artifact_sub_path):
 //   vertices left in node-local space, so a transform hierarchy (extracted
-//   scene, animation) positions them at draw time;
+//   scene, animation) positions them at draw time
 // - one CLIP artifact per glTF animation (<key>_s<clip id>.bin), baked by
-//   the animation package;
+//   the animation package
 // - the SKELETON artifact of a model with a skin (<key>_s<skeleton id>.bin,
-//   skeleton_asset.odin): its bones, which a Skeleton component names.
+//   skeleton_asset.odin): its bones, which a Skeleton component names
+// - one MATERIAL artifact per glTF material (<key>_s<material id>.bin): a
+//   Material as a .mat file holds it, built by gltf_material, its maps on
+//   the model's textures. A renderer names it as PPtr{model guid, id}
+// - one TEXTURE artifact per image the file holds inside it
+//   (<key>_s<texture id>.bin): the image's bytes, as a texture file's
+//   artifact holds them. An image the file names by path is a file beside
+//   the model, and a material uses that file.
 // Indices are grouped BY MATERIAL into submeshes (Unity model: primitives
 // sharing a glTF material merge into one submesh, ordered by first
 // appearance — across the file for the whole model, within the mesh for a
@@ -29,6 +36,15 @@ import "core:encoding/json"
 Mesh_Part :: struct {
     id:   Local_ID,
     name: string,
+}
+
+// An image a model holds inside it, a texture sub-asset of the model: its id,
+// its name, and the extension of its kind of image ("png", "jpg"), which is
+// the sub-asset's type, as a texture file's extension is.
+Mesh_Texture :: struct {
+    id:   Local_ID,
+    name: string,
+    ext:  string,
 }
 
 // A clip inside a model: one glTF animation, baked to its own artifact
@@ -113,6 +129,11 @@ MeshSettings :: struct {
     // The skeleton sub-asset of a model with a skin (skeleton_asset.odin), 0
     // for a model with none. Minted once and kept across reimports.
     skeleton: Local_ID `inspect:"-"`,
+    // Importer-maintained id tables like `parts`: one entry per glTF
+    // material, and one per image the file holds inside it, in file order,
+    // matched by name across reimports.
+    materials: [dynamic]Mesh_Part `inspect:"-"`,
+    textures:  [dynamic]Mesh_Texture `inspect:"-"`,
     // Drawn by the physics3d package's section (Convex Decompositions).
     hull_sets: [dynamic]Mesh_Hull_Set `inspect:"-"`,
 }
@@ -132,6 +153,13 @@ type_on_validate_MeshSettings :: proc(s: ^MeshSettings) {
 type_cleanup_MeshSettings :: proc(s: ^MeshSettings) {
     for &p in s.parts do delete(p.name)
     delete(s.parts)
+    for &p in s.materials do delete(p.name)
+    delete(s.materials)
+    for &p in s.textures {
+        delete(p.name)
+        delete(p.ext)
+    }
+    delete(s.textures)
     for &c in s.clips {
         delete(c.name)
         if c.settings != nil do json.destroy_value(c.settings)

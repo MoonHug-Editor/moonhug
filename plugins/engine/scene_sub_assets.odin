@@ -121,9 +121,14 @@ asset_key_ref :: core.asset_key_ref
 // scene record's JSON, or the bytes of the asset's file. On `allocator`.
 asset_source :: proc(key: Asset_GUID, allocator := context.temp_allocator) -> (data: []u8, type: string, ok: bool) {
 	if ref, sub := asset_key_ref(key); sub {
-		rec, has := _record(ref.guid, ref.local_id)
-		if !has do return nil, "", false
-		return transmute([]u8)strings.clone(rec.text, allocator), rec.type, true
+		if rec, has := _record(ref.guid, ref.local_id); has {
+			return transmute([]u8)strings.clone(rec.text, allocator), rec.type, true
+		}
+		// A material or a texture a model's import made: its artifact.
+		type := mesh_look_type(ref.guid, ref.local_id)
+		if type == "" do return nil, "", false
+		bytes := artifact_read(ref.guid, ref.local_id) or_return
+		return transmute([]u8)strings.clone(string(bytes), allocator), type, true
 	}
 	path, path_ok := asset_db_get_path(uuid.Identifier(key))
 	if !path_ok do return nil, "", false
@@ -138,7 +143,10 @@ asset_source :: proc(key: Asset_GUID, allocator := context.temp_allocator) -> (d
 // without the dot ("mat", "png"), "" for an unknown key. A scene record's
 // type, or its file's extension.
 asset_type :: proc(key: Asset_GUID) -> string {
-	if ref, sub := asset_key_ref(key); sub do return scene_sub_asset_type(ref)
+	if ref, sub := asset_key_ref(key); sub {
+		if type := scene_sub_asset_type(ref); type != "" do return type
+		return mesh_look_type(ref.guid, ref.local_id)
+	}
 	path, ok := asset_db_get_path(uuid.Identifier(key))
 	if !ok do return ""
 	ext := filepath.ext(path)
@@ -871,7 +879,9 @@ _this_file_read_hook :: proc(p: ^PPtr) {
 	if !_binding || p.local_id == 0 || !pptr_guid_is_empty(p.guid) do return
 	for owner in _bind_owners {
 		if asset_guid_is_empty(owner) do continue
-		if scene_sub_asset_has(owner, p.local_id) {
+		// A record of a scene file, or a texture of a model whose material
+		// names it with no guid, as the model's import writes it.
+		if scene_sub_asset_has(owner, p.local_id) || mesh_look_type(owner, p.local_id) != "" {
 			p.guid = owner
 			return
 		}
