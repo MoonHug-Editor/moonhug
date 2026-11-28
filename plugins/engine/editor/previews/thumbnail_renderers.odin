@@ -51,7 +51,12 @@ _thumb_render_model_sub :: proc(path: string, guid: engine.Asset_GUID, sub: engi
 	if _, is_part := engine.mesh_part_index(guid, sub); is_part {
 		return _thumb_render_mesh_part(guid, sub, target)
 	}
-	return _thumb_render_clip(guid, sub, path, target)
+	if _, is_clip := engine.mesh_clip_index(guid, sub); is_clip {
+		return _thumb_render_clip(guid, sub, path, target)
+	}
+	// The skeleton or a convex decomposition: no picture of its own, the
+	// Project window draws its glyph.
+	return false
 }
 
 // stb rows are top-down: v=1 on the bottom corners (matches render_execute).

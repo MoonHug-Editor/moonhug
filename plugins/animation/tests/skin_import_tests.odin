@@ -434,7 +434,7 @@ test_clip_library_rows_match_the_models :: proc(t: ^testing.T) {
 			}
 		}
 		testing.expectf(t, found, "the library has a row %q %v", a.target, a.path)
-		testing.expectf(t, a.target == "root" || a.target == "tip", "a row is a bone's name alone: %q", a.target)
+		testing.expectf(t, a.target == "¤root" || a.target == "¤tip", "a row is a bone's name after the mark: %q", a.target)
 	}
 }
 
@@ -464,7 +464,7 @@ test_skeleton_names_wrappers_and_refusals :: proc(t: ^testing.T) {
 		clip, cok := anim.animation_clip_from_gltf(data, &data.animations[0], &skel)
 		testing.expect(t, cok)
 		tip_rows := 0
-		for &ch in clip.channels do if ch.target == "root_2" do tip_rows += 1
+		for &ch in clip.channels do if ch.target == "¤root_2" do tip_rows += 1
 		testing.expect(t, tip_rows == 1, "the clip names the bone by the name the skeleton gave it")
 	}
 	{
@@ -516,7 +516,7 @@ test_clip_rows_that_never_change :: proc(t: ^testing.T) {
 	}
 	before, bok := anim.animation_clip_from_gltf(data, an, &skel)
 	testing.expect(t, bok)
-	n, _ := rows(&before, "root", .Position)
+	n, _ := rows(&before, "¤root", .Position)
 	testing.expect_value(t, n, 1) // it moves: kept
 
 	// The file's own buffers are edited in place: the root's position output
@@ -530,18 +530,18 @@ test_clip_rows_that_never_change :: proc(t: ^testing.T) {
 	}
 	clip, cok := anim.animation_clip_from_gltf(data, an, &skel)
 	testing.expect(t, cok)
-	n, _ = rows(&clip, "root", .Position)
+	n, _ = rows(&clip, "¤root", .Position)
 	testing.expect_value(t, n, 0) // at rest for the whole clip: no row
-	n, _ = rows(&clip, "root", .Rotation)
+	n, _ = rows(&clip, "¤root", .Rotation)
 	testing.expect_value(t, n, 0)
-	n, _ = rows(&clip, "tip", .Rotation)
+	n, _ = rows(&clip, "¤tip", .Rotation)
 	testing.expect_value(t, n, 1) // it turns: untouched
 	testing.expect(t, clip.length == before.length, "the clip keeps its length")
 
 	kept, kok := anim.animation_clip_from_gltf(data, an, &skel, keep_rest_rows = true)
 	testing.expect(t, kok)
 	keys: int
-	n, keys = rows(&kept, "root", .Position)
+	n, keys = rows(&kept, "¤root", .Position)
 	testing.expect(t, n == 1 && keys == 1, "keep_rest_rows keeps the row, as one key")
 }
 
@@ -589,5 +589,42 @@ test_clip_key_reduction :: proc(t: ^testing.T) {
 		testing.expectf(t, anim.animation_values_near(.Position, p, original[0][i], 0.0011), "position at %v: %v, was %v", time, p, original[0][i])
 		r := anim._animation_channel_sample(&clip.channels[1], time)
 		testing.expectf(t, anim.animation_values_near(.Rotation, r, original[1][i], 0.51), "rotation at %v", time)
+	}
+}
+
+// A namespace before the bones' names (`mixamorig:Hips`) is stripped by
+// the model's strip_namespaces: Auto when the bones share one, never with
+// Off, always with On. The mesh's joints and the clips use the same names.
+@(test)
+test_skeleton_namespaces :: proc(t: ^testing.T) {
+	data, ok := _open(t, "wrapped_arm_scaled.gltf")
+	if !ok do return
+	defer cgltf.free(data)
+	// The file's own names go back before the data is freed, which frees
+	// each name once.
+	own := [2]cstring{data.nodes[2].name, data.nodes[3].name}
+	defer data.nodes[2].name, data.nodes[3].name = own[0], own[1]
+
+	names :: proc(data: ^cgltf.data, strip: engine.Strip_Namespaces) -> [2]string {
+		skel, _, _ := engine.gltf_skeleton(data, 1, strip)
+		return {skel.bones[0].name, skel.bones[1].name}
+	}
+	data.nodes[2].name, data.nodes[3].name = "mixamorig:root", "mixamorig:tip"
+	testing.expect_value(t, names(data, .Auto), [2]string{"root", "tip"})
+	testing.expect_value(t, names(data, .Off), [2]string{"mixamorig:root", "mixamorig:tip"})
+	testing.expect_value(t, names(data, .On), [2]string{"root", "tip"})
+
+	// Two namespaces: each names a rig, so Auto keeps them.
+	data.nodes[2].name, data.nodes[3].name = "hero:root", "enemy:root"
+	testing.expect_value(t, names(data, .Auto), [2]string{"hero:root", "enemy:root"})
+	testing.expect_value(t, names(data, .On), [2]string{"root", "root_2"})
+
+	// A clip's rows use the stripped names, the mark before each.
+	data.nodes[2].name, data.nodes[3].name = "mixamorig:root", "mixamorig:tip"
+	skel, _, _ := engine.gltf_skeleton(data, 1, .Auto)
+	clip, cok := anim.animation_clip_from_gltf(data, &data.animations[0], &skel)
+	testing.expect(t, cok)
+	for &ch in clip.channels {
+		testing.expectf(t, ch.target == "¤root" || ch.target == "¤tip", "a row names the stripped bone: %q", ch.target)
 	}
 }

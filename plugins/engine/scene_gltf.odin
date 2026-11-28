@@ -94,7 +94,8 @@ scene_gltf_populate :: proc(data: ^cgltf.data, parent: Transform_Handle, mesh_gu
 	}
 	message: string
 	ok: bool
-	build.skel, message, ok = gltf_skeleton(data, mesh_import_scale(mesh_guid))
+	scale, strip := mesh_import_options(mesh_guid)
+	build.skel, message, ok = gltf_skeleton(data, scale, strip)
 	if !ok {
 		log.errorf("[Model] no objects are made from this model: %s", message)
 		return

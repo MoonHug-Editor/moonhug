@@ -38,20 +38,29 @@ test_row_path_resolves_into_a_skeleton :: proc(t: ^testing.T) {
 
 	root, armature, _ := _rig()
 
-	target, ok := anim.animation_target_resolve(root, "hips")
+	target, ok := anim.animation_target_resolve(root, "¤hips")
 	testing.expect(t, ok && target.object == root && target.bone == 0, "a bone of the skeleton on the root, by its name alone")
-	target, ok = anim.animation_target_resolve(root, "Mount/spine")
+	target, ok = anim.animation_target_resolve(root, "Mount/¤spine")
 	testing.expect(t, ok && target.object == armature && target.bone == 1, "a bone under no top bone is still named by its name alone")
 	target, ok = anim.animation_target_resolve(root, "Mount")
 	testing.expect(t, ok && target.object == armature && target.bone == -1, "the object itself")
-	_, ok = anim.animation_target_resolve(root, "Mount/hips/spine")
-	testing.expect(t, !ok, "a path through the bones names nothing")
-	_, ok = anim.animation_target_resolve(root, "spine")
+	_, ok = anim.animation_target_resolve(root, "Mount/¤hips/spine")
+	testing.expect(t, !ok, "a bone is named by its own name, not by the bones above it")
+	_, ok = anim.animation_target_resolve(root, "¤spine")
 	testing.expect(t, !ok, "the root's skeleton has no such bone")
-	_, ok = anim.animation_target_resolve(root, "Mount/tail")
+	_, ok = anim.animation_target_resolve(root, "Mount/¤tail")
 	testing.expect(t, !ok, "no such bone")
+	// With no mark the same name is an object: a child that shares a bone's
+	// name is that object, and the bone is still the bone.
+	_, ok = anim.animation_target_resolve(root, "hips")
+	testing.expect(t, !ok, "no mark, no child of that name: nothing")
+	namesake := engine.transform_new("hips", root)
+	target, ok = anim.animation_target_resolve(root, "hips")
+	testing.expect(t, ok && target.object == namesake && target.bone == -1, "a child named like a bone is the child")
+	target, ok = anim.animation_target_resolve(root, "¤hips")
+	testing.expect(t, ok && target.object == root && target.bone == 0, "the marked row is still the bone")
 	// What asks for an object gets the one that carries the skeleton.
-	object, found := anim._animation_resolve_target(root, "Mount/hips")
+	object, found := anim._animation_resolve_target(root, "Mount/¤hips")
 	testing.expect(t, found && object == armature, "a bone answers with its skeleton's object")
 }
 
@@ -70,7 +79,7 @@ test_clip_and_graph_write_a_bone :: proc(t: ^testing.T) {
 	before := at.position
 
 	// The direct apply.
-	clip := _const_clip(.Position, {0, 3, 0, 0}, target = "Mount/spine")
+	clip := _const_clip(.Position, {0, 3, 0, 0}, target = "Mount/¤spine")
 	guid := _clip_guid(41)
 	anim.animation_clip_cache[engine.PPtr{guid = guid}] = clip
 	anim.animation_clip_apply(&anim.animation_clip_cache[engine.PPtr{guid = guid}], root, 0)

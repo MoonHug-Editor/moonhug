@@ -6,8 +6,8 @@ package rigging
 // needs no bone names typed in.
 //
 // - A name is compared in a plain form: lower case, with spaces and
-//   `. _ - :` removed and the prefix a tool adds to every bone dropped
-//   (`mixamorig:`, `J_Bip_L_`, `CC_Base_`).
+//   `. _ - :` removed, its namespace (`mixamorig:`, `mixamorig1:`) left out
+//   and the prefix a tool adds to every bone dropped (`J_Bip_L_`, `CC_Base_`).
 // - Each role has its names in order. The first name that some bone has
 //   wins, so `head` is tried on every bone before a fallback is.
 // - A sided role tries each name with the side as a suffix and as a prefix:
@@ -96,10 +96,13 @@ _ROLE_NAMES := [Humanoid_Role]_Role_Names {
 // What a tool puts before every bone name, in plain form, the longer of two
 // that start alike first.
 @(private = "file")
-_PREFIXES := []string{"mixamorig", "ccbase", "jbipc", "jbip", "bip001", "bip01"}
+_PREFIXES := []string{"ccbase", "jbipc", "jbip", "bip001", "bip01"}
 
 // A bone name in plain form, temp-allocated.
 humanoid_plain_name :: proc(name: string) -> string {
+	// A namespace (`mixamorig:`, `mixamorig1:`) is no part of the name.
+	name := name
+	if at := strings.last_index_byte(name, ':'); at >= 0 do name = name[at + 1:]
 	b := strings.builder_make(0, len(name), context.temp_allocator)
 	for i in 0 ..< len(name) {
 		c := name[i]

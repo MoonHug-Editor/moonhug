@@ -750,11 +750,39 @@ Animation_Target :: struct {
 	bone:   i32,
 }
 
-// The target a row's path names under `owner`. The path walks children by
-// name. Where a name is no child of an object that carries a Skeleton, it is
-// the name of one of that skeleton's bones, and the path ends there: a bone
-// is named by its name alone, not by the bones above it.
-animation_target_resolve :: proc(owner: engine.Transform_Handle, path: string) -> (target: Animation_Target, ok: bool) {
+// What marks a step of a row's path as a bone: `¤hand_r` is the bone
+// hand_r of the Skeleton on the animated object, `Mount/¤pelvis` the bone
+// pelvis of the Skeleton on the child Mount. The rest of the path after the
+// mark is the bone's name, whole. A character no keyboard types directly, so
+// no object's name starts with it by accident.
+ANIMATION_BONE_MARK :: "¤"
+
+// The row path of `bone` in the Skeleton on the object at `object_path`,
+// temp-allocated.
+animation_bone_target :: proc(bone: string, object_path := "") -> string {
+	if object_path == "" do return strings.concatenate({ANIMATION_BONE_MARK, bone}, context.temp_allocator)
+	return strings.concatenate({object_path, "/", ANIMATION_BONE_MARK, bone}, context.temp_allocator)
+}
+
+// A row's path split into the object path and the bone's name: the first
+// step that starts with the mark, and the rest of the path after it.
+// `has_bone` false for a path with no such step, which names an object.
+animation_target_split_bone :: proc(path: string) -> (object_path, bone: string, has_bone: bool) {
+	start := 0
+	for {
+		if strings.has_prefix(path[start:], ANIMATION_BONE_MARK) {
+			object_path = path[:max(start - 1, 0)]
+			return object_path, path[start + len(ANIMATION_BONE_MARK):], true
+		}
+		slash := strings.index_byte(path[start:], '/')
+		if slash < 0 do return path, "", false
+		start += slash + 1
+	}
+}
+
+// The object a name path walks to from `owner`, child by child.
+@(private = "file")
+_animation_walk_objects :: proc(owner: engine.Transform_Handle, path: string) -> (engine.Transform_Handle, bool) {
 	w := engine.ctx_world()
 	cur := owner
 	if !engine.pool_valid(&w.transforms, engine.Handle(cur)) do return {}, false
@@ -777,15 +805,28 @@ animation_target_resolve :: proc(owner: engine.Transform_Handle, path: string) -
 				break
 			}
 		}
-		if !found {
-			skeleton := engine.skeleton_of(cur)
-			if skeleton == nil || after != "" do return {}, false
-			bone := engine.skeleton_find(skeleton, name) or_return
-			return {cur, bone}, true
-		}
+		if !found do return {}, false
 		rest = after
 	}
-	return {cur, -1}, true
+	return cur, true
+}
+
+// The target a row's path names under `owner`. A path with a step that
+// starts with ANIMATION_BONE_MARK names a bone: the steps before it walk
+// children by name, and the rest is a bone of the Skeleton on the object
+// they reach. Any other path names an object, so an object and a bone of
+// the same name never stand for each other. An object whose name starts
+// with the mark is still found when no such bone is.
+animation_target_resolve :: proc(owner: engine.Transform_Handle, path: string) -> (target: Animation_Target, ok: bool) {
+	if object_path, bone, has_bone := animation_target_split_bone(path); has_bone {
+		if object, found := _animation_walk_objects(owner, object_path); found {
+			if skeleton := engine.skeleton_of(object); skeleton != nil {
+				if index, known := engine.skeleton_find(skeleton, bone); known do return {object, index}, true
+			}
+		}
+	}
+	object := _animation_walk_objects(owner, path) or_return
+	return {object, -1}, true
 }
 
 // The position, rotation and scale a target holds, to read or to write: a

@@ -76,9 +76,25 @@ MESH_HULL_REMESH_DEFAULT :: 50
 MESH_HULL_REMESH_MIN :: 20
 MESH_HULL_REMESH_MAX :: 100
 
+// What the import does with a namespace in a bone's name, the part up to
+// the last ':' that tools such as Maya and Mixamo put before every bone
+// (`mixamorig:Hips`).
+Strip_Namespaces :: enum {
+    // Stripped when the bones have one namespace or none, as a rig from
+    // Mixamo has. Kept when they have several, where each names a rig.
+    Auto,
+    // Kept: the names are the file's.
+    Off,
+    // Stripped from every bone. Two bones that end up with one name are
+    // told apart as `_2`.
+    On,
+}
+
 @(typ_guid={guid="fadd5659-ad40-4e00-95c7-908efc8e8631"})
 MeshSettings :: struct {
     scale: f32, // uniform import scale
+    // The namespaces in the bones' names: stripped or kept (Strip_Namespaces).
+    strip_namespaces: Strip_Namespaces,
     // Importer-maintained id table, one entry per glTF mesh IN FILE ORDER
     // (entry i is glTF mesh i, its artifact named by the id). First mint is
     // index + 1.

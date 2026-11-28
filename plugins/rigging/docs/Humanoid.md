@@ -17,7 +17,7 @@ Finds which bone of a skeleton is the head, the left hand or the right foot, fro
 
 ## How a bone is matched
 
-- A name is compared in a plain form: lower case, with spaces and `. _ - :` removed, and the prefix a tool puts before every bone dropped (`mixamorig:`, `J_Bip_L_`, `CC_Base_`, `Bip001`).
+- A name is compared in a plain form: its namespace left out (`mixamorig:` or `mixamorig1:` in `mixamorig1:Hips`), lower case, with spaces and `. _ - :` removed, and the prefix a tool puts before every bone dropped (`J_Bip_L_`, `CC_Base_`, `Bip001`).
 - Each role has its names in order, best first. The first name that some bone has wins. `Head` is tried on every bone before any other name is.
 - A sided role tries each name with the side after it and before it, as a letter and as a word: `hand_l`, `l_hand`, `LeftHand`, `hand.L`.
 - A role no bone answers to has no bone. A component that needs it does nothing.

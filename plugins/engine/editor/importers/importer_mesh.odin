@@ -57,7 +57,7 @@ _import_mesh :: proc(source_path: string, artifact_path: string, settings: rawpt
 
     // Which nodes are bones, and what the nodes above them fold to. Bind
     // matrices, the skeleton sub-asset and the clips all read it.
-    skel, skel_message, skel_ok := engine.gltf_skeleton(data, scale)
+    skel, skel_message, skel_ok := engine.gltf_skeleton(data, scale, mesh_settings.strip_namespaces)
     if !skel_ok {
         log.errorf("[Pipeline] %s: %s", source_path, skel_message)
         return false

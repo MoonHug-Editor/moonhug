@@ -11,6 +11,7 @@ Edits a clip of the selected object's [Animation](../components/Animation.md) co
 
 - The Animation component of the selected object or its nearest ancestor, or of the object kept while an asset is selected. Selecting a bone keeps the window on the animated root. A locked Inspector does not change it.
 - The clip list holds every clip the component references: its `clip` field and every Clip state on every layer, blend children included. A clip is listed because something references it, not because it exists in the project.
+- Shift+click on a clip in the list pings it in the Project window and Shift+double-click selects it, so its import settings and preview open in the Project Inspector. The list stays open. A clip inside a model is its row under the model.
 - The padlock in the tab bar is the shared window lock ([Windows](/docs/core/Windows.md), "Window locks"): every copy of the window shares one lock, as they share one preview. Locked, the window stays on its object when you select another, whether or not the object has an Animation component yet. An object locked before its component is added shows the editor once it has one.
 - A locked object that is deleted, or whose scene closes, leaves the window saying it is missing. The lock stays, and the window shows the object again when it is back. The lock survives a restart.
 

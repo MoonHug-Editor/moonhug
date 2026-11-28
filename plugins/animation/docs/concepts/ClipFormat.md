@@ -19,7 +19,7 @@ A `.anim` file, a baked clip artifact and a clip inside a model share one JSON s
 
 | Key | What it holds |
 |---|---|
-| `target` | The animated object's name path from the Animation's object. Empty is the object itself. A path that ends on the name of a bone, in the Skeleton on the object the path reached, animates that bone: `pelvis`, or `Mount/pelvis`. |
+| `target` | The animated object's name path from the Animation's object. Empty is the object itself. A step that starts with `¤` names a bone: the rest of the path after it is the bone's name in the Skeleton on the object the steps before reach, `¤pelvis` or `Mount/¤pelvis`. `¤` is a character keyboards do not type directly, so no object's name starts with it by accident. |
 | `path` | For a transform row: `0` Position, `1` Rotation, `2` Scale, `3` Euler. A property row ignores it. |
 | `component`, `field` | For a property row: the component's type guid and a dotted path to the field. |
 | `times`, `values` | The keys, parallel arrays. |

@@ -78,14 +78,14 @@ test_sheet_rows_follow_the_hierarchy :: proc(t: ^testing.T) {
 	engine.transform_new("Arm", body)
 	_sp_bones(root, {_sp_bone("root", -1), _sp_bone("pelvis", 0), _sp_bone("thigh_l", 1)})
 
-	clip := _sp_clip({"Prop", "thigh_l", "Body/Arm", "", "Missing", "pelvis", "Body", "root", "Body/Gone"})
+	clip := _sp_clip({"Prop", "¤thigh_l", "Body/Arm", "", "Missing", "¤pelvis", "Body", "¤root", "Body/Gone"})
 	places := animation_editor.sheet_places(&clip, root, context.temp_allocator)
 	rows := animation_editor.sheet_rows(&clip, nil, nil, context.temp_allocator, places)
 	_sp_expect(t, rows, {
 		{"", 0},
-		{"root", 1},
-		{"pelvis", 2},
-		{"thigh_l", 3},
+		{"¤root", 1},
+		{"¤pelvis", 2},
+		{"¤thigh_l", 3},
 		{"Body", 1},
 		{"Body/Arm", 2},
 		{"Prop", 1},
@@ -94,9 +94,9 @@ test_sheet_rows_follow_the_hierarchy :: proc(t: ^testing.T) {
 		{"Body/Gone", 0},
 	})
 	// The keys of the example.
-	testing.expect_value(t, len(places["root"].key), 1)
-	testing.expect_value(t, places["root"].key[0], -3)
-	testing.expect_value(t, places["thigh_l"].key[0], -1)
+	testing.expect_value(t, len(places["¤root"].key), 1)
+	testing.expect_value(t, places["¤root"].key[0], -3)
+	testing.expect_value(t, places["¤thigh_l"].key[0], -1)
 	testing.expect_value(t, len(places["Body/Arm"].key), 2)
 	testing.expect(t, "Missing" not_in places, "an unresolved target has no place")
 
@@ -113,8 +113,8 @@ test_sheet_rows_follow_the_hierarchy :: proc(t: ^testing.T) {
 		for v, i in a do if v != b[i] do return false
 		return true
 	}
-	testing.expect(t, same(subtree(rows, "root"), {"root", "pelvis", "thigh_l"}), "a bone and the bones under it")
-	testing.expect(t, same(subtree(rows, "pelvis"), {"pelvis", "thigh_l"}), "a bone lower down")
+	testing.expect(t, same(subtree(rows, "¤root"), {"¤root", "¤pelvis", "¤thigh_l"}), "a bone and the bones under it")
+	testing.expect(t, same(subtree(rows, "¤pelvis"), {"¤pelvis", "¤thigh_l"}), "a bone lower down")
 	testing.expect(t, same(subtree(rows, "Body"), {"Body", "Body/Arm"}), "an object and its child, not its sibling")
 	testing.expect(t, same(subtree(rows, "Prop"), {"Prop"}), "the last resolved target stops before the unresolved ones")
 	testing.expect(t, len(subtree(rows, "")) == 7, "the animated object holds every resolved target")
@@ -136,17 +136,17 @@ test_sheet_rows_two_skeletons :: proc(t: ^testing.T) {
 	_sp_bones(root, {_sp_bone("hips", -1), _sp_bone("spine", 0), _sp_bone("tail", -1)})
 	_sp_bones(mount, {_sp_bone("hips", -1), _sp_bone("neck", 0), _sp_bone("head", 1)})
 
-	clip := _sp_clip({"Mount/head", "tail", "Mount", "spine", "Hat", "Mount/hips", "hips"})
+	clip := _sp_clip({"Mount/¤head", "¤tail", "Mount", "¤spine", "Hat", "Mount/¤hips", "¤hips"})
 	places := animation_editor.sheet_places(&clip, root, context.temp_allocator)
 	rows := animation_editor.sheet_rows(&clip, nil, nil, context.temp_allocator, places)
 	_sp_expect(t, rows, {
-		{"hips", 1},
-		{"spine", 2},
-		{"tail", 1},
+		{"¤hips", 1},
+		{"¤spine", 2},
+		{"¤tail", 1},
 		{"Hat", 1},
 		{"Mount", 1},
-		{"Mount/hips", 2},
-		{"Mount/head", 4},
+		{"Mount/¤hips", 2},
+		{"Mount/¤head", 4},
 	})
 }
 
@@ -163,11 +163,11 @@ test_sheet_rows_without_places_keep_clip_order :: proc(t: ^testing.T) {
 	engine.transform_new("Body", root)
 	_sp_bones(root, {_sp_bone("root", -1), _sp_bone("pelvis", 0)})
 
-	clip := _sp_clip({"Body", "pelvis", "", "Missing", "root"})
+	clip := _sp_clip({"Body", "¤pelvis", "", "Missing", "¤root"})
 	rows := animation_editor.sheet_rows(&clip, nil, nil, context.temp_allocator)
-	_sp_expect(t, rows, {{"Body", 0}, {"pelvis", 0}, {"", 0}, {"Missing", 0}, {"root", 0}})
+	_sp_expect(t, rows, {{"Body", 0}, {"¤pelvis", 0}, {"", 0}, {"Missing", 0}, {"¤root", 0}})
 	// An animated object that is gone gives no places: the same rows.
 	places := animation_editor.sheet_places(&clip, {}, context.temp_allocator)
 	rows = animation_editor.sheet_rows(&clip, nil, nil, context.temp_allocator, places)
-	_sp_expect(t, rows, {{"Body", 0}, {"pelvis", 0}, {"", 0}, {"Missing", 0}, {"root", 0}})
+	_sp_expect(t, rows, {{"Body", 0}, {"¤pelvis", 0}, {"", 0}, {"Missing", 0}, {"¤root", 0}})
 }

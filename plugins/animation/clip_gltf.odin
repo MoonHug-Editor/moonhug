@@ -22,9 +22,10 @@ import "core:strings"
 //
 // What a row is named, and what happens to its keys, follows the model's
 // skeleton (engine.gltf_skeleton), `skel`, worked out here when not given:
-//   - a node that is a bone: the row is the bone's name alone, the name the
-//     bone has in the skeleton. So a clip plays on any skeleton whose bones
-//     have these names, whatever nodes the file had above them
+//   - a node that is a bone: the row is the bone's name, the name it has in
+//     the skeleton, after ANIMATION_BONE_MARK. So a clip plays on any
+//     skeleton whose bones have these names, whatever nodes the file had
+//     above them, and an object of the same name is another row
 //   - a topmost bone: its keys are given under the model's root, the nodes
 //     above it folded in, as its rest pose is. When the clip animates one of
 //     those nodes, the bone's position and rotation are sampled with that
@@ -118,7 +119,7 @@ animation_clip_from_gltf :: proc(data: ^cgltf.data, an: ^cgltf.animation, skel: 
 		// The keys in the space the skeleton and the scene's objects use.
 		target: string
 		if is_bone {
-			target = strings.clone(engine.gltf_bone_name(skel, data, node), context.temp_allocator)
+			target = animation_bone_target(engine.gltf_bone_name(skel, data, node))
 			if engine.gltf_bone_is_top(skel, data, node) {
 				fold := skel.fold[ni]
 				#partial switch path {
@@ -359,7 +360,7 @@ _gltf_resample_top :: proc(data: ^cgltf.data, an: ^cgltf.animation, skel: ^engin
 		if i > 0 && linalg.dot(rotations[i - 1], rot) < 0 do rot = -rot
 		rotations[i] = rot
 	}
-	name := strings.clone(engine.gltf_bone_name(skel, data, top), context.temp_allocator)
+	name := animation_bone_target(engine.gltf_bone_name(skel, data, top))
 	position_times := make([dynamic]f32, len(unique), context.temp_allocator)
 	copy(position_times[:], unique[:])
 	append(&clip.channels, Animation_Channel{target = name, path = .Position, times = position_times, values = positions})

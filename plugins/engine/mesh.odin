@@ -262,16 +262,20 @@ mesh_skeleton_id :: proc(guid: Asset_GUID) -> Local_ID {
     return id
 }
 
-// The model's import scale, from its settings. 1 for no model, and for one
-// with no settings yet.
-mesh_import_scale :: proc(guid: Asset_GUID) -> f32 {
-    if guid == {} do return 1
+// The model's import scale and namespace rule, from its settings. Scale 1
+// and Auto for no model, and for one with no settings yet.
+mesh_import_options :: proc(guid: Asset_GUID) -> (scale: f32, strip: Strip_Namespaces) {
+    scale = 1
+    if guid == {} do return
     if path, pok := asset_db_get_path(uuid.Identifier(guid)); pok {
         if settings, sok := asset_pipeline_get_settings(path, context.temp_allocator); sok {
-            if ms, is_mesh := settings.(MeshSettings); is_mesh && ms.scale > 0 do return ms.scale
+            if ms, is_mesh := settings.(MeshSettings); is_mesh {
+                if ms.scale > 0 do scale = ms.scale
+                strip = ms.strip_namespaces
+            }
         }
     }
-    return 1
+    return
 }
 
 // Counts mesh_unload calls. Whoever keeps something of a loaded mesh beyond

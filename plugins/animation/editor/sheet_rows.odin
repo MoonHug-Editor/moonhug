@@ -241,10 +241,11 @@ sheet_target_split :: proc(target: string) -> (parent, name: string, depth: int)
 	return target[:last], target[last + 1:], depth
 }
 
-// The display name of a target: its last path segment, or `root_name` for the
-// animated object itself.
+// The display name of a target: a bone's name, else its last path segment,
+// or `root_name` for the animated object itself.
 sheet_target_name :: proc(target: string, root_name: string) -> string {
 	if target == "" do return root_name
+	if _, bone, has_bone := anim.animation_target_split_bone(target); has_bone do return bone
 	_, name, _ := sheet_target_split(target)
 	return name
 }

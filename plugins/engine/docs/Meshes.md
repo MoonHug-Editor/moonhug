@@ -87,6 +87,7 @@ Armature                   Character     Skeleton
 - **A scale above the bones that differs by axis, or a mirror,** cannot be folded. The import fails with a message that names the bone: apply the scale in the modelling tool.
 - **A node above the bones is an object** only when something other than skinned meshes is under it. The bones do not hang under it either way.
 - **A node under a bone that is no bone** is an object under the model's root with a [BoneAttachment](components/BoneAttachment.md). A bone that draws a mesh itself gets such an object too, named `<bone> Mesh`.
+- **A namespace before the bones' names**, `mixamorig:` in `mixamorig:Hips`, is stripped or kept by the model's `strip_namespaces` setting. Auto, the default, strips it when the bones have one namespace or none, as a rig from Mixamo has, so two downloads with `mixamorig:` and `mixamorig1:` give the same names. With several namespaces, such as `hero:` and `enemy:` in a file with two rigs, Auto keeps them, since each tells whose bone it is. Off keeps them always, On strips them always.
 - **Bone names are unique** in the skeleton: a second bone of a name gets `_2`, and a node with no name is `node_<its index>`. A mesh's joints and a clip's rows use these names.
 - **The import scale** applies to bone positions, to clip position keys and to object positions, as it does to vertices.
 - **A node stored as a matrix** is read as the position, rotation and scale the matrix holds.

@@ -46,11 +46,26 @@ _pv_draw_sheet_header :: proc(doc: ^inspector.Asset_Doc, clip: ^anim.AnimationCl
 	im.SetNextItemWidth(combo_w)
 	cur := strings.clone_to_cstring(_pv_clip_name(_pv.clip), context.temp_allocator)
 	if im.BeginCombo("##pv_clip", cur) {
+		// With Shift held a clip is shown in the Project window and the list
+		// stays open: a click pings it, a double click selects it, as a click
+		// on a clip field does. A clip inside a model is its row under the
+		// model.
+		locate := im.GetIO().KeyShift
+		flags: im.SelectableFlags = {.NoAutoClosePopups, .AllowDoubleClick} if locate else {}
 		for c in clips {
 			// A clip inside a model has no document to edit. The list marks it,
 			// the toolbar marks the open one.
 			name := fmt.ctprintf("%s (Read-Only)" if c.local_id != 0 else "%s", _pv_clip_name(c))
-			if im.Selectable(name, c == _pv.clip) && c != _pv.clip {
+			clicked := im.Selectable(name, c == _pv.clip, flags)
+			if clicked && locate {
+				if im.IsMouseDoubleClicked(.Left) {
+					engine.inspector_request_open_asset(c.guid, c.local_id)
+				} else {
+					engine.inspector_request_ping_asset(c.guid, c.local_id)
+				}
+				continue
+			}
+			if clicked && c != _pv.clip {
 				_pv_teardown()
 				_pv_deselect()
 				_pv.entry = 0 // the window takes the preview back from the States tree
@@ -60,7 +75,7 @@ _pv_draw_sheet_header :: proc(doc: ^inspector.Asset_Doc, clip: ^anim.AnimationCl
 		}
 		im.EndCombo()
 	}
-	widgets.tooltip("Clip to edit")
+	widgets.tooltip("Clip to edit\nShift+click a clip in the list: ping it in the Project window\nShift+double-click: select it")
 
 	im.SameLine()
 	im.BeginDisabled(doc == nil || clip == nil || _av.sel_ch < 0 || _av.sel_ch >= len(clip.channels))
@@ -533,7 +548,7 @@ _pv_bone_label :: proc(target: string) -> (label: string, ok: bool) {
 	for b := t.bone; b >= 0; b = bones[b].parent do append(&chain, bones[b].name)
 	slice.reverse(chain[:])
 	joined := strings.join(chain[:], " / ", context.temp_allocator)
-	parent, _, _ := sheet_target_split(target)
+	parent, _, _ := anim.animation_target_split_bone(target)
 	owner_name := _pv_root_name()
 	if ot := engine.pool_get(&engine.ctx_world().transforms, engine.Handle(t.object)); ot != nil && ot.name != "" do owner_name = ot.name
 	head := parent == "" ? joined : fmt.tprintf("%s: %s", parent, joined)

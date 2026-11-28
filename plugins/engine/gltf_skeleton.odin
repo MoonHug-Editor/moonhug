@@ -22,6 +22,8 @@ package engine
 //   vertices.
 // - A node stored as a matrix is read as the position, rotation and scale
 //   the matrix holds.
+// - A namespace before the bones' names, `mixamorig:` in `mixamorig:Hips`,
+//   is stripped or kept as `strip` says (Strip_Namespaces).
 // - Bone names are unique in the list: a second bone of a name gets `_2`,
 //   and a node with no name is `node_<its index>`.
 //
@@ -106,7 +108,7 @@ gltf_node_local_matrix :: proc(node: ^cgltf.node) -> matrix[4, 4]f32 {
 // The skeleton of a model, temp-allocated. `scale` is the model's import
 // scale. `ok` false with a message when the nodes above the bones cannot be
 // folded. A model with no bones gives an empty list and tables that say so.
-gltf_skeleton :: proc(data: ^cgltf.data, scale: f32 = 1, allocator := context.temp_allocator) -> (skel: Gltf_Skeleton, message: string, ok: bool) {
+gltf_skeleton :: proc(data: ^cgltf.data, scale: f32 = 1, strip: Strip_Namespaces = .Auto, allocator := context.temp_allocator) -> (skel: Gltf_Skeleton, message: string, ok: bool) {
 	n := len(data.nodes)
 	index :: proc(data: ^cgltf.data, node: ^cgltf.node) -> int {
 		return int(cgltf.node_index(data, node))
@@ -167,8 +169,9 @@ gltf_skeleton :: proc(data: ^cgltf.data, scale: f32 = 1, allocator := context.te
 		names:   map[string]int,
 		message: string,
 		alloc:   runtime.Allocator,
+		strip:   bool, // the bones' names lose their namespace
 	}
-	walk := Walk{data = data, skel = &skel, is_bone = is_bone, alloc = allocator}
+	walk := Walk{data = data, skel = &skel, is_bone = is_bone, alloc = allocator, strip = _gltf_strips(data, is_bone, strip)}
 	walk.list = make([dynamic]Skeleton_Bone, allocator)
 	walk.names = make(map[string]int, context.temp_allocator)
 
@@ -195,6 +198,7 @@ gltf_skeleton :: proc(data: ^cgltf.data, scale: f32 = 1, allocator := context.te
 			w.skel.spread[ni] = spread
 			// A name once per list: a second bone of a name gets a number.
 			name := gltf_node_name(w.data, node)
+			if w.strip do name = gltf_name_without_namespace(name)
 			unique := name
 			for count := 2; (unique in w.names); count += 1 {
 				unique = fmt.tprintf("%s_%d", name, count)
@@ -231,6 +235,40 @@ gltf_skeleton :: proc(data: ^cgltf.data, scale: f32 = 1, allocator := context.te
 		if skel.above[ni] do skel.dropped[ni] = !content(data, &skel, &node)
 	}
 	return skel, "", true
+}
+
+// A name without its namespace: what follows the last ':', or the whole
+// name when there is none.
+gltf_name_without_namespace :: proc(name: string) -> string {
+	at := strings.last_index_byte(name, ':')
+	return name[at + 1:] if at >= 0 else name
+}
+
+// A name's namespace, "" for none.
+@(private = "file")
+_gltf_namespace :: proc(name: string) -> string {
+	at := strings.last_index_byte(name, ':')
+	return name[:at] if at >= 0 else ""
+}
+
+// Whether the bones of `data` lose their namespaces: always for On, never
+// for Off, and for Auto when the bones have one namespace or none.
+@(private = "file")
+_gltf_strips :: proc(data: ^cgltf.data, is_bone: []bool, strip: Strip_Namespaces) -> bool {
+	switch strip {
+	case .On:  return true
+	case .Off: return false
+	case .Auto:
+	}
+	first := ""
+	for &node, i in data.nodes {
+		if !is_bone[i] do continue
+		ns := _gltf_namespace(gltf_node_name(data, &node))
+		if ns == "" do continue
+		if first == "" do first = ns
+		if ns != first do return false
+	}
+	return true
 }
 
 // What a matrix above a topmost bone folds to. `exact` false when it holds a

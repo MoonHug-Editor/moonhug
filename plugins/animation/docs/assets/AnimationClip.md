@@ -56,7 +56,7 @@ On the 43 clips of the essentials character, sampled at 30 keys a second by its 
 ## Clips inside a model
 
 - The mesh importer bakes each of a glTF model's animations to its own sub-asset file beside the model's artifact ([Sub-asset files](/docs/core/AssetPipeline.md#sub-asset-files)), and lists the clips in the model's settings with an id and a name.
-- A row of such a clip that animates a bone is the bone's name alone, with its keys given under the model's root ([Skinned models](/docs/engine/Meshes.md#skinned-models)). So a clip of one model plays on another model's skeleton when the bones have the same names, whatever nodes each file has above its bones.
+- A row of such a clip that animates a bone is `¤` and the bone's name, with its keys given under the model's root ([Skinned models](/docs/engine/Meshes.md#skinned-models)). So a clip of one model plays on another model's skeleton when the bones have the same names, whatever nodes each file has above its bones, and an object of the same name as a bone is a row of its own.
 - A file with clips and no mesh is a clip library: it imports as a model with clips and nothing to draw, and its clips play on the skeleton of another model.
 - A clip is named by `{model guid, clip id}`. That is what a clip field stores. A `.anim` is `{its guid, 0}`, so one field takes both.
 - The id is given at the first import and kept across imports by matching the clip's name.
