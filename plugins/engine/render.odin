@@ -205,6 +205,8 @@ render_register_collector :: proc(c: Render_Collector) {
 // here, all in one submit, before anything draws them.
 render_collect_commands :: proc(view: Render_View, out: ^[dynamic]Render_Command) {
 	prof.zone()
+	// A frame with no tick has not placed the objects attached to bones yet.
+	bone_attachments_frame()
 	for c in _render_collectors do c(view, out)
 	gfx.skinning_flush()
 }

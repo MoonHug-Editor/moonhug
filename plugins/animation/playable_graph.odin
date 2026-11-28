@@ -308,7 +308,12 @@ Prop_Slot :: struct {
 // Defaults are CAPTURED AT BIND TIME (plugins/animation/docs/concepts/PlayableGraph.md "The default pose").
 Binding_Slot :: struct {
 	path:        string, // owned copy of the channel target path
+	// The object the path names, or the object whose Skeleton holds the bone
+	// it names: `bone` is the bone's place in that skeleton, -1 for the
+	// object, looked up at the skeleton's `bones_version`.
 	target:      engine.Transform_Handle,
+	bone:        i32,
+	bones_version: u32,
 	resolved:    bool,
 	animated:    Pose_Props,
 	// The position and scale lanes any bound row animates. A lane outside
@@ -434,16 +439,31 @@ _binding_slot :: proc(b: ^Animation_Binding, path: string, ch_path: Animation_Pa
 @(private = "file")
 _binding_resolve :: proc(b: ^Animation_Binding, s: ^Binding_Slot) {
 	s.resolved = false
-	tH, ok := _animation_resolve_target(b.owner, s.path)
+	s.bone = -1
+	target, ok := animation_target_resolve(b.owner, s.path)
 	if !ok do return
-	w := engine.ctx_world()
-	t := engine.pool_get(&w.transforms, engine.Handle(tH))
-	if t == nil do return
-	s.target = tH
+	pos, rot, scl, tok := animation_target_trs(target)
+	if !tok do return
+	s.target = target.object
+	s.bone = target.bone
+	if target.bone >= 0 do s.bones_version = engine.skeleton_of(target.object).version
 	s.resolved = true
-	s.default_pos = t.position
-	s.default_rot = t.rotation
-	s.default_scl = t.scale
+	s.default_pos = pos^
+	s.default_rot = rot^
+	s.default_scl = scl^
+}
+
+// Where a resolved slot's values live now: its object's Transform, or its
+// bone in the skeleton's pose. False when the target is gone or the
+// skeleton's bones changed: the slot is then resolved again.
+@(private = "file")
+_slot_trs :: proc(s: ^Binding_Slot, write := false) -> (pos: ^[3]f32, rot: ^[4]f32, scl: ^[3]f32, ok: bool) {
+	if !s.resolved do return
+	if s.bone >= 0 {
+		skeleton := engine.skeleton_of(s.target)
+		if skeleton == nil || skeleton.version != s.bones_version do return
+	}
+	return animation_target_trs({s.target, s.bone}, write)
 }
 
 // The by_prop map key for a property channel. Unit separator — target paths
@@ -524,15 +544,14 @@ _prop_slot_ptr :: proc(s: ^Prop_Slot) -> rawptr {
 animation_binding_refresh_defaults :: proc(b: ^Animation_Binding) {
 	w := engine.ctx_world()
 	for &s in b.slots {
-		if !s.resolved || !engine.pool_valid(&w.transforms, engine.Handle(s.target)) {
+		pos, rot, scl, ok := _slot_trs(&s)
+		if !ok {
 			_binding_resolve(b, &s)
 			continue
 		}
-		t := engine.pool_get(&w.transforms, engine.Handle(s.target))
-		if t == nil do continue
-		s.default_pos = t.position
-		s.default_rot = t.rotation
-		s.default_scl = t.scale
+		s.default_pos = pos^
+		s.default_rot = rot^
+		s.default_scl = scl^
 	}
 	for &s in b.prop_slots {
 		if !s.resolved || !engine.pool_valid(&w.transforms, engine.Handle(s.target)) {
@@ -555,20 +574,20 @@ animation_binding_refresh_defaults :: proc(b: ^Animation_Binding) {
 animation_binding_write_defaults :: proc(b: ^Animation_Binding) {
 	w := engine.ctx_world()
 	for &s in b.slots {
-		if !s.resolved || !engine.pool_valid(&w.transforms, engine.Handle(s.target)) do continue
-		t := engine.pool_get(&w.transforms, engine.Handle(s.target))
-		if t == nil do continue
+		t_pos, t_rot, t_scl, ok := _slot_trs(&s, write = true)
+		if !ok do continue
+		t := struct{position: ^[3]f32, rotation: ^[4]f32, scale: ^[3]f32}{t_pos, t_rot, t_scl}
 		if .Position in s.animated do for l in s.pos_lanes do if l < 3 do t.position[l] = s.default_pos[l]
 		if .Rotation in s.animated {
 			if s.rot_whole || s.eul_lanes == {} {
-				t.rotation = s.default_rot
+				t.rotation^ = s.default_rot
 			} else {
 				// Euler rows: the default's driven angles over the angles the
 				// object holds now, by the one combining rule, so an angle
 				// the rows leave to the object keeps a write made meanwhile.
 				d := engine.quat_to_euler_xyz(s.default_rot)
 				trs := Clip_TRS{eul = {d.x, d.y, d.z, 0}, eul_lanes = s.eul_lanes}
-				t.rotation = animation_trs_rotation(trs, t.rotation)
+				t.rotation^ = animation_trs_rotation(trs, t.rotation^)
 			}
 		}
 		if .Scale in s.animated do for l in s.scl_lanes do if l < 3 do t.scale[l] = s.default_scl[l]
@@ -848,6 +867,13 @@ _lane_acc_leaf :: proc(a: ^Lane_Acc, v: [4]f32, off: Lane_Set) {
 	}
 }
 
+// Whether every lane holds a value, which the lane procs then handle as one
+// vector. A row of three lanes sets the fourth too (its mask leaves it on).
+@(private = "file")
+_lanes_all :: #force_inline proc(a: ^Lane_Acc) -> bool {
+	return a.lw.x > PLAYABLE_WEIGHT_EPS && a.lw.y > PLAYABLE_WEIGHT_EPS && a.lw.z > PLAYABLE_WEIGHT_EPS && a.lw.w > PLAYABLE_WEIGHT_EPS
+}
+
 // Adds a child's lanes at weight `w`. The child counts at its row weight
 // clamped to 1, and each lane it animates adds its own normalized value
 // (v / lw) at that same weight, so a nested mixer cannot amplify values and a
@@ -857,6 +883,13 @@ _lane_acc_leaf :: proc(a: ^Lane_Acc, v: [4]f32, off: Lane_Set) {
 _lane_acc_add :: proc(o: ^Lane_Acc, c: ^Lane_Acc, w: f32) {
 	if c.w <= PLAYABLE_WEIGHT_EPS do return
 	cw := w * min(c.w, 1)
+	// Every lane animated, the usual row: all at once.
+	if _lanes_all(c) {
+		o.v += cw * (c.v / c.lw)
+		o.lw += cw
+		o.w += cw
+		return
+	}
 	#no_bounds_check for l in 0 ..< 4 {
 		if c.lw[l] <= PLAYABLE_WEIGHT_EPS do continue
 		o.v[l] += cw * (c.v[l] / c.lw[l])
@@ -872,6 +905,15 @@ _lane_acc_add :: proc(o: ^Lane_Acc, c: ^Lane_Acc, w: f32) {
 _lane_acc_over :: proc(o: ^Lane_Acc, c: ^Lane_Acc, layer_w: f32) {
 	if c.w <= PLAYABLE_WEIGHT_EPS do return
 	eff := layer_w * min(c.w, 1)
+	// Every lane animated on both sides: all at once.
+	if _lanes_all(c) && _lanes_all(o) {
+		top := c.v / c.lw
+		base := o.v / o.lw
+		o.v = base + (top - base) * eff
+		o.lw = 1
+		o.w = 1
+		return
+	}
 	#no_bounds_check for l in 0 ..< 4 {
 		if c.lw[l] <= PLAYABLE_WEIGHT_EPS do continue
 		top := c.v[l] / c.lw[l]
@@ -972,6 +1014,11 @@ _pose_set_default :: proc(out: Pose, b: ^Animation_Binding) {
 @(private = "file")
 _lane_acc_full :: proc(v: [4]f32, lanes: Lane_Set) -> Lane_Acc {
 	a := Lane_Acc{w = 1}
+	if lanes == {0, 1, 2, 3} {
+		a.v = v
+		a.lw = 1
+		return a
+	}
 	for l in lanes {
 		a.v[l] = v[l]
 		a.lw[l] = 1
@@ -1057,17 +1104,47 @@ animation_pose_apply :: proc(b: ^Animation_Binding, pose: Pose) {
 	prof.zone()
 	w := engine.ctx_world()
 	n := min(len(pose.trs), len(b.slots))
+	// The skeleton the bone slots write to, kept from slot to slot: a
+	// character's bones are one skeleton's, so it is looked up once.
+	skeleton: ^engine.Skeleton
+	skeleton_of: engine.Transform_Handle
+	bones: []engine.Bone_Pose
 	#no_bounds_check for i in 0 ..< n {
 		s := &b.slots[i]
+		p := &pose.trs[i]
+		if s.resolved && s.bone >= 0 {
+			if s.target != skeleton_of {
+				skeleton_of = s.target
+				skeleton = engine.skeleton_of(s.target)
+				bones = nil
+				if skeleton != nil {
+					bones = engine.skeleton_pose(skeleton)
+					engine.skeleton_pose_changed(skeleton)
+				}
+			}
+			if skeleton != nil && skeleton.version == s.bones_version && int(s.bone) < len(bones) {
+				bone := &bones[s.bone]
+				if .Position in s.animated do bone.position = _finalize_vec(&p.pos, s.pos_lanes, s.default_pos, bone.position)
+				if .Rotation in s.animated do bone.rotation = _finalize_quat(p.rot, p.rot_w, s.default_rot)
+				if .Scale in s.animated do bone.scale = _finalize_vec(&p.scl, s.scl_lanes, s.default_scl, bone.scale)
+				continue
+			}
+			// The skeleton went away or its bones changed: found again below.
+			s.resolved = false
+		}
 		// One lookup: a target that died answers nil and is found again.
-		t := engine.pool_get(&w.transforms, engine.Handle(s.target)) if s.resolved else nil
+		t := engine.pool_get(&w.transforms, engine.Handle(s.target)) if s.resolved && s.bone < 0 else nil
 		if t == nil {
 			_binding_resolve(b, s)
 			if !s.resolved do continue
+			if s.bone >= 0 {
+				// A bone again: written from the next frame, with its skeleton.
+				skeleton_of = {}
+				continue
+			}
 			t = engine.pool_get(&w.transforms, engine.Handle(s.target))
 			if t == nil do continue
 		}
-		p := &pose.trs[i]
 		if .Position in s.animated do t.position = _finalize_vec(&p.pos, s.pos_lanes, s.default_pos, t.position)
 		if .Rotation in s.animated do t.rotation = _finalize_quat(p.rot, p.rot_w, s.default_rot)
 		if .Scale in s.animated do t.scale = _finalize_vec(&p.scl, s.scl_lanes, s.default_scl, t.scale)
@@ -1110,7 +1187,7 @@ playable_scripts_fire :: proc(scripts: []Script_Invocation) {
 _finalize_vec :: proc(a: ^Lane_Acc, animated: Lane_Set, def, cur: [3]f32) -> [3]f32 {
 	// Every lane animated and covered at full weight, the usual row: the
 	// lanes' own blend, with no lane to keep and no default to mix in.
-	if animated == {0, 1, 2} && a.w >= 1 && a.lw.x > PLAYABLE_WEIGHT_EPS && a.lw.y > PLAYABLE_WEIGHT_EPS && a.lw.z > PLAYABLE_WEIGHT_EPS {
+	if animated >= {0, 1, 2} && a.w >= 1 && a.lw.x > PLAYABLE_WEIGHT_EPS && a.lw.y > PLAYABLE_WEIGHT_EPS && a.lw.z > PLAYABLE_WEIGHT_EPS {
 		return a.v.xyz / a.lw.xyz
 	}
 	r := _lane_acc_finalize(a, animated, {def.x, def.y, def.z, 0}, {cur.x, cur.y, cur.z, 0})

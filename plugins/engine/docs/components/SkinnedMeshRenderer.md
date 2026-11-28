@@ -1,31 +1,30 @@
 ---
 title: "SkinnedMeshRenderer"
-description: "Draws a skinned mesh posed by a skeleton of transforms, skinned on the GPU"
+description: "Draws a skinned mesh posed by a Skeleton, skinned on the GPU"
 weight: 80
 tags: ["engine", "rendering", "components"]
 path: engine/components
 ---
 
-Draws a skinned mesh, posed by a skeleton of transforms. The mesh comes from a [MeshFilter](MeshFilter.md) on the same object.
+Draws a skinned mesh, posed by a [Skeleton](Skeleton.md). The mesh comes from a [MeshFilter](MeshFilter.md) on the same object.
 
 ## Example
 
 ```
 Character          Animation
-├── Body           MeshFilter mesh Character.glb Body, SkinnedMeshRenderer
-└── Armature
-    └── Hips
-        └── ...
+└── Armature       Skeleton
+    └── Body       MeshFilter mesh Character.glb Body, SkinnedMeshRenderer
 ```
 
-The body mesh follows the armature's joints as the Animation component poses them. With no `root_bone`, the joints are found in the parent's subtree. Extract Assets on a skinned model builds this tree.
+The body mesh follows the skeleton's bones as the Animation component poses them. With no `skeleton` set, the first Skeleton in the parent's subtree is taken. Extract Assets on a skinned model builds this tree.
 
 ## Properties
 
 | Field | Default | What it does |
 |---|---|---|
 | `materials` | empty | One material per submesh, as on a MeshRenderer. |
-| `root_bone` | none | Where the joint names are looked up. None searches the parent's subtree, where an extracted glTF puts the armature beside the mesh. |
+| `skeleton` | none | The Skeleton whose bones pose the mesh. None takes the first Skeleton in the parent's subtree. |
+| `root_bone` | none | For a scene whose joints are objects, with no Skeleton: where the joint names are looked up. None searches the parent's subtree. |
 | `cast_shadows`, `reflections` | On, Visible | As on a MeshRenderer. |
 
 ## Behavior

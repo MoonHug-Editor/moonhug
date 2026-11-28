@@ -703,58 +703,61 @@ _channel_values_unmarshal :: proc(p: ^json.Parser, v: any) -> json.Unmarshal_Err
 // Channels whose target path doesn't resolve, or that hold no keys, are
 // skipped.
 animation_clip_apply :: proc(clip: ^AnimationClip, owner: engine.Transform_Handle, time: f32) {
-	w := engine.ctx_world()
 	// Transform rows gather per transform first (Clip_TRS), so split lanes and
 	// the rotation forms combine by the one rule, then write over the
 	// transform's own values.
-	trs := make(map[engine.Transform_Handle]Clip_TRS, context.temp_allocator)
+	trs := make(map[Animation_Target]Clip_TRS, context.temp_allocator)
 	for &ch in clip.channels {
 		// A channel with no keys has nothing to say: sampling it yields zeros,
 		// which would collapse a scale or snap a position to the origin. Same
 		// treatment as an unresolved target.
 		if len(ch.times) == 0 do continue
-		tH, ok := _animation_resolve_target(owner, ch.target)
+		target, ok := animation_target_resolve(owner, ch.target)
 		if !ok do continue
 		if animation_channel_is_property(&ch) {
-			ptr, kind, leaf_tid, pok := _prop_locate(tH, ch.component, ch.field)
+			// A component field is an object's: a bone has none.
+			if target.bone >= 0 do continue
+			ptr, kind, leaf_tid, pok := _prop_locate(target.object, ch.component, ch.field)
 			if !pok do continue
 			_prop_write_value(ptr, kind, leaf_tid, _animation_channel_sample_value(&ch, time), animation_channel_lanes_off(&ch, kind))
 			continue
 		}
-		entry := trs[tH]
+		entry := trs[target]
 		animation_trs_add(&entry, &ch, time)
-		trs[tH] = entry
+		trs[target] = entry
 	}
-	for tH, entry in trs {
-		t := engine.pool_get(&w.transforms, engine.Handle(tH))
-		if t == nil do continue
-		t.position = animation_trs_lanes_over(entry.pos, entry.pos_lanes, t.position)
-		t.scale = animation_trs_lanes_over(entry.scl, entry.scl_lanes, t.scale)
-		if animation_trs_has_rotation(entry) do t.rotation = animation_trs_rotation(entry, t.rotation)
+	for target, entry in trs {
+		pos, rot, scl, tok := animation_target_trs(target, write = true)
+		if !tok do continue
+		pos^ = animation_trs_lanes_over(entry.pos, entry.pos_lanes, pos^)
+		scl^ = animation_trs_lanes_over(entry.scl, entry.scl_lanes, scl^)
+		if animation_trs_has_rotation(entry) do rot^ = animation_trs_rotation(entry, rot^)
 	}
 }
 
-// The normalized quaternion for euler angles `e` (degrees, x y z), what an
-// Euler row writes.
-animation_quat_from_euler :: proc(e: [3]f32) -> [4]f32 {
-	q := engine.quat_from_euler_xyz(e.x, e.y, e.z)
-	if l := linalg.length(q); l > 0.0001 do q = (1.0 / l) * q
-	return q
+// What a transform row animates: an object, or one bone of the Skeleton on
+// an object (`bone` is its place in the skeleton's list, -1 for the object).
+Animation_Target :: struct {
+	object: engine.Transform_Handle,
+	bone:   i32,
 }
 
-// Walk children by name along a "/"-separated path. Empty path = the owner.
-_animation_resolve_target :: proc(owner: engine.Transform_Handle, path: string) -> (engine.Transform_Handle, bool) {
+// The target a row's path names under `owner`. The path walks children by
+// name. Where a name is no child of an object that carries a Skeleton, the
+// rest of the path walks that skeleton's bones, a bone under the skeleton's
+// object first. So a path made while the bones were objects still names the
+// same bone.
+animation_target_resolve :: proc(owner: engine.Transform_Handle, path: string) -> (target: Animation_Target, ok: bool) {
 	w := engine.ctx_world()
 	cur := owner
-	if len(path) == 0 do return cur, engine.pool_valid(&w.transforms, engine.Handle(cur))
+	if !engine.pool_valid(&w.transforms, engine.Handle(cur)) do return {}, false
 	rest := path
 	for len(rest) > 0 {
 		name := rest
+		after := ""
 		if slash := strings.index_byte(rest, '/'); slash >= 0 {
 			name = rest[:slash]
-			rest = rest[slash + 1:]
-		} else {
-			rest = ""
+			after = rest[slash + 1:]
 		}
 		t := engine.pool_get(&w.transforms, engine.Handle(cur))
 		if t == nil do return {}, false
@@ -767,9 +770,59 @@ _animation_resolve_target :: proc(owner: engine.Transform_Handle, path: string) 
 				break
 			}
 		}
-		if !found do return {}, false
+		if !found {
+			skeleton := engine.skeleton_of(cur)
+			if skeleton == nil do return {}, false
+			bone := i32(-1)
+			for len(rest) > 0 {
+				step := rest
+				if slash := strings.index_byte(rest, '/'); slash >= 0 {
+					step = rest[:slash]
+					rest = rest[slash + 1:]
+				} else {
+					rest = ""
+				}
+				bone = engine.skeleton_find_child(skeleton, bone, step) or_return
+			}
+			return {cur, bone}, true
+		}
+		rest = after
 	}
-	return cur, true
+	return {cur, -1}, true
+}
+
+// The position, rotation and scale a target holds, to read or to write: a
+// Transform's, or a bone's place in its skeleton's pose. `write` says the
+// values are about to change.
+animation_target_trs :: proc(target: Animation_Target, write := false) -> (pos: ^[3]f32, rot: ^[4]f32, scl: ^[3]f32, ok: bool) {
+	if target.bone < 0 {
+		t := engine.pool_get(&engine.ctx_world().transforms, engine.Handle(target.object))
+		if t == nil do return
+		return &t.position, &t.rotation, &t.scale, true
+	}
+	skeleton := engine.skeleton_of(target.object)
+	if skeleton == nil do return
+	pose := engine.skeleton_pose(skeleton)
+	if int(target.bone) >= len(pose) do return
+	if write do engine.skeleton_pose_changed(skeleton)
+	p := &pose[target.bone]
+	return &p.position, &p.rotation, &p.scale, true
+}
+
+// The normalized quaternion for euler angles `e` (degrees, x y z), what an
+// Euler row writes.
+animation_quat_from_euler :: proc(e: [3]f32) -> [4]f32 {
+	q := engine.quat_from_euler_xyz(e.x, e.y, e.z)
+	if l := linalg.length(q); l > 0.0001 do q = (1.0 / l) * q
+	return q
+}
+
+// The object a row's path names under `owner`. A path that ends on a bone
+// answers with the object that carries the skeleton
+// (animation_target_resolve names the bone).
+_animation_resolve_target :: proc(owner: engine.Transform_Handle, path: string) -> (engine.Transform_Handle, bool) {
+	target, ok := animation_target_resolve(owner, path)
+	return target.object, ok
 }
 
 // Value of a float row at `time`: clamped outside the key range, else
