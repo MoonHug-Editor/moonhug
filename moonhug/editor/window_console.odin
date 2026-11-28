@@ -168,7 +168,7 @@ console_window_draw :: proc(w: ^wnd.Window) {
 
 	// Zero horizontal inner padding so rows sit flush against the left border
 	// (keep the default vertical padding for top/bottom breathing room).
-	child_pad := im.GetStyle().WindowPadding
+	child_pad := widgets.window_padding()
 	child_pad.x = 0
 	im.PushStyleVarImVec2(.WindowPadding, child_pad)
 	// Resizable split between the log rows and the detail pane below.

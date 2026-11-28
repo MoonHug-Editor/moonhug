@@ -12,6 +12,7 @@ import "core:sync"
 import "core:thread"
 import "core:time"
 import im "moonhug:external/odin-imgui"
+import wnd "moonhug:editor/window"
 import "moonhug:editor/runconfig"
 import "moonhug:editor/session"
 import "moonhug:libs/log"
@@ -218,7 +219,7 @@ draw_tool_bar :: proc() {
     vp := im.GetMainViewport()
     im.SetNextWindowPos(vp.WorkPos, {}, {0, 0})
     im.SetNextWindowSize(im.Vec2{vp.WorkSize.x, toolbar_height()}, {})
-    im.PushStyleVarImVec2(.WindowPadding, im.Vec2{im.GetStyle().WindowPadding.x, TOOLBAR_PAD_Y})
+    im.PushStyleVarImVec2(.WindowPadding, im.Vec2{wnd.WINDOW_PADDING, TOOLBAR_PAD_Y})
     open := im.Begin("##ToolBar", nil, {.NoTitleBar, .NoResize, .NoMove, .NoScrollbar, .NoDocking})
     im.PopStyleVar()
     if !open do return

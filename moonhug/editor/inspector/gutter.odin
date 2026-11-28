@@ -29,6 +29,7 @@ package inspector
 import "base:runtime"
 import "core:slice"
 import im "moonhug:external/odin-imgui"
+import "moonhug:editor/widgets"
 
 // The kinds of bar, in their order from the gutter's left edge.
 Gutter_Bar_Kind :: enum u8 {
@@ -45,7 +46,7 @@ GUTTER_INDENT :: f32(12)
 
 // The gutter's width: the window's left padding and the indent.
 gutter_width :: proc() -> f32 {
-	return im.GetStyle().WindowPadding.x + GUTTER_INDENT
+	return widgets.window_padding().x + GUTTER_INDENT
 }
 
 // The bars: the first slot's left edge, each bar's width, and the step from
@@ -102,7 +103,7 @@ _gutter_frame: i32 = -1
 gutter_begin :: proc() -> Gutter_Scope {
 	_gutter_depth += 1
 	if _gutter_depth > 1 do return {}
-	_gutter_x = im.GetCursorScreenPos().x - im.GetStyle().WindowPadding.x
+	_gutter_x = im.GetCursorScreenPos().x - widgets.window_padding().x
 	im.Indent(GUTTER_INDENT)
 	return {outer = true}
 }

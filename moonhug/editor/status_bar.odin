@@ -14,15 +14,22 @@ import "moonhug:editor/keymap"
 import "menu"
 import "moonhug:editor/tasks"
 import "moonhug:editor/widgets"
+import wnd "moonhug:editor/window"
 import "moonhug:libs/log"
 
 draw_status_bar :: proc() {
 	// Publish app-process log entries queued by the play pipe reader.
 	log.drain()
 
+	// The bar is laid out with an editor window's padding, not the style's,
+	// which is the popups'.
 	style := im.GetStyle()
-	height := im.GetFrameHeight() + style.WindowPadding.y
-	if !im.BeginViewportSideBar("##StatusBar", im.GetMainViewport(), .Down, height, {.NoScrollbar, .NoSavedSettings, .NoScrollWithMouse}) {
+	pad := im.Vec2{wnd.WINDOW_PADDING, wnd.WINDOW_PADDING}
+	height := im.GetFrameHeight() + pad.y
+	im.PushStyleVarImVec2(.WindowPadding, pad)
+	shown := im.BeginViewportSideBar("##StatusBar", im.GetMainViewport(), .Down, height, {.NoScrollbar, .NoSavedSettings, .NoScrollWithMouse})
+	im.PopStyleVar()
+	if !shown {
 		im.End()
 		return
 	}
@@ -131,6 +138,6 @@ _draw_status_bar_tasks :: proc() -> f32 {
 	}
 	draw_background_tasks_panel(anchor)
 
-	im.SetCursorPos(im.Vec2{style.WindowPadding.x, row_y})
+	im.SetCursorPos(im.Vec2{wnd.WINDOW_PADDING, row_y})
 	return x
 }

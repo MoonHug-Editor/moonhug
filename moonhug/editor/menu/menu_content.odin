@@ -22,8 +22,10 @@ Theme :: enum {
 
 active_theme: Theme = .Spectrum_Dark
 
-// The padding of every window, in points, set over each theme's own.
-WINDOW_PADDING :: f32(6)
+// The padding of context menus, menus, popups and tooltips, roomier than a
+// window's, as an operating system's menus are. It is the style's own
+// padding, which imgui gives every popup, since popups open from many places.
+POPUP_PADDING :: [2]f32{12, 8}
 
 apply_theme :: proc() {
     // StyleColors* only reset COLORS, not scalar style vars. Every theme here
@@ -47,9 +49,9 @@ apply_theme :: proc() {
     s := im.GetStyle()
     // Tighter per-level tree indent (matches Unity's 14px) vs imgui's ~21px.
     s.IndentSpacing = 14
-    // Every window's padding, whatever the theme: the room between a
-    // window's edge and what it draws. Tooltips and popups take it too.
-    s.WindowPadding = {WINDOW_PADDING, WINDOW_PADDING}
+    // The style's padding, whatever the theme, is the popups' (POPUP_PADDING).
+    // Editor windows push WINDOW_PADDING around their Begin.
+    s.WindowPadding = POPUP_PADDING
     // No collapse triangle before a window's title or a dock node's tabs
     // (Unity has none; tabs start at the panel edge), and no close-all button
     // on a dock node: closing every docked window at once is a click away from

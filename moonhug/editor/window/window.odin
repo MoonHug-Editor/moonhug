@@ -41,6 +41,10 @@ import "moonhug:libs/log"
 import "moonhug:libs/prof"
 import "moonhug:editor/session"
 
+// The padding of every editor window, in points, whatever the theme. The
+// style's own padding is the popups' (menu.POPUP_PADDING).
+WINDOW_PADDING :: f32(6)
+
 // One open instance of a registered window.
 Window :: struct {
 	id:     string,          // the registered window's id, shared by its instances
@@ -763,15 +767,18 @@ _draw_instance :: proc(w: ^Window) {
 	}
 	// NoCollapse matches every window: no collapse triangle when the window
 	// floats. A star on the tab while the instance's asset has unsaved
-	// changes. A canvas window's padding is popped right after Begin, so the
-	// tooltips and popups raised over it keep theirs.
+	// changes. A window's padding is WINDOW_PADDING, a canvas window's none,
+	// popped right after Begin, so the tooltips and popups raised over it
+	// keep the style's own, which is theirs.
 	flags: im.WindowFlags = {.NoCollapse}
+	padding := im.Vec2{WINDOW_PADDING, WINDOW_PADDING}
 	if r.canvas {
 		flags += {.NoScrollbar, .NoScrollWithMouse}
-		im.PushStyleVarImVec2(.WindowPadding, im.Vec2{0, 0})
+		padding = {0, 0}
 	}
+	im.PushStyleVarImVec2(.WindowPadding, padding)
 	visible := im.Begin(session.window_title(_title(w)), &w.open, flags)
-	if r.canvas do im.PopStyleVar()
+	im.PopStyleVar()
 	if visible {
 		if im.IsWindowHovered(im.HoveredFlags_ChildWindows) {
 			_hovered = w

@@ -7,6 +7,7 @@ import "core:reflect"
 import "base:runtime"
 import strings "core:strings"
 import im "moonhug:external/odin-imgui"
+import "moonhug:editor/widgets"
 import core "moonhug:libs/core"
 
 ICON_MD_DRAG_INDICATOR :: "\ue945" // drag_indicator (array row reorder grip)
@@ -44,7 +45,7 @@ _reorder_apply_if_released :: proc(array_ptr: rawptr, data: rawptr, elem_size: i
 _draw_reorder_tail :: proc(array_ptr: rawptr, count: int) {
 	if _reorder_array != array_ptr || _reorder_target != count do return
 	dl := im.GetWindowDrawList()
-	x1 := im.GetWindowPos().x + im.GetWindowWidth() - im.GetStyle().WindowPadding.x
+	x1 := im.GetWindowPos().x + im.GetWindowWidth() - widgets.window_padding().x
 	y := im.GetCursorScreenPos().y - im.GetStyle().ItemSpacing.y * 0.5
 	im.DrawList_AddLine(dl, im.Vec2{_reorder_row_left, y}, im.Vec2{x1, y},
 		im.GetColorU32ImVec4(REORDER_LINE_COLOR), 3.0)
@@ -76,7 +77,7 @@ _draw_reorder_grip :: proc(array_ptr: rawptr, i: int, count: int) {
 		if _reorder_target == count && im.GetMousePos().y < (rect_min.y + rect_max.y) * 0.5 {
 			_reorder_target = i
 			dl := im.GetWindowDrawList()
-			x1 := im.GetWindowPos().x + im.GetWindowWidth() - im.GetStyle().WindowPadding.x
+			x1 := im.GetWindowPos().x + im.GetWindowWidth() - widgets.window_padding().x
 			y := rect_min.y - style.ItemSpacing.y * 0.5
 			im.DrawList_AddLine(dl, im.Vec2{rect_min.x, y}, im.Vec2{x1, y},
 				im.GetColorU32ImVec4(REORDER_LINE_COLOR), 3.0)

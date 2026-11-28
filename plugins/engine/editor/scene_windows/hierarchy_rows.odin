@@ -697,13 +697,13 @@ _draw_object_row :: proc(hv: ^Hierarchy_Window, look: ^_Look, dl: ^im.DrawList, 
 	}
 
 	// The pick lock, in the gutter: a lock on a locked row, a dim one under a
-	// locked parent, an open lock on the hovered row. Its click is not the
-	// row's.
+	// locked parent, an open lock where the pointer is over the gutter of a
+	// row (not over the rest of the row). Its click is not the row's.
 	over_lock := on_row && look.mouse.x < body_min.x
 	if !is_renaming {
 		own := scene_tools.pick_lock_own(tH)
 		inherited := !own && scene_tools.pick_locked(tH)
-		if own || inherited || on_row {
+		if own || inherited || over_lock {
 			lock_col := im.GetStyleColorVec4(.Text)^
 			if !own do lock_col.w *= 0.35
 			if over_lock && !inherited do lock_col = im.GetStyleColorVec4(.ButtonActive)^

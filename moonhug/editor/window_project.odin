@@ -1456,7 +1456,7 @@ project_window_draw :: proc(w: ^wnd.Window) {
     // The child insets its contents on the left by the window padding;
     // match it above the first row, so the list does not touch the top
     // edge (imgui applies no padding on the scrolling axis).
-    im.Dummy({0, im.GetStyle().WindowPadding.y - im.GetStyle().ItemSpacing.y})
+    im.Dummy({0, widgets.window_padding().y - im.GetStyle().ItemSpacing.y})
     // The zoom slider's low end is rows, anything above it a grid of
     // thumbnails scaling with the value. The packages are always rows.
     if editor_settings.project_zoom > 0 && !one_column && (searching || _pv.current_path != _PROJECT_PACKAGES_PATH) {
@@ -1496,7 +1496,7 @@ project_window_draw :: proc(w: ^wnd.Window) {
     // padding keeps the strip close to the track's own height.
     im.PushStyleVarImVec2(.FramePadding, im.Vec2{im.GetStyle().FramePadding.x, 1})
     zoom_w := widgets.slider_width_for_track(90)
-    zoom_x := max(im.GetCursorPosX(), im.GetWindowWidth() - zoom_w - im.GetStyle().WindowPadding.x)
+    zoom_x := max(im.GetCursorPosX(), im.GetWindowWidth() - zoom_w - widgets.window_padding().x)
     // Left of it, where the selected item is: its path, or its file's and
     // its own name for a sub-asset.
     if where_ := _project_selected_where(); where_ != "" {

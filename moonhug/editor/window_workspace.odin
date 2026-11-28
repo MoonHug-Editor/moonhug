@@ -612,7 +612,7 @@ _ws_canvas :: proc(w: ^wnd.Window, v: ^_WS_Window, ws: ^workspace.Workspace) {
 // them smaller).
 @(private = "file")
 _ws_links :: proc(dl: ^im.DrawList, ws: ^workspace.Workspace, at: im.Vec2, scale, thickness: f32) {
-	y := im.GetStyle().WindowPadding.y + im.GetFrameHeight() * 0.5
+	y := widgets.window_padding().y + im.GetFrameHeight() * 0.5
 	col := im.GetColorU32(.CheckMark)
 	for f in ws.frames {
 		p := workspace.frame_index(ws, f.parent)
