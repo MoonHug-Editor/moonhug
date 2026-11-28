@@ -743,10 +743,9 @@ Animation_Target :: struct {
 }
 
 // The target a row's path names under `owner`. The path walks children by
-// name. Where a name is no child of an object that carries a Skeleton, the
-// rest of the path walks that skeleton's bones, a bone under the skeleton's
-// object first. So a path made while the bones were objects still names the
-// same bone.
+// name. Where a name is no child of an object that carries a Skeleton, it is
+// the name of one of that skeleton's bones, and the path ends there: a bone
+// is named by its name alone, not by the bones above it.
 animation_target_resolve :: proc(owner: engine.Transform_Handle, path: string) -> (target: Animation_Target, ok: bool) {
 	w := engine.ctx_world()
 	cur := owner
@@ -772,18 +771,8 @@ animation_target_resolve :: proc(owner: engine.Transform_Handle, path: string) -
 		}
 		if !found {
 			skeleton := engine.skeleton_of(cur)
-			if skeleton == nil do return {}, false
-			bone := i32(-1)
-			for len(rest) > 0 {
-				step := rest
-				if slash := strings.index_byte(rest, '/'); slash >= 0 {
-					step = rest[:slash]
-					rest = rest[slash + 1:]
-				} else {
-					rest = ""
-				}
-				bone = engine.skeleton_find_child(skeleton, bone, step) or_return
-			}
+			if skeleton == nil || after != "" do return {}, false
+			bone := engine.skeleton_find(skeleton, name) or_return
 			return {cur, bone}, true
 		}
 		rest = after

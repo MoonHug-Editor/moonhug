@@ -51,13 +51,11 @@ test_skeleton_places_bones_from_the_pose :: proc(t: ^testing.T) {
 	testing.expect(t, _near3(model[1].position, {2, 0, 0}), "the elbow at rest")
 	testing.expect(t, _near3(model[2].position, {3, 0, 0}), "the hand at rest")
 
-	// A bone is found by its name, and by a step from its parent.
+	// A bone is found by its name.
 	hand, found := engine.skeleton_find(s, "hand")
 	testing.expect(t, found && hand == 2, "hand is the third bone")
-	step, stepped := engine.skeleton_find_child(s, 0, "elbow")
-	testing.expect(t, stepped && step == 1, "elbow is under shoulder")
-	_, none := engine.skeleton_find_child(s, -1, "elbow")
-	testing.expect(t, !none, "elbow is not under the skeleton's object")
+	_, none := engine.skeleton_find(s, "tail")
+	testing.expect(t, !none, "no bone of that name")
 
 	// The shoulder turns a quarter about Z: what hangs under it swings to y.
 	engine.skeleton_pose(s)[0].rotation = _QUARTER_Z
@@ -192,10 +190,10 @@ test_model_import_writes_its_skeleton :: proc(t: ^testing.T) {
 	testing.expect_value(t, plain.skeleton, engine.Local_ID(0))
 }
 
-// The scene built from a skinned model names the model's skeleton and holds
-// no bone list: the Skeleton reads the bones from the import, an object
-// under a joint follows its bone, and a reimport gives the Skeleton the new
-// list with a new version.
+// The scene built from a skinned model has the Skeleton on the model's root
+// object, naming the model's skeleton and holding no bone list. The node
+// above the bones is no object, an object under a joint follows its bone,
+// and a reimport gives the Skeleton the new list with a new version.
 @(test)
 test_scene_from_a_skinned_model_names_its_skeleton :: proc(t: ^testing.T) {
 	src_dir :: "moonhug/tests/fixtures/_skeleton_asset_tmp"
@@ -238,13 +236,14 @@ test_scene_from_a_skinned_model_names_its_skeleton :: proc(t: ^testing.T) {
 	root := engine.transform_new("Character")
 	engine.scene_gltf_populate(data, root, model, nil)
 
-	armature, aok := engine.transform_find_in_children(root, "Armature")
-	testing.expect(t, aok, "the node above the bones is an object")
-	if !aok do return
+	_, armature := engine.transform_find_in_children(root, "Armature")
+	testing.expect(t, !armature, "the node above the bones, with nothing else under it, is no object")
 	_, no_root := engine.transform_find_in_children(root, "root")
 	testing.expect(t, !no_root, "a joint is no object")
-	s := engine.skeleton_of(armature)
-	testing.expect(t, s != nil, "the Skeleton sits on the object the bones hang under")
+	_, body := engine.transform_find(root, "Body")
+	testing.expect(t, body, "the skinned mesh is an object under the root")
+	s := engine.skeleton_of(root)
+	testing.expect(t, s != nil, "the Skeleton sits on the model's root object")
 	if s == nil do return
 	testing.expect(t, s.asset == engine.PPtr{guid = model, local_id = id}, "it names the model's skeleton")
 
@@ -257,7 +256,7 @@ test_scene_from_a_skinned_model_names_its_skeleton :: proc(t: ^testing.T) {
 
 	// Prop sat under the tip joint: an object under the skeleton's object
 	// that follows the bone.
-	prop, pok := engine.transform_find_in_children(armature, "Prop")
+	prop, pok := engine.transform_find(root, "Prop")
 	testing.expect(t, pok, "the node under a joint is an object")
 	if !pok do return
 	engine.bone_attachments_update()

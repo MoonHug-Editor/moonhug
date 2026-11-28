@@ -262,6 +262,18 @@ mesh_skeleton_id :: proc(guid: Asset_GUID) -> Local_ID {
     return id
 }
 
+// The model's import scale, from its settings. 1 for no model, and for one
+// with no settings yet.
+mesh_import_scale :: proc(guid: Asset_GUID) -> f32 {
+    if guid == {} do return 1
+    if path, pok := asset_db_get_path(uuid.Identifier(guid)); pok {
+        if settings, sok := asset_pipeline_get_settings(path, context.temp_allocator); sok {
+            if ms, is_mesh := settings.(MeshSettings); is_mesh && ms.scale > 0 do return ms.scale
+        }
+    }
+    return 1
+}
+
 // The convex decomposition a reference names, when it names one.
 mesh_hull_set_of :: proc(ref: PPtr) -> (Mesh_Hull_Set, bool) {
     if ref.local_id == 0 do return {}, false

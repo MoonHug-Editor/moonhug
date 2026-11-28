@@ -162,19 +162,13 @@ _skeleton_ready :: proc(s: ^Skeleton) {
 	s.model_stale = true
 }
 
-// The bone with this name, the first one when several share it.
+// The bone with this name. A model's import gives each bone a name of its
+// own. In a list set from code the first bone of a name answers for it.
 skeleton_find :: proc(s: ^Skeleton, name: string) -> (index: i32, ok: bool) {
 	_skeleton_ready(s)
 	if s.data == nil do return -1, false
 	index, ok = s.data.by_name[name]
 	return
-}
-
-// The bone named `name` whose parent is bone `parent` (-1 for a bone under
-// the skeleton's object): one step of a name path through the bones.
-skeleton_find_child :: proc(s: ^Skeleton, parent: i32, name: string) -> (index: i32, ok: bool) {
-	for b, i in skeleton_bones(s) do if b.parent == parent && b.name == name do return i32(i), true
-	return -1, false
 }
 
 // The pose, a value per bone, to read and to write. Whoever writes says so

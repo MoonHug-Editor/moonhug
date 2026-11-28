@@ -1,0 +1,191 @@
+{
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "Armature",
+   "children": [
+    1
+   ],
+   "translation": [
+    1.0,
+    2.0,
+    3.0
+   ],
+   "rotation": [
+    0.7071067811865475,
+    0.0,
+    0.0,
+    0.7071067811865476
+   ],
+   "scale": [
+    0.01,
+    0.01,
+    0.01
+   ]
+  },
+  {
+   "name": "root",
+   "children": [
+    2
+   ]
+  },
+  {
+   "name": "tip",
+   "translation": [
+    0,
+    200.0,
+    0
+   ]
+  }
+ ],
+ "animations": [
+  {
+   "name": "Bend",
+   "channels": [
+    {
+     "sampler": 0,
+     "target": {
+      "node": 2,
+      "path": "rotation"
+     }
+    },
+    {
+     "sampler": 1,
+     "target": {
+      "node": 1,
+      "path": "translation"
+     }
+    },
+    {
+     "sampler": 2,
+     "target": {
+      "node": 1,
+      "path": "rotation"
+     }
+    }
+   ],
+   "samplers": [
+    {
+     "input": 0,
+     "output": 1,
+     "interpolation": "LINEAR"
+    },
+    {
+     "input": 2,
+     "output": 3,
+     "interpolation": "LINEAR"
+    },
+    {
+     "input": 4,
+     "output": 5,
+     "interpolation": "LINEAR"
+    }
+   ]
+  }
+ ],
+ "asset": {
+  "version": "2.0",
+  "generator": "MoonHug test fixture"
+ },
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 3,
+   "type": "SCALAR",
+   "min": [
+    0
+   ],
+   "max": [
+    2
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 3,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 2,
+   "type": "SCALAR",
+   "min": [
+    0
+   ],
+   "max": [
+    2
+   ]
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5126,
+   "count": 2,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 4,
+   "componentType": 5126,
+   "count": 2,
+   "type": "SCALAR",
+   "min": [
+    0
+   ],
+   "max": [
+    2
+   ]
+  },
+  {
+   "bufferView": 5,
+   "componentType": 5126,
+   "count": 2,
+   "type": "VEC4"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 12
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 12,
+   "byteLength": 48
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 60,
+   "byteLength": 8
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 68,
+   "byteLength": 24
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 92,
+   "byteLength": 8
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 100,
+   "byteLength": 32
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 132,
+   "uri": "data:application/octet-stream;base64,AAAAAAAAgD8AAABAAAAAAAAAAAAAAAAAAACAPwAAAAAAAAAA8wQ1P/MENT8AAAAAAAAAAO6DhD7qRnc/AAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAABIQgAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAPwAAAADXs10/"
+  }
+ ]
+}

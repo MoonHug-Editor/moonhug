@@ -11,13 +11,12 @@ Poses a character's bones as one list on one object. A bone is not a scene objec
 ## Example
 
 ```
-Character          Animation
-└── Armature       Skeleton asset Character.glb Skeleton (65 bones: root, pelvis, spine_01, ...)
-    ├── Body       MeshFilter mesh Character.glb Body, SkinnedMeshRenderer
-    └── Sword      MeshFilter, MeshRenderer, BoneAttachment bone hand_r
+Character          Animation, Skeleton asset Character.glb Skeleton (65 bones: root, pelvis, spine_01, ...)
+├── Body           MeshFilter mesh Character.glb Body, SkinnedMeshRenderer
+└── Sword          MeshFilter, MeshRenderer, BoneAttachment bone hand_r
 ```
 
-A model with a skin builds this tree when it is dropped into a scene or extracted. Its joints, and the nodes between two joints, are the bones: the import keeps them as the model's skeleton, a sub-asset listed under the model in the Project window ([Meshes](../Meshes.md)). A node that is not a joint but hung under one, the sword, is an object with a [BoneAttachment](BoneAttachment.md).
+A model with a skin builds this tree when it is dropped into a scene or extracted. The Skeleton is on the model's root object, whatever nodes the file has. Its joints, and the nodes between two joints, are the bones: the import keeps them as the model's skeleton, a sub-asset listed under the model in the Project window ([Skinned models](../Meshes.md#skinned-models)). A node that is not a joint but hung under one, the sword, is an object with a [BoneAttachment](BoneAttachment.md).
 
 ## Properties
 
@@ -31,7 +30,7 @@ A model with a skin builds this tree when it is dropped into a scene or extracte
 - **A skeleton built in code** has a list of its own: `engine.skeleton_set_bones(s, bones)` copies one in and the component then names no asset. That list is not saved with the scene.
 - **The pose** is a position, rotation and scale per bone, beside the bone list. It starts at rest. `engine.skeleton_pose(s)` gives it to read and write, and `engine.skeleton_pose_changed(s)` says it was written.
 - **Where the bones are** follows from the pose in one pass over the list, a parent before its children, and is kept until the pose changes: `engine.skeleton_model(s)` under the skeleton's object, `engine.skeleton_bone_world(s, index)` in the world.
-- **A bone is found by its name and used by its index**: `engine.skeleton_find(s, name)`. The first bone of a name answers for it. Whoever keeps an index keeps the skeleton's `version` with it and looks the bone up again when the number changes, which it does when the component names another skeleton, a list is set in code, or the model reimports.
+- **A bone is found by its name and used by its index**: `engine.skeleton_find(s, name)`. A model's import gives each bone a name of its own. Whoever keeps an index keeps the skeleton's `version` with it and looks the bone up again when the number changes, which it does when the component names another skeleton, a list is set in code, or the model reimports.
 - **A list out of order** would pose children from parents not worked out yet. One set in code stops the program with the bone and its parent named. A skeleton file with one does not load, and the Console says so once.
-- **An animation row animates a bone** when its path ends inside a skeleton: the path walks objects by name, and from the object that carries the Skeleton it walks the bones. `Armature/root/pelvis` names the bone `pelvis` under `root` in the skeleton on `Armature`.
+- **An animation row animates a bone** when its path ends on a bone's name: the path walks objects by name, and a name that is no child of an object carrying a Skeleton is one of that skeleton's bones. `pelvis` names the bone `pelvis` in the skeleton on the Animation's own object, `Mount/pelvis` the one in the skeleton on the child `Mount`. A bone is named by its name alone, never by the bones above it, so a clip plays on any skeleton whose bones have its names.
 - **Moving the character** means moving the skeleton's object or one above it.

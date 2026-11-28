@@ -1,0 +1,361 @@
+{
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0,
+    6
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "Sketchfab_model",
+   "children": [
+    1
+   ],
+   "matrix": [
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    6.123233995736766e-17,
+    -1.0,
+    0.0,
+    0.0,
+    1.0,
+    6.123233995736766e-17,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Wrap",
+   "children": [
+    2
+   ],
+   "matrix": [
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Rig",
+   "children": [
+    3
+   ],
+   "matrix": [
+    2.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    2.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    2.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "root",
+   "children": [
+    4
+   ],
+   "matrix": [
+    0.984807753012208,
+    0.17364817766693033,
+    0.0,
+    0.0,
+    -0.17364817766693033,
+    0.984807753012208,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "mid",
+   "children": [
+    5
+   ],
+   "matrix": [
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0,
+    1,
+    0,
+    1.0
+   ]
+  },
+  {
+   "name": "tip",
+   "translation": [
+    0,
+    1,
+    0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.17364817766693033,
+    0.984807753012208
+   ]
+  },
+  {
+   "name": "Body",
+   "mesh": 0,
+   "skin": 0,
+   "translation": [
+    9,
+    9,
+    9
+   ]
+  }
+ ],
+ "skins": [
+  {
+   "joints": [
+    3,
+    5
+   ],
+   "inverseBindMatrices": 5
+  }
+ ],
+ "meshes": [
+  {
+   "name": "Body",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "JOINTS_0": 2,
+      "WEIGHTS_0": 3
+     },
+     "indices": 4
+    }
+   ]
+  }
+ ],
+ "animations": [
+  {
+   "name": "Wave",
+   "samplers": [
+    {
+     "input": 6,
+     "output": 7,
+     "interpolation": "LINEAR"
+    },
+    {
+     "input": 8,
+     "output": 9,
+     "interpolation": "LINEAR"
+    }
+   ],
+   "channels": [
+    {
+     "sampler": 0,
+     "target": {
+      "node": 5,
+      "path": "rotation"
+     }
+    },
+    {
+     "sampler": 1,
+     "target": {
+      "node": 5,
+      "path": "translation"
+     }
+    }
+   ]
+  }
+ ],
+ "asset": {
+  "version": "2.0",
+  "generator": "MoonHug test fixture"
+ },
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 3,
+   "type": "VEC3",
+   "min": [
+    -0.6945927106677213,
+    6.123233995736766e-17,
+    -4.9392310120488325
+   ],
+   "max": [
+    1.0,
+    3.0244067245774715e-16,
+    -1.0
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 3,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5121,
+   "count": 3,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5126,
+   "count": 3,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 4,
+   "componentType": 5123,
+   "count": 3,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 5,
+   "componentType": 5126,
+   "count": 2,
+   "type": "MAT4"
+  },
+  {
+   "bufferView": 6,
+   "componentType": 5126,
+   "count": 2,
+   "type": "SCALAR",
+   "min": [
+    0
+   ],
+   "max": [
+    1
+   ]
+  },
+  {
+   "bufferView": 7,
+   "componentType": 5126,
+   "count": 2,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 8,
+   "componentType": 5126,
+   "count": 2,
+   "type": "SCALAR",
+   "min": [
+    0
+   ],
+   "max": [
+    1
+   ]
+  },
+  {
+   "bufferView": 9,
+   "componentType": 5126,
+   "count": 2,
+   "type": "VEC3"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 36
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 36,
+   "byteLength": 36
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 72,
+   "byteLength": 12
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 84,
+   "byteLength": 48
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 132,
+   "byteLength": 6
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 140,
+   "byteLength": 128
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 268,
+   "byteLength": 8
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 276,
+   "byteLength": 32
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 308,
+   "byteLength": 8
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 316,
+   "byteLength": 24
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 340,
+   "uri": "data:application/octet-stream;base64,AAAAADIxjSQAAIC/AACAPzIxjSQAAIC/1NAxv15YriUuDp7AAAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAABAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAAABAAIAAABcHPw+1NCxvQAAAAAAAAAAYCTEIhEMCyQAAAA/AAAAANTQsb1cHPy+MjENJAAAAADU0LG9XBz8vgAAAIAAAIA/17PdPgAAgL4AAAAAAAAAADIxjSNQjfQjAAAAPwAAAAAAAIC+17PdvjIxDSQAAAAARB1vv1T+E8AAAIALAACAPwAAAAAAAIA/AAAAAAAAAADU0DE+XBx8PwAAAAAAAAAAu40kP30bRD8AAAAAAACAPwAAAAAAAIA/AAAAAAAAAD8AAIA/AAAAAA=="
+  }
+ ]
+}

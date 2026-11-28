@@ -11,7 +11,9 @@ package importers
 //   id without one);
 // - one CLIP artifact per glTF animation (<key>_s<clip id>.bin);
 // - the SKELETON artifact of a model with a skin (<key>_s<skeleton id>.bin):
-//   its bones, the list engine.gltf_skeleton_bones gives.
+//   its bones, the list engine.gltf_skeleton gives.
+// A file with clips and no mesh, a clip library for a skeleton in another
+// model, imports with an empty whole-model artifact and its clips.
 // Indices are grouped BY MATERIAL into submeshes (Unity model: primitives
 // sharing a glTF material merge into one submesh, ordered by first
 // appearance — across the file for the whole model, within the mesh for a
@@ -53,6 +55,14 @@ _import_mesh :: proc(source_path: string, artifact_path: string, settings: rawpt
         return false
     }
 
+    // Which nodes are bones, and what the nodes above them fold to. Bind
+    // matrices, the skeleton sub-asset and the clips all read it.
+    skel, skel_message, skel_ok := engine.gltf_skeleton(data, scale)
+    if !skel_ok {
+        log.errorf("[Pipeline] %s: %s", source_path, skel_message)
+        return false
+    }
+
     // Whole model: every mesh node baked through its world transform, buckets
     // ordered by material first-appearance across the file.
     whole := _mesh_build_make()
@@ -65,7 +75,7 @@ _import_mesh :: proc(source_path: string, artifact_path: string, settings: rawpt
 
         // One skin per artifact. A file with several skinned characters is a
         // scene, not a mesh — extract it and each character gets its own.
-        if node.skin != nil do _mesh_take_skin(&whole, node.skin, scale)
+        if node.skin != nil do _mesh_take_skin(&whole, data, &skel, node.skin)
         if !_mesh_append_mesh(&whole, node.mesh, world, scale, source_path, node.skin) do return false
     }
 
@@ -73,7 +83,9 @@ _import_mesh :: proc(source_path: string, artifact_path: string, settings: rawpt
     for &b in whole.buckets {
         total_indices += len(b.indices)
     }
-    if len(whole.vertices) == 0 || total_indices == 0 {
+    // A file with clips and no geometry is a clip library: its whole-model
+    // artifact is empty. With neither there is nothing to import.
+    if (len(whole.vertices) == 0 || total_indices == 0) && len(data.animations) == 0 {
         fmt.printf("[Pipeline] glTF has no triangle geometry: %s\n", source_path)
         return false
     }
@@ -104,7 +116,7 @@ _import_mesh :: proc(source_path: string, artifact_path: string, settings: rawpt
                 break
             }
         }
-        if part_skin != nil do _mesh_take_skin(&part, part_skin, scale)
+        if part_skin != nil do _mesh_take_skin(&part, data, &skel, part_skin)
         if !_mesh_append_mesh(&part, &mesh, linalg.MATRIX4F32_IDENTITY, scale, source_path, part_skin) do return false
         part_path := engine.artifact_sub_path(artifact_path, ms.parts[mi].id, context.temp_allocator)
         if !_mesh_write_artifact(part_path, &part) do return false
@@ -117,7 +129,7 @@ _import_mesh :: proc(source_path: string, artifact_path: string, settings: rawpt
     if gltf_clip_baker != nil {
         for &an, ai in data.animations {
             out := engine.artifact_sub_path(artifact_path, ms.clips[ai].id, context.temp_allocator)
-            if !gltf_clip_baker(data, &an, ms.clips[ai].settings, out) {
+            if !gltf_clip_baker(data, &an, &skel, ms.clips[ai].settings, out) {
                 fmt.printf("[Pipeline] Failed to bake clip %d of %s\n", ai, source_path)
                 return false
             }
@@ -126,9 +138,8 @@ _import_mesh :: proc(source_path: string, artifact_path: string, settings: rawpt
 
     // The bones of a model with a skin, as a sub-asset of their own.
     if ms.skeleton != 0 {
-        bones, _, _ := engine.gltf_skeleton_bones(data)
         out := engine.artifact_sub_path(artifact_path, ms.skeleton, context.temp_allocator)
-        if write_err := os.write_entire_file(out, engine.skeleton_artifact_bytes(bones)); write_err != nil {
+        if write_err := os.write_entire_file(out, engine.skeleton_artifact_bytes(skel.bones)); write_err != nil {
             fmt.printf("[Pipeline] Failed to write skeleton artifact: %s\n", out)
             return false
         }
@@ -233,20 +244,24 @@ _mesh_build_make :: proc() -> _Mesh_Build {
     }
 }
 
-// Record a skin's joints on the build: their names, which is how a joint finds
-// its transform at bind time, and their inverse bind matrices.
+// Record a skin's joints on the build: the name of the bone each joint is
+// in the model's skeleton, which is how a joint finds its bone at bind time,
+// and the inverse bind matrices.
 //
-// The translation part of an inverse bind matrix is in the file's units, so it
-// scales with the import scale exactly as vertex positions do. Missing it puts
-// every joint at the wrong offset and the mesh turns inside out.
+// An inverse bind matrix takes a vertex into the joint's space at bind time.
+// Two things the skeleton does to the bones are done to it as well, so the
+// two still cancel:
+// - a uniform scale above the bones went into bone positions, so it goes on
+//   the matrix's rows
+// - the import scale went into bone positions and vertices, so it goes on
+//   the matrix's translation. Missing it puts every joint at the wrong
+//   offset and the mesh turns inside out.
 @(private = "file")
-_mesh_take_skin :: proc(build: ^_Mesh_Build, skin: ^cgltf.skin, scale: f32) {
+_mesh_take_skin :: proc(build: ^_Mesh_Build, data: ^cgltf.data, skel: ^engine.Gltf_Skeleton, skin: ^cgltf.skin) {
     if build.skin != nil do return // first skin wins
     build.skin = make([dynamic]engine.Mesh_Skin_Vertex, context.temp_allocator)
     for joint, ji in skin.joints {
-        name := joint.name != nil ? string(joint.name) : ""
-        if name == "" do name = fmt.tprintf("joint_%d", ji)
-        append(&build.joint_names, name)
+        append(&build.joint_names, engine.gltf_bone_name(skel, data, joint))
 
         m := linalg.MATRIX4F32_IDENTITY
         if skin.inverse_bind_matrices != nil {
@@ -254,9 +269,11 @@ _mesh_take_skin :: proc(build: ^_Mesh_Build, skin: ^cgltf.skin, scale: f32) {
             _ = cgltf.accessor_read_float(skin.inverse_bind_matrices, uint(ji), &flat[0], 16)
             m = transmute(matrix[4, 4]f32)flat
         }
-        m[0, 3] *= scale
-        m[1, 3] *= scale
-        m[2, 3] *= scale
+        spread := skel.spread[cgltf.node_index(data, joint)]
+        for row in 0 ..< 3 do for col in 0 ..< 4 do m[row, col] *= spread
+        m[0, 3] *= skel.scale
+        m[1, 3] *= skel.scale
+        m[2, 3] *= skel.scale
         append(&build.inverse_binds, m)
     }
 }

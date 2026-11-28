@@ -1,8 +1,8 @@
 package animation_tests
 
-// A row whose path ends inside a Skeleton animates a bone of it
-// (clip.odin, animation_target_resolve): the path a clip held while the
-// bones were objects names the same bone.
+// A row whose path ends on a bone's name animates that bone of the Skeleton
+// (clip.odin, animation_target_resolve): a bone is named by its name alone,
+// after the path of the object that carries the skeleton.
 
 import "core:testing"
 import "moonhug:packages/engine"
@@ -11,8 +11,14 @@ import common "moonhug:tests/common"
 
 @(private = "file")
 _rig :: proc() -> (root, armature: engine.Transform_Handle, s: ^engine.Skeleton) {
+	// The skeleton on the character's root, as a model builds it, and one
+	// more on a child, for a path that walks an object first.
 	root = engine.transform_new("Character")
-	armature = engine.transform_new("Armature", root)
+	armature = engine.transform_new("Mount", root)
+	_, on_root := engine.transform_add_comp(root, .Skeleton)
+	engine.skeleton_set_bones(cast(^engine.Skeleton)on_root, {
+		{name = "hips", parent = -1, rotation = engine.QUAT_IDENTITY, scale = {1, 1, 1}},
+	})
 	_, raw := engine.transform_add_comp(armature, .Skeleton)
 	s = cast(^engine.Skeleton)raw
 	engine.skeleton_set_bones(s, {
@@ -32,16 +38,20 @@ test_row_path_resolves_into_a_skeleton :: proc(t: ^testing.T) {
 
 	root, armature, _ := _rig()
 
-	target, ok := anim.animation_target_resolve(root, "Armature/hips/spine")
-	testing.expect(t, ok && target.object == armature && target.bone == 1, "the spine bone, on the armature's skeleton")
-	target, ok = anim.animation_target_resolve(root, "Armature")
-	testing.expect(t, ok && target.object == armature && target.bone == -1, "the armature object itself")
-	_, ok = anim.animation_target_resolve(root, "Armature/spine")
-	testing.expect(t, !ok, "spine is not directly under the skeleton's object")
-	_, ok = anim.animation_target_resolve(root, "Armature/hips/tail")
+	target, ok := anim.animation_target_resolve(root, "hips")
+	testing.expect(t, ok && target.object == root && target.bone == 0, "a bone of the skeleton on the root, by its name alone")
+	target, ok = anim.animation_target_resolve(root, "Mount/spine")
+	testing.expect(t, ok && target.object == armature && target.bone == 1, "a bone under no top bone is still named by its name alone")
+	target, ok = anim.animation_target_resolve(root, "Mount")
+	testing.expect(t, ok && target.object == armature && target.bone == -1, "the object itself")
+	_, ok = anim.animation_target_resolve(root, "Mount/hips/spine")
+	testing.expect(t, !ok, "a path through the bones names nothing")
+	_, ok = anim.animation_target_resolve(root, "spine")
+	testing.expect(t, !ok, "the root's skeleton has no such bone")
+	_, ok = anim.animation_target_resolve(root, "Mount/tail")
 	testing.expect(t, !ok, "no such bone")
 	// What asks for an object gets the one that carries the skeleton.
-	object, found := anim._animation_resolve_target(root, "Armature/hips")
+	object, found := anim._animation_resolve_target(root, "Mount/hips")
 	testing.expect(t, found && object == armature, "a bone answers with its skeleton's object")
 }
 
@@ -60,7 +70,7 @@ test_clip_and_graph_write_a_bone :: proc(t: ^testing.T) {
 	before := at.position
 
 	// The direct apply.
-	clip := _const_clip(.Position, {0, 3, 0, 0}, target = "Armature/hips/spine")
+	clip := _const_clip(.Position, {0, 3, 0, 0}, target = "Mount/spine")
 	guid := _clip_guid(41)
 	anim.animation_clip_cache[engine.PPtr{guid = guid}] = clip
 	anim.animation_clip_apply(&anim.animation_clip_cache[engine.PPtr{guid = guid}], root, 0)

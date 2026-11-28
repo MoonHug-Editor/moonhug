@@ -10,8 +10,8 @@ Turns the two bones of a limb so the limb's end reaches a target. The limb is th
 ## Example
 
 ```
-Character          Animation, TwoBoneIK limb Right Arm, target Handle, hint Elbow Hint
-└── Armature       Skeleton (... upperarm_r, lowerarm_r, hand_r ...)
+Character          Animation, Skeleton (... upperarm_r, lowerarm_r, hand_r ...),
+                   TwoBoneIK limb Right Arm, target Handle, hint Elbow Hint
 Handle
 Elbow Hint
 ```

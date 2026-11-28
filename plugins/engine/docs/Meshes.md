@@ -68,6 +68,39 @@ part):
 `multimat_cube.glb` (assets/meshes) is a generated two-material test model:
 4 side faces = submesh 0, top+bottom = submesh 1.
 
+## Skinned models
+
+A model with a skin imports its bones as a skeleton, the rig alone, and the scene built from it has a [Skeleton](components/Skeleton.md) on the model's root object:
+
+```
+File                       Scene
+Armature                   Character     Skeleton
+├── Body      skinned      ├── Body      MeshFilter, SkinnedMeshRenderer
+└── root      joint        └── Sword     MeshFilter, MeshRenderer, BoneAttachment bone hand_r
+    └── hand_r  joint
+        └── Sword  mesh
+```
+
+- **A bone** is a joint of a skin, or a node between a joint and a joint above it. Every skin of the file goes into the one skeleton.
+- **A node above the bones** is no bone. Its position, rotation and scale are folded into the top bone under it: into that bone's rest pose, and into its keys in every clip. A clip that animates such a node has the top bone's position and rotation sampled with that motion in them, 30 times a second and at every key.
+- **A uniform scale above the bones**, the 0.01 on the armature of a rig made in centimetres, stays on no bone. It goes into the positions of the bones under it and into the bind matrices, so a bone keeps the scale its own node has.
+- **A scale above the bones that differs by axis, or a mirror,** cannot be folded. The import fails with a message that names the bone: apply the scale in the modelling tool.
+- **A node above the bones is an object** only when something other than skinned meshes is under it. The bones do not hang under it either way.
+- **A node under a bone that is no bone** is an object under the model's root with a [BoneAttachment](components/BoneAttachment.md). A bone that draws a mesh itself gets such an object too, named `<bone> Mesh`.
+- **Bone names are unique** in the skeleton: a second bone of a name gets `_2`, and a node with no name is `node_<its index>`. A mesh's joints and a clip's rows use these names.
+- **The import scale** applies to bone positions, to clip position keys and to object positions, as it does to vertices.
+- **A node stored as a matrix** is read as the position, rotation and scale the matrix holds.
+- **A file with clips and no mesh** is a clip library. The nodes its clips animate are taken as bones, and its clips play on the skeleton of another model with those bone names.
+
+The import is tested against the Khronos glTF-Asset-Generator's skin set and against files with a scaled armature and with matrix wrapper nodes: every skinned vertex is checked against where the file puts it, at rest and through each clip.
+
+Limits:
+
+- A mesh drawn under two different skins is bound to the first.
+- Two characters in one file become one skeleton with two trees, and a bone name both have gets `_2` in the second.
+- In a clip library, a node above the bones that the clips animate is taken as a bone, since the file has no skin to say otherwise. Its row finds no bone on a character and is left out.
+- Morph targets and Draco-compressed files are not imported.
+
 ## Artifact format
 
 `library/artifacts/<xx>/<key>.bin` (whole model, content-addressed — see the README's library section) and a sibling `<key>_s<part id>.bin` per part (the part's sub-asset file, see [Sub-asset files](../../../docs/core/AssetPipeline.md#sub-asset-files)), little-endian, same layout (see `asset_importer_mesh.odin`):

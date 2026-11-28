@@ -11,9 +11,8 @@ Draws a skinned mesh, posed by a [Skeleton](Skeleton.md). The mesh comes from a 
 ## Example
 
 ```
-Character          Animation
-└── Armature       Skeleton
-    └── Body       MeshFilter mesh Character.glb Body, SkinnedMeshRenderer
+Character          Animation, Skeleton
+└── Body           MeshFilter mesh Character.glb Body, SkinnedMeshRenderer
 ```
 
 The body mesh follows the skeleton's bones as the Animation component poses them. With no `skeleton` set, the first Skeleton in the parent's subtree is taken. Extract Assets on a skinned model builds this tree.

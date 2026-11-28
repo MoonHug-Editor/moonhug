@@ -11,7 +11,7 @@ Ties an object to one bone of a [Skeleton](Skeleton.md), for a bone that somethi
 ## Example
 
 ```
-Armature       Skeleton
+Character      Skeleton
 ├── Sword      MeshFilter, MeshRenderer, BoneAttachment bone hand_r, mode Follow
 └── Look At    BoneAttachment bone head, mode Drive
 ```

@@ -22,8 +22,7 @@ While the game runs the three ponytail bones swing as the head moves and stay ou
 On a skinned character the chain is bones of its Skeleton, named by the first one:
 
 ```
-Character
-└── Armature       Skeleton (... tail_01, tail_02, tail_03, tail_end ...), SpringBones root_bone tail_01
+Character          Skeleton (... tail_01, tail_02, tail_03, tail_end ...), SpringBones root_bone tail_01
 ```
 
 ## Properties

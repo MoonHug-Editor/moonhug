@@ -14,7 +14,7 @@ import asset_pipeline "moonhug:editor/assets"
 // file beside the model's artifact. Installed by the animation package's editor half at
 // ImportersInit: the clip format is that package's, and this one stays
 // plugin-agnostic. nil = the mesh importer lists clips but bakes none.
-Gltf_Clip_Baker :: proc(data: ^cgltf.data, an: ^cgltf.animation, settings: json.Value, out_path: string) -> bool
+Gltf_Clip_Baker :: proc(data: ^cgltf.data, an: ^cgltf.animation, skel: ^engine.Gltf_Skeleton, settings: json.Value, out_path: string) -> bool
 gltf_clip_baker: Gltf_Clip_Baker
 
 // What the editor's glTF extraction ("Assets/Extract Assets") writes for
@@ -49,7 +49,7 @@ texture_importer :: proc() -> asset_pipeline.Importer_Desc {
 mesh_importer :: proc() -> asset_pipeline.Importer_Desc {
 	return {
 		name         = "mesh",
-		version      = 11, // 2: artifacts carry skin data. 3: clips baked to a fan-out. 4: re-bake the clips the startup sweep deleted. 5: vertex tangents. 6: a second uv set. 7: the clips listed as subs in the meta. 8: part and clip files named by id (_s<id>). 9: a part with no triangles gets an empty file, ids are never reused (next_id). 10: cubic glTF clips bake their tangents. 11: a model with a skin writes its skeleton
+		version      = 12, // 2: artifacts carry skin data. 3: clips baked to a fan-out. 4: re-bake the clips the startup sweep deleted. 5: vertex tangents. 6: a second uv set. 7: the clips listed as subs in the meta. 8: part and clip files named by id (_s<id>). 9: a part with no triangles gets an empty file, ids are never reused (next_id). 10: cubic glTF clips bake their tangents. 11: a model with a skin writes its skeleton. 12: the skeleton is the rig alone, the nodes above it folded into its top bones, and a clip names a bone by its name
 		extensions   = _MESH_EXTS,
 		settings_tid = typeid_of(engine.MeshSettings),
 		run          = _import_mesh,
