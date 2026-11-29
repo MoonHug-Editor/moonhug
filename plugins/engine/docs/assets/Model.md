@@ -17,6 +17,7 @@ Shown in the Project Inspector when the model is selected, and applied with Appl
 | `scale` | 1 | A uniform scale applied at import. |
 | `parts` | | One entry per glTF mesh, in file order, with a persistent id. Kept by the importer. |
 | clips | | The model's animation clips, with an id and their own settings, shown under each clip ([Animation clip](/plugins/animation/docs/assets/AnimationClip.md)). |
+| images | | The images the model holds inside it, with an id and their own texture settings, shown under each image ([Meshes](../Meshes.md#materials-and-images)). |
 | hull sets | | Convex decompositions, with the physics3d plugin ([Convex decompositions](/plugins/physics3d/docs/assets/ConvexDecompositions.md)). |
 
 ## Parts

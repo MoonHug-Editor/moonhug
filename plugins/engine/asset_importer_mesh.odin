@@ -39,12 +39,15 @@ Mesh_Part :: struct {
 }
 
 // An image a model holds inside it, a texture sub-asset of the model: its id,
-// its name, and the extension of its kind of image ("png", "jpg"), which is
-// the sub-asset's type, as a texture file's extension is.
+// its name, the extension of its kind of image ("png", "jpg"), which is the
+// sub-asset's type, as a texture file's extension is, and its import
+// settings, what a texture file has in its .meta. The import applies
+// `max_size`, a load the rest. A new image starts at the defaults.
 Mesh_Texture :: struct {
-    id:   Local_ID,
-    name: string,
-    ext:  string,
+    id:       Local_ID,
+    name:     string,
+    ext:      string,
+    settings: TextureSettings,
 }
 
 // A clip inside a model: one glTF animation, baked to its own artifact
@@ -158,6 +161,7 @@ type_cleanup_MeshSettings :: proc(s: ^MeshSettings) {
     for &p in s.textures {
         delete(p.name)
         delete(p.ext)
+        type_cleanup_TextureSettings(&p.settings)
     }
     delete(s.textures)
     for &c in s.clips {

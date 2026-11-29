@@ -252,3 +252,76 @@ _set_mesh :: proc(field: ^engine.PPtr, ref: engine.PPtr) {
 	inspector.mark_inspector_changed()
 	inspector.record_nested_override(field, typeid_of(engine.PPtr), "mesh", true)
 }
+
+// --- The selected image's section in the Project Inspector ----------------------
+//
+// Selecting an image a model holds selects the model with that sub id, so the
+// model's import settings show. This step adds, below them, the image's own
+// texture settings (engine.Mesh_Texture.settings), what a texture file shows.
+// Edits land in the model's import settings document, which records them for
+// undo, and Apply saves the meta and reimports: max size takes effect at that
+// import, the rest when the texture loads again after it.
+
+// Typed copy of the selected image's settings, re-read from the document every
+// frame no widget is held, so an undo that swapped the document shows at once.
+// Its sprite list is its own, on the document's allocator (inspector.doc_alloc):
+// the reflected drawer edits it with that allocator in context.
+@(private = "file") _image_edit: struct {
+	path:  string, // owned
+	id:    engine.Local_ID,
+	s:     engine.TextureSettings,
+	valid: bool,
+}
+
+@(property_drawer={type=engine.MeshSettings, order="middle"})
+property_drawer_MeshSettings_images :: proc(ctx: ^inspector.Ctx) {
+	inspector.draw(ctx)
+	if !ctx.asset.settings || ctx.asset.sub == 0 do return
+	ms := cast(^engine.MeshSettings)ctx.ptr
+	tex: ^engine.Mesh_Texture
+	for &t in ms.textures do if t.id == ctx.asset.sub do tex = &t
+	if tex == nil do return // a part, a clip or something else
+
+	im.Separator()
+	im.SeparatorText(strings.clone_to_cstring(fmt.tprintf("Image: %s", tex.name), context.temp_allocator))
+
+	if !_image_edit.valid || _image_edit.path != ctx.asset.path || _image_edit.id != tex.id || !im.IsAnyItemActive() {
+		{
+			context.allocator = runtime.default_allocator()
+			delete(_image_edit.path)
+			_image_edit.path = strings.clone(ctx.asset.path)
+		}
+		_image_edit.id = tex.id
+		context.allocator = inspector.doc_alloc()
+		engine.type_cleanup_TextureSettings(&_image_edit.s)
+		_image_edit.s = _texture_settings_clone(tex.settings, inspector.doc_alloc())
+		engine.type_on_validate_TextureSettings(&_image_edit.s)
+		_image_edit.valid = true
+	}
+	// The drawer sets the shared changed flag. Read it around this draw only,
+	// and put the caller's own state back afterwards.
+	outer := inspector.consume_inspector_changed()
+	inspector.draw_inspector(any{&_image_edit.s, typeid_of(engine.TextureSettings)})
+	if inspector.consume_inspector_changed() {
+		// The document's values live on its allocator: the old ones go, a
+		// copy of the edit takes their place.
+		context.allocator = inspector.doc_alloc()
+		engine.type_cleanup_TextureSettings(&tex.settings)
+		tex.settings = _texture_settings_clone(_image_edit.s, inspector.doc_alloc())
+		outer = true
+	}
+	if outer do inspector.mark_inspector_changed()
+	im.TextDisabled("Apply above to import the image with these settings.")
+}
+
+// `s` with its sprite list and the sprites' names copied onto `allocator`.
+@(private = "file")
+_texture_settings_clone :: proc(s: engine.TextureSettings, allocator: runtime.Allocator) -> engine.TextureSettings {
+	out := s
+	out.sprites = make([dynamic]engine.Sprite_Rect, len(s.sprites), allocator)
+	for r, i in s.sprites {
+		out.sprites[i] = r
+		out.sprites[i].name = strings.clone(r.name, allocator)
+	}
+	return out
+}

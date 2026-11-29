@@ -59,6 +59,35 @@ test_model_import_writes_materials_and_images :: proc(t: ^testing.T) {
 	testing.expect(t, again == ids, "a reimport keeps every id")
 }
 
+// Each image the model holds has texture settings of its own in the model's
+// import settings: a new image starts at the defaults, a reimport keeps what
+// was set, and max size scales the image's file down as a texture file's
+// import does.
+@(test)
+test_model_image_settings :: proc(t: ^testing.T) {
+	tmp :: "moonhug/tests/fixtures/_model_image_settings_tmp"
+	artifact := tmp + "/quads.bin"
+	defer _remove_tree(tmp)
+
+	ms := engine.MeshSettings{scale = 1}
+	testing.expect(t, importers._import_mesh(TEXTURED_QUADS, artifact, &ms), "import failed")
+	if len(ms.textures) != 2 do return
+	defaults := engine.default_texture_settings()
+	testing.expect(t, ms.textures[0].settings.srgb == defaults.srgb && ms.textures[0].settings.max_size == 0, "a new image starts at the default settings")
+
+	// checker is 2 x 2: a max size of 1 halves it.
+	ms.textures[0].settings.max_size = 1
+	ms.textures[0].settings.filter = .Nearest
+	testing.expect(t, importers._import_mesh(TEXTURED_QUADS, artifact, &ms), "reimport failed")
+	testing.expect(t, ms.textures[0].settings.max_size == 1 && ms.textures[0].settings.filter == .Nearest, "a reimport keeps the image's settings")
+	scaled, err := os.read_entire_file(engine.artifact_sub_path(artifact, ms.textures[0].id, context.temp_allocator), context.temp_allocator)
+	testing.expect(t, err == nil)
+	_, source, has_header := engine.texture_artifact_split(scaled)
+	testing.expectf(t, has_header && source == {2, 2}, "the image is scaled down, its file noting the 2 x 2 source: %v %v", has_header, source)
+	plain, _ := os.read_entire_file(engine.artifact_sub_path(artifact, ms.textures[1].id, context.temp_allocator), context.temp_allocator)
+	testing.expect(t, _is_png(plain), "the other image keeps its own bytes")
+}
+
 // A material of the model loads by its key, its maps on the model's own
 // images. An image of the model reads as its bytes. The objects built from
 // the model draw with its materials, in the mesh's submesh order.

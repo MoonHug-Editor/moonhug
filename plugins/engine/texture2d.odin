@@ -173,14 +173,19 @@ _texture_job_finish :: proc(job: ^Asset_Job) {
 @(private = "file")
 _texture_store :: proc(guid: Asset_GUID, artifact: string, d: ^_Texture_Decoded) -> (^Texture2D, bool) {
     // The source path is the key for the settings. A texture a model holds
-    // inside it has none: the defaults.
+    // inside it has its settings in the model's (Mesh_Texture.settings).
     ts: TextureSettings
     has_settings := false
-    if _, sub := asset_key_ref(guid); !sub {
-        path, path_ok := asset_db_get_path(uuid.Identifier(guid))
-        if !path_ok do return nil, false
-        if settings, sok := asset_pipeline_get_settings(path, context.temp_allocator); sok {
+    ref, sub := asset_key_ref(guid)
+    path, path_ok := asset_db_get_path(uuid.Identifier(ref.guid if sub else guid))
+    if !path_ok do return nil, false
+    if settings, sok := asset_pipeline_get_settings(path, context.temp_allocator); sok {
+        if !sub {
             ts, has_settings = settings.(TextureSettings)
+        } else if ms, is_model := settings.(MeshSettings); is_model {
+            for t in ms.textures do if t.id == ref.local_id {
+                ts, has_settings = t.settings, true
+            }
         }
     }
     // A texture without settings gets the default: generated mip levels.

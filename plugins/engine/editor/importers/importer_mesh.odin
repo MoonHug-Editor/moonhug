@@ -139,15 +139,24 @@ _import_mesh :: proc(source_path: string, artifact_path: string, settings: rawpt
     }
 
     // The images the file holds inside it, each as a texture sub-asset: the
-    // image's bytes, as a texture file's artifact holds them.
+    // image's bytes as a texture file's artifact holds them, scaled down to
+    // its `max_size` as a texture file's import scales it.
     embedded := 0
     for &img in data.images {
         if !engine.gltf_image_is_inside(&img) do continue
-        id := ms.textures[embedded].id
+        tex := &ms.textures[embedded]
         embedded += 1
         bytes, _, has := engine.gltf_image_inside(&img)
         if !has do continue
-        out := engine.artifact_sub_path(artifact_path, id, context.temp_allocator)
+        scaled_bytes: [dynamic]u8
+        defer delete(scaled_bytes)
+        scaled, scale_ok := _texture_scale_down(bytes, tex.settings.max_size, tex.settings.srgb, &scaled_bytes)
+        if !scale_ok {
+            fmt.printf("[Pipeline] Failed to scale image %s down to %d: %s\n", tex.name, tex.settings.max_size, source_path)
+            return false
+        }
+        if scaled do bytes = scaled_bytes[:]
+        out := engine.artifact_sub_path(artifact_path, tex.id, context.temp_allocator)
         if write_err := os.write_entire_file(out, bytes); write_err != nil {
             fmt.printf("[Pipeline] Failed to write texture artifact: %s\n", out)
             return false
@@ -293,6 +302,7 @@ _mesh_refresh_ids :: proc(ms: ^engine.MeshSettings, data: ^cgltf.data) {
             if id == 0 do id = next(ms)
             append(&ms.materials, engine.Mesh_Part{id = id, name = strings.clone(name, context.temp_allocator)})
         }
+        // An image keeps its settings with its id.
         old_textures := ms.textures
         ms.textures = make([dynamic]engine.Mesh_Texture, context.temp_allocator)
         old_named := make([]engine.Mesh_Part, len(old_textures), context.temp_allocator)
@@ -303,8 +313,13 @@ _mesh_refresh_ids :: proc(ms: ^engine.MeshSettings, data: ^cgltf.data) {
             name := img.name != nil && len(string(img.name)) > 0 ? string(img.name) : fmt.tprintf("image_%d", ii)
             _, ext, _ := engine.gltf_image_inside(&img)
             id := keep(old_named, name, matched_t)
-            if id == 0 do id = next(ms)
-            append(&ms.textures, engine.Mesh_Texture{id = id, name = strings.clone(name, context.temp_allocator), ext = ext})
+            settings := engine.default_texture_settings()
+            if id == 0 {
+                id = next(ms)
+            } else {
+                for t in old_textures do if t.id == id do settings = t.settings
+            }
+            append(&ms.textures, engine.Mesh_Texture{id = id, name = strings.clone(name, context.temp_allocator), ext = ext, settings = settings})
         }
     }
     // The skeleton keeps its id while the model has a skin. A model that

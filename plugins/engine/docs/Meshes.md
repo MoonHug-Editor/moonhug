@@ -74,7 +74,7 @@ A model's import makes each glTF material a [Material](Materials.md) sub-asset o
 - their ids come from `next_id` and match by name across reimports, as parts do (`MeshSettings.materials`, `MeshSettings.textures`)
 - the objects a drop builds take the model's materials in their renderers' slots, one per submesh
 - they are read-only. To change one, Duplicate it into a `.mat` file (an image into a `.png` or `.jpg`) and point the slot at the copy. A prefab made of the dropped model keeps the changed slots for every instance
-- an image of the model loads as a texture with the default texture settings
+- an image of the model has texture settings of its own, the ones a texture file has (`MeshSettings.textures[i].settings`). Selecting the image in the Project window shows them under the model's import settings, and Apply reimports: max size scales the image down at that import, filter, wrap and mipmaps apply when it loads. A new image starts at the defaults, and a reimport keeps what was set
 - `textured_quads.gltf` (tests/fixtures/meshes) is the test model: two materials, an image in a buffer view, one as a data URI, one by path
 
 ## Skinned models

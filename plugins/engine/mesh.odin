@@ -284,7 +284,7 @@ mesh_looks :: proc(guid: Asset_GUID) -> Mesh_Looks {
                 out.materials = make([]Mesh_Part, len(ms.materials), alloc)
                 for m, i in ms.materials do out.materials[i] = {m.id, strings.clone(m.name, alloc)}
                 out.textures = make([]Mesh_Texture, len(ms.textures), alloc)
-                for t, i in ms.textures do out.textures[i] = {t.id, strings.clone(t.name, alloc), strings.clone(t.ext, alloc)}
+                for t, i in ms.textures do out.textures[i] = {id = t.id, name = strings.clone(t.name, alloc), ext = strings.clone(t.ext, alloc)}
             }
         }
     }
