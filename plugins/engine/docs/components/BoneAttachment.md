@@ -31,4 +31,5 @@ The sword stays in the hand as the character animates. The head bone takes the p
 - **Follow** writes the object's transform every frame: the bone's place under the skeleton's object, then the attachment's own position, rotation and scale. A collider, a mesh or a script on the object moves with the bone.
 - **Drive** reads the object's transform as the bone's place under the skeleton's object and sets the bone's pose from it. The bones under it follow.
 - **Once a frame**, after the frame's updates and before anything is drawn. Driven bones are set first, so every following object sees the result.
+- **Again when a pose changes after that**, before the frame draws: the Animation window's preview poses the skeleton after play mode's update, and the objects follow the previewed pose.
 - **The bone is found by name** once, and again when the skeleton's bone list changes. A name the skeleton does not have leaves the object alone, with one warning.

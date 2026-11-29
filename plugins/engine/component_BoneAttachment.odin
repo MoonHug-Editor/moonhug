@@ -14,7 +14,8 @@ package engine
 //
 // Attachments update once a frame, after the frame's updates and before
 // anything is drawn (bone_attachments_update): Drive attachments first, so a
-// driven bone's children and every Follow attachment see the result.
+// driven bone's children and every Follow attachment see the result. A pose
+// written after that pass, before the frame draws, places them again.
 
 import "base:runtime"
 import "core:math/linalg"
@@ -96,20 +97,31 @@ _transform_name_of :: proc(tH: Transform_Handle) -> string {
 	return t != nil ? t.name : "<gone>"
 }
 
-// The frame each world's attachments were last brought up to date in: the
-// editor draws more than one world in a frame.
+// When each world's attachments were last brought up to date: the frame and
+// the count of pose writes after the pass. The editor draws more than one
+// world in a frame.
 @(private = "file")
-_attachments_frame: map[rawptr]u64
+_Attachments_Pass :: struct {
+	frame:  u64,
+	writes: u64,
+}
 
-// bone_attachments_update, once a frame: the frame's tick runs it after the
-// updates, and a frame with no tick (the editor outside a run) runs it before
-// the first view collects what it draws.
+@(private = "file")
+_attachments_pass: map[rawptr]_Attachments_Pass
+
+// bone_attachments_update, once a frame and again when a pose was written
+// since: the frame's tick runs it after the updates, and the first view that
+// collects what it draws runs it once more if something posed a skeleton in
+// between (the editor's Animation window preview poses after the tick), or
+// for a frame with no tick (the editor outside a run).
 bone_attachments_frame :: proc() {
 	world := rawptr(ctx_world())
-	if _attachments_frame[world] == gfx.frame_index + 1 do return
-	if _attachments_frame == nil do _attachments_frame = make(map[rawptr]u64, runtime.default_allocator())
-	_attachments_frame[world] = gfx.frame_index + 1
+	last := _attachments_pass[world]
+	if last.frame == gfx.frame_index + 1 && last.writes == skeleton_pose_writes do return
+	if _attachments_pass == nil do _attachments_pass = make(map[rawptr]_Attachments_Pass, runtime.default_allocator())
 	bone_attachments_update()
+	// After the pass: a Drive attachment writes a pose of its own.
+	_attachments_pass[world] = {gfx.frame_index + 1, skeleton_pose_writes}
 }
 
 // Brings every attachment up to date: driven bones take their objects'

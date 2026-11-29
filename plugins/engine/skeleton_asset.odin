@@ -156,4 +156,5 @@ skeleton_assets_unload :: proc(guid: Asset_GUID = {}) {
 		_skeleton_assets = nil
 	}
 	_skeleton_epoch += 1
+	skeleton_pose_writes += 1
 }

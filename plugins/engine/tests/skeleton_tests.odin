@@ -147,6 +147,46 @@ test_bone_attachment_follows_and_drives :: proc(t: ^testing.T) {
 	drive.bone = ""
 }
 
+// A pose written after the frame's attachment pass, as the editor's
+// Animation window preview writes one in play mode after the tick, places
+// the attachments again when the frame draws. Within a frame and with no new
+// pose, the pass runs once. The failure it guards: in play mode an object on
+// a bone kept following the played pose while the skeleton showed the
+// previewed one.
+@(test)
+test_bone_attachment_follows_a_pose_written_after_the_pass :: proc(t: ^testing.T) {
+	tc := new(common.TestCtx)
+	defer free(tc)
+	common.setup(tc)
+	context.user_ptr = &tc.uc
+	defer common.teardown(tc)
+
+	owner, s := _arm("Rig")
+	sword := engine.transform_new("Sword", owner)
+	_, raw := engine.transform_add_comp(sword, .BoneAttachment)
+	follow := cast(^engine.BoneAttachment)raw
+	engine.type_reset_BoneAttachment(follow)
+	follow.enabled = true
+	follow.bone = "hand"
+	defer follow.bone = "" // the literal is not the component's to free
+
+	engine.bone_attachments_frame()
+	st := engine.pool_get(&tc.world.transforms, engine.Handle(sword))
+	testing.expect(t, _near3(st.position, {3, 0, 0}), "the sword at the hand")
+
+	// Moved by hand with no pose written: the frame's pass does not run again.
+	st.position = {9, 9, 9}
+	engine.bone_attachments_frame()
+	testing.expect(t, _near3(st.position, {9, 9, 9}), "one pass a frame while no pose changes")
+
+	// The elbow bent up after the pass: the next call in the frame follows it.
+	engine.skeleton_pose(s)[1].position = {0, 2, 0}
+	engine.skeleton_pose_changed(s)
+	engine.bone_attachments_frame()
+	st = engine.pool_get(&tc.world.transforms, engine.Handle(sword))
+	testing.expectf(t, _near3(st.position, {1, 2, 0}), "the sword follows the pose written after the pass: %v", st.position)
+}
+
 // skinned_arm.gltf: Armature over the joints root and tip (tip 2 up), a
 // skinned triangle Body, and a node Prop under tip, half a unit along x.
 SKINNED_ARM :: "moonhug/tests/fixtures/meshes/skinned_arm.gltf"

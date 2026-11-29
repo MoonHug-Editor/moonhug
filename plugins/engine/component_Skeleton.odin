@@ -96,6 +96,7 @@ type_on_validate_Skeleton :: proc(s: ^Skeleton) {
 _skeleton_bones_changed :: proc(s: ^Skeleton) {
 	s.version += 1
 	s.ready = false
+	skeleton_pose_writes += 1
 }
 
 @(private = "file")
@@ -188,13 +189,20 @@ skeleton_pose :: proc(s: ^Skeleton) -> []Bone_Pose {
 // it is next asked for.
 skeleton_pose_changed :: proc(s: ^Skeleton) {
 	s.model_stale = true
+	skeleton_pose_writes += 1
 }
 
 // Puts every bone back in its rest pose.
 skeleton_pose_rest :: proc(s: ^Skeleton) {
 	for b, i in skeleton_bones(s) do s.pose[i] = {b.position, _quat_safe(b.rotation), b.scale}
 	s.model_stale = true
+	skeleton_pose_writes += 1
 }
+
+// Counts pose writes to any skeleton (skeleton_pose_changed), and new bone
+// lists, set or reimported: what is placed from bones
+// (bone_attachments_frame) is placed again when it moved.
+skeleton_pose_writes: u64
 
 // Where each bone is under the skeleton's own object, from the pose: one
 // pass, a parent before its children. Kept until the pose changes.
