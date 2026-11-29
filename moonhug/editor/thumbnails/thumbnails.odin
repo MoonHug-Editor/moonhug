@@ -1,8 +1,8 @@
 package thumbnails
 
 // Asset thumbnails for the Project window's grid mode and the inspector's
-// Preview pane. GPU-resident cache keyed by guid, invalidated by the asset
-// db's file stamp, backed by a disk cache under library/thumbnails so
+// Preview pane. GPU-resident cache keyed by guid, invalidated by the asset's
+// stamp (_thumb_stamp), backed by a disk cache under library/thumbnails so
 // thumbnails survive sessions. The cache names no asset type: renderers
 // register per extension (register, register_sub), and the engine's live in
 // plugins/engine/editor/previews.
@@ -31,6 +31,7 @@ import "core:strings"
 import assets "moonhug:libs/assets"
 import core "moonhug:libs/core"
 import gfx "moonhug:libs/gfx"
+import xxh "core:hash/xxhash"
 import "moonhug:editor/subassets"
 
 // Draws one thumbnail into `target` (SIZE x SIZE): the asset itself for
@@ -49,12 +50,13 @@ _THUMB_FILE_MAGIC :: u32(0x4254484D) // "MHTB"
 // until its file changes, so without the bump a wrong one outlives its fix.
 // v2: mesh-part thumbs lit. v3: a scene's thumbnail holds only that scene (a
 // live preview's kept instance was drawn into it).
-// v4: a material on a sphere.
-_THUMB_FILE_VERSION :: u32(4)
+// v4: a material on a sphere. v5: the stamp takes the import's artifact key
+// (a model's materials, drawn since its import makes them, were cached away).
+_THUMB_FILE_VERSION :: u32(5)
 
 _Thumb :: struct {
 	tex:   ^gfx.Texture, // nil = generation produced nothing, keep the icon
-	mtime: i64,
+	mtime: i64, // the stamp it was made for (_thumb_stamp)
 }
 
 // One cache entry per asset OR per sub-asset: sub 0 is the asset itself,
@@ -138,14 +140,29 @@ get_sub :: proc(path: string, sub: subassets.Sub_Asset) -> (id: rawptr, uv0, uv1
 	return tid, {0, 0}, {1, 1}, tok
 }
 
+// What a thumbnail is made for: the file's modification time, mixed with the
+// key of its last import for an imported asset. The key changes with the
+// source bytes, the import settings and the importer version, so a reimport
+// that changes what the asset shows (a model's materials) makes a new
+// thumbnail even when the file itself is untouched. A stamp does not follow
+// what the asset references (a material's textures).
+@(private = "file")
+_thumb_stamp :: proc(path: string, guid: core.Asset_GUID) -> (stamp: i64, ok: bool) {
+	file := assets.asset_db_get_stamp(path) or_return
+	stamp = file.mtime._nsec
+	if key, imported := assets.asset_pipeline_artifact_key(guid); imported {
+		stamp ~= i64(xxh.XXH3_64(transmute([]u8)key))
+	}
+	return stamp, true
+}
+
 @(private = "file")
 _thumb_lookup :: proc(path: string, sub: core.Local_ID) -> (id: rawptr, ok: bool) {
 	raw_guid, gok := assets.asset_db_get_guid(path)
 	if !gok do return nil, false
 	key := _Thumb_Key{core.Asset_GUID(raw_guid), sub}
-	stamp, sok := assets.asset_db_get_stamp(path)
+	mtime, sok := _thumb_stamp(path, key.guid)
 	if !sok do return nil, false
-	mtime := stamp.mtime._nsec
 
 	th, has := _thumbs[key]
 	if !has || th.mtime != mtime {
@@ -200,9 +217,8 @@ tick :: proc() {
 
 		path, pok := assets.asset_db_get_path(uuid.Identifier(key.guid))
 		if !pok do continue // deleted since the request
-		stamp, sok := assets.asset_db_get_stamp(path)
+		mtime, sok := _thumb_stamp(path, key.guid)
 		if !sok do continue
-		mtime := stamp.mtime._nsec
 
 		tex, from_disk := _thumb_disk_load(key, mtime)
 		if !from_disk {
