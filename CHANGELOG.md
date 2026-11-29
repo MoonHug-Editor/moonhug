@@ -1,3 +1,30 @@
+## [0.176.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.175.0...v0.176.0) (2026-11-29)
+
+### Features
+
+* a bone name field is a dropdown of the bones of the skeleton its component works on ([496d70b](https://github.com/MoonHug-Editor/moonhug/commit/496d70b1c55ec50a9b01ba6a428a7cda0efcb9ea))
+* a clip row names a bone after a ¤ mark so an object of the same name is its own row, and a model's import strips a namespace from its bone names by default ([786f692](https://github.com/MoonHug-Editor/moonhug/commit/786f69220c34feb060e68c1891e12a02c183f80a))
+* a dropped model is the object extraction writes on the model's sub-assets, Duplicate copies a sub-asset into a file of its own (a model's clip included), and BoneAttachment gets a bone glyph ([da5950e](https://github.com/MoonHug-Editor/moonhug/commit/da5950e3f4d595c98ce7e6c0a296b8386628fde0))
+* a model clip leaves out rows that rest for the whole clip, key reduction is a clip import setting, and a skinned renderer and the Animation window survive a reimport of their model ([e509420](https://github.com/MoonHug-Editor/moonhug/commit/e5094207c1084983bb346c97499bc2e6dd587d30))
+* a model's glTF materials and the images it holds are sub-assets of the model, a dropped model draws with them, and an export ships what a shipped sub-asset file names ([6507513](https://github.com/MoonHug-Editor/moonhug/commit/6507513d310123e58316a0d8b6c886557d13f0f1))
+* a model's preview in the Project Inspector draws with the model's own materials ([8c1e4db](https://github.com/MoonHug-Editor/moonhug/commit/8c1e4db4b8354f4dae75beff6494799c0f8e93c2))
+* a model's Skeleton sits on its root object, the nodes above the bones fold into the top bone, and a clip names a bone by its name ([37537b7](https://github.com/MoonHug-Editor/moonhug/commit/37537b77dca7ef1c4248e07c3c9279ed8a97e62a))
+* a Skeleton component holds a character's bones as one list, a BoneAttachment ties an object to a bone, and a skinned model imports with no object per joint ([a702f92](https://github.com/MoonHug-Editor/moonhug/commit/a702f92198c49d79d05b3b4986d40e5734958c2b))
+* a skinned model keeps its bones as a skeleton sub-asset, TwoBoneIK and SpringBones work on a skeleton's bones, and humanoid roles find a limb from bone names ([ad5b2eb](https://github.com/MoonHug-Editor/moonhug/commit/ad5b2ebe788a4ced2fe5e606d5fbb99b83306f31))
+* object rows in the Animation window alternate between two band shades ([8fe3fa1](https://github.com/MoonHug-Editor/moonhug/commit/8fe3fa105440a9fbe9b6c92bee9e8870658e686d))
+* the Animation window orders and indents its rows by the hierarchy, marks object rows as headers, and shows a glyph for each row and for what an object animates ([a2918fd](https://github.com/MoonHug-Editor/moonhug/commit/a2918fd72724b62b0df313825b7ce9df11ae9a58))
+
+### Bug Fixes
+
+* a thumbnail is redrawn when its asset's import changes, not only its file, so a model's thumbnail shows the materials its import makes ([8b5d2b4](https://github.com/MoonHug-Editor/moonhug/commit/8b5d2b40fb0a71c6b813659050c13ed982904118))
+* inspectors UX ([b851117](https://github.com/MoonHug-Editor/moonhug/commit/b851117d98e548b0f894f2bf0cfa83dae748ca10))
+* menus and popups get their own roomier padding while windows keep theirs, and a Hierarchy row's lock shows only over its column ([ce0de9c](https://github.com/MoonHug-Editor/moonhug/commit/ce0de9c500b40ed692fdd616dd6bdf669fb9ce00))
+
+### Performance Improvements
+
+* a canvas is checked and built once a frame at the frame's build point, and canvas_rebuild asks for one in the same frame ([b55cd4f](https://github.com/MoonHug-Editor/moonhug/commit/b55cd4f232549ab7661ddf9cb71a091452b73c15))
+* a playing clip samples its rows with a key cursor and a direct rotation blend, and reading a row's keys no longer builds an error message every call ([0007819](https://github.com/MoonHug-Editor/moonhug/commit/0007819d9d9f056910651508b0a06afca53f9b6b))
+
 ## [0.175.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.174.0...v0.175.0) (2026-11-26)
 
 ### Features
