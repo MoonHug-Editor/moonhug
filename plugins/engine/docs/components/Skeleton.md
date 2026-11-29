@@ -23,6 +23,7 @@ A model with a skin builds this tree when it is dropped into a scene. The Skelet
 | Field | Default | What it does |
 |---|---|---|
 | `asset` | none | The skeleton of a model: the bones, as `name`, `parent` (the parent's place in the list, -1 for a bone under the skeleton's object) and the rest `position`, `rotation`, `scale` under that parent. A parent comes before its children. |
+| `show_bones` | off | Draws the bones in the Scene view, selected or not. |
 
 ## Behavior
 
@@ -35,3 +36,4 @@ A model with a skin builds this tree when it is dropped into a scene. The Skelet
 - **A list out of order** would pose children from parents not worked out yet. One set in code stops the program with the bone and its parent named. A skeleton file with one does not load, and the Console says so once.
 - **An animation row animates a bone** when a step of its path starts with `¤`: the steps before it walk objects by name, and the rest of the path after the `¤` is the name of a bone of the Skeleton on the object they reach. `¤pelvis` names the bone `pelvis` in the skeleton on the Animation's own object, `Mount/¤pelvis` the one in the skeleton on the child `Mount`. A path with no such step names an object, so a child named `pelvis` is that child, and the bone is still `¤pelvis`. A bone is named by its own name, never by the bones above it, so a clip plays on any skeleton whose bones have its names.
 - **Moving the character** means moving the skeleton's object or one above it.
+- **In the Scene view** a skeleton with `show_bones` on draws its bones, selected or not: a dot where each bone is and a long octahedron from each bone's parent to it, drawn over the mesh. Gizmo Settings turns every skeleton's off at once (the Skeleton row).

@@ -57,6 +57,9 @@ Skeleton :: struct {
 
 	// The skeleton of a model: where the bones come from.
 	asset: PPtr `ext:"skeleton"`,
+	// The bones drawn in the Scene view (the editor's Skeleton gizmo). Off by
+	// default: a character's bones are many lines.
+	show_bones: bool,
 
 	// Runtime. `data` is the bone list: the asset's, shared by every instance
 	// and looked up again when a model reimports (`epoch`, `serial`), or a
