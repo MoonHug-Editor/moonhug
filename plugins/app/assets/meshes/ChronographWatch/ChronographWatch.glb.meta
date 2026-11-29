@@ -14,7 +14,125 @@
     "hull_sets": [
 
     ],
-    "next_id": 15,
+    "materials": [
+      {
+        "id": 15,
+        "name": "Backplate Khronos"
+      },
+      {
+        "id": 16,
+        "name": "Band Carbon Fiber"
+      },
+      {
+        "id": 17,
+        "name": "Band Plastic"
+      },
+      {
+        "id": 18,
+        "name": "Bezel Frame"
+      },
+      {
+        "id": 19,
+        "name": "Button Metal"
+      },
+      {
+        "id": 20,
+        "name": "Button Plastic"
+      },
+      {
+        "id": 21,
+        "name": "Clasp DGG"
+      },
+      {
+        "id": 22,
+        "name": "Glass Face"
+      },
+      {
+        "id": 23,
+        "name": "Hand Plastic"
+      },
+      {
+        "id": 24,
+        "name": "Hand Metal"
+      },
+      {
+        "id": 25,
+        "name": "Hand Color"
+      },
+      {
+        "id": 26,
+        "name": "Watch Face"
+      },
+      {
+        "id": 27,
+        "name": "Band Carbon Fiber Gold"
+      },
+      {
+        "id": 28,
+        "name": "Band Plastic Gold"
+      },
+      {
+        "id": 29,
+        "name": "Bezel Frame Gold"
+      },
+      {
+        "id": 30,
+        "name": "Button Plastic Gold"
+      },
+      {
+        "id": 31,
+        "name": "Hand Color Gold"
+      },
+      {
+        "id": 32,
+        "name": "Band Carbon Fiber Green"
+      },
+      {
+        "id": 33,
+        "name": "Band Plastic Green"
+      },
+      {
+        "id": 34,
+        "name": "Bezel Frame Green"
+      },
+      {
+        "id": 35,
+        "name": "Button Plastic Green"
+      },
+      {
+        "id": 36,
+        "name": "Hand Color Green"
+      },
+      {
+        "id": 37,
+        "name": "Band Carbon Fiber Red"
+      },
+      {
+        "id": 38,
+        "name": "Band Plastic Red"
+      },
+      {
+        "id": 39,
+        "name": "Bezel Frame Red"
+      },
+      {
+        "id": 40,
+        "name": "Button Plastic Red"
+      },
+      {
+        "id": 41,
+        "name": "Hand Color Red"
+      },
+      {
+        "id": 42,
+        "name": "Button Metal Red"
+      },
+      {
+        "id": 43,
+        "name": "Button Metal Green"
+      }
+    ],
+    "next_id": 52,
     "parts": [
       {
         "id": 1,
@@ -69,6 +187,50 @@
         "name": "Watch Face"
       }
     ],
-    "scale": 1.0
+    "scale": 1.0,
+    "skeleton": 0,
+    "strip_namespaces": 0,
+    "textures": [
+      {
+        "ext": "png",
+        "id": 44,
+        "name": "image_0"
+      },
+      {
+        "ext": "png",
+        "id": 45,
+        "name": "image_1"
+      },
+      {
+        "ext": "png",
+        "id": 46,
+        "name": "image_2"
+      },
+      {
+        "ext": "png",
+        "id": 47,
+        "name": "image_3"
+      },
+      {
+        "ext": "png",
+        "id": 48,
+        "name": "image_4"
+      },
+      {
+        "ext": "png",
+        "id": 49,
+        "name": "image_5"
+      },
+      {
+        "ext": "png",
+        "id": 50,
+        "name": "image_6"
+      },
+      {
+        "ext": "png",
+        "id": 51,
+        "name": "image_7"
+      }
+    ]
   }
 }

@@ -20,7 +20,21 @@
         "id": 4,
         "name": "Crouch_Idle_Loop",
         "orphan": false,
-        "settings": null
+        "settings": {
+          "cycle_offset": 0.0,
+          "events": [
+
+          ],
+          "frame_rate": 60.0,
+          "keep_rest_rows": false,
+          "position_error": 0.001,
+          "reduce_keys": false,
+          "rotation_error": 0.5,
+          "scale_error": 0.001,
+          "trim_start": 0.0,
+          "trim_stop": 0.0,
+          "wrap": 1
+        }
       },
       {
         "id": 5,
@@ -62,7 +76,21 @@
         "id": 11,
         "name": "Idle_Loop",
         "orphan": false,
-        "settings": null
+        "settings": {
+          "cycle_offset": 0.0,
+          "events": [
+
+          ],
+          "frame_rate": 60.0,
+          "keep_rest_rows": false,
+          "position_error": 0.001,
+          "reduce_keys": false,
+          "rotation_error": 0.5,
+          "scale_error": 0.001,
+          "trim_start": 0.0,
+          "trim_stop": 0.0,
+          "wrap": 1
+        }
       },
       {
         "id": 12,
@@ -86,7 +114,21 @@
         "id": 15,
         "name": "Jog_Fwd_Loop",
         "orphan": false,
-        "settings": null
+        "settings": {
+          "cycle_offset": 0.0,
+          "events": [
+
+          ],
+          "frame_rate": 60.0,
+          "keep_rest_rows": false,
+          "position_error": 0.001,
+          "reduce_keys": false,
+          "rotation_error": 0.5,
+          "scale_error": 0.001,
+          "trim_start": 0.0,
+          "trim_stop": 0.0,
+          "wrap": 1
+        }
       },
       {
         "id": 16,
@@ -236,7 +278,21 @@
         "id": 40,
         "name": "Swim_Idle_Loop",
         "orphan": false,
-        "settings": null
+        "settings": {
+          "cycle_offset": 0.0,
+          "events": [
+
+          ],
+          "frame_rate": 60.0,
+          "keep_rest_rows": false,
+          "position_error": 0.001,
+          "reduce_keys": false,
+          "rotation_error": 0.5,
+          "scale_error": 0.001,
+          "trim_start": 0.0,
+          "trim_stop": 0.0,
+          "wrap": 0
+        }
       },
       {
         "id": 41,
@@ -260,13 +316,37 @@
         "id": 44,
         "name": "Walk_Loop",
         "orphan": false,
-        "settings": null
+        "settings": {
+          "cycle_offset": 0.0,
+          "events": [
+
+          ],
+          "frame_rate": 60.0,
+          "keep_rest_rows": false,
+          "position_error": 0.001,
+          "reduce_keys": false,
+          "rotation_error": 0.5,
+          "scale_error": 0.001,
+          "trim_start": 0.0,
+          "trim_stop": 0.0,
+          "wrap": 1
+        }
       }
     ],
     "hull_sets": [
 
     ],
-    "next_id": 46,
+    "materials": [
+      {
+        "id": 46,
+        "name": "M_Main"
+      },
+      {
+        "id": 47,
+        "name": "M_Joints"
+      }
+    ],
+    "next_id": 48,
     "parts": [
       {
         "id": 1,
@@ -274,6 +354,10 @@
       }
     ],
     "scale": 1.0,
-    "skeleton": 45
+    "skeleton": 45,
+    "strip_namespaces": 0,
+    "textures": [
+
+    ]
   }
 }

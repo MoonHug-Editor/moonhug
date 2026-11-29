@@ -9,13 +9,28 @@
     "hull_sets": [
 
     ],
-    "next_id": 2,
+    "materials": [
+      {
+        "id": 2,
+        "name": "sides"
+      },
+      {
+        "id": 3,
+        "name": "caps"
+      }
+    ],
+    "next_id": 4,
     "parts": [
       {
         "id": 1,
         "name": "MultiMatCube"
       }
     ],
-    "scale": 1.0
+    "scale": 1.0,
+    "skeleton": 0,
+    "strip_namespaces": 0,
+    "textures": [
+
+    ]
   }
 }

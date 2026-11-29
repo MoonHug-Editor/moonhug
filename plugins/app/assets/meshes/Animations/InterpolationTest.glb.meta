@@ -62,7 +62,17 @@
     "hull_sets": [
 
     ],
-    "next_id": 12,
+    "materials": [
+      {
+        "id": 12,
+        "name": "Material"
+      },
+      {
+        "id": 13,
+        "name": "Material.009"
+      }
+    ],
+    "next_id": 15,
     "parts": [
       {
         "id": 1,
@@ -73,6 +83,15 @@
         "name": "Plane.001"
       }
     ],
-    "scale": 1.0
+    "scale": 1.0,
+    "skeleton": 0,
+    "strip_namespaces": 0,
+    "textures": [
+      {
+        "ext": "png",
+        "id": 14,
+        "name": "image_0"
+      }
+    ]
   }
 }

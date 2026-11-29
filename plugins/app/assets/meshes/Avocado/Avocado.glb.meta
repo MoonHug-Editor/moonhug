@@ -21,13 +21,38 @@
         "remesh_resolution": 20
       }
     ],
-    "next_id": 2,
+    "materials": [
+      {
+        "id": 2,
+        "name": "2256_Avocado_d"
+      }
+    ],
+    "next_id": 6,
     "parts": [
       {
         "id": 1,
         "name": "Avocado"
       }
     ],
-    "scale": 1.0
+    "scale": 1.0,
+    "skeleton": 0,
+    "strip_namespaces": 0,
+    "textures": [
+      {
+        "ext": "png",
+        "id": 3,
+        "name": "image_0"
+      },
+      {
+        "ext": "png",
+        "id": 4,
+        "name": "image_1"
+      },
+      {
+        "ext": "png",
+        "id": 5,
+        "name": "image_2"
+      }
+    ]
   }
 }

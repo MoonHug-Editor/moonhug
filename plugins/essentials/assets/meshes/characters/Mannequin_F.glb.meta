@@ -9,7 +9,17 @@
     "hull_sets": [
 
     ],
-    "next_id": 3,
+    "materials": [
+      {
+        "id": 3,
+        "name": "M_Main"
+      },
+      {
+        "id": 4,
+        "name": "M_Joints"
+      }
+    ],
+    "next_id": 5,
     "parts": [
       {
         "id": 1,
@@ -17,6 +27,10 @@
       }
     ],
     "scale": 1.0,
-    "skeleton": 2
+    "skeleton": 2,
+    "strip_namespaces": 0,
+    "textures": [
+
+    ]
   }
 }
