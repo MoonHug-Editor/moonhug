@@ -418,6 +418,7 @@ _game_scancode :: proc(key: im.Key) -> (sdl.Scancode, bool) {
 	if key >= .A && key <= .Z do return sdl.Scancode(int(sdl.Scancode.A) + int(key) - int(im.Key.A)), true
 	if key == ._0 do return ._0, true
 	if key >= ._1 && key <= ._9 do return sdl.Scancode(int(sdl.Scancode._1) + int(key) - int(im.Key._1)), true
+	if key >= .F1 && key <= .F12 do return sdl.Scancode(int(sdl.Scancode.F1) + int(key) - int(im.Key.F1)), true
 	#partial switch key {
 	case .Enter:       return .RETURN, true
 	case .KeypadEnter: return .KP_ENTER, true

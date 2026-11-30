@@ -1,0 +1,7 @@
+{
+  "name": "save_sample",
+  "guid": "765b13ed-d543-4e06-9686-dc738432ee92",
+  "description": "A capsule on a grid of cells that change when stepped on, saved and loaded with the save plugin",
+  "dependencies": ["engine", "essentials", "save", "text"],
+  "dependencies_custom": []
+}

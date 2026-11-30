@@ -33,3 +33,9 @@ A slot is named by code, `slot1` or `autosave`: letters, digits, `_` and `-`, th
 ## In the editor
 
 The editor's runs keep their saves in `UserSettings/user_data/saves` in the project, apart from any shipped game's. Edit, Delete Game Saves deletes them after asking.
+
+## Sample
+
+`save_sample` (`plugins/save/samples/save_sample`) is a capsule on a five by five grid. Arrows or WASD move it a cell at a time, and a cell turns orange or back to grey each time the capsule steps onto it. F5 saves, F9 loads, F8 deletes the save, and R puts the capsule and the cells back as the scene starts, keeping the save. The keys are listed at the top of the screen, a line under them says what the last key did, and the lamp beside the grid flashes green, blue or red. The save is kept from run to run.
+
+Each actor saves and loads its own state, and no manager lists them. The capsule stores its cell, each cell whether it is lit, and the lamp's `SaveDemoSlot` writes the slot in the late update, after every actor has set its value, and writes the status line through its `status` reference. A cell changes only when the capsule steps onto it, so a load that moves the capsule changes no cell. Run it with `make play PKG=save_sample:run`.
