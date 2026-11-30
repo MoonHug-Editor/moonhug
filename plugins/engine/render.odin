@@ -346,7 +346,7 @@ _execute_meshes :: proc(view: Render_View, commands: []Render_Command) {
 			if m.transparent do continue // _execute_transparent_meshes
 			cull := m.cull
 			index := len(items)
-			assert(index <= int(max(u32)), "render_execute: more mesh draws than a sort key indexes")
+			assert(i64(index) <= i64(max(u32)), "render_execute: more mesh draws than a sort key indexes")
 			group := u128(render_fold_guid(mat)) << 64 | u128(_fold_mesh_faces(d, i32(i), cull, mirrored, d.layers)) << 32
 			append(&keys, group | u128(index))
 			append(&items, Item{material = mat, sub = i32(i), cull = cull, mirrored = mirrored, cmd = &cmd, loaded = mesh})
@@ -479,7 +479,7 @@ render_execute_depth :: proc(commands: []Render_Command) {
 	keys := make([dynamic]u128, 0, len(commands), context.temp_allocator)
 	add :: proc(items: ^[dynamic]Item, keys: ^[dynamic]u128, it: Item, material_fold: u64, d: Draw_Mesh) {
 		index := len(items)
-		assert(index <= int(max(u32)), "render_execute_depth: more mesh draws than a sort key indexes")
+		assert(i64(index) <= i64(max(u32)), "render_execute_depth: more mesh draws than a sort key indexes")
 		append(keys, u128(material_fold) << 64 | u128(_fold_mesh_faces(d, it.sub, it.cull, it.mirrored)) << 32 | u128(index))
 		append(items, it)
 	}

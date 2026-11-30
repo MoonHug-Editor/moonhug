@@ -14,7 +14,7 @@ package timeline_sample
 // each state's authored `fade` decide, so retuning how a switch feels is an
 // inspector edit rather than a code change.
 
-import "core:log"
+import "moonhug:libs/log"
 import "moonhug:packages/engine"
 import anim_seq "moonhug:packages/animation/sequencer"
 
@@ -51,12 +51,12 @@ _tad_animator :: proc(d: ^TimelineAnimatorDemo) -> ^anim_seq.TimelineAnimator {
 _tad_play :: proc(d: ^TimelineAnimatorDemo, name: string) {
 	a := _tad_animator(d)
 	if a == nil {
-		log.warn("[TimelineAnimatorDemo] no TimelineAnimator on this object")
+		log.warning("[TimelineAnimatorDemo] no TimelineAnimator on this object")
 		return
 	}
 	id, ok := anim_seq.animator_find(a, name)
 	if !ok {
-		log.warnf("[TimelineAnimatorDemo] no state named %q", name)
+		log.warningf("[TimelineAnimatorDemo] no state named %q", name)
 		return
 	}
 	anim_seq.animator_play(a, id, d.fade)

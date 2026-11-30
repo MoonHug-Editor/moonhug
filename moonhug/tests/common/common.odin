@@ -63,6 +63,8 @@ _register_once :: proc() {
 	// Tests run from the repo root, where the editor's library path would
 	// put the artifact cache: it goes under builds/ instead.
 	assets.library_dir_set("builds/test-library")
+	// No test reaches a real user's prefs and saves.
+	engine.user_data_dir_set("builds/test-user-data")
 	// Like editor_init: the inspector registries, then every @(provider_install)
 	// proc (providers_generated.odin) fills them and the providers.
 	inspector.init()

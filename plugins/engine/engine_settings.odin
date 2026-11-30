@@ -24,8 +24,10 @@ _ensure_time_settings :: proc() {
 
 // --- Player -----------------------------------------------------------------
 
-// The standalone player's window and boot scene (plugins/engine/standalone.odin).
+// The standalone player's window and boot scene (plugins/engine/standalone.odin),
+// and the names its user data folder is made from (user_data.odin).
 Player_Settings :: struct {
+    company:    string `decor:help(text="The publisher's name. With the title it names the folder the game keeps prefs and saves in. Empty leaves it out of the path.")`,
     title:      string,
     width:      i32 `decor:min(1)`,
     height:     i32 `decor:min(1)`,

@@ -151,7 +151,7 @@ For more details see [Architecture](docs/core/Architecture.md)
   - consumers decide what a path means: move a transform along it, aim a camera, place objects at intervals
   - first consumer: a sequencer track that drives a transform along a spline
 
-- asset unloading: the asset caches (textures, meshes, materials, shaders, audio clips, fonts, animation clips) never drop an asset, so a game that loads level after level keeps every level's assets in memory. A non-additive scene load should free the assets that no loaded scene references any more
+- asset unloading: the asset caches (textures, meshes, materials, shaders, audio clips, fonts, animation clips) never drop an asset, so a game that loads level after level keeps every level's assets in memory. Planned in [Content Roadmap](docs/core/ContentRoadmap.md) with content loaded on demand, packs and data-only updates
 
 - project file ops: Windows trash/reveal (darwin-only today, see project_os_stub.odin)
 
@@ -194,5 +194,7 @@ For more details see [Architecture](docs/core/Architecture.md)
 - ability to switch Value/Ref field in inspector where valid
 
 - consider making transform regular component (required or optional), node will hold all components
+
+- Web build target with examples on editor's site
 
 - bug:[WON'T FIX] terminal-launched editor doesn't gain keyboard focus on some startups (macOS cooperative activation denies non-Launch-Services processes; refocus app to repair). Real fix: .app bundle + `open` in run scripts, icon via Info.plist (drops set_dock_icon)

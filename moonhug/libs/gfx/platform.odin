@@ -7,6 +7,7 @@
 package gfx
 
 import "core:c"
+import "core:strings"
 import sdl "vendor:sdl3"
 import "moonhug:libs/input"
 
@@ -212,4 +213,17 @@ display_usable_bounds :: proc() -> (x, y, w, h: i32) {
 		return rect.x, rect.y, rect.w, rect.h
 	}
 	return 0, 0, 1280, 800
+}
+
+// The folder the platform gives this user for an application's own files,
+// made when missing, with no separator at the end: `%APPDATA%\org\app` on
+// Windows, `~/Library/Application Support/org/app` on macOS, `~/.local/share/org/app`
+// on Linux. An empty org is left out of the path. Temp-allocated, "" when the
+// platform gives none.
+pref_path :: proc(org, app: string) -> string {
+	raw := sdl.GetPrefPath(strings.clone_to_cstring(org, context.temp_allocator), strings.clone_to_cstring(app, context.temp_allocator))
+	if raw == nil do return ""
+	defer sdl.free(raw)
+	path := strings.clone(string(cstring(raw)), context.temp_allocator)
+	return strings.trim_right(path, "/\\")
 }

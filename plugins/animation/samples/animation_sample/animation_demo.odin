@@ -10,7 +10,7 @@ package animation_sample
 // States are played BY NAME, so the scene decides what each button means and a
 // clip can be repointed in the inspector without touching this file.
 
-import "core:log"
+import "moonhug:libs/log"
 import "moonhug:packages/engine"
 import anim "moonhug:packages/animation"
 
@@ -50,12 +50,12 @@ _ad_animation :: proc(d: ^AnimationDemo) -> ^anim.Animation {
 _ad_play :: proc(d: ^AnimationDemo, name: string) {
 	a := _ad_animation(d)
 	if a == nil {
-		log.warn("[AnimationDemo] no Animation component on this object")
+		log.warning("[AnimationDemo] no Animation component on this object")
 		return
 	}
 	id, ok := anim.animation_find(a, name)
 	if !ok {
-		log.warnf("[AnimationDemo] no state named %q", name)
+		log.warningf("[AnimationDemo] no state named %q", name)
 		return
 	}
 	anim.animation_play_entry(a, id, d.fade)

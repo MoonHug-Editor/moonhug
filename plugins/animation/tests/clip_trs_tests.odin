@@ -7,7 +7,6 @@ package animation_tests
 
 import "base:runtime"
 import "core:encoding/uuid"
-import "core:log"
 import "core:math/linalg"
 import "core:os"
 import "core:strings"
@@ -18,6 +17,7 @@ import "moonhug:packages/engine"
 import anim "moonhug:packages/animation"
 import animation_editor "moonhug:packages/animation/editor"
 import common "moonhug:tests/common"
+import "moonhug:libs/log"
 
 // Appends a one-key row on `target` holding `value`, heap allocated so
 // anim.type_cleanup_AnimationClip frees it. A property row of `field` on a Light
@@ -288,23 +288,16 @@ test_clip_load_refuses_an_invalid_clip :: proc(t: ^testing.T) {
 	good_guid, gok := engine.asset_db_get_guid(good)
 	if !testing.expect(t, bok && gok, "both clips are registered") do return
 
-	// The refusal logs an error, which would fail the test: it is captured.
+	// The refusal is an error in the engine's log that names the lane.
+	since := len(log.entries) > 0 ? log.entries[len(log.entries) - 1].id : 0
+	_, lok := anim.animation_clip_load({guid = engine.Asset_GUID(bad_guid)})
+	testing.expect(t, !lok, "a clip with two rows on one lane does not load")
 	refused := false
-	{
-		context.logger = log.Logger{procedure = _capture_log, data = &refused, lowest_level = .Error}
-		_, lok := anim.animation_clip_load({guid = engine.Asset_GUID(bad_guid)})
-		testing.expect(t, !lok, "a clip with two rows on one lane does not load")
-	}
+	for e in log.entries do if e.id > since && e.level == .Error && strings.contains(e.message, "two rows animate lane x of Position on Arm") do refused = true
 	testing.expect(t, refused, "the refusal names the lane")
 	clip, ok := anim.animation_clip_load({guid = engine.Asset_GUID(good_guid)})
 	testing.expect(t, ok && clip != nil, "the valid clip loads")
 	if ok do testing.expect_value(t, len(clip.channels), 2)
-}
-
-// Sets the bool at `data` when a message names the refused lane.
-@(private = "file")
-_capture_log :: proc(data: rawptr, level: log.Level, text: string, options: log.Options, location := #caller_location) {
-	if strings.contains(text, "two rows animate lane x of Position on Arm") do (cast(^bool)data)^ = true
 }
 
 // A property of a component type nobody registered (its plugin is off) has

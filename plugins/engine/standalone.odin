@@ -59,6 +59,9 @@ standalone_prepare :: proc() {
 			_catalog_path = asset_catalog_path()
 		case strings.has_prefix(arg, "--catalog="):
 			_catalog_path = arg[len("--catalog="):]
+		case strings.has_prefix(arg, "--user-data="):
+			// A run config's run: the project's folder, not a shipped game's.
+			user_data_dir_set(arg[len("--user-data="):])
 		case strings.has_prefix(arg, "--"):
 		case _scene_arg == "" && len(arg) > 0:
 			_scene_arg = arg

@@ -282,6 +282,9 @@ build :: proc(cfg: Config) -> (exe: string, ok: bool) {
 run :: proc(exe: string, extra: ..string) -> int {
 	cmd := make([dynamic]string, context.temp_allocator)
 	append(&cmd, exe)
+	// Prefs and saves of a development run stay in the project
+	// (plugins/engine/user_data.odin).
+	append(&cmd, "--user-data=UserSettings/user_data")
 	append(&cmd, ..extra)
 	for arg in os.args[1:] do if !_is_rc_flag(arg) do append(&cmd, arg)
 	return spawn(cmd[:])

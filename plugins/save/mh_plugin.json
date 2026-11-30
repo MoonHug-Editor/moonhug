@@ -1,0 +1,7 @@
+{
+  "name": "save",
+  "guid": "54098b57-7645-436c-b731-407e141b1c99",
+  "description": "Game saves: named slots of values a player keeps, in the user data folder",
+  "dependencies": ["engine"],
+  "dependencies_custom": []
+}
