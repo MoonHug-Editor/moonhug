@@ -15,11 +15,13 @@ Sizes: S is a day or less, M a few days, L about a week.
 ## Principles
 
 - The editor and the game address assets by guid and sub-asset id. Only downloading uses content hashes.
-- Every loaded asset has a count, and an asset is freed when its count reaches 0. Nothing searches the game for unused assets.
-- An instance of a scene file adds one to that file's count: a loaded level, a prefab placed in a level, a prefab spawned by code. Destroying the instance takes one away.
-- A loaded asset adds one to each asset its file names: a prefab to its mesh and materials, a material to its textures. When it is freed it gives those back, which can free them in turn.
-- Holds are optional and counted the same way. Code holds an asset it wants kept, such as a prefab between respawns, and a mounted pack holds its content.
-- Only what files name is counted. An asset that code assigns to a component by hand is held by that code.
+- The asset manager owns the runtime state of every asset. It lives in `moonhug/libs/assets`, beside the asset database, so a plugin that does not use the engine can load and release assets too.
+- The manager keeps the table of loaded assets with the type, size and count of each, the references between them, each type's load and unload procs, and the unloads that wait for the end of the frame. Each type's cache keeps its own data.
+- Loading an asset adds one to its count, and whoever loaded it gives that one back. An asset is freed when its count reaches 0. Nothing searches the game for unused assets.
+- A loaded asset loads the assets its file names, so it adds one to each: a prefab to its mesh and materials, a material to its textures. When it is freed it gives those back, which can free them in turn.
+- A scene instance is one load of its scene file: a loaded level, a prefab placed in a level, a prefab spawned by code. Destroying the instance gives the count back.
+- Code that wants an asset kept loads it and releases it later: a prefab between respawns, music across levels. A mounted pack loads its content the same way.
+- Only what files name is counted. An asset that code assigns to a component by hand is loaded by that code.
 - An asset is freed at the end of the frame its count reaches 0, so an instance destroyed and made again in one frame reloads nothing.
 - The files name their references, and each type's load proc follows them. No stored list of references exists beside the files.
 - Unloading runs in game builds and in Play mode. Outside Play mode the editor keeps everything loaded.
@@ -31,20 +33,20 @@ Sizes: S is a day or less, M a few days, L about a week.
 
 ## Milestone 1: a game frees what it stops using
 
-Steps 1 to 5 free nothing: step 3 reports each asset whose count reaches 0, so the counts are trusted before anything is freed.
+Steps 1 to 6 free nothing: step 4 reports each asset whose count reaches 0, so the counts are trusted before anything is freed.
 
 | # | Step | What it is | Needs | Size | Status |
 |---|---|---|---|---|---|
-| 1 | Holds and references | A hold is a counted set of asset files. A scene still loading holds what its load asks for until its objects exist, so nothing it needs is freed under it. When a type's load proc asks for another asset (a material for its textures), that reference is recorded | | S | Done |
-| 2 | Loaded-asset table | Every cache reports an asset when it enters and when it leaves, with its type and, where known, its bytes. One table lists what is loaded | | S | Open |
-| 3 | Counts | Every scene instance counts on its scene file: a loaded level, a placed prefab, a spawned prefab. A scene file with instances counts on the assets its file names, and each of those on the assets it references. Destroying the last instance of a prefab brings its count to 0, and the counts of what only it used follow. Nothing is freed: the build logs each asset whose count reaches 0, by type | 1, 2 | M | Open |
-| 4 | Load procs for every type | The asset types that load on first use (physics materials, hull sets, audio mixers) get a load proc, so a scene load loads them and their references are recorded | 1 | S | Open |
-| 5 | Holds from code | Code holds and releases an asset with `asset_hold` and `asset_release`: a prefab kept between respawns, music kept across levels. An asset held twice needs two releases. Docs, with the rule for an asset that code assigns by hand | 3 | S | Open |
-| 6 | Load and unload attributes | `@(asset_preload)` takes the name `@(asset_load)`, and `@(asset_unload={ext=...})` declares the proc that drops one asset from its type's cache. The proc handles the cache's users first: a playing audio track stops, an animation binding lets go of its clip. An asset changed in the editor is dropped through the same proc | | M | Open |
-| 7 | Free the large caches | Textures, meshes and audio clips whose count is 0 are freed at the end of the frame. A background load still running finishes first | 3, 4, 5, 6 | M | Open |
+| 1 | Holds and references | A scene still loading keeps a set of the assets its load asks for until its objects exist, so nothing it needs is freed under it. When a type's load proc asks for another asset (a material for its textures), that reference is recorded. Both live in the engine until step 4 folds them into the manager's counts | | S | Done |
+| 2 | Asset manager | The manager in `moonhug/libs/assets` with its table of loaded assets. Every cache reports an asset when it enters and when it leaves, with its type and, where known, its bytes. The recorded references of step 1 are kept in the table | | S | Open |
+| 3 | Load and unload attributes | `@(asset_load={ext=...})` declares the proc that loads one asset into its type's cache, and `@(asset_unload={ext=...})` the proc that drops one. The manager owns both lists. `@(asset_preload)` takes the name `@(asset_load)`. An unload proc handles the cache's users first: a playing audio track stops, an animation binding lets go of its clip. An asset changed in the editor is dropped through the same proc | 2 | M | Open |
+| 4 | Counts | `asset_load(ref)` adds one to an asset's count and loads it when the count was 0. `asset_release(ref)` takes one away. A loaded asset loads the assets its file names and releases them when it leaves. A scene instance is one load of its scene file, taken when a level's load starts, and released when the instance is destroyed: a loaded level, a placed prefab, a spawned prefab. The set a loading scene keeps in step 1 is that one count. Nothing is freed: the build logs each asset whose count reaches 0, by type | 2, 3 | M | Open |
+| 5 | Loads from code | Game code calls `asset_load` and `asset_release` for an asset it wants kept. An asset loaded twice needs two releases. Docs, with the rule for an asset that code assigns by hand | 4 | S | Open |
+| 6 | Load procs for every type | The asset types that load on first use (physics materials, hull sets, audio mixers) get a load proc, so the manager loads and counts them with the asset that names them | 3 | S | Open |
+| 7 | Free the large caches | Textures, meshes and audio clips whose count is 0 are freed at the end of the frame. A background load still running finishes first | 4, 5, 6 | M | Open |
 | 8 | Free the remaining caches | Materials, shaders, animation clips, skeletons, fonts, physics materials and hull sets, audio mixers, scene file bytes and unpacked prefabs. Built-in shaders, the render pipeline, plugin defaults, assets under `resources` folders and data assets read once at startup are never freed | 7 | M | Open |
-| 9 | Play mode | Play mode in the editor counts and frees the way a build does. Everything loaded when Play starts is held by the editor, so stopping reloads nothing | 8 | M | Open |
-| 10 | Loaded Assets window | Every loaded asset with its type, its size, its count and who counts on it, updated while the game plays. An asset that is freed leaves the list | 9 | S | Open |
+| 9 | Play mode | Play mode in the editor counts and frees the way a build does. Everything loaded when Play starts has a count the editor holds, so stopping reloads nothing | 8 | M | Open |
+| 10 | Loaded Assets window | The manager's table in a window: every loaded asset with its type, its size, its count and who counts on it, updated while the game plays. An asset that is freed leaves the list | 9 | S | Open |
 | 11 | Proof | A scenario runs a two-level build. It checks that the assets of an enemy prefab leave when its last instance is destroyed, and that the number of loaded assets of every type, and the bytes of the large caches, return to the same value after every level switch | 8 | S | Open |
 
 ## Milestone 2: content loaded on demand
@@ -52,7 +54,7 @@ Steps 1 to 5 free nothing: step 3 reports each asset whose count reaches 0, so t
 | # | Step | What it is | Needs | Size | Status |
 |---|---|---|---|---|---|
 | 12 | On-demand reference | A field type, `Lazy(T)`, that names an asset the export ships but a scene does not load. The inspector draws it like any reference | | M | Open |
-| 13 | Loading it from code | A blocking load and a background load, each holding the asset until released | 12, 5 | S | Open |
+| 13 | Loading it from code | `asset_load` on the reference, blocking or in the background, counted until its release | 12, 5 | S | Open |
 | 14 | Proof | A scenario runs a build whose scene names an asset on demand: the asset is not loaded at start, loads from code, and is freed after its release | 13, 8 | S | Open |
 
 ## Milestone 3: the build split into a base and packs, on local disk
