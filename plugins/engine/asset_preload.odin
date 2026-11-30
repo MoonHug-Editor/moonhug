@@ -43,6 +43,10 @@ _Preload_Entry :: struct {
 @(private = "file")
 _preloads: [dynamic]_Preload_Entry
 
+// The asset whose preload proc runs now, if any.
+@(private = "file")
+_asking: Asset_GUID
+
 // Declares `asset_preload_<name>`, which loads one asset before its first
 // use. `ext` lists the asset types it loads, separated by commas: file
 // extensions without the dot, or scene sub-asset types.
@@ -67,6 +71,13 @@ asset_preload_add :: proc(ext: string, load: Asset_Preload) {
 asset_preload :: proc(ref: PPtr) -> bool {
 	type := asset_ref_type(ref)
 	if type == "" do return false
+	// The recording holder holds it, and the asset whose preload proc asks
+	// for it references it (asset_holders.odin).
+	asset_holder_note(ref.guid)
+	asset_reference_note(_asking, ref.guid)
+	asking := _asking
+	_asking = ref.guid
+	defer _asking = asking
 	found := false
 	for e in _preloads {
 		if e.type != type do continue

@@ -1683,8 +1683,16 @@ scene_load :: proc(path: string, additive := false) -> ^Scene {
 	if g, gok := asset_db_get_guid(path); gok {
 		scene_guid = Asset_GUID(g)
 	}
-	// A game loads the scene's assets now. The editor loads each on first use.
-	if !application_is_editor() do scene_file_preload_assets(&sf, scene_guid)
+	// A game loads the scene's assets now. The load holds them until the
+	// scene's objects exist, after that the live components keep them in use.
+	// The holder exists before the loaded scenes are unloaded, so an asset
+	// both use stays in use. The editor loads each asset on first use.
+	holder: Asset_Holder
+	defer asset_holder_release(holder)
+	if !application_is_editor() {
+		holder = asset_holder_make(path)
+		scene_file_preload_assets(&sf, scene_guid, holder)
+	}
 	s := _scene_load_additive(&sf, scene_guid) if additive else _scene_load_single(&sf, scene_guid)
 	if s != nil {
 		s.path = strings.clone(path)

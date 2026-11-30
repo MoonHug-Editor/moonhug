@@ -83,6 +83,7 @@ _Load :: struct {
 	jobs_done: int, // of those, the most seen done
 	progress:  f32, // the highest value scene_load_progress gave out
 	scene:     u32, // session id of the result
+	holder:    Asset_Holder, // of the assets the load asks for, until the scene's objects exist
 }
 
 // Every load of every world. A finished load keeps its record, without the
@@ -113,6 +114,7 @@ scene_load_async :: proc(path: string, additive := false, activate := true) -> S
 		l.additive = additive
 		l.activate = activate
 		l.refs = _refs_make(runtime.default_allocator())
+		l.holder = asset_holder_make(path)
 		append(&_loads, l)
 	}
 	if !game_running() {
@@ -202,6 +204,7 @@ scene_loads_cancel :: proc() {
 		l := _loads[i]
 		if l.world != w do continue
 		_release(l)
+		asset_holder_release(l.holder)
 		delete(l.path, runtime.default_allocator())
 		free(l, runtime.default_allocator())
 		ordered_remove(&_loads, i)
@@ -209,12 +212,17 @@ scene_loads_cancel :: proc() {
 }
 
 // Loads every asset the scene file references, nested prefabs included,
-// before the call returns. scene_load calls it in a game.
-scene_file_preload_assets :: proc(sf: ^SceneFile, guid: Asset_GUID) {
+// before the call returns. scene_load calls it in a game. `holder` gets the
+// scene's file, its nested prefabs and every asset the loads ask for: the
+// caller releases it once the scene's objects exist.
+scene_file_preload_assets :: proc(sf: ^SceneFile, guid: Asset_GUID, holder: Asset_Holder = 0) {
 	refs := _refs_make(context.temp_allocator)
 	scene_file_asset_refs(sf, guid, &refs)
 	_scan_all(&refs)
+	_hold_files(holder, guid, refs)
+	recording := asset_holder_record(holder)
 	for ref in refs.assets do asset_preload(ref)
+	asset_holder_record(recording)
 	// A job started earlier can hold one of these assets: a second start of
 	// an asset's load starts no job.
 	asset_jobs_wait_all(asset_jobs_mark())
@@ -290,10 +298,13 @@ _advance :: proc(l: ^_Load) -> bool {
 			_refs_merge(&l.refs, r)
 			l.scanned += 1
 		}
+		_hold_files(l.holder, l.guid, l.refs)
 		l.stage = .Assets
 	case .Assets:
 		if l.loaded < len(l.refs.assets) {
+			recording := asset_holder_record(l.holder)
 			asset_preload(l.refs.assets[l.loaded])
+			asset_holder_record(recording)
 			l.loaded += 1
 		} else {
 			// The load waits for the jobs started up to now. A job started
@@ -319,6 +330,9 @@ _advance :: proc(l: ^_Load) -> bool {
 		}
 		s.path = strings.clone(l.path)
 		l.scene = s.session_id
+		// The scene's objects exist: they keep the assets in use from here on.
+		asset_holder_release(l.holder)
+		l.holder = 0
 		_release(l)
 		l.stage = .Done
 	case .Done, .Failed:
@@ -329,6 +343,8 @@ _advance :: proc(l: ^_Load) -> bool {
 @(private = "file")
 _fail :: proc(l: ^_Load) {
 	_release(l)
+	asset_holder_release(l.holder)
+	l.holder = 0
 	l.stage = .Failed
 }
 
@@ -349,6 +365,14 @@ _release :: proc(l: ^_Load) {
 	l.loaded = 0
 	l.jobs = 0
 	l.jobs_done = 0
+}
+
+// The files a scene holds beside the assets its load asks for: its own and
+// its nested prefabs'.
+@(private = "file")
+_hold_files :: proc(holder: Asset_Holder, guid: Asset_GUID, refs: Scene_Asset_Refs) {
+	asset_holder_add(holder, guid)
+	for g in refs.scenes do asset_holder_add(holder, g)
 }
 
 @(private = "file")
