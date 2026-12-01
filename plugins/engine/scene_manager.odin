@@ -520,6 +520,18 @@ scene_lib_unpacked_invalidate :: proc(guid: Asset_GUID) {
 	}
 }
 
+// Drops the bytes and the unpacked snapshot of the scene file `guid`. The
+// next instance reads the file again.
+scene_lib_drop :: proc(guid: Asset_GUID) {
+	context.allocator = runtime.default_allocator()
+	if data, ok := scene_lib[guid]; ok {
+		delete(data)
+		delete_key(&scene_lib, guid)
+		asset_cache_removed("scene file", guid)
+	}
+	scene_lib_unpacked_invalidate(guid)
+}
+
 scene_lib_register :: proc(guid: Asset_GUID) -> bool {
 	if _, ok := scene_lib[guid]; ok {
 		return true

@@ -21,3 +21,12 @@ white_texture_guid :: proc() -> engine.Asset_GUID {
 	return guid
 }
 
+
+// The white texture and the shape material are used by guid from code: they
+// keep one count each, so no scene unload frees them.
+@(phase={key=EngineInit})
+mhgui_keep_loaded :: proc() {
+	for text in ([]string{WHITE_TEXTURE_GUID, UI_SHAPE_MATERIAL_GUID}) {
+		if id, err := uuid.read(text); err == nil do engine.asset_hold(engine.PPtr{guid = engine.Asset_GUID(id)})
+	}
+}

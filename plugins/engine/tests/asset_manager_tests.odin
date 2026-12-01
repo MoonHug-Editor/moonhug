@@ -5,6 +5,7 @@ package engine_tests
 
 import "core:encoding/uuid"
 import "core:os"
+import "core:strings"
 import "core:testing"
 import asset_pipeline "moonhug:editor/assets"
 import "moonhug:packages/engine"
@@ -169,21 +170,18 @@ test_asset_manager_unload_procs_run_for_a_changed_file :: proc(t: ^testing.T) {
 @(private = "file")
 _freed: [dynamic]engine.PPtr
 
+// A test cache: the unload proc drops the file's entry, as a real cache does.
 @(private = "file")
-_png_unload :: proc(ref: engine.PPtr) {
+_test_unload :: proc(ref: engine.PPtr) {
 	append(&_freed, ref)
+	engine.asset_cache_removed("test free", ref.guid)
 }
 
-@(private = "file")
-_mat_unload :: proc(ref: engine.PPtr) {
-	append(&_freed, ref)
-}
-
-// At the end of a frame a game frees the textures, models and audio clips
-// whose count reached 0, through their unload procs. Other types stay
-// loaded, and the editor frees nothing.
+// At the end of a frame a game frees the files whose count reached 0 through
+// the unload procs of their type. A file under a resources folder stays, so
+// does a type with no unload proc, and the editor frees nothing.
 @(test)
-test_unused_large_assets_are_freed_at_the_end_of_the_frame :: proc(t: ^testing.T) {
+test_unused_assets_are_freed_at_the_end_of_the_frame :: proc(t: ^testing.T) {
 	tc := new(TestCtx)
 	defer free(tc)
 	setup(tc, "")
@@ -191,42 +189,53 @@ test_unused_large_assets_are_freed_at_the_end_of_the_frame :: proc(t: ^testing.T
 	defer teardown(tc)
 	dir :: "moonhug/tests/fixtures/_asset_free_tmp"
 	defer _remove_tree(dir)
+	defer engine.asset_cache_cleared("test free")
 	os.make_directory(dir)
-	testing.expect(t, os.write_entire_file(dir + "/rock.png", transmute([]byte)string("not a png")) == nil)
-	testing.expect(t, os.write_entire_file(dir + "/rock.mat", transmute([]byte)string(`{"color": [1, 1, 1, 1]}`)) == nil)
+	os.make_directory(dir + "/resources")
+	files := []string{"/rock.zzfree", "/resources/icon.zzfree", "/notes.zzkeep"}
+	for f in files do testing.expect(t, os.write_entire_file(strings.concatenate({dir, f}, context.temp_allocator), transmute([]byte)string("x")) == nil)
 	engine.asset_db_init(dir)
 	defer engine.asset_db_shutdown()
 	asset_pipeline.asset_db_refresh()
-	png_raw, _ := engine.asset_db_get_guid(dir + "/rock.png")
-	mat_raw, _ := engine.asset_db_get_guid(dir + "/rock.mat")
-	png := engine.PPtr{guid = engine.Asset_GUID(png_raw)}
-	mat := engine.PPtr{guid = engine.Asset_GUID(mat_raw)}
+	refs: [3]engine.PPtr
+	for f, i in files {
+		raw, _ := engine.asset_db_get_guid(strings.concatenate({dir, f}, context.temp_allocator))
+		refs[i] = engine.PPtr{guid = engine.Asset_GUID(raw)}
+	}
+	rock, icon, notes := refs[0], refs[1], refs[2]
 	_freed = make([dynamic]engine.PPtr, context.temp_allocator)
-	engine.asset_unload_add("png", _png_unload)
-	engine.asset_unload_add("mat", _mat_unload)
+	engine.asset_unload_add("zzfree", _test_unload)
 	_ = engine.assets_unused_take()
+	use :: proc(refs: ..engine.PPtr) {
+		for r in refs {
+			engine.asset_cache_added("test free", r.guid)
+			engine.asset_hold(r)
+		}
+		for r in refs do engine.asset_release(r)
+	}
 
 	// The editor: a count reaching 0 frees nothing.
-	engine.asset_hold(png)
-	engine.asset_release(png)
+	use(rock)
 	engine.assets_unused_frame()
 	testing.expect(t, len(_freed) == 0, "the editor frees nothing")
 
 	tc.uc.is_editor = false
 	defer tc.uc.is_editor = true
-	engine.asset_hold(png)
-	engine.asset_hold(mat)
-	engine.asset_release(png)
-	engine.asset_release(mat)
+	use(rock, icon, notes)
 	engine.assets_unused_frame()
-	testing.expectf(t, len(_freed) == 1 && _freed[0] == png, "the texture file is freed, the material stays, got %v", _freed)
+	testing.expectf(t, len(_freed) == 1 && _freed[0] == rock, "the file with an unload proc is freed, got %v", _freed)
+	_, rock_loaded := engine.asset_loaded(rock.guid)
+	_, icon_loaded := engine.asset_loaded(icon.guid)
+	_, notes_loaded := engine.asset_loaded(notes.guid)
+	testing.expect(t, !rock_loaded && icon_loaded && notes_loaded, "a resources file and a type with no unload proc stay loaded")
 
 	// Counted again within the frame: not freed.
-	engine.asset_hold(png)
-	engine.asset_release(png)
-	engine.asset_hold(png)
+	engine.asset_cache_added("test free", rock.guid)
+	engine.asset_hold(rock)
+	engine.asset_release(rock)
+	engine.asset_hold(rock)
 	engine.assets_unused_frame()
 	testing.expect(t, len(_freed) == 1, "a file counted again by the end of the frame stays")
-	engine.asset_release(png)
+	engine.asset_release(rock)
 	engine.assets_unused_frame()
 }

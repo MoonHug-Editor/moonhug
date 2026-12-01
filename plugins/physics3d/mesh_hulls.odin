@@ -39,8 +39,16 @@ Mesh_Hulls_State :: enum {
 // Installed by the editor, nil in a game.
 mesh_hulls_pending: proc(guid: engine.Asset_GUID, set: engine.Local_ID) -> bool
 
-// Loaded hull sets by file path, kept until any reimport.
-@(private = "file") _hull_sets: map[string][][][3]f32
+// Loaded hull sets by file path, kept until any reimport or until their
+// model is unloaded.
+@(private = "file")
+_Hull_Entry :: struct {
+	guid:  engine.Asset_GUID, // the model
+	set:   engine.Local_ID,
+	hulls: [][][3]f32,
+}
+
+@(private = "file") _hull_sets: map[string]_Hull_Entry
 
 // The hulls of a model's set, owned by the cache. Every .Missing result has
 // been reported through [Artifact] (once per set until the model reimports),
@@ -51,14 +59,14 @@ mesh_hulls :: proc(guid: engine.Asset_GUID, set: engine.Local_ID) -> ([][][3]f32
 		engine.artifact_fail(guid, set, "the model has no imported artifact, so its convex decomposition has no file")
 		return nil, .Missing
 	}
-	if hulls, cached := _hull_sets[path]; cached do return hulls, .Ready
+	if e, cached := _hull_sets[path]; cached do return e.hulls, .Ready
 
 	context.allocator = runtime.default_allocator()
-	if _hull_sets == nil do _hull_sets = make(map[string][][][3]f32)
+	if _hull_sets == nil do _hull_sets = make(map[string]_Hull_Entry)
 	// A set the editor is computing may have no file yet, which is no failure.
 	if mesh_hulls_pending != nil && mesh_hulls_pending(guid, set) {
 		if _, hulls, ok := mesh_hulls_read(path, context.allocator); ok {
-			_hull_sets[strings.clone(path)] = hulls
+			_hull_sets[strings.clone(path)] = {guid, set, hulls}
 			_hull_set_added(guid, set, hulls)
 			return hulls, .Ready
 		}
@@ -69,7 +77,7 @@ mesh_hulls :: proc(guid: engine.Asset_GUID, set: engine.Local_ID) -> ([][][3]f32
 	data, data_ok := engine.artifact_read(guid, set, import_missing = false)
 	if !data_ok do return nil, .Missing
 	if _, hulls, ok := mesh_hulls_decode(data, context.allocator); ok {
-		_hull_sets[strings.clone(path)] = hulls
+		_hull_sets[strings.clone(path)] = {guid, set, hulls}
 		_hull_set_added(guid, set, hulls)
 		return hulls, .Ready
 	}
@@ -132,12 +140,32 @@ mesh_hulls_free :: proc(hulls: [][][3]f32, allocator := context.allocator) {
 asset_on_changed_hull_sets :: proc(guid: engine.Asset_GUID, path: string, change: engine.Asset_Change) {
 	if change != .Reimported do return
 	context.allocator = runtime.default_allocator()
-	for path, hulls in _hull_sets {
+	for path, e in _hull_sets {
 		delete(path)
-		mesh_hulls_free(hulls)
+		mesh_hulls_free(e.hulls)
 	}
 	clear(&_hull_sets)
 	engine.asset_cache_cleared("hull set")
+}
+
+// Drops the hull sets of a model: its file left memory. A reference with a
+// set id drops that set alone.
+@(asset_unload={ext="glb,gltf"})
+asset_unload_hull_set :: proc(ref: engine.PPtr) {
+	context.allocator = runtime.default_allocator()
+	gone := make([dynamic]string, context.temp_allocator)
+	for path, e in _hull_sets {
+		if e.guid != ref.guid do continue
+		if ref.local_id != 0 && e.set != ref.local_id do continue
+		append(&gone, path)
+	}
+	for path in gone {
+		e := _hull_sets[path]
+		delete_key(&_hull_sets, path)
+		engine.asset_cache_removed("hull set", e.guid, part = i64(e.set))
+		mesh_hulls_free(e.hulls)
+		delete(path)
+	}
 }
 
 // A set in the cache, in the asset manager's table under its model.

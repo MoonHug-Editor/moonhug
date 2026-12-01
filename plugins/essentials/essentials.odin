@@ -44,3 +44,13 @@ essentials_default_layers :: proc() {
 	render := uuid.read(DEFAULT_RENDER_LAYERS_GUID) or_else uuid.Identifier{}
 	engine.render_layers_default = engine.Asset_GUID(render)
 }
+
+// The essentials are used by guid from code (new primitives, a renderer with
+// no material, the default pipeline): they keep one count each, so no scene
+// unload frees them.
+@(phase={key=EngineInit, order=-1})
+essentials_keep_loaded :: proc() {
+	for text in ([]string{CUBE_MESH_GUID, SPHERE_MESH_GUID, CAPSULE_MESH_GUID, DEFAULT_MATERIAL_GUID, PBR_SHADER_GUID, DEFAULT_PIPELINE_GUID, DEFAULT_RENDER_LAYERS_GUID}) {
+		if id, err := uuid.read(text); err == nil do engine.asset_hold(engine.PPtr{guid = engine.Asset_GUID(id)})
+	}
+}

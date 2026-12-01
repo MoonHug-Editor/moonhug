@@ -642,6 +642,9 @@ _graph_bind :: proc(g: ^Playable_Graph, root: Playable_Handle, b: ^Animation_Bin
 	// clip's channel list as it is in memory, which a reload replaces.
 	bound_for := u64(0xcbf29ce484222325)
 	mix :: proc(h: ^u64, v: u64) { h^ = (h^ ~ v) * 0x100000001b3 }
+	// A clip unloaded since the last bind may come back at the address the
+	// slots are keyed by: any unload binds again.
+	mix(&bound_for, animation_clip_unloads)
 	all := true
 	append(&stack, root)
 	for len(stack) > 0 {

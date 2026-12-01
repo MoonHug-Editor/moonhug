@@ -710,6 +710,27 @@ scene_sub_assets_drop :: proc(owner: Asset_GUID) {
 	o.loaded = false
 }
 
+// Drops a scene file that left memory: the asset of each of its records
+// from its type's cache (a material, a noise map), the records, its bytes and
+// its unpacked prefab. A reference with a local id drops that record's
+// asset alone. The editor keeps its scene files, which the prefab code
+// refreshes in place (_prefab_bytes_refresh).
+@(asset_unload={ext="scene"})
+asset_unload_scene :: proc(ref: PPtr) {
+	if application_is_editor() do return
+	if ref.local_id != 0 {
+		if type := scene_sub_asset_type(ref); type != "" do asset_unload(ref)
+		return
+	}
+	if o, has := _owners[ref.guid]; has {
+		ids := make([dynamic]Local_ID, context.temp_allocator)
+		for id in o.records do append(&ids, id)
+		for id in ids do asset_unload(PPtr{guid = ref.guid, local_id = id})
+		scene_sub_assets_drop(ref.guid)
+	}
+	scene_lib_drop(ref.guid)
+}
+
 // --- Loading and saving ------------------------------------------------------
 
 // Before a parsed scene file's components are read (_scene_load_as_child).

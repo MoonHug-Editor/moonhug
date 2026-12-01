@@ -8,6 +8,7 @@ package text
 // source behind the Backend seam (backend.odin), swappable by another package.
 
 import "base:runtime"
+import "core:encoding/uuid"
 import "core:hash"
 import "core:strings"
 import "moonhug:packages/engine"
@@ -272,4 +273,8 @@ text_package_init :: proc() {
 	context.allocator = runtime.default_allocator()
 	_fonts = make(map[engine.Asset_GUID]Font)
 	backend_set(sdf_backend())
+	// The default font and material are used by guid from code: they keep
+	// one count each, so no scene unload frees them.
+	engine.asset_hold(engine.PPtr{guid = default_font_guid()})
+	if id, err := uuid.read(DEFAULT_MATERIAL_GUID); err == nil do engine.asset_hold(engine.PPtr{guid = engine.Asset_GUID(id)})
 }

@@ -58,10 +58,16 @@ The code that assigns such an asset loads it, and releases it when the component
 
 ## When an asset is freed
 
-At the end of each frame a game frees the files whose count reached 0 and stayed there, through their unload procs:
+At the end of each frame a game frees the files whose count reached 0 and stayed there, through the unload procs of their type:
 
-- Textures, models and audio clips are freed. A load of theirs still running ends first.
-- The other types stay loaded and are logged, until the next step of the [Content Roadmap](/docs/core/ContentRoadmap.md) frees them too.
-- The log says what went: `[Assets] freed 3 assets (glb 1, png 2)` and `[Assets] 2 assets have a count of 0 and stay loaded (mat 2)`.
+- Textures, models with their meshes, skeletons, clips and hull sets, audio clips and mixers, materials, shaders, fonts, physics materials, and prefab files with the materials and noise maps they hold.
+- A load of the file still running ends first.
 - An asset counted again within the same frame stays: a prefab destroyed and spawned again in one frame reloads nothing.
-- The editor frees nothing, Play mode included.
+- The log says what went and what stayed: `[Assets] freed 3 assets (glb 1, png 2)` and `[Assets] 2 assets have a count of 0 and stay loaded (asset 1, renderpipeline 1)`.
+
+What stays loaded:
+
+- Assets under a folder named `resources`, which code loads by path.
+- The defaults plugins use by guid from code: the primitive meshes, the default material and pipeline, the default font, the UI white texture. Each plugin keeps one count of its own.
+- Types with no unload proc: the render pipeline and the data assets read at startup.
+- Everything in the editor, Play mode included.

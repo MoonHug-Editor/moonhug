@@ -197,6 +197,15 @@ audio_mixer_exiting_play_mode :: proc() {
 
 // --- Loading -----------------------------------------------------------------
 
+// Drops a mixer that left memory: its groups go, and their tracks go straight
+// to the output. The editor keeps its mixers, which an edit applies to in
+// place (asset_on_changed_audio_mixer).
+@(asset_unload={ext="mixer"})
+asset_unload_audio_mixer :: proc(ref: engine.PPtr) {
+	if engine.application_is_editor() do return
+	if mx := _mixer_find(ref.guid, create = false); mx != nil do _mixer_drop(mx)
+}
+
 // A scene load loads the mixers its sources name as their output, so the
 // first sound plays without reading the file.
 @(asset_load={ext="mixer"})

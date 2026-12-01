@@ -32,17 +32,12 @@ _asset_type_of_install :: proc "contextless" () {
 	assets.asset_type_of_set(asset_ref_type)
 }
 
-// The asset types a game frees at count 0: textures, models and audio clips,
-// the large ones. The other types are listed in the log, freeing them is the
-// next step of the content roadmap (docs/core/ContentRoadmap.md).
-@(private = "file")
-_FREED_TYPES :: [?]string{"png", "jpg", "jpeg", "bmp", "hdr", "noise", "glb", "gltf", "mp3", "wav", "ogg"}
-
 // The asset files whose count reached 0 this frame and stayed there. A game
-// frees those of a freed type through their unload procs, after any load of
-// theirs still running ends, and logs what it freed and what it kept, by
-// type. frame_tick calls it after the frame's destroys. The editor frees
-// nothing.
+// frees each through the unload procs of its type, after any load of its
+// still running ends, and logs what left memory and what stayed, by type.
+// An asset under a `resources` folder stays: code loads those by path. A
+// type with no unload proc stays too. frame_tick calls it after the frame's
+// destroys. The editor frees nothing.
 assets_unused_frame :: proc() {
 	if application_is_editor() {
 		_ = assets_unused_take()
@@ -53,19 +48,29 @@ assets_unused_frame :: proc() {
 	freed := make([dynamic]string, context.temp_allocator)
 	kept := make([dynamic]string, context.temp_allocator)
 	for guid in unused {
+		_, loaded := asset_loaded(guid)
+		if !loaded do continue
 		type := asset_ref_type(PPtr{guid = guid})
 		if type == "" do type = "unknown"
-		freed_types := _FREED_TYPES
-		if !slice.contains(freed_types[:], type) {
-			append(&kept, type)
-			continue
+		if !_under_resources(guid) {
+			asset_jobs_wait_guid(guid)
+			asset_unload(PPtr{guid = guid})
 		}
-		asset_jobs_wait_guid(guid)
-		asset_unload(PPtr{guid = guid})
-		append(&freed, type)
+		_, still := asset_loaded(guid)
+		append(&kept if still else &freed, type)
 	}
 	if len(freed) > 0 do log.infof("[Assets] freed %d assets (%s)", len(freed), _by_type(freed[:]))
 	if len(kept) > 0 do log.infof("[Assets] %d assets have a count of 0 and stay loaded (%s)", len(kept), _by_type(kept[:]))
+}
+
+// Whether the file `guid` is under a folder named `resources`, at any depth.
+@(private = "file")
+_under_resources :: proc(guid: Asset_GUID) -> bool {
+	path, ok := asset_db_get_path(uuid.Identifier(guid))
+	if !ok do return false
+	rest := path
+	for part in strings.split_iterator(&rest, "/") do if part == "resources" do return true
+	return false
 }
 
 // "mat 2, png 3": how often each type is in `types`, by name.

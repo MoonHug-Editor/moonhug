@@ -393,6 +393,8 @@ test_spawned_prefab_counts_until_destroyed :: proc(t: ^testing.T) {
 	// A game: the editor counts nothing yet.
 	tc.uc.is_editor = false
 	defer tc.uc.is_editor = true
+	engine.material_cache_init()
+	defer engine.material_cache_shutdown()
 
 	a := engine.scene_instantiate_guid(f.inner_guid, root)
 	b := engine.scene_instantiate_guid(f.inner_guid, root)
@@ -404,6 +406,17 @@ test_spawned_prefab_counts_until_destroyed :: proc(t: ^testing.T) {
 	testing.expect(t, engine.asset_count(f.inner_guid) == 1 && engine.asset_count(f.stone_guid) == 1, "one instance left keeps the prefab")
 	engine.transform_destroy(b)
 	testing.expect(t, engine.asset_count(f.inner_guid) == 0 && engine.asset_count(f.stone_guid) == 0 && engine.asset_count(f.zz_guid) == 0, "the last instance gives everything back")
+
+	// The end of the frame frees the prefab: its bytes and the materials it
+	// named, its own record included.
+	_, cached_before := engine.scene_lib[f.inner_guid]
+	testing.expect(t, cached_before, "the prefab's bytes are cached after the spawns")
+	testing.expect(t, f.stone_guid in engine.material_cache, "the material it names is cached after the spawns")
+	engine.assets_unused_frame()
+	_, cached := engine.scene_lib[f.inner_guid]
+	testing.expect(t, !cached, "the prefab's bytes left memory")
+	testing.expect(t, f.stone_guid not_in engine.material_cache, "the material file it named left memory")
+	testing.expect(t, engine.asset_key(engine.PPtr{guid = f.inner_guid, local_id = 77}) not_in engine.material_cache, "its own material record left memory")
 }
 
 @(private = "file")
