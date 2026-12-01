@@ -1,3 +1,28 @@
+## [0.177.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.176.0...v0.177.0) (2026-12-01)
+
+### Features
+
+* a game frees every asset type at count 0, prefab files with their own materials, mixers and hull sets included, while resources folders and the defaults plugins use from code stay loaded ([9c47ded](https://github.com/MoonHug-Editor/moonhug/commit/9c47dedf40d40d06e9d297c8be8a271cd7296c72))
+* a game frees the textures, models and audio clips whose count reaches 0 at the end of the frame, and unloading a clip stops only its own one-shots ([536d010](https://github.com/MoonHug-Editor/moonhug/commit/536d010dd046753837740d70242ef0d9236b5828))
+* a Loaded Assets window and a loaded_assets MCP tool show every loaded file with its size and count, and a loading sample with a scenario proves levels and spawned prefabs free their assets and memory comes back ([9a7edc0](https://github.com/MoonHug-Editor/moonhug/commit/9a7edc03aab77bbc49034bec34f591a292997ea6))
+* a scene still loading holds the assets its load asks for, and the assets a load proc asks for are recorded as references; docs: the content roadmap counts per scene instance and frees an asset at count 0 ([6402063](https://github.com/MoonHug-Editor/moonhug/commit/64020636caff15d742d223ac876bc846796b8d3d))
+* an asset manager in libs/assets keeps a table of the loaded asset files with their type, size and references, and every runtime cache reports what it loads and drops ([d4cc664](https://github.com/MoonHug-Editor/moonhug/commit/d4cc664ee7d886573412b0cbb626471309f97423))
+* an image inside a model has texture settings of its own, edited under the model's import settings ([a0eae59](https://github.com/MoonHug-Editor/moonhug/commit/a0eae593e4150055b305ad3c5eb79334dd14e47a))
+* asset types declare @(asset_load) and @(asset_unload) procs, owned by the asset manager, and an asset changed in the editor goes through its unload procs ([266192f](https://github.com/MoonHug-Editor/moonhug/commit/266192f01184fc6af52b584f75641769608ed0e7))
+* every loaded asset file has a count, a level keeps one of its scene file and a spawned prefab one per instance, and a game logs the files whose count reaches 0 ([5db914f](https://github.com/MoonHug-Editor/moonhug/commit/5db914fec77dd44070827506bef0f452452fafd0))
+* physics materials, hull sets and audio mixers load with the scene that names them, and a docs page tells game code when to load and release assets itself ([4f1b67d](https://github.com/MoonHug-Editor/moonhug/commit/4f1b67d4eb431278b0055341185d30fac538cc55))
+* Play mode counts and frees assets the way a game does, while the assets loaded when Play starts stay loaded through the run and Stop ([81cd895](https://github.com/MoonHug-Editor/moonhug/commit/81cd895de0c6e128e84f320e92c467e7d504575a))
+* prefs and user files in the user data folder, and a save plugin for game save slots ([6046819](https://github.com/MoonHug-Editor/moonhug/commit/60468191db95b57bdfe36b6fab5b560c85a5880e))
+* save_sample, a capsule on a grid whose cells change when stepped on, saved and loaded per actor, with the keys and a status line on a canvas, and function keys reach a game through the MCP input tool ([3801b7a](https://github.com/MoonHug-Editor/moonhug/commit/3801b7a954ea656dfb791e8dcaa2f4beb43b8c61))
+* Skeleton's show_bones draws its bones in the Scene view ([f07d36a](https://github.com/MoonHug-Editor/moonhug/commit/f07d36a3ab90307eac9762c06124f2c455b1ac78))
+
+### Bug Fixes
+
+* a failed Play start returns to edit mode, a file's wait at count 0 restarts each time it reaches 0, files that name each other load once and both reach 0, and the loading sample's autoplay waits for the project's unload delay ([cafb758](https://github.com/MoonHug-Editor/moonhug/commit/cafb758c537eb47271cd57bc98eb8249d0a3eff7))
+* an asset waits the Assets unload_delay (5 s) at count 0 before a game frees it, plugin defaults are kept with what they name, Play fires ExitingEditMode once, unknown scenes give their counts back, and reference bookkeeping takes one lookup per reference; a loading sample autoplay run checks a real build ([c45f58d](https://github.com/MoonHug-Editor/moonhug/commit/c45f58d1b60604275a52d1595d2ac7f7a6e9947b))
+* objects on bones follow a pose written after the frame's update, so in play mode they follow the Animation window's preview ([6afadff](https://github.com/MoonHug-Editor/moonhug/commit/6afadff50fba7b0c48fe4319e63c3a6f4ef8ba57))
+* the rigging demo's characters draw with the model's own materials and hold no props from the animation demo ([d856604](https://github.com/MoonHug-Editor/moonhug/commit/d856604e20e261dce808bceae280eefda4924502))
+
 ## [0.176.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.175.0...v0.176.0) (2026-11-29)
 
 ### Features
