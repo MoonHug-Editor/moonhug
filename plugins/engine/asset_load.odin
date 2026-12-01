@@ -75,19 +75,42 @@ assets_entered_edit_mode :: proc() {
 @(private = "file")
 _waiting: map[Asset_GUID]time.Tick
 
-// Loads the asset `ref` names, as asset_load does, and waits until it is in
-// its cache: the blocking load. A Lazy field loads with asset_load_now(lazy.ref).
+// Loads the asset `ref` names, as asset_load does, and waits until it and
+// every file it names are in their caches: the blocking load. A Lazy field
+// loads with asset_load_now(lazy.ref).
 asset_load_now :: proc(ref: PPtr) -> bool {
 	found := asset_load(ref)
-	asset_jobs_wait_guid(ref.guid)
+	// A job's finish can start a job of another file: again until none runs.
+	for {
+		waited := false
+		for guid in _file_and_named(ref.guid) {
+			if !asset_jobs_pending_guid(guid) do continue
+			asset_jobs_wait_guid(guid)
+			waited = true
+		}
+		if !waited do break
+	}
 	return found
 }
 
-// Whether a load of the file `ref` names still runs on a worker. After
-// asset_load, the background load, the asset is in its cache once this is
-// false.
+// Whether a load of the file `ref` names, or of a file it names, still runs
+// on a worker: a material is loading while its texture is. After asset_load,
+// the background load, the asset is ready once this is false.
 asset_loading :: proc(ref: PPtr) -> bool {
-	return asset_jobs_pending_guid(ref.guid)
+	for guid in _file_and_named(ref.guid) do if asset_jobs_pending_guid(guid) do return true
+	return false
+}
+
+// The file `guid` and every file it names, directly or through others, as
+// its loads recorded them. On the temp allocator.
+@(private = "file")
+_file_and_named :: proc(guid: Asset_GUID) -> []Asset_GUID {
+	files := make([dynamic]Asset_GUID, context.temp_allocator)
+	append(&files, guid)
+	for i := 0; i < len(files); i += 1 {
+		for named in asset_references(files[i]) do if !slice.contains(files[:], named) do append(&files, named)
+	}
+	return files[:]
 }
 
 // Seconds until the file `guid`, waiting at a count of 0, is freed. False

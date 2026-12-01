@@ -582,8 +582,20 @@ test_scene_asset_refs_skip_lazy_values :: proc(t: ^testing.T) {
 	testing.expectf(t, len(refs.assets) == 1 && refs.assets[0].guid == f.stone_guid, "the plain reference alone, got %v", refs.assets)
 }
 
+// The file a _naming_preload names.
+@(private = "file")
+_named: engine.PPtr
+
+// An asset type that loads at once and names a file that loads on a worker,
+// as a material names its texture.
+@(private = "file")
+_naming_preload :: proc(ref: engine.PPtr) {
+	engine.asset_load(_named)
+}
+
 // asset_load starts the load in the background: asset_loading is true until
-// its job ends. asset_load_now waits for it.
+// its job ends. asset_load_now waits for it. Both cover the files the asset
+// names.
 @(test)
 test_asset_load_in_the_background_and_now :: proc(t: ^testing.T) {
 	tc := new(TestCtx)
@@ -595,6 +607,7 @@ test_asset_load_in_the_background_and_now :: proc(t: ^testing.T) {
 	defer _remove_tree(dir)
 	os.make_directory(dir)
 	testing.expect(t, os.write_entire_file(dir + "/slow.zzbg", transmute([]byte)string("x")) == nil)
+	testing.expect(t, os.write_entire_file(dir + "/outer.zzout", transmute([]byte)string("x")) == nil)
 	engine.asset_db_init(dir)
 	defer engine.asset_db_shutdown()
 	asset_pipeline.asset_db_refresh()
@@ -613,5 +626,22 @@ test_asset_load_in_the_background_and_now :: proc(t: ^testing.T) {
 	engine.asset_load_now(ref)
 	testing.expect(t, !engine.asset_loading(ref) && _slow_done == 1, "asset_load_now returns with the job done")
 	engine.asset_release(ref)
+
+	// A file whose own load ends at once and names the slow one.
+	outer_raw, _ := engine.asset_db_get_guid(dir + "/outer.zzout")
+	outer := engine.PPtr{guid = engine.Asset_GUID(outer_raw)}
+	engine.asset_load_add("zzout", _naming_preload)
+	_named = ref
+	_slow_done = 0
+	engine.asset_load(outer)
+	testing.expect(t, engine.asset_loading(outer), "an asset is loading while a file it names is")
+	engine.asset_jobs_wait_all()
+	testing.expect(t, !engine.asset_loading(outer) && _slow_done == 1, "and is ready when that file is")
+	engine.asset_release(outer)
+
+	_slow_done = 0
+	engine.asset_load_now(outer)
+	testing.expect(t, _slow_done == 1 && !engine.asset_loading(outer), "asset_load_now waits for the file it names")
+	engine.asset_release(outer)
 	_ = engine.assets_unused_take()
 }

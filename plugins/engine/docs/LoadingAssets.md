@@ -53,8 +53,8 @@ engine.asset_release(w.skins[w.worn].ref)
 
 - The export ships what a `Lazy` field names, and a scene's load skips it. It is written as `{"lazy": <the reference>}`.
 - The field takes the `ext` tag, like any asset field.
-- `asset_load(lazy.ref)` starts the load in the background and counts the asset. `asset_loading(ref)` is true until it is in its cache.
-- `asset_load_now(lazy.ref)` loads it before it returns.
+- `asset_load(lazy.ref)` starts the load in the background and counts the asset. `asset_loading(ref)` is true until the asset and the files it names are loaded: a material is loading while its texture is.
+- `asset_load_now(lazy.ref)` loads it and the files it names before it returns.
 - `asset_release(lazy.ref)` gives the count back. The asset then waits the unload delay and is freed. `asset_unload_in(guid)` says how many seconds it has left.
 - Code that puts the asset into a component holds it for as long as the component uses it, as for any asset code assigns by hand (below).
 
