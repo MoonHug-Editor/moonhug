@@ -1,6 +1,7 @@
 {
     "$schema": "https://raw.githubusercontent.com/DanielGavin/ols/master/misc/ols.schema.json",
     "collections": [
+        { "name": "moonhug", "path": "moonhug" },
         { "name": "packages", "path": "moonhug/packages" }
     ],
     "enable_document_symbols": true,
