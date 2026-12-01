@@ -26,6 +26,7 @@ The engine plugin is everything a game runs on: the world of pools and handles, 
 - [Hierarchy](windows/Hierarchy.md): the loaded scenes and their objects.
 - [Inspector](windows/Inspector.md): the selected objects' components.
 - [Render Pipeline](windows/RenderPipeline.md): a pipeline's passes and resources as a matrix, with live thumbnails.
+- [Loaded Assets](windows/LoadedAssets.md): every loaded asset file with its size and count, while the game plays.
 
 **Render steps**
 

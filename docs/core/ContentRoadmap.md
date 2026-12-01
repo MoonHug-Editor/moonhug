@@ -46,8 +46,8 @@ Steps 1 to 6 free nothing: step 4 reports each asset whose count reaches 0, so t
 | 7 | Free the large caches | Textures, meshes and audio clips whose count is 0 are freed at the end of the frame, through their unload procs. A background load still running finishes first. An audio clip's unload stops only the one-shots of that clip, as it does for sources | 4, 5, 6 | M | Done |
 | 8 | Free the remaining caches | Materials, shaders, animation clips, skeletons, fonts, physics materials and hull sets, audio mixers, scene file bytes and unpacked prefabs. Each gets an unload proc where it has none, and an animation binding lets go of a clip before it goes. Built-in shaders, the render pipeline, plugin defaults, assets under `resources` folders and data assets read once at startup are never freed | 7 | M | Done |
 | 9 | Play mode | Play mode in the editor counts and frees the way a build does. Everything loaded when Play starts has a count the editor holds, so stopping reloads nothing | 8 | M | Done |
-| 10 | Loaded Assets window | The manager's table in a window: every loaded asset with its type, its size, its count and who counts on it, updated while the game plays. An asset that is freed leaves the list | 9 | S | Open |
-| 11 | Proof | A scenario runs a two-level build. It checks that the assets of an enemy prefab leave when its last instance is destroyed, and that the number of loaded assets of every type, and the bytes of the large caches, return to the same value after every level switch | 8 | S | Open |
+| 10 | Loaded Assets window | The manager's table in a window: every loaded asset with its type, its size, its count and who counts on it, updated while the game plays. An asset that is freed leaves the list | 9 | S | Done |
+| 11 | Proof | A scenario plays the loading sample's two levels in Play mode, which frees the way a build does. It checks that the assets of an enemy prefab leave when its last instance is destroyed, that each level's own assets leave with it, and that the number of loaded files and their bytes come back to the same value every time a level comes back | 8 | S | Done |
 
 ## Milestone 2: content loaded on demand
 

@@ -273,6 +273,7 @@ asset_hold                        :: assets.asset_hold
 asset_release                     :: assets.asset_release
 asset_count                       :: assets.asset_count
 assets_unused_take                :: assets.assets_unused_take
+asset_named_by                    :: assets.asset_named_by
 asset_references                  :: assets.asset_references
 Asset_Change                      :: assets.Asset_Change
 Asset_Hook                        :: assets.Asset_Hook

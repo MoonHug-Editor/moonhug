@@ -6,6 +6,7 @@ package mcp_tools
 
 import "base:runtime"
 import "core:encoding/json"
+import "core:encoding/uuid"
 import "core:fmt"
 import "core:reflect"
 import "core:slice"
@@ -57,6 +58,31 @@ mcp_tool_undo_history :: proc(id: i64, params: json.Object) -> (string, Mcp_Erro
 		can_undo: bool,
 		can_redo: bool,
 	}{steps = steps[:], top = s.top, count = len(s.items), can_undo = undo.can_undo(s), can_redo = undo.can_redo(s)})
+}
+
+@(mcp_tool={description="The loaded asset files, as the Loaded Assets window shows them: each file's path, type, bytes, count (users that keep it loaded) and cache entries, the totals, and whether loads are counted and freed now (a game, or Play mode)."})
+mcp_tool_loaded_assets :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
+	Row :: struct {
+		path:    string,
+		type:    string,
+		bytes:   int,
+		count:   int,
+		entries: int,
+	}
+	loaded := engine.assets_loaded()
+	rows := make([dynamic]Row, 0, len(loaded), context.temp_allocator)
+	total := 0
+	for a in loaded {
+		path, _ := engine.asset_db_get_path(uuid.Identifier(a.guid))
+		append(&rows, Row{path = path, type = a.type, bytes = a.bytes, count = a.count, entries = a.entries})
+		total += a.bytes
+	}
+	return mcp.tool_ok(struct {
+		assets:   []Row,
+		files:    int,
+		bytes:    int,
+		counting: bool,
+	}{assets = rows[:], files = len(rows), bytes = total, counting = engine.assets_counted()})
 }
 
 @(mcp_tool={description="Editor status: active scene, simulate state, selection. Call first to orient."})

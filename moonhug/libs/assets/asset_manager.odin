@@ -280,6 +280,14 @@ _reference_add :: proc(from, to: core.Asset_GUID) -> bool {
 	return true
 }
 
+// The files that name `guid`, each of which gives it one count. Its other
+// counts are holds: a level's load, a spawned instance, code. On `allocator`.
+asset_named_by :: proc(guid: core.Asset_GUID, allocator := context.temp_allocator) -> []core.Asset_GUID {
+	out := make([dynamic]core.Asset_GUID, allocator)
+	for from, refs in _references do if slice.contains(refs[:], guid) do append(&out, from)
+	return out[:]
+}
+
 // The asset files the file `guid` names, as its loads recorded them. Valid
 // until the next load.
 asset_references :: proc(guid: core.Asset_GUID) -> []core.Asset_GUID {

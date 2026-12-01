@@ -1,0 +1,387 @@
+{
+  "root": 1,
+  "transforms": [
+    {
+      "local_id": 1,
+      "name": "Level A",
+      "is_active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "render_layer": 1,
+      "parent": {
+        "pptr": {
+          "local_id": 0,
+          "guid": "00000000-0000-0000-0000-000000000000"
+        }
+      },
+      "children": [
+        {
+          "pptr": {
+            "local_id": 2,
+            "guid": "00000000-0000-0000-0000-000000000000"
+          }
+        },
+        {
+          "pptr": {
+            "local_id": 4,
+            "guid": "00000000-0000-0000-0000-000000000000"
+          }
+        },
+        {
+          "pptr": {
+            "local_id": 6,
+            "guid": "00000000-0000-0000-0000-000000000000"
+          }
+        },
+        {
+          "pptr": {
+            "local_id": 9,
+            "guid": "00000000-0000-0000-0000-000000000000"
+          }
+        },
+        {
+          "pptr": {
+            "local_id": 12,
+            "guid": "00000000-0000-0000-0000-000000000000"
+          }
+        },
+        {
+          "pptr": {
+            "local_id": 14,
+            "guid": "00000000-0000-0000-0000-000000000000"
+          }
+        }
+      ],
+      "components": []
+    },
+    {
+      "local_id": 2,
+      "name": "Camera",
+      "is_active": true,
+      "position": [
+        0.0,
+        6.0,
+        9.0
+      ],
+      "rotation": [
+        -0.25881904,
+        0.0,
+        0.0,
+        0.9659258
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "render_layer": 1,
+      "parent": {
+        "pptr": {
+          "local_id": 1,
+          "guid": "00000000-0000-0000-0000-000000000000"
+        }
+      },
+      "children": [],
+      "components": [
+        {
+          "local_id": 3
+        }
+      ]
+    },
+    {
+      "local_id": 4,
+      "name": "Sun",
+      "is_active": true,
+      "position": [
+        2.0,
+        10.0,
+        6.0
+      ],
+      "rotation": [
+        -0.4082179,
+        0.23456971,
+        0.10938165,
+        0.8754261
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "render_layer": 1,
+      "parent": {
+        "pptr": {
+          "local_id": 1,
+          "guid": "00000000-0000-0000-0000-000000000000"
+        }
+      },
+      "children": [],
+      "components": [
+        {
+          "local_id": 5
+        }
+      ]
+    },
+    {
+      "local_id": 6,
+      "name": "Floor",
+      "is_active": true,
+      "position": [
+        0.0,
+        -0.1,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        10.0,
+        0.2,
+        10.0
+      ],
+      "render_layer": 1,
+      "parent": {
+        "pptr": {
+          "local_id": 1,
+          "guid": "00000000-0000-0000-0000-000000000000"
+        }
+      },
+      "children": [],
+      "components": [
+        {
+          "local_id": 7
+        },
+        {
+          "local_id": 8
+        }
+      ]
+    },
+    {
+      "local_id": 9,
+      "name": "Block",
+      "is_active": true,
+      "position": [
+        3.0,
+        0.75,
+        -2.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.5,
+        1.5,
+        1.5
+      ],
+      "render_layer": 1,
+      "parent": {
+        "pptr": {
+          "local_id": 1,
+          "guid": "00000000-0000-0000-0000-000000000000"
+        }
+      },
+      "children": [],
+      "components": [
+        {
+          "local_id": 10
+        },
+        {
+          "local_id": 11
+        }
+      ]
+    },
+    {
+      "local_id": 12,
+      "name": "Switch",
+      "is_active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "render_layer": 1,
+      "parent": {
+        "pptr": {
+          "local_id": 1,
+          "guid": "00000000-0000-0000-0000-000000000000"
+        }
+      },
+      "children": [],
+      "components": [
+        {
+          "local_id": 13
+        }
+      ]
+    },
+    {
+      "local_id": 14,
+      "name": "Spawner",
+      "is_active": true,
+      "position": [
+        -3.0,
+        0.5,
+        1.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "render_layer": 1,
+      "parent": {
+        "pptr": {
+          "local_id": 1,
+          "guid": "00000000-0000-0000-0000-000000000000"
+        }
+      },
+      "children": [],
+      "components": [
+        {
+          "local_id": 15
+        }
+      ]
+    }
+  ],
+  "nested_scenes": [],
+  "breadcrumbs": [],
+  "components": [
+    {
+      "__type": "7a3b9c1d-2e4f-5a6b-8c7d-9e0f1a2b3c4d",
+      "base": {
+        "enabled": true,
+        "local_id": 3
+      },
+      "clear_color": [
+        0.08,
+        0.08,
+        0.1,
+        1.0
+      ],
+      "far_clip": 200.0,
+      "fov": 60.0,
+      "near_clip": 0.1,
+      "order": 0,
+      "orthographic_size": 5.0,
+      "projection": 0,
+      "render_layer_mask": 4294967295,
+      "slot": ""
+    },
+    {
+      "__type": "9f36ee91-34b6-4636-a360-ee872af0436b",
+      "base": {
+        "enabled": true,
+        "local_id": 5
+      },
+      "ambient": 0.3,
+      "color": [
+        1.0,
+        0.97,
+        0.9,
+        1.0
+      ],
+      "culling_mask": 4294967295,
+      "inner_spot_angle": 21.8,
+      "intensity": 1.3,
+      "range": 10.0,
+      "shadow_caster_mask": 4294967295,
+      "shadows": 0,
+      "spot_angle": 30.0,
+      "type": 0
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 7
+      },
+      "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 8
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "0406d961-fc7a-4af1-9210-c8489570c1dd"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 10
+      },
+      "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 11
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "0406d961-fc7a-4af1-9210-c8489570c1dd"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "755ec013-0abe-4228-8657-77bdd8cf51a7",
+      "base": {
+        "enabled": true,
+        "local_id": 13
+      },
+      "next": "40eab634-3c9c-4745-8fdb-f8a0c381034f",
+      "load_on_start": false
+    },
+    {
+      "__type": "f18232ac-cfb9-41de-b32c-d49f3a20582a",
+      "base": {
+        "enabled": true,
+        "local_id": 15
+      },
+      "prefab": "da8e00db-78af-4e19-b012-62c5b83dfa0d",
+      "spacing": 1.2
+    }
+  ]
+}

@@ -46,9 +46,13 @@ assets_counted :: proc() -> bool {
 @(private = "file")
 _play_holds: [dynamic]Asset_GUID
 
+// The phase can reach the engine more than once per start: the holds are
+// taken once.
 @(phase={key=ExitingEditMode})
 assets_exiting_edit_mode :: proc() {
+	if _play_holds != nil do return
 	context.allocator = runtime.default_allocator()
+	_play_holds = make([dynamic]Asset_GUID)
 	for a in assets_loaded() {
 		asset_hold(PPtr{guid = a.guid})
 		append(&_play_holds, a.guid)

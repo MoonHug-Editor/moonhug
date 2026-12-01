@@ -73,3 +73,7 @@ What stays loaded:
 - Everything in the editor outside Play mode.
 
 Play mode counts and frees the way a game does. When Play starts, the editor keeps one count of every asset loaded at that moment, until Stop: the run frees none of them, so Stop reloads nothing, and the run frees what it loaded and dropped. The editor keeps its mixers in Play mode too, so saving a mixer while the game runs does not cut its sound.
+
+## Watching it
+
+The [Loaded Assets](windows/LoadedAssets.md) window lists every loaded file with its size and count, updated while the game plays. The loading sample (`plugins/engine/samples/loading_sample`) has two levels and an enemy prefab, each with a material and a texture of its own: in Play, Space switches levels, E spawns an enemy and K destroys the spawned ones, and the window shows each level's assets and the enemy's leave memory.

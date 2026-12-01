@@ -1,0 +1,7 @@
+{
+  "name": "loading_sample",
+  "guid": "94c61c25-22d9-44d9-a153-7fc77e450bf6",
+  "description": "Two levels and an enemy prefab whose assets load and leave memory, to watch in the Loaded Assets window",
+  "dependencies": ["engine", "essentials"],
+  "dependencies_custom": []
+}

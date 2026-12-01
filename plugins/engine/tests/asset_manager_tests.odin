@@ -111,6 +111,8 @@ test_asset_manager_rows_carry_counts_and_references :: proc(t: ^testing.T) {
 	engine.asset_cache_added("test refs", from)
 	row, _ := engine.asset_loaded(from)
 	testing.expectf(t, row.count == 1 && len(row.references) == 1 && row.references[0] == to, "the row has its count and names `to` once, got %v", row)
+	by := engine.asset_named_by(to)
+	testing.expectf(t, len(by) == 1 && by[0] == from, "`to` is named by `from` alone, got %v", by)
 	assets.asset_changed(from, "x.mat", .Modified)
 	testing.expect(t, len(engine.asset_references(from)) == 1, "a change keeps the references")
 	engine.asset_release(engine.PPtr{guid = from})
