@@ -110,20 +110,12 @@ simulate_menu_play :: proc() {
     if sim.is_active() {
         sim.stop()
     } else {
-        // Deferred by one frame so editor previews unwind first (see
-        // sim.request_start) — otherwise their restores land after the scene
-        // swap and tracks release at visibly different moments.
-        _leave_edit_mode_previews()
+        // Deferred by one frame so editor previews unwind first: the request
+        // fires ExitingEditMode, which ends them, a frame ahead of the
+        // snapshot (sim.request_start). Otherwise their restores land after
+        // the scene swap and tracks release at visibly different moments.
         sim.request_start()
     }
-}
-
-// Editor previews pose the world for the render only. They end themselves on
-// ExitingEditMode, but that fires INSIDE start() — after the snapshot — so a
-// preview running when Play is pressed must be told here, a frame ahead.
-@(private = "file")
-_leave_edit_mode_previews :: proc() {
-    phase_editor_run(.ExitingEditMode)
 }
 
 @(menu_item={path="Edit/Pause", order=31, shortcut="Ctrl+Shift+P", help="Pauses the running game, or resumes it"})
@@ -161,7 +153,6 @@ _draw_simulate_controls :: proc() {
         if active {
             sim.stop()
         } else {
-            _leave_edit_mode_previews()
             sim.request_start()
         }
     }

@@ -12,6 +12,7 @@ import "core:encoding/json"
 import "core:fmt"
 import "core:strings"
 import "core:testing"
+import "core:time"
 
 @(private = "file")
 _Table :: struct {
@@ -38,6 +39,15 @@ _table :: proc(r: ^Run) -> (tb: _Table) {
 	return
 }
 
+// A level switch: the load, then the project's unload delay for what the
+// level left behind.
+@(private = "file")
+_settle :: proc(r: ^Run) {
+	frames(r, 20)
+	time.sleep(500 * time.Millisecond)
+	frames(r, 5)
+}
+
 @(test)
 loading_sample_frees_what_leaves_and_comes_back_to_the_same_memory :: proc(t: ^testing.T) {
 	r := begin(t)
@@ -62,6 +72,8 @@ loading_sample_frees_what_leaves_and_comes_back_to_the_same_memory :: proc(t: ^t
 		project_copy(r, fmt.tprintf("plugins/essentials/assets/meshes/%s.glb", m), fmt.tprintf("assets/%s.glb", m))
 		project_copy(r, fmt.tprintf("plugins/essentials/assets/meshes/%s.glb.meta", m), fmt.tprintf("assets/%s.glb.meta", m))
 	}
+	// A short wait at a count of 0, so the frees land within a few frames.
+	project_write(r, "ProjectSettings/assets.json", `{"unload_delay": 0.3}`)
 	editor_start(r)
 	call(r, "open_scene", `{"path":"assets/loading_sample/boot.scene"}`)
 	frames(r, 5)
@@ -94,8 +106,12 @@ loading_sample_frees_what_leaves_and_comes_back_to_the_same_memory :: proc(t: ^t
 	testing.expectf(t, spawned.sample["enemy.scene"] == 3, "three instances count the prefab three times, got %v", spawned.sample)
 	testing.expectf(t, spawned.sample["Enemy.mat"] == 1 && spawned.sample["enemy.png"] == 1, "the prefab counts its material once, got %v", spawned.sample)
 
-	// Destroying them frees the prefab and what only it names.
-	key(r, "K")
+	// Destroying them frees the prefab and what only it names, once they
+	// waited the project's unload delay at a count of 0.
+	call(r, "input", `{"steps":[{"type":"key","name":"K"},{"type":"wait","frames":2},{"type":"key","name":"K","down":false},{"type":"wait","frames":2}]}`)
+	waiting := _table(r)
+	testing.expectf(t, waiting.sample["Enemy.mat"] == 0 && "Enemy.mat" in waiting.sample, "right after the last enemy goes, its material waits at 0, got %v", waiting.sample)
+	time.sleep(500 * time.Millisecond)
 	frames(r, 5)
 	killed := _table(r)
 	for name in ([]string{"enemy.scene", "Enemy.mat", "enemy.png"}) {
@@ -104,7 +120,7 @@ loading_sample_frees_what_leaves_and_comes_back_to_the_same_memory :: proc(t: ^t
 
 	// Level B in place of A: A's own material and texture leave.
 	key(r, "Space")
-	frames(r, 30)
+	_settle(r)
 	testing.expect(t, strings.has_suffix(scene(r), "level_b.scene"), "Space loads level B")
 	b := _table(r)
 	testing.expectf(t, b.sample["LevelB.mat"] == 1 && "LevelA.mat" not_in b.sample && "level_a.png" not_in b.sample, "level A's own assets leave with it, got %v", b.sample)
@@ -115,11 +131,11 @@ loading_sample_frees_what_leaves_and_comes_back_to_the_same_memory :: proc(t: ^t
 	first_a, first_b: _Table
 	for round in 0 ..< 3 {
 		key(r, "Space")
-		frames(r, 30)
+		_settle(r)
 		again_a := _table(r)
 		testing.expectf(t, again_a.sample["LevelA.mat"] == 1 && "LevelB.mat" not_in again_a.sample, "round %d: level B's own assets left, got %v", round, again_a.sample)
 		key(r, "Space")
-		frames(r, 30)
+		_settle(r)
 		again_b := _table(r)
 		testing.expectf(t, again_b.sample["LevelB.mat"] == 1 && "LevelA.mat" not_in again_b.sample, "round %d: level A's own assets left, got %v", round, again_b.sample)
 		if round == 0 {

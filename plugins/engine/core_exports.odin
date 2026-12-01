@@ -270,6 +270,7 @@ Asset_Proc                        :: assets.Asset_Proc
 asset_type_of                     :: assets.asset_type_of
 asset_load_for                    :: assets.asset_load_for
 asset_hold                        :: assets.asset_hold
+asset_keep                        :: assets.asset_keep
 asset_release                     :: assets.asset_release
 asset_count                       :: assets.asset_count
 assets_unused_take                :: assets.assets_unused_take

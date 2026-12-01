@@ -729,6 +729,7 @@ asset_unload_scene :: proc(ref: PPtr) {
 		scene_sub_assets_drop(ref.guid)
 	}
 	scene_lib_drop(ref.guid)
+	scene_prefab_refs_forget(ref.guid)
 }
 
 // --- Loading and saving ------------------------------------------------------

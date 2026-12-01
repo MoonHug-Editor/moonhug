@@ -348,7 +348,7 @@ test_scene_load_counts_its_file_and_what_the_file_names :: proc(t: ^testing.T) {
 	engine.scene_load_activate(h)
 	for _ in 0 ..< 4 do engine.scene_loads_step(0)
 	s := engine.scene_load_scene(h)
-	if !testing.expect(t, s != nil && s.counted, "the scene exists and keeps the count") do return
+	if !testing.expect(t, s != nil && s.count_key == host, "the scene exists and keeps the count of its file") do return
 	for guid in counted {
 		testing.expectf(t, engine.asset_count(guid) == 1, "%v keeps its count once the scene exists", guid)
 	}
@@ -383,6 +383,10 @@ test_spawned_prefab_counts_until_destroyed :: proc(t: ^testing.T) {
 	setup(tc, "")
 	context.user_ptr = &tc.uc
 	defer teardown(tc)
+	// Freed at the end of the frame its count reaches 0.
+	delay := engine.asset_settings.unload_delay
+	engine.asset_settings.unload_delay = 0
+	defer engine.asset_settings.unload_delay = delay
 	dir :: "moonhug/tests/fixtures/_spawn_counts_tmp"
 	defer _remove_tree(dir)
 	defer engine.scene_lib_shutdown()
@@ -485,4 +489,43 @@ test_scene_load_async_waits_for_asset_jobs :: proc(t: ^testing.T) {
 	testing.expect(t, engine.scene_load_done(h) && engine.scene_load_scene(h) != nil, "the load ends after the job")
 	testing.expectf(t, _slow_done == 1, "the job finished once, got %d", _slow_done)
 	testing.expectf(t, longest < 30, "no step waits for the 40 ms job, the longest took %.1f ms", longest)
+}
+
+// A scene file the asset database does not know counts its assets under a
+// key of its own, so destroying the scene still gives every count back.
+@(test)
+test_unknown_scene_counts_under_a_key_of_its_own :: proc(t: ^testing.T) {
+	tc := new(TestCtx)
+	defer free(tc)
+	setup(tc, "")
+	context.user_ptr = &tc.uc
+	defer teardown(tc)
+	dir :: "moonhug/tests/fixtures/_scene_load_unknown_tmp"
+	defer _remove_tree(dir)
+	defer engine.scene_lib_shutdown()
+	defer engine.asset_db_shutdown()
+	f, ok := _author(t, tc, dir)
+	if !ok do return
+	// The same content under a path no refresh has seen.
+	data, rerr := os.read_entire_file(f.host, context.temp_allocator)
+	if !testing.expect(t, rerr == nil) do return
+	unknown := dir + "/unknown.scene"
+	testing.expect(t, os.write_entire_file(unknown, data) == nil)
+	_, known := engine.asset_db_get_guid(unknown)
+	testing.expect(t, !known, "the asset database does not know the file")
+
+	engine.application_set_playing(true)
+	defer engine.application_set_playing(false)
+	h := engine.scene_load_async(unknown, additive = true)
+	start := time.tick_now()
+	for !engine.scene_load_done(h) && time.duration_seconds(time.tick_since(start)) < 2 {
+		engine.scene_loads_step(0)
+		time.sleep(100 * time.Microsecond)
+	}
+	s := engine.scene_load_scene(h)
+	if !testing.expect(t, s != nil, "the scene loads") do return
+	testing.expect(t, s.count_key != {} && s.count_key != s.asset_guid, "it counts under a key of its own")
+	testing.expect(t, engine.asset_count(f.inner_guid) == 1 && engine.asset_count(f.stone_guid) == 1, "its prefab and the prefab's material are counted")
+	engine.sm_scene_unload(s)
+	testing.expect(t, engine.asset_count(f.inner_guid) == 0 && engine.asset_count(f.stone_guid) == 0, "destroying it gives every count back")
 }

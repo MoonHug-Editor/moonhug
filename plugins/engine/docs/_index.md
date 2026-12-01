@@ -51,6 +51,7 @@ Edit, Project Settings. Each tab is saved in `ProjectSettings/<name>.json`, whic
 | Layers | `render_layers` | none | The Render Layers asset naming the render layers ([Layers](Layers.md)). |
 | Groups | `group_names` | none | The Group Names asset naming the groups ([Groups](components/Groups.md)). |
 | Time | `fixed_rate` | 60 | Fixed simulation ticks per second ([Fixed tick](FixedTick.md)). |
+| Assets | `unload_delay` | 5 | Seconds an asset waits at a count of 0 before a game frees it ([Loading Assets](LoadingAssets.md)). 0 frees at the end of the frame the count reaches 0. |
 | Player | `company` | empty | The publisher's name. With `title` it names the folder the game keeps prefs and saves in ([User data](UserData.md)). |
 | Player | `title` | App | The game window's title, and the game's name in its user data folder. |
 | Player | `width`, `height` | 800, 600 | The game window's size. |

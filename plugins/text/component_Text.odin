@@ -273,8 +273,9 @@ text_package_init :: proc() {
 	context.allocator = runtime.default_allocator()
 	_fonts = make(map[engine.Asset_GUID]Font)
 	backend_set(sdf_backend())
-	// The default font and material are used by guid from code: they keep
-	// one count each, so no scene unload frees them.
-	engine.asset_hold(engine.PPtr{guid = default_font_guid()})
-	if id, err := uuid.read(DEFAULT_MATERIAL_GUID); err == nil do engine.asset_hold(engine.PPtr{guid = engine.Asset_GUID(id)})
+	// The default font and material are used by guid from code: they are
+	// kept for the whole run, with the files they name (the material's
+	// shader), so no scene unload frees them.
+	engine.asset_keep(engine.PPtr{guid = default_font_guid()})
+	if id, err := uuid.read(DEFAULT_MATERIAL_GUID); err == nil do engine.asset_keep(engine.PPtr{guid = engine.Asset_GUID(id)})
 }

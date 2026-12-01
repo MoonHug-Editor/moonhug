@@ -182,7 +182,7 @@ Every asset file has a count, the number of users that keep it loaded (`asset_co
 - The editor outside Play mode counts no scene and no spawn: it loads each asset on first use. Play mode counts like a game.
 - Game code that keeps an asset loaded, or puts an asset into a component by hand, counts it itself: [Loading Assets](LoadingAssets.md).
 
-At the end of each frame a game frees the files whose count reached 0, through the unload procs of their type: [Loading Assets](LoadingAssets.md), "When an asset is freed".
+A game frees a file whose count reached 0 and stayed there for the Assets setting's `unload_delay`, through the unload procs of its type: [Loading Assets](LoadingAssets.md), "When an asset is freed". A scene file the asset database does not know counts its assets under a key of its own, which its destroy gives back.
 
 ### Asset jobs
 

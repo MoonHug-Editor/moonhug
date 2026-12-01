@@ -221,6 +221,34 @@ asset_hold :: proc(ref: core.PPtr) {
 	_count_add(ref.guid)
 }
 
+// Files kept for the whole run whose load has not run yet (asset_keep).
+@(private = "file")
+_keeps: [dynamic]core.PPtr
+
+// Keeps `ref`'s file loaded for the whole run: one count that is never given
+// back. For a default a package uses by guid from code. The file is loaded
+// once loads are counted (asset_keeps_load), so the files it names are
+// counted for it too: a default material keeps its shader.
+asset_keep :: proc(ref: core.PPtr) {
+	if _is_empty(ref.guid) do return
+	_count_add(ref.guid)
+	context.allocator = runtime.default_allocator()
+	append(&_keeps, ref)
+}
+
+// Loads the files asset_keep kept that have not loaded yet. The engine calls
+// it once caches and the asset database are up and loads are counted.
+asset_keeps_load :: proc() {
+	if len(_keeps) == 0 do return
+	keeps := _keeps
+	_keeps = nil
+	defer delete(keeps)
+	for ref in keeps {
+		asset_load(ref)
+		asset_release(ref)
+	}
+}
+
 // Gives back one count of `ref`'s file. A file whose count reaches 0 gives
 // back the counts of the files it names. A release with no count to give
 // back is a caller's bug and panics.
@@ -233,7 +261,11 @@ asset_release :: proc(ref: core.PPtr) {
 	append(&stack, ref.guid)
 	for len(stack) > 0 {
 		g := pop(&stack)
-		left := _counts[g] - 1
+		// A file another names took a count for it: a reference with no
+		// count to give back is a bug in the counting itself.
+		have, counted := _counts[g]
+		if !counted || have <= 0 do panic("asset_release: a reference has no count to give back")
+		left := have - 1
 		if left > 0 {
 			_counts[g] = left
 			continue
@@ -241,7 +273,10 @@ asset_release :: proc(ref: core.PPtr) {
 		delete_key(&_counts, g)
 		append(&_unused, g)
 		if refs, has := _references[g]; has {
-			for r in refs do append(&stack, r)
+			for r in refs {
+				append(&stack, r)
+				delete_key(&_reference_pairs, [2]core.Asset_GUID{g, r})
+			}
 			delete(refs)
 			delete_key(&_references, g)
 		}
@@ -252,9 +287,10 @@ asset_release :: proc(ref: core.PPtr) {
 // each. On `allocator`.
 assets_unused_take :: proc(allocator := context.temp_allocator) -> []core.Asset_GUID {
 	out := make([dynamic]core.Asset_GUID, 0, len(_unused), allocator)
+	seen := make(map[core.Asset_GUID]struct{}, len(_unused), context.temp_allocator)
 	for g in _unused {
-		if g in _counts do continue
-		if slice.contains(out[:], g) do continue
+		if g in _counts || g in seen do continue
+		seen[g] = {}
 		append(&out, g)
 	}
 	clear(&_unused)
@@ -268,14 +304,21 @@ _count_add :: proc(guid: core.Asset_GUID) {
 	_counts[guid] += 1
 }
 
+// Every recorded reference as a pair, {from, to}: whether a file names
+// another is one lookup, however many files it names.
+@(private = "file")
+_reference_pairs: map[[2]core.Asset_GUID]struct{}
+
 // Records that the file `from` names the file `to`. True the first time:
 // `to` then gets a count for it.
 @(private = "file")
 _reference_add :: proc(from, to: core.Asset_GUID) -> bool {
 	if _is_empty(from) || _is_empty(to) || from == to do return false
+	pair := [2]core.Asset_GUID{from, to}
+	if pair in _reference_pairs do return false
 	context.allocator = runtime.default_allocator()
+	_reference_pairs[pair] = {}
 	_, refs, _, _ := map_entry(&_references, from)
-	for g in refs do if g == to do return false
 	append(refs, to)
 	return true
 }
@@ -476,6 +519,10 @@ engine_shutdown_asset_manager :: proc() {
 	delete(_references)
 	delete(_counts)
 	delete(_unused)
+	delete(_reference_pairs)
+	delete(_keeps)
+	_reference_pairs = nil
+	_keeps = nil
 	_entries = nil
 	_rows = nil
 	_references = nil

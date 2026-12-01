@@ -58,17 +58,17 @@ The code that assigns such an asset loads it, and releases it when the component
 
 ## When an asset is freed
 
-At the end of each frame a game frees the files whose count reached 0 and stayed there, through the unload procs of their type:
+A file whose count reaches 0 waits, then a game frees it through the unload procs of its type:
 
-- Textures, models with their meshes, skeletons, clips and hull sets, audio clips and mixers, materials, shaders, fonts, physics materials, and prefab files with the materials and noise maps they hold.
+- The wait is the Assets project setting's `unload_delay`, 5 seconds by default. A file counted again while it waits stays, so a prefab spawned again within the delay loads nothing again: bullets that die and are fired again stay loaded. 0 frees at the end of the frame the count reaches 0.
+- What is freed: textures, models with their meshes, skeletons, clips and hull sets, audio clips and mixers, materials, shaders, fonts, physics materials, and scene files with the materials and noise maps they hold.
 - A load of the file still running ends first.
-- An asset counted again within the same frame stays: a prefab destroyed and spawned again in one frame reloads nothing.
 - The log says what went and what stayed: `[Assets] freed 3 assets (glb 1, png 2)` and `[Assets] 2 assets have a count of 0 and stay loaded (asset 1, renderpipeline 1)`.
 
 What stays loaded:
 
 - Assets under a folder named `resources`, which code loads by path.
-- The defaults plugins use by guid from code: the primitive meshes, the default material and pipeline, the default font, the UI white texture. Each plugin keeps one count of its own.
+- The defaults plugins use by guid from code: the primitive meshes, the default material and pipeline, the default font, the UI white texture. Each plugin keeps them with `asset_keep`, which counts them for the whole run and loads them on the first counted frame, so the files they name are counted too: the default material keeps its shader.
 - Types with no unload proc: the render pipeline and the data assets read at startup.
 - Everything in the editor outside Play mode.
 
@@ -77,3 +77,10 @@ Play mode counts and frees the way a game does. When Play starts, the editor kee
 ## Watching it
 
 The [Loaded Assets](windows/LoadedAssets.md) window lists every loaded file with its size and count, updated while the game plays. The loading sample (`plugins/engine/samples/loading_sample`) has two levels and an enemy prefab, each with a material and a texture of its own: in Play, Space switches levels, E spawns an enemy and K destroys the spawned ones, and the window shows each level's assets and the enemy's leave memory.
+
+Its autoplay run (`make play PKG=loading_sample:run_autoplay`) checks a build with no keys: every level spawns and destroys enemies, then loads the other level, and the game quits after seven levels. Before each switch the log says what is loaded, and the same level comes back to the same files and bytes:
+
+```
+[Assets] freed 3 assets (mat 1, png 1, scene 1)
+[Loading sample] level 3, Level A: 6 files, 102104 bytes
+```

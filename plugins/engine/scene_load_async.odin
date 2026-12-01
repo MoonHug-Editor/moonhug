@@ -84,7 +84,7 @@ _Load :: struct {
 	jobs_done: int, // of those, the most seen done
 	progress:  f32, // the highest value scene_load_progress gave out
 	scene:     u32, // session id of the result
-	counted:   bool, // the load holds one count of its scene file, which the scene takes over
+	count_key: Asset_GUID, // what the load holds one count of, which the scene takes over (Scene.count_key)
 }
 
 // Every load of every world. A finished load keeps its record, without the
@@ -211,11 +211,11 @@ scene_loads_cancel :: proc() {
 	}
 }
 
-// Loads every asset the scene file references, nested prefabs included,
-// before the call returns, and gives the caller one count of the scene file
-// `guid`: the file counts the assets and the prefabs it names, each prefab
-// counts its own. scene_load calls it in a game.
-scene_file_load_assets :: proc(sf: ^SceneFile, guid: Asset_GUID) {
+// Loads every asset the scene file `guid` references, nested prefabs
+// included, before the call returns, and gives the caller one count of
+// `key` (scene_count_key): the key counts the assets and the prefabs the file
+// names, each prefab counts its own. scene_load calls it in a game.
+scene_file_load_assets :: proc(sf: ^SceneFile, guid: Asset_GUID, key: Asset_GUID) {
 	own := _refs_make(context.temp_allocator)
 	scene_file_asset_refs(sf, guid, &own)
 	// The nested prefabs parse on the workers together, before their loads
@@ -223,9 +223,9 @@ scene_file_load_assets :: proc(sf: ^SceneFile, guid: Asset_GUID) {
 	all := _refs_make(context.temp_allocator)
 	_refs_merge(&all, own)
 	_scan_all(&all)
-	asset_hold(PPtr{guid = guid})
-	for ref in own.assets do asset_load_for(guid, ref)
-	for g in own.scenes do asset_load_for(guid, PPtr{guid = g})
+	asset_hold(PPtr{guid = key})
+	for ref in own.assets do asset_load_for(key, ref)
+	for g in own.scenes do asset_load_for(key, PPtr{guid = g})
 	// A job started earlier can hold one of these assets: a second start of
 	// an asset's load starts no job.
 	asset_jobs_wait_all(asset_jobs_mark())
@@ -265,10 +265,8 @@ _advance :: proc(l: ^_Load) -> bool {
 		if g, gok := asset_db_get_guid(l.path); gok do l.guid = Asset_GUID(g)
 		// The load's count of its scene file, from the start: the assets it
 		// names stay counted while the scene it replaces is unloaded.
-		if !asset_guid_is_empty(l.guid) {
-			asset_hold(PPtr{guid = l.guid})
-			l.counted = true
-		}
+		l.count_key = scene_count_key(l.guid)
+		asset_hold(PPtr{guid = l.count_key})
 		l.stage = .Parse
 		if !game_running() {
 			// The call loads the whole scene: the parse runs here, on the
@@ -316,10 +314,10 @@ _advance :: proc(l: ^_Load) -> bool {
 		// The scene file names its assets and its nested prefabs, one per
 		// step. Each prefab loads its own.
 		if n := len(l.own.assets); l.loaded < n {
-			asset_load_for(l.guid, l.own.assets[l.loaded])
+			asset_load_for(l.count_key, l.own.assets[l.loaded])
 			l.loaded += 1
 		} else if l.loaded < n + len(l.own.scenes) {
-			asset_load_for(l.guid, PPtr{guid = l.own.scenes[l.loaded - n]})
+			asset_load_for(l.count_key, PPtr{guid = l.own.scenes[l.loaded - n]})
 			l.loaded += 1
 		} else {
 			// The load waits for the jobs started up to now. A job started
@@ -346,8 +344,8 @@ _advance :: proc(l: ^_Load) -> bool {
 		s.path = strings.clone(l.path)
 		l.scene = s.session_id
 		// The scene keeps the load's count of its scene file.
-		s.counted = l.counted
-		l.counted = false
+		s.count_key = l.count_key
+		l.count_key = {}
 		_release(l)
 		l.stage = .Done
 	case .Done, .Failed:
@@ -372,42 +370,39 @@ _release :: proc(l: ^_Load) {
 	context.allocator = runtime.default_allocator()
 	l.sf = {}
 	l.parsed = false
-	delete(l.refs.assets)
-	delete(l.refs.scenes)
-	l.refs = {}
-	delete(l.own.assets)
-	delete(l.own.scenes)
-	l.own = {}
+	_refs_destroy(&l.refs)
+	_refs_destroy(&l.own)
 	l.scanned = 0
 	l.loaded = 0
 	l.jobs = 0
 	l.jobs_done = 0
 }
 
+// What a loaded scene counts its assets under: its scene file, or a key of
+// its own when the asset database does not know the file, so its counts
+// are still given back when it is destroyed.
+scene_count_key :: proc(guid: Asset_GUID) -> Asset_GUID {
+	return guid if !asset_guid_is_empty(guid) else asset_db_new_guid()
+}
+
 // Gives back the load's count of its scene file: a load that failed or was
 // dropped.
 @(private = "file")
 _uncount :: proc(l: ^_Load) {
-	if l.counted do asset_release(PPtr{guid = l.guid})
-	l.counted = false
+	if l.count_key != {} do asset_release(PPtr{guid = l.count_key})
+	l.count_key = {}
 }
 
 @(private = "file")
 _refs_make :: proc(allocator: runtime.Allocator) -> Scene_Asset_Refs {
-	return {assets = make([dynamic]PPtr, allocator), scenes = make([dynamic]Asset_GUID, allocator)}
+	return {assets = make([dynamic]PPtr, allocator), scenes = make([dynamic]Asset_GUID, allocator), seen = make(map[PPtr]struct{}, allocator)}
 }
 
 // Adds what `src` lists and `dst` does not.
 @(private = "file")
 _refs_merge :: proc(dst: ^Scene_Asset_Refs, src: Scene_Asset_Refs) {
-	outer: for r in src.assets {
-		for d in dst.assets do if d == r do continue outer
-		append(&dst.assets, r)
-	}
-	outer2: for g in src.scenes {
-		for d in dst.scenes do if d == g do continue outer2
-		append(&dst.scenes, g)
-	}
+	for r in src.assets do if _refs_mark(dst, r) do append(&dst.assets, r)
+	for g in src.scenes do if _refs_mark(dst, PPtr{guid = g, local_id = -1}) do append(&dst.scenes, g)
 }
 
 // --- Parsing on a worker -------------------------------------------------------
@@ -487,8 +482,8 @@ _prefab_refs: map[Asset_GUID]Scene_Asset_Refs
 @(private = "file")
 _prefab_refs_store :: proc(guid: Asset_GUID, refs: Scene_Asset_Refs) {
 	if guid in _prefab_refs {
-		delete(refs.assets)
-		delete(refs.scenes)
+		refs := refs
+		_refs_destroy(&refs)
 		return
 	}
 	context.allocator = runtime.default_allocator()
@@ -497,11 +492,17 @@ _prefab_refs_store :: proc(guid: Asset_GUID, refs: Scene_Asset_Refs) {
 
 @(private = "file")
 _prefab_refs_clear :: proc() {
-	for _, r in _prefab_refs {
-		delete(r.assets)
-		delete(r.scenes)
-	}
+	for _, &r in _prefab_refs do _refs_destroy(&r)
 	clear(&_prefab_refs)
+}
+
+// Drops the references kept for the prefab `guid`: its file left memory
+// (asset_unload_scene). The next load parses it again.
+scene_prefab_refs_forget :: proc(guid: Asset_GUID) {
+	if r, has := &_prefab_refs[guid]; has {
+		_refs_destroy(r)
+		delete_key(&_prefab_refs, guid)
+	}
 }
 
 // Starts the parse of the prefab `guid` on a worker, unless its references

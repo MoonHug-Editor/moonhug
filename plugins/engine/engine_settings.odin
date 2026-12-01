@@ -22,6 +22,27 @@ _ensure_time_settings :: proc() {
     project_settings_load("Time", &time_settings)
 }
 
+// --- Assets -----------------------------------------------------------------
+
+// How a game frees assets (plugins/engine/docs/LoadingAssets.md).
+Asset_Settings :: struct {
+    unload_delay: f32 `decor:help(text="Seconds an asset waits at a count of 0 before a game frees it. A prefab spawned again within them loads nothing again. 0 frees at the end of the frame its count reaches 0.")`,
+}
+
+ASSET_UNLOAD_DELAY_DEFAULT :: f32(5)
+
+@(project_settings={name="Assets"})
+asset_settings := Asset_Settings{unload_delay = ASSET_UNLOAD_DELAY_DEFAULT}
+
+@(private = "file")
+_asset_settings_loaded: bool
+
+_ensure_asset_settings :: proc() {
+    if _asset_settings_loaded do return
+    _asset_settings_loaded = true
+    project_settings_load("Assets", &asset_settings)
+}
+
 // --- Player -----------------------------------------------------------------
 
 // The standalone player's window and boot scene (plugins/engine/standalone.odin),

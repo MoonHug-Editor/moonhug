@@ -288,18 +288,19 @@ test_sim_request_start_defers_one_frame :: proc(t: ^testing.T) {
 	defer _sim_uninstall()
 
 	// Requesting does NOT start: the frame in between is what previews use
-	// to unwind, so nothing may transition yet.
+	// to unwind. ExitingEditMode fires now, which ends them, and nothing else.
 	sim.request_start()
 	testing.expect(t, sim.start_pending(), "the start is queued")
 	testing.expect(t, sim.state() == .Stopped, "still stopped in the requesting frame")
 	testing.expect(t, !engine.application_is_playing(), "not playing before the queued start runs")
-	testing.expect_value(t, len(_phases_seen()), 0)
+	testing.expectf(t, len(_phases_seen()) == 1 && _phase_buf[0] == .ExitingEditMode, "the request fires ExitingEditMode alone, got %v", _phases_seen())
 
-	// The next frame runs it.
+	// The next frame runs it, and ExitingEditMode does not fire again.
 	sim.tick_pending()
 	testing.expect(t, !sim.start_pending(), "the queue is consumed")
 	testing.expect(t, sim.state() == .Running, "the queued start ran")
 	testing.expect(t, engine.application_is_playing())
+	testing.expectf(t, len(_phases_seen()) == 2 && _phase_buf[1] == .EnteredPlayMode, "each phase fires once, got %v", _phases_seen())
 
 	// Idempotent: a second pending tick does nothing.
 	sim.tick_pending()
@@ -308,11 +309,14 @@ test_sim_request_start_defers_one_frame :: proc(t: ^testing.T) {
 	sim.stop()
 	testing.expect(t, sim.state() == .Stopped)
 
-	// A stop cancels a queued start rather than letting it fire late.
+	// A stop cancels a queued start rather than letting it fire late, and
+	// fires EnteredEditMode for the request's ExitingEditMode.
+	seen := len(_phases_seen())
 	sim.request_start()
 	testing.expect(t, sim.start_pending())
 	sim.stop()
 	testing.expect(t, !sim.start_pending(), "stop cancels the queued start")
+	testing.expectf(t, len(_phases_seen()) == seen + 2 && _phase_buf[seen] == .ExitingEditMode && _phase_buf[seen + 1] == .EnteredEditMode, "each exit has its entry, got %v", _phases_seen())
 	sim.tick_pending()
 	testing.expect(t, sim.state() == .Stopped, "the cancelled start never runs")
 }

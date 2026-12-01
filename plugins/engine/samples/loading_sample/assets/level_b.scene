@@ -372,7 +372,8 @@
         "local_id": 13
       },
       "next": "cc3ec05d-01cb-4a41-94c9-c66c80a6ce24",
-      "load_on_start": false
+      "load_on_start": false,
+      "autoplay": false
     },
     {
       "__type": "f18232ac-cfb9-41de-b32c-d49f3a20582a",

@@ -126,13 +126,22 @@ is_ticking :: proc() -> bool {
 // tracks release at visibly different moments. `pending_start` gives every
 // preview one clean frame to unwind before start() runs.
 //
+// The request fires ExitingEditMode, and the queued start() does not fire it
+// again: every subscriber runs once per Play. A stop that cancels the queued
+// start fires EnteredEditMode, so each exit has its entry.
+//
 // Callers use this instead of start(); start() stays the immediate form for
 // tests and anything that has already quiesced.
 request_start :: proc(paused := false) {
-    if _state != .Stopped do return
+    if _state != .Stopped || _pending_start do return
+    _fire(.ExitingEditMode)
+    _exit_fired = true
     _pending_start = true
     _pending_paused = paused
 }
+
+// ExitingEditMode fired for the queued start (request_start).
+@(private) _exit_fired: bool
 
 // Whether a start is queued for the next tick_pending call.
 start_pending :: proc() -> bool {
@@ -172,7 +181,8 @@ start :: proc(paused := false) -> bool {
         }
     }
 
-    _fire(.ExitingEditMode)
+    if !_exit_fired do _fire(.ExitingEditMode)
+    _exit_fired = false
     // From here undo only walks through what the run records (undo.play_begin).
     undo.play_begin(undo.get())
     _state = paused ? .Paused : .Running
@@ -184,6 +194,13 @@ start :: proc(paused := false) -> bool {
 
 // Roll the scene back to its state at Start.
 stop :: proc() {
+    if _pending_start && _state == .Stopped {
+        // A queued start cancelled: its ExitingEditMode fired already.
+        _pending_start = false
+        _exit_fired = false
+        _fire(.EnteredEditMode)
+        return
+    }
     _pending_start = false
     if _state == .Stopped do return
 

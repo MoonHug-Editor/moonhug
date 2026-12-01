@@ -24,6 +24,7 @@ import "core:encoding/uuid"
 import "core:path/filepath"
 import "core:slice"
 import "core:strings"
+import "core:time"
 import assets "moonhug:libs/assets"
 import core "moonhug:libs/core"
 import "moonhug:libs/log"
@@ -46,10 +47,9 @@ assets_counted :: proc() -> bool {
 @(private = "file")
 _play_holds: [dynamic]Asset_GUID
 
-// The phase can reach the engine more than once per start: the holds are
-// taken once.
 @(phase={key=ExitingEditMode})
 assets_exiting_edit_mode :: proc() {
+	// Taken once per run, should the phase reach here twice.
 	if _play_holds != nil do return
 	context.allocator = runtime.default_allocator()
 	_play_holds = make([dynamic]Asset_GUID)
@@ -66,37 +66,77 @@ assets_entered_edit_mode :: proc() {
 	_play_holds = nil
 	// What the run left at 0 stays loaded: the editor frees nothing.
 	_ = assets_unused_take()
+	clear(&_waiting)
 }
 
-// The asset files whose count reached 0 this frame and stayed there. A game
-// frees each through the unload procs of its type, after any load of its
-// still running ends, and logs what left memory and what stayed, by type.
-// An asset under a `resources` folder stays: code loads those by path. A
-// type with no unload proc stays too. frame_tick calls it after the frame's
-// destroys. The editor frees nothing outside Play mode.
+// The files at a count of 0, by the time they reached it. Each waits the
+// Assets setting's unload_delay before it is freed, and leaves the list
+// when it is counted again.
+@(private = "file")
+_waiting: map[Asset_GUID]time.Tick
+
+// Run once per counted frame, after the frame's destroys (frame_tick):
+//
+// - The defaults packages keep (asset_keep) load once, so the files they
+//   name are counted for them.
+// - A file whose count reached 0 starts to wait. A file counted again stops.
+// - A file that waited the Assets setting's unload_delay is freed through the
+//   unload procs of its type, after any load of its still running ends. An
+//   asset under a `resources` folder stays: code loads those by path. A type
+//   with no unload proc stays too.
+// - What left memory and what stayed is logged, by type.
+//
+// The editor frees nothing outside Play mode.
 assets_unused_frame :: proc() {
 	if !assets_counted() {
 		_ = assets_unused_take()
 		return
 	}
-	unused := assets_unused_take()
-	if len(unused) == 0 do return
+	assets.asset_keeps_load()
+	now := time.tick_now()
+	{
+		context.allocator = runtime.default_allocator()
+		for guid in assets_unused_take() do if guid not_in _waiting do _waiting[guid] = now
+	}
+	if len(_waiting) == 0 do return
+	_ensure_asset_settings()
+	delay := f64(max(asset_settings.unload_delay, 0))
+	due := make([dynamic]Asset_GUID, context.temp_allocator)
+	counted_again := make([dynamic]Asset_GUID, context.temp_allocator)
+	for guid, since in _waiting {
+		if asset_count(guid) > 0 {
+			append(&counted_again, guid)
+		} else if time.duration_seconds(time.tick_diff(since, now)) >= delay {
+			append(&due, guid)
+		}
+	}
+	for guid in counted_again do delete_key(&_waiting, guid)
 	freed := make([dynamic]string, context.temp_allocator)
 	kept := make([dynamic]string, context.temp_allocator)
-	for guid in unused {
-		_, loaded := asset_loaded(guid)
-		if !loaded do continue
+	for guid in due {
+		delete_key(&_waiting, guid)
+		_, was_loaded := asset_loaded(guid)
 		type := asset_ref_type(PPtr{guid = guid})
 		if type == "" do type = "unknown"
+		// A file in no cache can still hold records: a level's scene file.
 		if !_under_resources(guid) {
 			asset_jobs_wait_guid(guid)
 			asset_unload(PPtr{guid = guid})
 		}
+		if !was_loaded do continue
 		_, still := asset_loaded(guid)
 		append(&kept if still else &freed, type)
 	}
 	if len(freed) > 0 do log.infof("[Assets] freed %d assets (%s)", len(freed), _by_type(freed[:]))
 	if len(kept) > 0 do log.infof("[Assets] %d assets have a count of 0 and stay loaded (%s)", len(kept), _by_type(kept[:]))
+}
+
+@(phase={key=EngineShutdown, order=15})
+engine_shutdown_unused_assets :: proc() {
+	delete(_waiting)
+	_waiting = nil
+	delete(_play_holds)
+	_play_holds = nil
 }
 
 // Whether the file `guid` is under a folder named `resources`, at any depth.
@@ -193,6 +233,28 @@ asset_load_shader :: proc(ref: PPtr) {
 Scene_Asset_Refs :: struct {
 	assets: [dynamic]PPtr, // every asset that is not a scene, once each
 	scenes: [dynamic]Asset_GUID, // the nested prefabs, once each
+	// What the two lists hold, so a reference is listed once at the cost of
+	// one lookup. A nested prefab is its guid with local id -1.
+	seen:   map[PPtr]struct{},
+}
+
+// Marks `key` as listed in `out`. False when it was listed already. The set
+// lives on the lists' allocator.
+@(private)
+_refs_mark :: proc(out: ^Scene_Asset_Refs, key: PPtr) -> bool {
+	if key in out.seen do return false
+	if out.seen == nil do out.seen = make(map[PPtr]struct{}, out.assets.allocator)
+	out.seen[key] = {}
+	return true
+}
+
+// Frees the lists and the set.
+@(private)
+_refs_destroy :: proc(r: ^Scene_Asset_Refs) {
+	delete(r.assets)
+	delete(r.scenes)
+	delete(r.seen)
+	r^ = {}
 }
 
 // Adds every asset reference in the scene file `sf` to `out`, skipping what
@@ -209,10 +271,8 @@ scene_file_asset_refs :: proc(sf: ^SceneFile, owner: Asset_GUID, out: ^Scene_Ass
 	for c in sf.components do _refs_walk(c, owner, out)
 	for a in sf.assets do _refs_walk(a.data, owner, out)
 	for &ns in sf.nested_scenes {
-		if !asset_guid_is_empty(ns.source_prefab) {
-			known := false
-			for g in out.scenes do if g == ns.source_prefab do known = true
-			if !known do append(&out.scenes, ns.source_prefab)
+		if !asset_guid_is_empty(ns.source_prefab) && _refs_mark(out, PPtr{guid = ns.source_prefab, local_id = -1}) {
+			append(&out.scenes, ns.source_prefab)
 		}
 		for ov in ns.overrides do _refs_walk(ov.value, owner, out)
 		for ac in ns.added_components do _refs_walk_text(ac.json, owner, out)
@@ -280,8 +340,9 @@ _refs_add :: proc(ref: PPtr, owner: Asset_GUID, out: ^Scene_Asset_Refs) {
 	} else {
 		if _, is_type := core.get_typeid_by_guid_ok(uuid.Identifier(ref.guid)); is_type do return
 	}
+	if ref in out.seen do return
 	type := asset_ref_type(ref)
 	if type == "" || type == "scene" do return
-	for r in out.assets do if r == ref do return
+	_refs_mark(out, ref)
 	append(&out.assets, ref)
 }

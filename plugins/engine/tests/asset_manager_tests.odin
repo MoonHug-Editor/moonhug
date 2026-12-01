@@ -4,9 +4,11 @@ package engine_tests
 // asset_manager.odin): one row per asset file, one entry per cache entry.
 
 import "core:encoding/uuid"
+import "core:fmt"
 import "core:os"
 import "core:strings"
 import "core:testing"
+import "core:time"
 import asset_pipeline "moonhug:editor/assets"
 import "moonhug:packages/engine"
 import assets "moonhug:libs/assets"
@@ -189,6 +191,10 @@ test_unused_assets_are_freed_at_the_end_of_the_frame :: proc(t: ^testing.T) {
 	setup(tc, "")
 	context.user_ptr = &tc.uc
 	defer teardown(tc)
+	// Freed at the end of the frame its count reaches 0.
+	delay := engine.asset_settings.unload_delay
+	engine.asset_settings.unload_delay = 0
+	defer engine.asset_settings.unload_delay = delay
 	dir :: "moonhug/tests/fixtures/_asset_free_tmp"
 	defer _remove_tree(dir)
 	defer engine.asset_cache_cleared("test free")
@@ -259,6 +265,10 @@ test_play_mode_frees_what_the_run_dropped_and_keeps_what_play_started_with :: pr
 	setup(tc, "")
 	context.user_ptr = &tc.uc
 	defer teardown(tc)
+	// Freed at the end of the frame its count reaches 0.
+	delay := engine.asset_settings.unload_delay
+	engine.asset_settings.unload_delay = 0
+	defer engine.asset_settings.unload_delay = delay
 	dir :: "moonhug/tests/fixtures/_asset_play_tmp"
 	defer _remove_tree(dir)
 	defer engine.asset_cache_cleared("test play")
@@ -299,4 +309,102 @@ test_play_mode_frees_what_the_run_dropped_and_keeps_what_play_started_with :: pr
 	engine.assets_unused_frame()
 	_, kept = engine.asset_loaded(before.guid)
 	testing.expect(t, kept && len(_freed) == 1, "and the editor frees nothing")
+}
+
+@(private = "file")
+_delay_unload :: proc(ref: engine.PPtr) {
+	append(&_freed, ref)
+	engine.asset_cache_removed("test delay", ref.guid)
+}
+
+// A file at a count of 0 waits the Assets setting's unload_delay before it is
+// freed. Counted again while it waits, it stays.
+@(test)
+test_unused_assets_wait_the_unload_delay :: proc(t: ^testing.T) {
+	tc := new(TestCtx)
+	defer free(tc)
+	setup(tc, "")
+	context.user_ptr = &tc.uc
+	defer teardown(tc)
+	delay := engine.asset_settings.unload_delay
+	engine.asset_settings.unload_delay = 0.2
+	defer engine.asset_settings.unload_delay = delay
+	dir :: "moonhug/tests/fixtures/_asset_delay_tmp"
+	defer _remove_tree(dir)
+	defer engine.asset_cache_cleared("test delay")
+	os.make_directory(dir)
+	for f in ([]string{"/a.zzdelay", "/b.zzdelay"}) do testing.expect(t, os.write_entire_file(strings.concatenate({dir, f}, context.temp_allocator), transmute([]byte)string("x")) == nil)
+	engine.asset_db_init(dir)
+	defer engine.asset_db_shutdown()
+	asset_pipeline.asset_db_refresh()
+	a_raw, _ := engine.asset_db_get_guid(dir + "/a.zzdelay")
+	b_raw, _ := engine.asset_db_get_guid(dir + "/b.zzdelay")
+	a := engine.PPtr{guid = engine.Asset_GUID(a_raw)}
+	b := engine.PPtr{guid = engine.Asset_GUID(b_raw)}
+	_freed = make([dynamic]engine.PPtr, context.temp_allocator)
+	engine.asset_unload_add("zzdelay", _delay_unload)
+	_ = engine.assets_unused_take()
+	tc.uc.is_editor = false
+	defer tc.uc.is_editor = true
+
+	for r in ([]engine.PPtr{a, b}) {
+		engine.asset_cache_added("test delay", r.guid)
+		engine.asset_hold(r)
+		engine.asset_release(r)
+	}
+	engine.assets_unused_frame()
+	testing.expect(t, len(_freed) == 0, "nothing is freed before the delay")
+
+	// `b` is counted again while it waits.
+	engine.asset_hold(b)
+	time.sleep(250 * time.Millisecond)
+	engine.assets_unused_frame()
+	testing.expectf(t, len(_freed) == 1 && _freed[0] == a, "after the delay the file still at 0 is freed, got %v", _freed)
+	_, b_loaded := engine.asset_loaded(b.guid)
+	testing.expect(t, b_loaded, "the file counted again stays")
+
+	// Its count reaching 0 again starts a new wait.
+	engine.asset_release(b)
+	engine.assets_unused_frame()
+	testing.expect(t, len(_freed) == 1, "a new wait starts")
+	time.sleep(250 * time.Millisecond)
+	engine.assets_unused_frame()
+	testing.expect(t, len(_freed) == 2, "and ends with the free")
+}
+
+// A kept default loads once loads are counted, so the files it names are
+// counted for it: a level that names its texture too cannot free it.
+@(test)
+test_kept_default_counts_the_files_it_names :: proc(t: ^testing.T) {
+	tc := new(TestCtx)
+	defer free(tc)
+	setup(tc, "")
+	context.user_ptr = &tc.uc
+	defer teardown(tc)
+	dir :: "moonhug/tests/fixtures/_asset_keep_tmp"
+	defer _remove_tree(dir)
+	os.make_directory(dir)
+	testing.expect(t, os.write_entire_file(dir + "/skin.zzkeeptex", transmute([]byte)string("x")) == nil)
+	engine.asset_db_init(dir)
+	defer engine.asset_db_shutdown()
+	asset_pipeline.asset_db_refresh()
+	tex_raw, _ := engine.asset_db_get_guid(dir + "/skin.zzkeeptex")
+	texture := engine.PPtr{guid = engine.Asset_GUID(tex_raw)}
+	mat_text := fmt.tprintf(`{{"color": [1, 1, 1, 1], "texture": "%s"}}`, uuid.to_string(uuid.Identifier(texture.guid), context.temp_allocator))
+	testing.expect(t, os.write_entire_file(dir + "/kept.mat", transmute([]byte)mat_text) == nil)
+	asset_pipeline.asset_db_refresh()
+	mat_raw, _ := engine.asset_db_get_guid(dir + "/kept.mat")
+	material := engine.PPtr{guid = engine.Asset_GUID(mat_raw)}
+	engine.material_cache_init()
+	defer engine.material_cache_shutdown()
+	_ = engine.assets_unused_take()
+
+	engine.asset_keep(material)
+	testing.expect(t, engine.asset_count(material.guid) == 1 && engine.asset_count(texture.guid) == 0, "kept, not loaded yet")
+	tc.uc.is_editor = false
+	defer tc.uc.is_editor = true
+	engine.assets_unused_frame()
+	testing.expect(t, engine.asset_count(material.guid) == 1, "the keep's count stays")
+	testing.expectf(t, engine.asset_count(texture.guid) == 1, "the first counted frame loads it, and it counts its texture, got %d", engine.asset_count(texture.guid))
+	_ = engine.assets_unused_take()
 }

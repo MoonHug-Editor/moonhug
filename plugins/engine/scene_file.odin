@@ -1689,15 +1689,18 @@ scene_load :: proc(path: string, additive := false) -> ^Scene {
 	// names. The count is taken before the loaded scenes are unloaded, so an
 	// asset both use never reaches 0. The editor outside Play mode loads each
 	// asset on first use.
-	counted := assets_counted() && !asset_guid_is_empty(scene_guid)
-	if counted do scene_file_load_assets(&sf, scene_guid)
+	key: Asset_GUID
+	if assets_counted() {
+		key = scene_count_key(scene_guid)
+		scene_file_load_assets(&sf, scene_guid, key)
+	}
 	s := _scene_load_additive(&sf, scene_guid) if additive else _scene_load_single(&sf, scene_guid)
 	if s == nil {
-		if counted do asset_release(PPtr{guid = scene_guid})
+		if key != {} do asset_release(PPtr{guid = key})
 		return nil
 	}
 	s.path = strings.clone(path)
-	s.counted = counted
+	s.count_key = key
 	return s
 }
 

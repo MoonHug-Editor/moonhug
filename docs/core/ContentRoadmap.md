@@ -22,7 +22,7 @@ Sizes: S is a day or less, M a few days, L about a week.
 - A level keeps one count of its scene file, and its file counts what it names, the prefabs placed in it included. A prefab spawned by code keeps one count per instance. Destroying the level or the instance gives the count back.
 - Code that wants an asset kept loads it and releases it later: a prefab between respawns, music across levels. A mounted pack loads its content the same way.
 - Only what files name is counted. An asset that code assigns to a component by hand is loaded by that code.
-- An asset is freed at the end of the frame its count reaches 0, so an instance destroyed and made again in one frame reloads nothing.
+- An asset whose count reaches 0 waits the Assets project setting's `unload_delay` (5 seconds by default) before it is freed, so an instance destroyed and made again within it reloads nothing.
 - The files name their references, and each type's load proc follows them. No stored list of references exists beside the files.
 - Unloading runs in game builds and in Play mode. Outside Play mode the editor keeps everything loaded.
 - An asset file unloads as a whole: a model with all its parts, clips, skeleton, materials and images.
