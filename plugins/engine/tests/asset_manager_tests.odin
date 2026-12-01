@@ -239,3 +239,62 @@ test_unused_assets_are_freed_at_the_end_of_the_frame :: proc(t: ^testing.T) {
 	engine.asset_release(rock)
 	engine.assets_unused_frame()
 }
+
+@(private = "file")
+_play_unload :: proc(ref: engine.PPtr) {
+	append(&_freed, ref)
+	engine.asset_cache_removed("test play", ref.guid)
+}
+
+// Play mode counts and frees the way a game does. What was loaded when Play
+// started keeps a count the editor holds for the run, so the run frees none
+// of it and Stop reloads nothing. What the run loaded and dropped is freed
+// during the run. After Stop the editor frees nothing.
+@(test)
+test_play_mode_frees_what_the_run_dropped_and_keeps_what_play_started_with :: proc(t: ^testing.T) {
+	tc := new(TestCtx)
+	defer free(tc)
+	setup(tc, "")
+	context.user_ptr = &tc.uc
+	defer teardown(tc)
+	dir :: "moonhug/tests/fixtures/_asset_play_tmp"
+	defer _remove_tree(dir)
+	defer engine.asset_cache_cleared("test play")
+	os.make_directory(dir)
+	for f in ([]string{"/before.zzplay", "/during.zzplay"}) do testing.expect(t, os.write_entire_file(strings.concatenate({dir, f}, context.temp_allocator), transmute([]byte)string("x")) == nil)
+	engine.asset_db_init(dir)
+	defer engine.asset_db_shutdown()
+	asset_pipeline.asset_db_refresh()
+	b_raw, _ := engine.asset_db_get_guid(dir + "/before.zzplay")
+	d_raw, _ := engine.asset_db_get_guid(dir + "/during.zzplay")
+	before := engine.PPtr{guid = engine.Asset_GUID(b_raw)}
+	during := engine.PPtr{guid = engine.Asset_GUID(d_raw)}
+	_freed = make([dynamic]engine.PPtr, context.temp_allocator)
+	engine.asset_unload_add("zzplay", _play_unload)
+	_ = engine.assets_unused_take()
+
+	testing.expect(t, !engine.assets_counted(), "the editor outside Play mode counts nothing")
+	engine.asset_cache_added("test play", before.guid)
+	engine.assets_exiting_edit_mode()
+	engine.application_set_playing(true)
+	testing.expect(t, engine.assets_counted(), "Play mode counts")
+	testing.expect(t, engine.asset_count(before.guid) == 1, "the editor holds what Play started with")
+
+	// A level of the run uses both and is unloaded.
+	engine.asset_cache_added("test play", during.guid)
+	engine.asset_hold(before)
+	engine.asset_hold(during)
+	engine.asset_release(before)
+	engine.asset_release(during)
+	engine.assets_unused_frame()
+	testing.expectf(t, len(_freed) == 1 && _freed[0] == during, "the run frees what it loaded and dropped, got %v", _freed)
+	_, kept := engine.asset_loaded(before.guid)
+	testing.expect(t, kept, "what Play started with stays")
+
+	engine.application_set_playing(false)
+	engine.assets_entered_edit_mode()
+	testing.expect(t, engine.asset_count(before.guid) == 0, "Stop gives the editor's counts back")
+	engine.assets_unused_frame()
+	_, kept = engine.asset_loaded(before.guid)
+	testing.expect(t, kept && len(_freed) == 1, "and the editor frees nothing")
+}

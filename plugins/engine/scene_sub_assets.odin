@@ -713,11 +713,11 @@ scene_sub_assets_drop :: proc(owner: Asset_GUID) {
 // Drops a scene file that left memory: the asset of each of its records
 // from its type's cache (a material, a noise map), the records, its bytes and
 // its unpacked prefab. A reference with a local id drops that record's
-// asset alone. The editor keeps its scene files, which the prefab code
-// refreshes in place (_prefab_bytes_refresh).
+// asset alone. Outside Play mode the editor keeps its scene files, which the
+// prefab code refreshes in place (_prefab_bytes_refresh).
 @(asset_unload={ext="scene"})
 asset_unload_scene :: proc(ref: PPtr) {
-	if application_is_editor() do return
+	if !assets_counted() do return
 	if ref.local_id != 0 {
 		if type := scene_sub_asset_type(ref); type != "" do asset_unload(ref)
 		return

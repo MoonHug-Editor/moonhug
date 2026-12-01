@@ -18,6 +18,7 @@ package engine
 // - The manager asks the engine for the type of a reference (asset_ref_type):
 //   only the engine knows the sub-assets of scene and model files.
 
+import "base:runtime"
 import "core:encoding/json"
 import "core:encoding/uuid"
 import "core:path/filepath"
@@ -32,14 +33,45 @@ _asset_type_of_install :: proc "contextless" () {
 	assets.asset_type_of_set(asset_ref_type)
 }
 
+// Whether loads are counted and unused assets freed: in a game, and in the
+// editor while a game runs (Play mode). Outside Play mode the editor loads each
+// asset on first use and frees nothing.
+assets_counted :: proc() -> bool {
+	return !application_is_editor() || game_running()
+}
+
+// The assets loaded when Play starts. The editor keeps one count of each
+// while the game runs, so the game frees none of them and Stop reloads
+// nothing.
+@(private = "file")
+_play_holds: [dynamic]Asset_GUID
+
+@(phase={key=ExitingEditMode})
+assets_exiting_edit_mode :: proc() {
+	context.allocator = runtime.default_allocator()
+	for a in assets_loaded() {
+		asset_hold(PPtr{guid = a.guid})
+		append(&_play_holds, a.guid)
+	}
+}
+
+@(phase={key=EnteredEditMode})
+assets_entered_edit_mode :: proc() {
+	for guid in _play_holds do asset_release(PPtr{guid = guid})
+	delete(_play_holds)
+	_play_holds = nil
+	// What the run left at 0 stays loaded: the editor frees nothing.
+	_ = assets_unused_take()
+}
+
 // The asset files whose count reached 0 this frame and stayed there. A game
 // frees each through the unload procs of its type, after any load of its
 // still running ends, and logs what left memory and what stayed, by type.
 // An asset under a `resources` folder stays: code loads those by path. A
 // type with no unload proc stays too. frame_tick calls it after the frame's
-// destroys. The editor frees nothing.
+// destroys. The editor frees nothing outside Play mode.
 assets_unused_frame :: proc() {
-	if application_is_editor() {
+	if !assets_counted() {
 		_ = assets_unused_take()
 		return
 	}

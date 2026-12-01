@@ -560,9 +560,9 @@ scene_instantiate_guid :: proc(guid: Asset_GUID, parent: Transform_Handle) -> (i
     // its own, the instance awakes once at the end.
     awake_batch_begin()
     defer awake_batch_end(instance)
-    // In a game the instance keeps one count of the prefab, which loads it,
-    // until its root is destroyed.
-    defer if !application_is_editor() do _spawn_count(guid, instance)
+    // In a game, Play mode included, the instance keeps one count of the
+    // prefab, which loads it, until its root is destroyed.
+    defer if assets_counted() do _spawn_count(guid, instance)
 
     if cached, has := scene_lib_unpacked_cache[guid]; has {
         return scene_paste_subtree(cached, parent)

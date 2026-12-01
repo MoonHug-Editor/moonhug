@@ -179,7 +179,7 @@ Every asset file has a count, the number of users that keep it loaded (`asset_co
 - A file whose count reaches 0 gives back the counts of the files it names, and forgets them. Its next load records them again.
 - A level keeps one count of its scene file, taken when its load starts and given back when the scene is destroyed. Its file counts the assets it names and the prefabs placed in it, and each prefab counts its own assets. So a prefab placed in a level stays loaded with the level.
 - A prefab a game spawns (`scene_instantiate_guid`) keeps one count of the prefab per instance, given back when the instance's root is destroyed. The last instance destroyed brings the prefab to 0, and what only the prefab names follows.
-- The editor counts no scene and no spawn: it loads each asset on first use.
+- The editor outside Play mode counts no scene and no spawn: it loads each asset on first use. Play mode counts like a game.
 - Game code that keeps an asset loaded, or puts an asset into a component by hand, counts it itself: [Loading Assets](LoadingAssets.md).
 
 At the end of each frame a game frees the files whose count reached 0, through the unload procs of their type: [Loading Assets](LoadingAssets.md), "When an asset is freed".

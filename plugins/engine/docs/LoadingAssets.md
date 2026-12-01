@@ -70,4 +70,6 @@ What stays loaded:
 - Assets under a folder named `resources`, which code loads by path.
 - The defaults plugins use by guid from code: the primitive meshes, the default material and pipeline, the default font, the UI white texture. Each plugin keeps one count of its own.
 - Types with no unload proc: the render pipeline and the data assets read at startup.
-- Everything in the editor, Play mode included.
+- Everything in the editor outside Play mode.
+
+Play mode counts and frees the way a game does. When Play starts, the editor keeps one count of every asset loaded at that moment, until Stop: the run frees none of them, so Stop reloads nothing, and the run frees what it loaded and dropped. The editor keeps its mixers in Play mode too, so saving a mixer while the game runs does not cut its sound.
