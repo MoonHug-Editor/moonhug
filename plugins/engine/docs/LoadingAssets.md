@@ -92,7 +92,8 @@ A file whose count reaches 0 waits, then a game frees it through the unload proc
 What stays loaded:
 
 - Assets under a folder named `resources`, which code loads by path.
-- The defaults plugins use by guid from code: the primitive meshes, the default material and pipeline, the default font, the UI white texture. Each plugin keeps them with `asset_keep`, which counts them for the whole run and loads them on the first counted frame, so the files they name are counted too: the default material keeps its shader.
+- The defaults plugins use by guid from game code: the default pipeline and render layers, the default font and its material, the UI white texture. Each plugin keeps them with `asset_keep`, which counts them for the whole run and loads them on the first counted frame, so the files they name are counted too: the font's material keeps its shader.
+- A default only an editor menu uses, such as the primitive meshes, is not kept: a scene that uses one names it.
 - Types with no unload proc: the render pipeline and the data assets read at startup.
 - Everything in the editor outside Play mode.
 

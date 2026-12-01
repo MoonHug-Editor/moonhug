@@ -165,9 +165,8 @@ loading_sample_frees_what_leaves_and_comes_back_to_the_same_memory :: proc(t: ^t
 	b := _table(r)
 	testing.expectf(t, b.sample["LevelB.mat"] == 1 && "LevelA.mat" not_in b.sample && "level_a.png" not_in b.sample, "level A's own assets leave with it, got %v", b.sample)
 
-	// Back and forth: each level comes back to the same memory. The first
-	// round loads what stays loaded for good (the primitive meshes the
-	// essentials plugin keeps), so the rounds after it compare with it.
+	// Back and forth: each level comes back to the same memory as in the
+	// first round.
 	first_a, first_b: _Table
 	for round in 0 ..< 3 {
 		key(r, "Space")

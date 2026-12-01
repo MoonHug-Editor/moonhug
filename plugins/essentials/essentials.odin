@@ -45,12 +45,13 @@ essentials_default_layers :: proc() {
 	engine.render_layers_default = engine.Asset_GUID(render)
 }
 
-// The essentials are used by guid from code (new primitives, a renderer with
-// no material, the default pipeline): they are kept for the whole run, with
-// the files they name, so no scene unload frees them.
+// The default pipeline and layers are used by guid from the engine, which no
+// scene names: they are kept for the whole run, with the files they name, so
+// no scene unload frees them. The primitives and the default material are
+// used by guid only from editor menus: a scene that uses one names it.
 @(phase={key=EngineInit, order=-1})
 essentials_keep_loaded :: proc() {
-	for text in ([]string{CUBE_MESH_GUID, SPHERE_MESH_GUID, CAPSULE_MESH_GUID, DEFAULT_MATERIAL_GUID, PBR_SHADER_GUID, DEFAULT_PIPELINE_GUID, DEFAULT_RENDER_LAYERS_GUID}) {
+	for text in ([]string{DEFAULT_PIPELINE_GUID, DEFAULT_RENDER_LAYERS_GUID}) {
 		if id, err := uuid.read(text); err == nil do engine.asset_keep(engine.PPtr{guid = engine.Asset_GUID(id)})
 	}
 }
