@@ -84,6 +84,12 @@ test_lazy_override_is_saved_lazy :: proc(t: ^testing.T) {
 	// A real asset file: the scene's load lists only what the asset database knows.
 	skin_path := strings.concatenate({fx.dir, "/skin.mat"}, context.temp_allocator)
 	if !testing.expect(t, os.write_entire_file(skin_path, transmute([]byte)string(`{"color": [1, 0, 0, 1]}`)) == nil) do return
+	// Before the fixture's own cleanup, which removes only its files and
+	// then the folder.
+	defer {
+		os.remove(skin_path)
+		os.remove(strings.concatenate({skin_path, ".meta"}, context.temp_allocator))
+	}
 	asset_pipeline.asset_db_refresh()
 	skin_raw, skin_known := engine.asset_db_get_guid(skin_path)
 	if !testing.expect(t, skin_known, "the skin is in the asset database") do return
