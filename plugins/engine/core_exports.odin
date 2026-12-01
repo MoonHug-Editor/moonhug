@@ -255,6 +255,15 @@ asset_db_sub_assets               :: assets.asset_db_sub_assets
 asset_db_index_typed_asset        :: assets.asset_db_index_typed_asset
 asset_db_reindex                  :: assets.asset_db_reindex
 asset_on_changed_add              :: assets.asset_on_changed_add
+asset_cache_added                 :: assets.asset_cache_added
+asset_cache_removed               :: assets.asset_cache_removed
+asset_cache_cleared               :: assets.asset_cache_cleared
+asset_loaded                      :: assets.asset_loaded
+assets_loaded                     :: assets.assets_loaded
+assets_loaded_count               :: assets.assets_loaded_count
+Loaded_Asset                      :: assets.Loaded_Asset
+asset_reference_note              :: assets.asset_reference_note
+asset_references                  :: assets.asset_references
 Asset_Change                      :: assets.Asset_Change
 Asset_Hook                        :: assets.Asset_Hook
 asset_db_set_refresh_proc         :: assets.asset_db_set_refresh_proc

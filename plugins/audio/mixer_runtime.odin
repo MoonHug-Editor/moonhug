@@ -229,6 +229,7 @@ _mixer_find :: proc(guid: engine.Asset_GUID, create: bool) -> ^_Mixer {
 	_lock()
 	defer _unlock()
 	append(&_mixers, mx)
+	engine.asset_cache_added("audio mixer", guid)
 	return mx
 }
 
@@ -237,6 +238,7 @@ _mixer_drop :: proc(mx: ^_Mixer) {
 	context.allocator = runtime.default_allocator()
 	_lock()
 	defer _unlock()
+	engine.asset_cache_removed("audio mixer", mx.guid)
 	for n in mx.nodes do _node_free(n)
 	delete(mx.nodes)
 	for x, i in _mixers do if x == mx {

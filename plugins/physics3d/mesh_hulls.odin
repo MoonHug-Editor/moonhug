@@ -59,6 +59,7 @@ mesh_hulls :: proc(guid: engine.Asset_GUID, set: engine.Local_ID) -> ([][][3]f32
 	if mesh_hulls_pending != nil && mesh_hulls_pending(guid, set) {
 		if _, hulls, ok := mesh_hulls_read(path, context.allocator); ok {
 			_hull_sets[strings.clone(path)] = hulls
+			_hull_set_added(guid, set, hulls)
 			return hulls, .Ready
 		}
 		return nil, .Pending
@@ -69,6 +70,7 @@ mesh_hulls :: proc(guid: engine.Asset_GUID, set: engine.Local_ID) -> ([][][3]f32
 	if !data_ok do return nil, .Missing
 	if _, hulls, ok := mesh_hulls_decode(data, context.allocator); ok {
 		_hull_sets[strings.clone(path)] = hulls
+		_hull_set_added(guid, set, hulls)
 		return hulls, .Ready
 	}
 	engine.artifact_fail(guid, set, "the file does not decode as convex hulls")
@@ -122,6 +124,15 @@ asset_on_changed_hull_sets :: proc(guid: engine.Asset_GUID, path: string, change
 		mesh_hulls_free(hulls)
 	}
 	clear(&_hull_sets)
+	engine.asset_cache_cleared("hull set")
+}
+
+// A set in the cache, in the asset manager's table under its model.
+@(private = "file")
+_hull_set_added :: proc(guid: engine.Asset_GUID, set: engine.Local_ID, hulls: [][][3]f32) {
+	bytes := 0
+	for h in hulls do bytes += len(h) * size_of([3]f32)
+	engine.asset_cache_added("hull set", guid, bytes, part = i64(set))
 }
 
 // Layout, little endian: magic, version, the source hash (two u32, low

@@ -450,6 +450,7 @@ material_cache_shutdown :: proc() {
 	}
 	delete(material_cache)
 	material_cache = nil
+	asset_cache_cleared("material")
 	_material_cache_ready = false
 }
 
@@ -474,6 +475,7 @@ material_load :: proc(guid: Asset_GUID) -> (^Material, bool) {
 	mat, parse_ok := _material_parse(data)
 	if !parse_ok do return nil, false
 	material_cache[guid] = mat
+	asset_cache_added("material", guid)
 	return &material_cache[guid], true
 }
 
@@ -483,6 +485,7 @@ material_unload :: proc(guid: Asset_GUID) {
 		material_cache_version += 1
 		type_cleanup_Material(mat)
 		delete_key(&material_cache, guid)
+		asset_cache_removed("material", guid)
 	}
 }
 
@@ -499,6 +502,7 @@ material_preview :: proc(guid: Asset_GUID, mat: Material) {
 		type_cleanup_Material(existing)
 	}
 	material_cache[guid] = _material_clone(mat)
+	asset_cache_added("material", guid)
 	material_cache_version += 1
 }
 

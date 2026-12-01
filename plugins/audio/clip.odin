@@ -124,7 +124,12 @@ _clip_store :: proc(guid: engine.Asset_GUID, audio: ^mix.Audio, streamed: bool) 
 		sample_rate = i32(spec.freq),
 		streamed    = streamed,
 	}
-	return &clip_cache[guid], true
+	// A decoded clip is kept as 32-bit float samples. A streamed one reads
+	// its file while it plays.
+	clip := &clip_cache[guid]
+	bytes := 0 if streamed else int(clip.frames) * int(clip.channels) * size_of(f32)
+	engine.asset_cache_added("audio clip", guid, bytes)
+	return clip, true
 }
 
 // A reimported artifact evicts its clip so the next play loads the new
@@ -156,6 +161,7 @@ clip_unload :: proc(guid: engine.Asset_GUID) {
 	if clip, ok := &clip_cache[guid]; ok {
 		mix.DestroyAudio(clip.audio)
 		delete_key(&clip_cache, guid)
+		engine.asset_cache_removed("audio clip", guid)
 	}
 }
 
@@ -165,6 +171,7 @@ clip_cache_shutdown :: proc() {
 	}
 	delete(clip_cache)
 	clip_cache = nil
+	engine.asset_cache_cleared("audio clip")
 }
 
 // A scene load decodes the clips the scene references, on worker threads

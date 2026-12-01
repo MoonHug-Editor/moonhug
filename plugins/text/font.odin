@@ -320,6 +320,7 @@ _font_add_glyph :: proc(guid: engine.Asset_GUID, f: ^Font, r: rune) -> (Font_Gly
 				rgba[i * 4 + 2] = 255
 			}
 			engine.texture_cache[f.dyn_texture] = engine.Texture2D{guid = f.dyn_texture, width = DYN_PAGE_DIM, height = DYN_PAGE_DIM, pixels_per_unit = engine.PIXELS_PER_UNIT, gfx = gfx.texture_create(rgba, DYN_PAGE_DIM, DYN_PAGE_DIM)}
+			engine.asset_cache_added("font atlas", guid, gfx.texture_bytes(engine.texture_cache[f.dyn_texture].gfx), part = _DYN_ATLAS_PART)
 		}
 	}
 
@@ -382,8 +383,14 @@ _font_upload :: proc(guid: engine.Asset_GUID, f: ^Font) {
 		delete_key(&engine.texture_cache, tex_guid)
 	}
 	engine.texture_cache[tex_guid] = engine.Texture2D{guid = tex_guid, width = w, height = h, pixels_per_unit = engine.PIXELS_PER_UNIT, gfx = gfx.texture_create(rgba, w, h)}
+	engine.asset_cache_added("font atlas", guid, gfx.texture_bytes(engine.texture_cache[tex_guid].gfx))
 	f.texture = tex_guid
 }
+
+// The font's atlas textures are entries of the font's row in the asset
+// manager's table: the baked atlas is part 0, the dynamic page this part.
+@(private = "file")
+_DYN_ATLAS_PART :: 1
 
 // Puts a parsed font in the cache under `guid` (tests, tooling). Takes
 // ownership of the font. Its bytes and tables must be on the default
@@ -391,8 +398,12 @@ _font_upload :: proc(guid: engine.Asset_GUID, f: ^Font) {
 font_cache_insert :: proc(guid: engine.Asset_GUID, f: Font) {
 	context.allocator = runtime.default_allocator()
 	if _fonts == nil do _fonts = make(map[engine.Asset_GUID]Font)
-	if old, had := &_fonts[guid]; had do font_destroy(old)
+	if old, had := &_fonts[guid]; had {
+		font_destroy(old)
+		engine.asset_cache_removed("font atlas", guid, part = _DYN_ATLAS_PART)
+	}
 	_fonts[guid] = f
+	engine.asset_cache_added("font", guid, len(f.data))
 	layout_epoch_bump()
 	if f.header.glyph_count > 0 do _font_upload(guid, &_fonts[guid])
 }
@@ -473,6 +484,9 @@ font_unload :: proc(guid: engine.Asset_GUID) {
 	if f, ok := &_fonts[guid]; ok {
 		font_destroy(f)
 		delete_key(&_fonts, guid)
+		engine.asset_cache_removed("font", guid)
+		engine.asset_cache_removed("font atlas", guid)
+		engine.asset_cache_removed("font atlas", guid, part = _DYN_ATLAS_PART)
 		layout_epoch_bump()
 	}
 }

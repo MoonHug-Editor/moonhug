@@ -246,6 +246,7 @@ animation_clip_cache_shutdown :: proc() {
 	}
 	delete(animation_clip_cache)
 	animation_clip_cache = nil
+	engine.asset_cache_cleared("animation clip")
 	delete(_animation_clip_owned)
 	_animation_clip_owned = nil
 	_animation_clip_cache_ready = false
@@ -290,6 +291,7 @@ animation_clip_load :: proc(ref: engine.PPtr) -> (^AnimationClip, bool) {
 	if !engine.artifact_load(ref.guid, ref.local_id, "clip", &clip, _clip_parse) do return nil, false
 	animation_clip_cache[ref] = clip
 	_animation_clip_owned[ref] = true
+	engine.asset_cache_added("animation clip", ref.guid, part = i64(ref.local_id))
 	return &animation_clip_cache[ref], true
 }
 
@@ -342,6 +344,7 @@ _clip_job_finish :: proc(job: ^engine.Asset_Job) {
 	}
 	animation_clip_cache[ref] = clip
 	_animation_clip_owned[ref] = true
+	engine.asset_cache_added("animation clip", ref.guid, part = i64(ref.local_id))
 }
 
 // Counts animation_clip_unload calls. Whoever keeps something that points
@@ -356,6 +359,7 @@ animation_clip_unload :: proc(ref: engine.PPtr) {
 	if clip, ok := &animation_clip_cache[ref]; ok {
 		_animation_clip_entry_free(ref, clip)
 		delete_key(&animation_clip_cache, ref)
+		engine.asset_cache_removed("animation clip", ref.guid, part = i64(ref.local_id))
 	}
 }
 
@@ -409,6 +413,7 @@ animation_clip_preview :: proc(ref: engine.PPtr, clip: AnimationClip) {
 	}
 	animation_clip_cache[ref] = cp
 	_animation_clip_owned[ref] = true
+	engine.asset_cache_added("animation clip", ref.guid, part = i64(ref.local_id))
 }
 
 // A changed, removed or reimported clip drops its cached copy, so the next

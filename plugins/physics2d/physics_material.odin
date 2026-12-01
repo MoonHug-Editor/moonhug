@@ -58,6 +58,7 @@ material_of :: proc(guid: engine.Asset_GUID) -> PhysicsMaterial2D {
 	m, ok := engine.asset_load_as(guid, PhysicsMaterial2D)
 	if !ok do m = _default_material()
 	_materials.cache[guid] = m
+	engine.asset_cache_added("physics material 2d", guid)
 	return m
 }
 
@@ -68,6 +69,7 @@ material_preview :: proc(guid: engine.Asset_GUID, m: PhysicsMaterial2D) {
 	if _materials.cache == nil do _materials.cache = make(map[engine.Asset_GUID]PhysicsMaterial2D)
 	if prev, had := _materials.cache[guid]; had && prev == m do return
 	_materials.cache[guid] = m
+	engine.asset_cache_added("physics material 2d", guid)
 	_materials.dirty = true
 }
 
@@ -93,6 +95,7 @@ _materials: struct {
 asset_on_changed_physics_material :: proc(guid: engine.Asset_GUID, path: string, change: engine.Asset_Change) {
 	if guid in _materials.cache {
 		delete_key(&_materials.cache, guid)
+		engine.asset_cache_removed("physics material 2d", guid)
 		_materials.dirty = true
 	}
 }

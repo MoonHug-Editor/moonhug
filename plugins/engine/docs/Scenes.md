@@ -156,16 +156,21 @@ What is not loaded ahead:
 
 An asset type joins the preload with `@(asset_preload={ext="mp3,wav,ogg"})` on a proc named `asset_preload_<name>` that takes the `PPtr` and starts the asset's load (`plugins/engine/asset_preload.odin`). Several procs can name one extension: a model file holds mesh parts and clips, the engine's proc loads a part id and the animation plugin's proc loads a clip id.
 
-### Holds and references
+### Loaded assets
 
-An asset is in use while a live component references it, an asset in use references it, a scene still loading asked for it, or code holds it (`plugins/engine/asset_holders.odin`):
+The asset manager (`moonhug/libs/assets/asset_manager.odin`) keeps a table of the loaded asset files:
 
-- A scene still loading holds what its load asked for until its objects exist: the scene's own file, the files of its nested prefabs, every asset the scene names, and every asset those ask for. An asset it shares with the scene it replaces stays in use the whole time.
-- A loaded scene holds nothing. Its live components keep its assets in use.
-- `asset_holder_count(guid)` is the number of holders of an asset. A scene that `scene_load` loads in the editor has no holder, since nothing is preloaded there.
-- A preload proc that calls `asset_preload` on the assets its file names (a material on its textures) records a reference from its asset to each of them. `asset_references(guid)` lists the files an asset references.
+- One row per asset file: its type, its size in bytes and its cache entries. A model with two mesh parts, a skeleton and three clips is one row of six entries. A material or an image inside a model or a scene file is an entry of that file's row.
+- Each cache reports to it: `asset_cache_added(cache, key, bytes)` where it stores an asset, `asset_cache_removed(cache, key)` where it drops one, `asset_cache_cleared(cache)` in its shutdown. Two caches can hold one key, and `part` tells apart the entries one cache keeps under one key.
+- The sizes are estimates: GPU memory for textures, meshes and font atlases, the samples of a decoded audio clip, the bytes of a scene file kept in memory. A cache that does not know reports 0.
+- `asset_loaded(guid)`, `assets_loaded()` and `assets_loaded_count(type)` read the table.
+- The data assets read once at startup (render layers, groups, input actions, the render pipeline) are not in the table.
 
-Nothing is freed from this yet. The steps that free assets no one uses are in the [Content Roadmap](../../../docs/core/ContentRoadmap.md).
+A preload proc that calls `asset_preload` on the assets its file names (a material on its textures) records a reference from its asset to each of them. `asset_references(guid)` lists them, and a row carries them too. A changed file forgets its references, and its next load records them again.
+
+A scene still loading holds what its load asked for until its objects exist (`plugins/engine/asset_holders.odin`): the scene's own file, the files of its nested prefabs, every asset the scene names, and every asset those ask for. `asset_holder_count(guid)` is the number of holders of an asset.
+
+Nothing is freed from this yet. Counting each asset's users and freeing it at 0 are the next steps of the [Content Roadmap](../../../docs/core/ContentRoadmap.md).
 
 ### Asset jobs
 

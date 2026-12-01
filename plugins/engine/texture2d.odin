@@ -64,6 +64,7 @@ texture_cache_shutdown :: proc() {
         gfx.texture_destroy(tex.gfx)
     }
     delete(texture_cache)
+    asset_cache_cleared("texture")
     for _, m in _alpha_maps do delete(m.alpha, runtime.default_allocator())
     delete(_alpha_maps)
     _alpha_maps = nil
@@ -235,6 +236,7 @@ _texture_store :: proc(guid: Asset_GUID, artifact: string, d: ^_Texture_Decoded)
         border = border,
         gfx    = g,
     }
+    asset_cache_added("texture", guid, gfx.texture_bytes(g))
     return &texture_cache[guid], true
 }
 
@@ -255,6 +257,7 @@ _texture_load_noise :: proc(key: Asset_GUID) -> (^Texture2D, bool) {
         pixels_per_unit = PIXELS_PER_UNIT,
         gfx    = g,
     }
+    asset_cache_added("texture", key, gfx.texture_bytes(g))
     // A canvas that asked for it before it was there draws it now.
     canvas_content_changed()
     return &texture_cache[key], true
@@ -322,6 +325,7 @@ texture_unload :: proc(guid: Asset_GUID) {
         _texture_sprites_free(tex)
         gfx.texture_destroy(tex.gfx)
         delete_key(&texture_cache, guid)
+        asset_cache_removed("texture", guid)
     }
 }
 

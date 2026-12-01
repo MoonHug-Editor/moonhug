@@ -116,6 +116,7 @@ mesh_cache_shutdown :: proc() {
     for _, &mesh in mesh_cache do _mesh_free(&mesh)
     delete(mesh_cache)
     mesh_cache = nil
+    asset_cache_cleared("mesh")
     delete(_mesh_failed)
     _mesh_failed = nil
     for _, &g in _mesh_geometry do _mesh_geometry_free(&g)
@@ -510,6 +511,8 @@ _mesh_build :: proc(key: Mesh_Key, blob: []byte, header: Mesh_Artifact_Header, v
         for n, i in split do m.joint_names[i] = strings.clone(n)
     }
     mesh_cache[key] = m
+    skin_bytes := int(m.skin_gpu.vertex_count) * (size_of(gfx.Vertex) + size_of(gfx.Skin_Vertex))
+    asset_cache_added("mesh", guid, gfx.mesh_bytes(gpu) + skin_bytes, part = i64(key.part))
     return &mesh_cache[key], !m.empty
 }
 
@@ -619,6 +622,7 @@ mesh_unload :: proc(guid: Asset_GUID) {
     for key in keys {
         _mesh_free(&mesh_cache[key])
         delete_key(&mesh_cache, key)
+        asset_cache_removed("mesh", guid, part = i64(key.part))
     }
 
     failed := make([dynamic]Mesh_Key, context.temp_allocator)

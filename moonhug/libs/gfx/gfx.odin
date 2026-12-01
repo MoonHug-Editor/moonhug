@@ -712,3 +712,22 @@ mesh_destroy :: proc(mesh: ^Mesh) {
 	if mesh.ibuf != nil do sdl.ReleaseGPUBuffer(_gfx.device, mesh.ibuf)
 	mesh^ = {}
 }
+
+// The GPU memory a texture takes: every mip level, at the bytes per pixel of
+// its format.
+texture_bytes :: proc(tex: ^Texture) -> int {
+	if tex == nil do return 0
+	bpp := 8 if tex.format == .R16G16B16A16_FLOAT else 4
+	total := 0
+	w, h := int(tex.width), int(tex.height)
+	for _ in 0 ..< max(tex.mips, 1) {
+		total += w * h * bpp
+		w, h = max(w / 2, 1), max(h / 2, 1)
+	}
+	return total
+}
+
+// The GPU memory a mesh's vertex and index buffers take.
+mesh_bytes :: proc(m: Mesh) -> int {
+	return int(m.vertex_count) * size_of(Vertex) + int(m.index_count) * size_of(u32)
+}

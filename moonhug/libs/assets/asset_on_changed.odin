@@ -66,6 +66,7 @@ asset_on_changed_add :: proc(ext: string, hook: Asset_Hook, order := 0) {
 
 // Tells every hook registered for the asset's extension that it changed.
 asset_changed :: proc(guid: core.Asset_GUID, path: string, change: Asset_Change) {
+	_asset_references_forget(guid)
 	ext := filepath.ext(path)
 	for h in _asset_hooks {
 		if h.ext != "" && h.ext != ext do continue

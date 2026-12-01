@@ -1,0 +1,115 @@
+package engine_tests
+
+// The asset manager's table of loaded assets (moonhug:libs/assets,
+// asset_manager.odin): one row per asset file, one entry per cache entry.
+
+import "core:encoding/uuid"
+import "core:os"
+import "core:testing"
+import asset_pipeline "moonhug:editor/assets"
+import "moonhug:packages/engine"
+import assets "moonhug:libs/assets"
+
+@(private = "file")
+_guid :: proc(text: string) -> engine.Asset_GUID {
+	id, _ := uuid.read(text)
+	return engine.Asset_GUID(id)
+}
+
+// Entries of one file make one row: parts of one cache, other caches, and
+// sub-asset keys. Bytes add up, a second add replaces, a remove of an
+// unknown entry does nothing.
+@(test)
+test_asset_manager_table_rows_are_files :: proc(t: ^testing.T) {
+	model := _guid("5a5a5a5a-0000-4000-8000-000000000001")
+	other := _guid("5a5a5a5a-0000-4000-8000-000000000002")
+	defer engine.asset_cache_cleared("test mesh")
+	defer engine.asset_cache_cleared("test texture")
+	defer engine.asset_cache_cleared("test other")
+
+	engine.asset_cache_added("test mesh", model, 100, part = 0)
+	engine.asset_cache_added("test mesh", model, 50, part = 1)
+	image := engine.asset_key(engine.PPtr{guid = model, local_id = 7})
+	engine.asset_cache_added("test texture", image, 1000)
+	engine.asset_cache_added("test other", other, 5)
+
+	row, ok := engine.asset_loaded(model)
+	testing.expect(t, ok, "the model is loaded")
+	testing.expectf(t, row.entries == 3 && row.bytes == 1150, "a model's parts and its image are one row, got %d entries, %d bytes", row.entries, row.bytes)
+	_, image_row := engine.asset_loaded(image)
+	testing.expect(t, !image_row, "a sub-asset key has no row of its own")
+
+	engine.asset_cache_added("test mesh", model, 70, part = 1)
+	row, _ = engine.asset_loaded(model)
+	testing.expectf(t, row.entries == 3 && row.bytes == 1170, "a second add replaces the entry's bytes, got %d entries, %d bytes", row.entries, row.bytes)
+
+	engine.asset_cache_removed("test mesh", model, part = 9)
+	engine.asset_cache_removed("test missing", model)
+	row, _ = engine.asset_loaded(model)
+	testing.expect(t, row.entries == 3, "removing an unknown entry does nothing")
+
+	engine.asset_cache_removed("test texture", image)
+	row, _ = engine.asset_loaded(model)
+	testing.expectf(t, row.entries == 2 && row.bytes == 170, "the image leaves the model's row, got %d entries, %d bytes", row.entries, row.bytes)
+
+	engine.asset_cache_cleared("test mesh")
+	_, ok = engine.asset_loaded(model)
+	testing.expect(t, !ok, "a file with no entry left has no row")
+	_, ok = engine.asset_loaded(other)
+	testing.expect(t, ok, "clearing one cache leaves the others")
+}
+
+// The caches report to the table: a material file loads into its row and
+// leaves with its unload, a scene file's bytes are in the scene file cache.
+@(test)
+test_asset_manager_caches_report_loads_and_unloads :: proc(t: ^testing.T) {
+	dir :: "moonhug/tests/fixtures/_asset_manager_tmp"
+	defer _remove_tree(dir)
+	os.make_directory(dir)
+	text :: `{"color": [1, 0, 0, 1]}`
+	if !testing.expect(t, os.write_entire_file(dir + "/stone.mat", transmute([]byte)string(text)) == nil) do return
+	engine.asset_db_init(dir)
+	defer engine.asset_db_shutdown()
+	asset_pipeline.asset_db_refresh()
+	raw, known := engine.asset_db_get_guid(dir + "/stone.mat")
+	if !testing.expect(t, known, "stone.mat is in the asset db") do return
+	stone := engine.Asset_GUID(raw)
+
+	engine.material_cache_init()
+	defer engine.material_cache_shutdown()
+	_, mok := engine.material_load(stone)
+	if !testing.expect(t, mok, "the material loads") do return
+	row, ok := engine.asset_loaded(stone)
+	testing.expectf(t, ok && row.type == "mat" && row.entries == 1, "the material is a loaded mat file, got %v", row)
+	found := false
+	for a in engine.assets_loaded() do if a.guid == stone do found = true
+	testing.expect(t, found, "the list has it")
+	testing.expect(t, engine.assets_loaded_count("mat") >= 1)
+
+	engine.material_unload(stone)
+	_, ok = engine.asset_loaded(stone)
+	testing.expect(t, !ok, "the unload takes it out")
+
+	engine.material_load(stone)
+	engine.material_cache_shutdown()
+	_, ok = engine.asset_loaded(stone)
+	testing.expect(t, !ok, "the cache's shutdown takes it out")
+	engine.material_cache_init()
+}
+
+// A reference recorded for a file is in its row, and leaves when the file
+// changes: its next load records again.
+@(test)
+test_asset_manager_references_are_forgotten_on_change :: proc(t: ^testing.T) {
+	from := _guid("5a5a5a5a-0000-4000-8000-000000000003")
+	to := _guid("5a5a5a5a-0000-4000-8000-000000000004")
+	defer engine.asset_cache_cleared("test refs")
+	engine.asset_reference_note(from, to)
+	engine.asset_reference_note(from, to)
+	engine.asset_reference_note(from, from)
+	engine.asset_cache_added("test refs", from)
+	row, _ := engine.asset_loaded(from)
+	testing.expectf(t, len(row.references) == 1 && row.references[0] == to, "the row lists the reference once, got %v", row.references)
+	assets.asset_changed(from, "x.mat", .Modified)
+	testing.expect(t, len(engine.asset_references(from)) == 0, "a changed file forgets its references")
+}

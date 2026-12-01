@@ -136,6 +136,7 @@ skeleton_asset :: proc(ref: PPtr) -> ^Skeleton_Data {
 	}
 	// A failed read is kept too, so it is not tried again every frame.
 	_skeleton_assets[ref] = d
+	if d != nil do asset_cache_added("skeleton", ref.guid, part = i64(ref.local_id))
 	return d
 }
 
@@ -150,6 +151,7 @@ skeleton_assets_unload :: proc(guid: Asset_GUID = {}) {
 			free(d)
 		}
 		delete_key(&_skeleton_assets, ref)
+		asset_cache_removed("skeleton", ref.guid, part = i64(ref.local_id))
 	}
 	if guid == {} {
 		delete(_skeleton_assets)

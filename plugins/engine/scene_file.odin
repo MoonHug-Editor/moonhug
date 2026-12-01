@@ -1556,6 +1556,7 @@ _prefab_bytes_refresh :: proc(guid: Asset_GUID, data: []byte) {
 	fresh := make([]byte, len(data))
 	copy(fresh, data)
 	scene_lib[guid] = fresh
+	asset_cache_added("scene file", guid, len(fresh))
 	scene_lib_unpacked_invalidate(guid)
 }
 

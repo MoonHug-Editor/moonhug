@@ -27,10 +27,8 @@ package engine
 // - A scene that a component field names does not load with the scene, so it
 //   is not in the set.
 //
-// A reference is an asset file that another asset's file names: an
-// asset_preload call made inside another asset's preload proc records one.
-// asset_references(guid) lists them, so an asset in use keeps the assets it
-// references in use (a material keeps its textures).
+// An asset_preload call made inside another asset's preload proc records a
+// reference in the asset manager (moonhug:libs/assets, asset_manager.odin).
 //
 // - Nothing is freed here.
 // - Main thread only, like asset_preload.
@@ -135,40 +133,7 @@ asset_holder_size :: proc(h: Asset_Holder) -> int {
 	return len(hd.assets) if ok else 0
 }
 
-// The asset files each asset's load asked for, by the asking file.
-@(private = "file")
-_references: map[Asset_GUID][dynamic]Asset_GUID
-
-// Records that the file `from` names the file `to`. asset_preload calls it
-// with the asset whose preload proc runs. Nothing happens for an empty
-// `from`, for `from == to` (a model asking for its own sub-asset), and for a
-// pair already recorded.
-asset_reference_note :: proc(from, to: Asset_GUID) {
-	if asset_guid_is_empty(from) || asset_guid_is_empty(to) || from == to do return
-	context.allocator = runtime.default_allocator()
-	_, refs, _, _ := map_entry(&_references, from)
-	for g in refs do if g == to do return
-	append(refs, to)
-}
-
-// The asset files the load of `guid` asked for. Valid until the next note.
-asset_references :: proc(guid: Asset_GUID) -> []Asset_GUID {
-	refs, ok := _references[guid]
-	return refs[:] if ok else nil
-}
-
-// An edited asset can name other assets: its references are recorded again
-// on its next load.
-@(asset_on_changed)
-asset_on_changed_asset_references :: proc(guid: Asset_GUID, path: string, change: Asset_Change) {
-	if refs, ok := _references[guid]; ok {
-		delete(refs)
-		delete_key(&_references, guid)
-	}
-}
-
-// Drops every holder and every reference. A load released after this
-// releases nothing.
+// Drops every holder. A load released after this releases nothing.
 @(phase={key=EngineShutdown, order=20})
 engine_shutdown_asset_holds :: proc() {
 	for _, hd in _holders {
@@ -180,7 +145,4 @@ engine_shutdown_asset_holds :: proc() {
 	_holders = nil
 	_held = nil
 	_recording = 0
-	for _, refs in _references do delete(refs)
-	delete(_references)
-	_references = nil
 }

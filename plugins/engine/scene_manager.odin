@@ -497,12 +497,14 @@ scene_lib_shutdown :: proc() {
 	}
 	delete(scene_lib)
 	scene_lib = make(map[Asset_GUID][]byte)
+	asset_cache_cleared("scene file")
 
 	for _, data in scene_lib_unpacked_cache {
 		delete(data)
 	}
 	delete(scene_lib_unpacked_cache)
 	scene_lib_unpacked_cache = make(map[Asset_GUID][]byte)
+	asset_cache_cleared("unpacked prefab")
 }
 
 // Drops the cached unpacked snapshot for `guid`. Call when the prefab source
@@ -514,6 +516,7 @@ scene_lib_unpacked_invalidate :: proc(guid: Asset_GUID) {
 	if data, ok := scene_lib_unpacked_cache[guid]; ok {
 		delete(data)
 		delete_key(&scene_lib_unpacked_cache, guid)
+		asset_cache_removed("unpacked prefab", guid)
 	}
 }
 
@@ -530,6 +533,7 @@ scene_lib_register :: proc(guid: Asset_GUID) -> bool {
 	data, err := os.read_entire_file(path, context.allocator)
 	if err != nil do return false
 	scene_lib[guid] = data
+	asset_cache_added("scene file", guid, len(data))
 	return true
 }
 
@@ -562,6 +566,7 @@ scene_instantiate_guid :: proc(guid: Asset_GUID, parent: Transform_Handle) -> (i
         delete(bytes)
         context.allocator = runtime.default_allocator()
         scene_lib_unpacked_cache[guid] = owned
+        asset_cache_added("unpacked prefab", guid, len(owned))
     }
     return host_tH
 }

@@ -58,6 +58,7 @@ shader_cache_shutdown :: proc() {
 	}
 	delete(shader_cache)
 	shader_cache = nil
+	asset_cache_cleared("shader")
 	delete(_shader_failed)
 	_shader_failed = nil
 	for _, name in _fullscreen_cache do delete(name)
@@ -132,6 +133,7 @@ shader_load :: proc(guid: Asset_GUID) -> (^Shader_Runtime, bool) {
 		properties   = properties,
 		textures     = textures,
 	}
+	asset_cache_added("shader", guid)
 	return &shader_cache[guid], true
 }
 
@@ -141,6 +143,7 @@ shader_unload :: proc(guid: Asset_GUID) {
 		gfx.shader_unregister(sr.name)
 		_shader_runtime_destroy(sr)
 		delete_key(&shader_cache, guid)
+		asset_cache_removed("shader", guid)
 	}
 	if name, hit := _fullscreen_cache[guid]; hit {
 		gfx.fullscreen_unregister(name)
