@@ -174,6 +174,13 @@ asset_jobs_wait_all :: proc(until := max(u64)) {
 	}
 }
 
+// Whether a job of the asset file `guid`, its sub-assets included, has not
+// finished.
+asset_jobs_pending_guid :: proc(guid: Asset_GUID) -> bool {
+	for j in _jobs do if j.ref.guid == guid do return true
+	return false
+}
+
 // Waits for every job of the asset file `guid`, its sub-assets included, and
 // finishes it.
 asset_jobs_wait_guid :: proc(guid: Asset_GUID) {

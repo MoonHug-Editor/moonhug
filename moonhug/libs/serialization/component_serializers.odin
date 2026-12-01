@@ -122,6 +122,7 @@ register_component_serializers :: proc() {
     core.register_pointer_type(core.Ref_Local)
     core.register_pointer_type(core.Ref)
     core.register_pointer_type(core.PPtr)
+    core.register_pointer_type(core.Lazy)
     core.register_pointer_type(core.Local_ID)
     // Layer assets (plugins/engine/layers_asset.odin): undo, revert and paste
     // of a whole field write the 32 names or the collision matrix's 32 rows.

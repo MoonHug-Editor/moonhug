@@ -69,6 +69,33 @@ pptr_unmarshal :: proc(p: ^json.Parser, v: any) -> json.Unmarshal_Error {
 	val, parse_err := json.parse_value(p)
 	if parse_err != nil do return parse_err
 	defer json.destroy_value(val)
+	return _pptr_from_value(val, cast(^core.PPtr)v.data)
+}
+
+// A core.Lazy is written as `{"lazy": <its reference, as a PPtr is
+// written>}`. A plain reference reads too, as the same reference.
+lazy_marshal :: proc(w: io.Writer, v: any, opt: ^json.Marshal_Options) -> json.Marshal_Error {
+	l := cast(^core.Lazy)v.data
+	io.write_string(w, `{"lazy": `) or_return
+	pptr_marshal(w, any{&l.ref, typeid_of(core.PPtr)}, opt) or_return
+	io.write_string(w, "}") or_return
+	return nil
+}
+
+lazy_unmarshal :: proc(p: ^json.Parser, v: any) -> json.Unmarshal_Error {
+	val, parse_err := json.parse_value(p)
+	if parse_err != nil do return parse_err
+	defer json.destroy_value(val)
+	l := cast(^core.Lazy)v.data
+	if obj, is_obj := val.(json.Object); is_obj {
+		if inner, has := obj["lazy"]; has do return _pptr_from_value(inner, &l.ref)
+	}
+	return _pptr_from_value(val, &l.ref)
+}
+
+// The reference a parsed JSON value holds, into `dst`.
+@(private = "file")
+_pptr_from_value :: proc(val: json.Value, dst: ^core.PPtr) -> json.Unmarshal_Error {
 	out: core.PPtr
 	#partial switch x in val {
 	case json.Null:
@@ -85,7 +112,7 @@ pptr_unmarshal :: proc(p: ^json.Parser, v: any) -> json.Unmarshal_Error {
 			case json.Integer: id = core.Local_ID(n)
 			case json.Float:   id = core.Local_ID(n)
 			}
-			(cast(^core.PPtr)v.data)^ = pptr_embedded_read(string(type), string(data), id)
+			dst^ = pptr_embedded_read(string(type), string(data), id)
 			return nil
 		}
 		if g, has := x["guid"].(json.String); has {
@@ -101,6 +128,6 @@ pptr_unmarshal :: proc(p: ^json.Parser, v: any) -> json.Unmarshal_Error {
 		return json.Unmarshal_Data_Error.Invalid_Data
 	}
 	if pptr_read_hook != nil do pptr_read_hook(&out)
-	(cast(^core.PPtr)v.data)^ = out
+	dst^ = out
 	return nil
 }

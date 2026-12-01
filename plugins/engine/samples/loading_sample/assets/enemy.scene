@@ -72,6 +72,9 @@
         },
         {
           "local_id": 4
+        },
+        {
+          "local_id": 5
         }
       ]
     }
@@ -98,6 +101,13 @@
         "1306449a-fd58-4dda-b053-38f3bb97a67e"
       ],
       "reflections": 0
+    },
+    {
+      "__type": "1b7146d9-76db-4191-86a0-ddff10477e27",
+      "base": {
+        "enabled": true,
+        "local_id": 5
+      }
     }
   ]
 }

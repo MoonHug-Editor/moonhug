@@ -25,6 +25,8 @@ register_layout_marshalers :: proc() {
 	json.register_user_marshaler([2]i32, array_one_line_marshal)
 	json.register_user_marshaler(core.PPtr, pptr_marshal)
 	json.register_user_unmarshaler(core.PPtr, pptr_unmarshal)
+	json.register_user_marshaler(core.Lazy, lazy_marshal)
+	json.register_user_unmarshaler(core.Lazy, lazy_unmarshal)
 	json.register_user_marshaler(core.Ref, struct_one_line_marshal)
 	json.register_user_marshaler(core.Ref_Local, struct_one_line_marshal)
 	json.register_user_marshaler(core.Owned, struct_one_line_marshal)

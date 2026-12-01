@@ -75,6 +75,30 @@ assets_entered_edit_mode :: proc() {
 @(private = "file")
 _waiting: map[Asset_GUID]time.Tick
 
+// Loads the asset `ref` names, as asset_load does, and waits until it is in
+// its cache: the blocking load. A Lazy field loads with asset_load_now(lazy.ref).
+asset_load_now :: proc(ref: PPtr) -> bool {
+	found := asset_load(ref)
+	asset_jobs_wait_guid(ref.guid)
+	return found
+}
+
+// Whether a load of the file `ref` names still runs on a worker. After
+// asset_load, the background load, the asset is in its cache once this is
+// false.
+asset_loading :: proc(ref: PPtr) -> bool {
+	return asset_jobs_pending_guid(ref.guid)
+}
+
+// Seconds until the file `guid`, waiting at a count of 0, is freed. False
+// when it does not wait: counted, never loaded, or in the editor outside Play.
+asset_unload_in :: proc(guid: Asset_GUID) -> (seconds: f32, waiting: bool) {
+	since, has := _waiting[guid]
+	if !has do return 0, false
+	left := f64(asset_unload_delay()) - time.duration_seconds(time.tick_since(since))
+	return f32(max(left, 0)), true
+}
+
 // Seconds a file waits at a count of 0 before a game frees it: the Assets
 // project setting's unload_delay.
 asset_unload_delay :: proc() -> f32 {
@@ -300,6 +324,9 @@ _refs_walk_text :: proc(text: string, owner: Asset_GUID, out: ^Scene_Asset_Refs)
 _refs_walk :: proc(v: json.Value, owner: Asset_GUID, out: ^Scene_Asset_Refs) {
 	#partial switch x in v {
 	case json.Object:
+		// {"lazy": ...}: an asset loaded on demand (core.Lazy), not with the
+		// scene.
+		if len(x) == 1 && "lazy" in x do return
 		// {local_id, guid}: one reference, to a sub-asset.
 		if gs, has := x["guid"].(json.String); has && "local_id" in x {
 			if guid, ok := _refs_guid(gs); ok {

@@ -18,6 +18,13 @@ import "moonhug:editor/undo"
 import assets "moonhug:libs/assets"
 import core "moonhug:libs/core"
 
+// A core.Lazy field draws as its reference: the same picker, drops and
+// sub-assets. Its value is a PPtr at the same address.
+@(property_drawer={type = core.Lazy})
+property_drawer_Lazy :: proc(ctx: ^Ctx) {
+    property_drawer_PPtr(ctx)
+}
+
 @(property_drawer={type = core.PPtr})
 property_drawer_PPtr :: proc(ctx: ^Ctx) {
     ptr, label := ctx.ptr, ctx.label
@@ -153,18 +160,19 @@ _pptr_copy_source :: proc(ref: core.PPtr) -> (kind, name: string, ok: bool) {
 // here, in one group with it.
 @(private = "file")
 _pptr_put_new :: proc(ctx: ^Ctx, ref_ptr: ^core.PPtr, p: subassets.Provider, kind, name: string, data: any, label: string) {
-    before := undo.capture_json(ref_ptr, typeid_of(core.PPtr))
+    // The field's own type: a Lazy is captured and recorded as a Lazy.
+    before := undo.capture_json(ref_ptr, ctx.tid)
     defer delete(before)
     g := undo.group_begin(label)
     defer undo.group_end(&g)
     created, made := p.create(sub_asset_scope.owner, kind, subassets.unique_name(sub_asset_scope.owner, name), data)
     if !made do return
     _pptr_set(ref_ptr, created)
-    field_edit_begin(ref_ptr, typeid_of(core.PPtr), ctx.offset, string(ctx.label), before)
-    field_edit_apply_to_peers(ref_ptr, typeid_of(core.PPtr), ctx.offset)
+    field_edit_begin(ref_ptr, ctx.tid, ctx.offset, string(ctx.label), before)
+    field_edit_apply_to_peers(ref_ptr, ctx.tid, ctx.offset)
     field_edit_end()
     undo.group_commit(&g)
-    if ctx.path != "" do record_nested_override(ref_ptr, typeid_of(core.PPtr), ctx.path, true)
+    if ctx.path != "" do record_nested_override(ref_ptr, ctx.tid, ctx.path, true)
     mark_inspector_changed()
 }
 

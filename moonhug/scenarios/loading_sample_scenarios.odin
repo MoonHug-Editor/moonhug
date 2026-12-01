@@ -59,6 +59,14 @@ loading_sample_frees_what_leaves_and_comes_back_to_the_same_memory :: proc(t: ^t
 		"boot.scene", "level_a.scene", "level_b.scene", "enemy.scene", "materials", "textures",
 		"materials/LevelA.mat", "materials/LevelB.mat", "materials/Enemy.mat",
 		"textures/level_a.png", "textures/level_b.png", "textures/enemy.png",
+		"materials/SkinRed.mat", "materials/SkinGreen.mat", "materials/SkinBlue.mat",
+		"textures/skin_red.png", "textures/skin_green.png", "textures/skin_blue.png",
+	}
+	// What the status line draws with, by guid: the metas travel with the files.
+	for file in ([]string{"plugins/text/assets/Roboto-Medium.ttf", "plugins/text/assets/shaders/text_sdf.glsl", "plugins/text/assets/materials/TextSDF.mat"}) {
+		name := file[len("plugins/"):]
+		project_copy(r, file, fmt.tprintf("assets/%s", name))
+		project_copy(r, fmt.tprintf("%s.meta", file), fmt.tprintf("assets/%s.meta", name))
 	}
 	for f in files {
 		if !strings.contains(f, ".") {
@@ -105,6 +113,37 @@ loading_sample_frees_what_leaves_and_comes_back_to_the_same_memory :: proc(t: ^t
 	spawned := _table(r)
 	testing.expectf(t, spawned.sample["enemy.scene"] == 3, "three instances count the prefab three times, got %v", spawned.sample)
 	testing.expectf(t, spawned.sample["Enemy.mat"] == 1 && spawned.sample["enemy.png"] == 1, "the prefab counts its material once, got %v", spawned.sample)
+
+	// The wardrobe's skins are Lazy fields: the level loaded none of them.
+	status :: proc(r: ^Run) -> string {
+		return as_string(at(call(r, "get_property", `{"name":"Status","component":"Text","path":"text"}`), "value"))
+	}
+	for name in ([]string{"SkinRed.mat", "SkinGreen.mat", "SkinBlue.mat"}) {
+		testing.expectf(t, name not_in spawned.sample, "%s is not loaded with the level, got %v", name, spawned.sample)
+	}
+	testing.expect_value(t, status(r), "Skins: Red not loaded · Green not loaded · Blue not loaded")
+
+	// 1 puts red on: loaded and counted by the wardrobe, on the enemies.
+	key(r, "1")
+	red := _table(r)
+	testing.expectf(t, red.sample["SkinRed.mat"] == 1 && red.sample["skin_red.png"] == 1, "the red skin and its texture are loaded and counted, got %v", red.sample)
+	testing.expect(t, "SkinGreen.mat" not_in red.sample && "SkinBlue.mat" not_in red.sample, "the other skins are not")
+	testing.expect_value(t, status(r), "Skins: Red worn · Green not loaded · Blue not loaded")
+	bodies, _ := at(call(r, "list_objects", `{"name":"Body"}`), "objects").(json.Array)
+	if !testing.expect(t, len(bodies) == 3, "three enemy bodies") do return
+	body := fmt.tprint(at(call(r, "get_property", fmt.tprintf(`{{"local_id":%d,"component":"MeshRenderer","path":"materials"}}`, as_int(at(bodies[0], "local_id")))), "value"))
+	testing.expectf(t, strings.contains(body, "74d113d1-381f-4297-bc83-24e7997396b9"), "an enemy wears the red material, got %s", body)
+
+	// 2 puts green on: red waits at 0, then leaves memory.
+	call(r, "input", `{"steps":[{"type":"key","name":"2"},{"type":"wait","frames":2},{"type":"key","name":"2","down":false},{"type":"wait","frames":2}]}`)
+	switched := _table(r)
+	testing.expectf(t, switched.sample["SkinGreen.mat"] == 1 && switched.sample["SkinRed.mat"] == 0, "green is counted and red waits at 0, got %v", switched.sample)
+	testing.expectf(t, strings.has_prefix(status(r), "Skins: Red freed in 1 s · Green worn"), "the status line counts down, got %q", status(r))
+	time.sleep(500 * time.Millisecond)
+	frames(r, 5)
+	freed := _table(r)
+	testing.expectf(t, "SkinRed.mat" not_in freed.sample && "skin_red.png" not_in freed.sample, "red left memory with its texture, got %v", freed.sample)
+	testing.expect_value(t, status(r), "Skins: Red not loaded · Green worn · Blue not loaded")
 
 	// Destroying them frees the prefab and what only it names, once they
 	// waited the project's unload delay at a count of 0.

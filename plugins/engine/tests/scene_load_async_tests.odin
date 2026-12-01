@@ -4,6 +4,7 @@ package engine_tests
 // MeshRenderer names three assets: a material record of its own file, a
 // material file, and a file of a type only this test loads (.zzpre).
 
+import "core:encoding/json"
 import "core:encoding/uuid"
 import "core:fmt"
 import "core:os"
@@ -528,4 +529,89 @@ test_unknown_scene_counts_under_a_key_of_its_own :: proc(t: ^testing.T) {
 	testing.expect(t, engine.asset_count(f.inner_guid) == 1 && engine.asset_count(f.stone_guid) == 1, "its prefab and the prefab's material are counted")
 	engine.sm_scene_unload(s)
 	testing.expect(t, engine.asset_count(f.inner_guid) == 0 && engine.asset_count(f.stone_guid) == 0, "destroying it gives every count back")
+}
+
+// A Lazy value is written as {"lazy": <reference>}, reads back the same, and
+// a plain reference reads into one too.
+@(test)
+test_lazy_json_form :: proc(t: ^testing.T) {
+	Holder :: struct {
+		skin: engine.Lazy,
+	}
+	id, _ := uuid.read("6a6a6a6a-0000-4000-8000-000000000001")
+	g := engine.Asset_GUID(id)
+	guid_text := uuid.to_string(id, context.temp_allocator)
+	h := Holder{skin = {ref = {guid = g}}}
+	data, merr := json.marshal(h, {spec = .JSON}, context.temp_allocator)
+	if !testing.expect(t, merr == nil) do return
+	testing.expectf(t, strings.contains(string(data), fmt.tprintf(`{{"lazy": "%s"}}`, guid_text)), "written as a lazy object, got %s", string(data))
+	back: Holder
+	testing.expect(t, json.unmarshal(data, &back, allocator = context.temp_allocator) == nil && back.skin.ref == h.skin.ref, "it reads back")
+
+	plain: Holder
+	testing.expect(t, json.unmarshal(transmute([]byte)fmt.tprintf(`{{"skin": "%s"}}`, guid_text), &plain, allocator = context.temp_allocator) == nil && plain.skin.ref.guid == g, "a plain reference reads")
+	sub: Holder
+	testing.expect(t, json.unmarshal(transmute([]byte)fmt.tprintf(`{{"skin": {{"lazy": {{"local_id": 5, "guid": "%s"}}}}}}`, guid_text), &sub, allocator = context.temp_allocator) == nil && sub.skin.ref == engine.PPtr{guid = g, local_id = 5}, "a sub-asset reads")
+}
+
+// A scene's load skips what a Lazy value names and loads a plain reference.
+@(test)
+test_scene_asset_refs_skip_lazy_values :: proc(t: ^testing.T) {
+	tc := new(TestCtx)
+	defer free(tc)
+	setup(tc, "")
+	context.user_ptr = &tc.uc
+	defer teardown(tc)
+	dir :: "moonhug/tests/fixtures/_scene_refs_lazy_tmp"
+	defer _remove_tree(dir)
+	defer engine.scene_lib_shutdown()
+	defer engine.asset_db_shutdown()
+	f, ok := _author(t, tc, dir)
+	if !ok do return
+	stone := uuid.to_string(uuid.Identifier(f.stone_guid), context.temp_allocator)
+	zz := uuid.to_string(uuid.Identifier(f.zz_guid), context.temp_allocator)
+	comp, perr := json.parse_string(fmt.tprintf(`{{"__type": "73e161a0-c599-4cfb-9826-447e05baa76c", "materials": ["%s"], "skins": [{{"lazy": "%s"}}]}}`, stone, zz), parse_integers = true, allocator = context.temp_allocator)
+	if !testing.expect(t, perr == nil) do return
+	sf: engine.SceneFile
+	sf.components = make([dynamic]json.Value, context.temp_allocator)
+	append(&sf.components, comp)
+	refs: engine.Scene_Asset_Refs
+	refs.assets = make([dynamic]engine.PPtr, context.temp_allocator)
+	refs.scenes = make([dynamic]engine.Asset_GUID, context.temp_allocator)
+	engine.scene_file_asset_refs(&sf, {}, &refs)
+	testing.expectf(t, len(refs.assets) == 1 && refs.assets[0].guid == f.stone_guid, "the plain reference alone, got %v", refs.assets)
+}
+
+// asset_load starts the load in the background: asset_loading is true until
+// its job ends. asset_load_now waits for it.
+@(test)
+test_asset_load_in_the_background_and_now :: proc(t: ^testing.T) {
+	tc := new(TestCtx)
+	defer free(tc)
+	setup(tc, "")
+	context.user_ptr = &tc.uc
+	defer teardown(tc)
+	dir :: "moonhug/tests/fixtures/_asset_load_bg_tmp"
+	defer _remove_tree(dir)
+	os.make_directory(dir)
+	testing.expect(t, os.write_entire_file(dir + "/slow.zzbg", transmute([]byte)string("x")) == nil)
+	engine.asset_db_init(dir)
+	defer engine.asset_db_shutdown()
+	asset_pipeline.asset_db_refresh()
+	raw, _ := engine.asset_db_get_guid(dir + "/slow.zzbg")
+	ref := engine.PPtr{guid = engine.Asset_GUID(raw)}
+	engine.asset_load_add("zzbg", _slow_preload)
+	_slow_done = 0
+
+	engine.asset_load(ref)
+	testing.expect(t, engine.asset_loading(ref), "the job runs after asset_load returns")
+	engine.asset_release(ref)
+	engine.asset_jobs_wait_all()
+	testing.expect(t, !engine.asset_loading(ref) && _slow_done == 1, "and ends")
+
+	_slow_done = 0
+	engine.asset_load_now(ref)
+	testing.expect(t, !engine.asset_loading(ref) && _slow_done == 1, "asset_load_now returns with the job done")
+	engine.asset_release(ref)
+	_ = engine.assets_unused_take()
 }

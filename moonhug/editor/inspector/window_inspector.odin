@@ -670,6 +670,7 @@ is_changed_flag_set :: proc() -> bool {
 _is_picker_type :: proc(tid: typeid) -> bool {
     return tid == typeid_of(core.Asset_GUID) ||
            tid == typeid_of(core.PPtr) ||
+           tid == typeid_of(core.Lazy) ||
            tid == typeid_of(core.Ref) ||
            tid == typeid_of(core.Ref_Local) ||
            tid == typeid_of(slots.Slot) ||

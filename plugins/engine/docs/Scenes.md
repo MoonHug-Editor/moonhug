@@ -28,12 +28,14 @@ A `Scene` is just a thin header. All entity data lives in the `World` pools. The
 
 ```odin
 PPtr   :: struct { guid: Asset_GUID, local_id: Local_ID }   // stable, serialized
+Lazy   :: struct { ref: PPtr }                              // an asset loaded on demand
 Handle :: struct { index: u32, generation: u32 }            // runtime only
 Ref    :: struct { pptr: PPtr, handle: Handle }             // can reference project and local items
 Owned  :: struct { local_id: Local_ID, handle: Handle, type_key: Type_Key } // local reference destroyed with owner
 ```
 
 - `PPtr` survives save/load — it is what goes to disk.
+- `Lazy` names an asset the export ships and a scene's load leaves alone: code loads it when it needs it ([Loading Assets](LoadingAssets.md), "Loading on demand").
 - `Handle` is resolved at load time and never serialized.
 - `Local_ID` is file-scoped; every transform and component gets one. Authored
   lids are minted randomly in `[1, 2^52)` via
@@ -152,6 +154,7 @@ What is not loaded ahead:
 
 - An asset no component of the scene names, such as one a script picks by guid.
 - The assets of a scene that a field names (a list of levels, a prefab a script spawns). Only nested prefabs are opened.
+- An asset a `Lazy` field names.
 - `engine.asset_load(ref)` loads either by hand. For a prefab it loads every asset the prefab references.
 
 An asset type declares how it loads and how it unloads, side by side (`moonhug/libs/assets/asset_manager.odin`):

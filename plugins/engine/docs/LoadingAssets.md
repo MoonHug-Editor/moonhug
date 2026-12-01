@@ -35,6 +35,29 @@ engine.asset_release(arena.boss_prefab)
 - `asset_hold(ref)` takes a count without loading. The asset then loads on first use.
 - Typical uses: a prefab kept between respawns, music that plays across levels, a level's assets loaded ahead behind a menu.
 
+## Loading on demand
+
+A `Lazy` field names an asset that ships with the game but does not load with the scene. Code loads it when it needs it:
+
+```odin
+Wardrobe :: struct {
+	using base: engine.CompData,
+	skins:      [3]engine.Lazy `ext:"mat"`, // the inspector draws them like any asset field
+	worn:       int,
+}
+
+// The player picks skin n: load it, release the one worn before.
+engine.asset_load(w.skins[n].ref)
+engine.asset_release(w.skins[w.worn].ref)
+```
+
+- The export ships what a `Lazy` field names, and a scene's load skips it. It is written as `{"lazy": <the reference>}`.
+- The field takes the `ext` tag, like any asset field.
+- `asset_load(lazy.ref)` starts the load in the background and counts the asset. `asset_loading(ref)` is true until it is in its cache.
+- `asset_load_now(lazy.ref)` loads it before it returns.
+- `asset_release(lazy.ref)` gives the count back. The asset then waits the unload delay and is freed. `asset_unload_in(guid)` says how many seconds it has left.
+- Code that puts the asset into a component holds it for as long as the component uses it, as for any asset code assigns by hand (below).
+
 ## Assets code assigns by hand
 
 Only what files name is counted. A component field saved in a scene is named by the scene's file, so an asset a script reads from its own fields needs nothing extra. An asset that reaches a component some other way is named by no loaded file:
@@ -76,7 +99,13 @@ Play mode counts and frees the way a game does. When Play starts, the editor kee
 
 ## Watching it
 
-The [Loaded Assets](windows/LoadedAssets.md) window lists every loaded file with its size and count, updated while the game plays. The loading sample (`plugins/engine/samples/loading_sample`) has two levels and an enemy prefab, each with a material and a texture of its own: in Play, Space switches levels, E spawns an enemy and K destroys the spawned ones, and the window shows each level's assets and the enemy's leave memory.
+The [Loaded Assets](windows/LoadedAssets.md) window lists every loaded file with its size and count, updated while the game plays.
+
+The loading sample (`plugins/engine/samples/loading_sample`, its boot scene in Play) has two levels and an enemy prefab, each with a material and a texture of its own, and a wardrobe of three skins named by `Lazy` fields:
+
+- Space switches levels, E spawns an enemy and K destroys the spawned ones.
+- 1 to 3 put a skin on the enemies. Only the skin worn is loaded.
+- The status line at the bottom says what each skin's asset is doing: `Skins: Red freed in 3 s · Green worn · Blue not loaded`.
 
 Its autoplay run (`make play PKG=loading_sample:run_autoplay`) checks a build with no keys: every level spawns and destroys enemies, then loads the other level, and the game quits after five levels. Each level stays until the unload delay has freed what the one before left, about 7 seconds with the 5 second default. Before each switch the log says what is loaded, and the same level comes back to the same files and bytes:
 

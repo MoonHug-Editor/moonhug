@@ -53,9 +53,9 @@ Steps 1 to 6 free nothing: step 4 reports each asset whose count reaches 0, so t
 
 | # | Step | What it is | Needs | Size | Status |
 |---|---|---|---|---|---|
-| 12 | On-demand reference | A field type, `Lazy(T)`, that names an asset the export ships but a scene does not load. The inspector draws it like any reference | | M | Open |
-| 13 | Loading it from code | `asset_load` on the reference, blocking or in the background, counted until its release | 12, 5 | S | Open |
-| 14 | Proof | A scenario runs a build whose scene names an asset on demand: the asset is not loaded at start, loads from code, and is freed after its release | 13, 8 | S | Open |
+| 12 | On-demand reference | A field type, `Lazy`, that names an asset the export ships but a scene does not load. It takes the `ext` tag, and the inspector draws it like any asset field | | M | Done |
+| 13 | Loading it from code | `asset_load(lazy.ref)` loads in the background and `asset_load_now` before it returns, each counted until `asset_release` | 12, 5 | S | Done |
+| 14 | Proof | The loading sample's wardrobe names three skins with `Lazy` fields: a scenario checks that none loads with the level, that 1 to 3 load only the skin worn, and that the one taken off is freed. Its autoplay run loads them from an exported build | 13, 8 | S | Done |
 
 ## Milestone 3: the build split into a base and packs, on local disk
 

@@ -1,25 +1,33 @@
 package loading_sample
 
 // The loading demo (assets/boot.scene): two levels and an enemy prefab, each
-// with a material and a texture of its own, to watch assets load and leave
-// memory (plugins/engine/docs/LoadingAssets.md).
+// with a material and a texture of its own, and a wardrobe of skins loaded on
+// demand, to watch assets load and leave memory
+// (plugins/engine/docs/LoadingAssets.md).
 //
 // - The boot scene loads level A at once. Space loads the other level in place
 //   of the loaded scenes: the level left behind gives back its count of its
-//   scene file, and at the end of the frame its own material and texture are
-//   freed.
+//   scene file, and its own material and texture are freed once they waited
+//   the unload delay.
 // - E spawns an enemy, K destroys the spawned ones. The last one destroyed
 //   brings the enemy prefab to a count of 0, and its material and texture go.
-// - Window/General/Loaded Assets shows the table while the game plays.
+// - 1 to 3 put a skin on the enemies. The skins are Lazy fields: only the
+//   one worn is loaded, and the status line says what each skin's asset is
+//   doing.
+// - Window/General/Loaded Assets shows the whole table while the game plays.
 //
-// Every level carries its own LoadingDemoLevel and LoadingDemoSpawner. No
-// manager outlives a level.
+// Every level carries its own LoadingDemoLevel, LoadingDemoSpawner and
+// LoadingDemoWardrobe. No manager outlives a level.
 
 import "core:encoding/uuid"
+import "core:fmt"
+import "core:math"
+import "core:strings"
 import gfx "moonhug:libs/gfx"
 import input "moonhug:libs/input"
 import "moonhug:libs/log"
 import "moonhug:packages/engine"
+import text "moonhug:packages/text"
 
 NEXT_LEVEL_KEY :: input.Key.SPACE
 SPAWN_KEY :: input.Key.E
@@ -94,6 +102,120 @@ comp_update_LoadingDemoSpawner :: proc(dt: f32, s: ^LoadingDemoSpawner) {
 	}
 }
 
+// --- The wardrobe: skins loaded on demand ---------------------------------------
+//
+// Each level has a wardrobe of three skins, each a material with a texture of
+// its own, named by Lazy fields: the level does not load them. Keys 1 to 3
+// load one and put it on the enemies, and the skin worn before is released.
+// The wardrobe's object is the status line at the bottom of the screen: it
+// says what each skin's asset is doing, read from the asset manager.
+
+SKIN_KEYS :: [3]input.Key{._1, ._2, ._3}
+SKIN_NAMES :: [3]string{"Red", "Green", "Blue"}
+
+@(component={menu="Loading Sample/Wardrobe"})
+@(typ_guid={guid = "5e5196c4-d4e6-4493-adad-00d80da831a2"})
+LoadingDemoWardrobe :: struct {
+	using base: engine.CompData `inspect:"-"`,
+	skins:      [3]engine.Lazy `ext:"mat"`,
+	worn:       int `json:"-" inspect:"-"`, // 1 to 3, 0 for none
+	elapsed:    f32 `json:"-" inspect:"-"`,
+}
+
+@(comp_update={component=LoadingDemoWardrobe})
+comp_update_LoadingDemoWardrobe :: proc(dt: f32, w: ^LoadingDemoWardrobe) {
+	before := w.elapsed
+	w.elapsed += dt
+	keys := SKIN_KEYS
+	for key, i in keys do if input.key_pressed(key) do _wear(w, i + 1)
+	// Autoplay: red at 0.3 seconds, green at 0.6, while the enemies are out.
+	if _autoplay.on && before < 0.3 && w.elapsed >= 0.3 do _wear(w, 1)
+	if _autoplay.on && before < 0.6 && w.elapsed >= 0.6 do _wear(w, 2)
+	_, tx := engine.transform_get_comp(w.owner, text.Text)
+	text.text_set(tx, _wardrobe_status(w))
+}
+
+// Gives back the skin worn: the level is unloaded.
+@(comp_on_destroy={component=LoadingDemoWardrobe})
+comp_on_destroy_LoadingDemoWardrobe :: proc(w: ^LoadingDemoWardrobe) {
+	_wear(w, 0)
+}
+
+// Loads skin `n` (1 to 3), which the wardrobe counts while it is worn, and
+// releases the one worn before. 0 takes the skin off.
+@(private = "file")
+_wear :: proc(w: ^LoadingDemoWardrobe, n: int) {
+	if n == w.worn do return
+	if n > 0 do engine.asset_load(w.skins[n - 1].ref)
+	if w.worn > 0 do engine.asset_release(w.skins[w.worn - 1].ref)
+	w.worn = n
+}
+
+// "Skins: Red worn · Green freed in 3 s · Blue not loaded"
+@(private = "file")
+_wardrobe_status :: proc(w: ^LoadingDemoWardrobe) -> string {
+	b := strings.builder_make(context.temp_allocator)
+	strings.write_string(&b, "Skins:")
+	names := SKIN_NAMES
+	for skin, i in w.skins {
+		strings.write_string(&b, " · " if i > 0 else " ")
+		strings.write_string(&b, names[i])
+		strings.write_byte(&b, ' ')
+		_, loaded := engine.asset_loaded(skin.ref.guid)
+		switch {
+		case engine.asset_loading(skin.ref):
+			strings.write_string(&b, "loading")
+		case !loaded:
+			strings.write_string(&b, "not loaded")
+		case w.worn == i + 1:
+			strings.write_string(&b, "worn")
+		case:
+			if seconds, waiting := engine.asset_unload_in(skin.ref.guid); waiting {
+				fmt.sbprintf(&b, "freed in %d s", int(math.ceil(seconds)))
+			} else {
+				strings.write_string(&b, "loaded")
+			}
+		}
+	}
+	return strings.to_string(b)
+}
+
+// The skin the level's wardrobe has on, none when it has none.
+@(private = "file")
+_worn_skin :: proc() -> engine.PPtr {
+	it := engine.pool_iterator(loading_demo_wardrobes(engine.ctx_world()))
+	for w, _ in engine.pool_next(&it) do if w.enabled && w.worn > 0 do return w.skins[w.worn - 1].ref
+	return {}
+}
+
+// On the enemy's body: its renderer wears the wardrobe's skin, or the
+// prefab's own material when no skin is worn.
+@(component={menu="Loading Sample/Skin"})
+@(typ_guid={guid = "1b7146d9-76db-4191-86a0-ddff10477e27"})
+LoadingDemoSkin :: struct {
+	using base: engine.CompData `inspect:"-"`,
+	own:        engine.PPtr `json:"-" inspect:"-"`, // the prefab's material
+	worn:       engine.PPtr `json:"-" inspect:"-"`, // what the renderer has on
+}
+
+@(comp_awake={component=LoadingDemoSkin})
+comp_awake_LoadingDemoSkin :: proc(s: ^LoadingDemoSkin) {
+	_, mr := engine.transform_get_comp(s.owner, engine.MeshRenderer)
+	if mr != nil && len(mr.materials) > 0 do s.own = mr.materials[0]
+	s.worn = s.own
+}
+
+@(comp_update={component=LoadingDemoSkin})
+comp_update_LoadingDemoSkin :: proc(dt: f32, s: ^LoadingDemoSkin) {
+	want := _worn_skin()
+	if want == {} do want = s.own
+	if want == s.worn do return
+	_, mr := engine.transform_get_comp(s.owner, engine.MeshRenderer)
+	if mr == nil || len(mr.materials) == 0 do return
+	mr.materials[0] = want
+	s.worn = want
+}
+
 // --- Autoplay ------------------------------------------------------------------
 //
 // assets/autoplay.scene (run_configs/run_autoplay.odin) plays the demo with no
@@ -146,6 +268,18 @@ _autoplay_level_done :: proc() -> bool {
 		if root := engine.pool_get(&w.transforms, s.root.handle); root != nil do name = root.name
 	}
 	log.infof("[Loading sample] level %d, %s: %d files, %d bytes", _autoplay.levels, name, files, bytes)
+	it := engine.pool_iterator(loading_demo_wardrobes(engine.ctx_world()))
+	for w, _ in engine.pool_next(&it) do log.infof("[Loading sample] %s", _wardrobe_status(w))
+	// The sample's own files that are loaded, by name and count: in a build
+	// every file sits under the export's folder, so the match is the sample's
+	// assets folder.
+	b := strings.builder_make(context.temp_allocator)
+	for a in engine.assets_loaded() {
+		path, known := engine.asset_db_get_path(uuid.Identifier(a.guid))
+		if !known || !strings.contains(path, "loading_sample/assets/") do continue
+		fmt.sbprintf(&b, " %s(%d)", path[strings.last_index_byte(path, '/') + 1:], a.count)
+	}
+	log.infof("[Loading sample] loaded:%s", strings.to_string(b))
 	if _autoplay.levels < AUTOPLAY_LEVELS do return false
 	gfx.request_quit()
 	return true

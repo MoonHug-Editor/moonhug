@@ -354,6 +354,8 @@ test_unused_assets_wait_the_unload_delay :: proc(t: ^testing.T) {
 	}
 	engine.assets_unused_frame()
 	testing.expect(t, len(_freed) == 0, "nothing is freed before the delay")
+	seconds, waiting := engine.asset_unload_in(a.guid)
+	testing.expectf(t, waiting && seconds > 0 && seconds <= 0.2, "it waits, freed in at most 0.2 seconds, got %v %v", waiting, seconds)
 
 	// `b` is counted again while it waits.
 	engine.asset_hold(b)

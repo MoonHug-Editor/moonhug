@@ -24,6 +24,7 @@ expand_ref :: proc(ptr: rawptr, tid: typeid) -> (ref: core.PPtr, ok: bool) {
 	switch tid {
 	case typeid_of(core.Asset_GUID): return core.PPtr{guid = (^core.Asset_GUID)(ptr)^}, true
 	case typeid_of(core.PPtr):       return (^core.PPtr)(ptr)^, true
+	case typeid_of(core.Lazy):       return (^core.Lazy)(ptr).ref, true
 	}
 	return {}, false
 }
