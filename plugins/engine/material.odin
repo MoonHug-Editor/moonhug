@@ -506,10 +506,12 @@ material_preview :: proc(guid: Asset_GUID, mat: Material) {
 	material_cache_version += 1
 }
 
-// An edited or deleted .mat leaves the cache, so the next draw reads the file.
-@(asset_on_changed={ext="mat"})
-asset_on_changed_material :: proc(guid: Asset_GUID, path: string, change: Asset_Change) {
-	material_unload(guid)
+// A material file, or a material record of a scene file. An edited or
+// deleted .mat leaves the cache through this, so the next draw reads the
+// file.
+@(asset_unload={ext="mat"})
+asset_unload_material :: proc(ref: PPtr) {
+	material_unload(asset_key(ref))
 }
 
 // Frees what a material owns and leaves it zeroed (plugins/engine/docs/Components.md,

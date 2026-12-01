@@ -1692,7 +1692,7 @@ scene_load :: proc(path: string, additive := false) -> ^Scene {
 	defer asset_holder_release(holder)
 	if !application_is_editor() {
 		holder = asset_holder_make(path)
-		scene_file_preload_assets(&sf, scene_guid, holder)
+		scene_file_load_assets(&sf, scene_guid, holder)
 	}
 	s := _scene_load_additive(&sf, scene_guid) if additive else _scene_load_single(&sf, scene_guid)
 	if s != nil {

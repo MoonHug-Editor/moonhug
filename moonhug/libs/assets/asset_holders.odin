@@ -1,4 +1,4 @@
-package engine
+package assets
 
 // Holds and references: what keeps an asset in use, beside the live
 // components that reference it.
@@ -9,13 +9,13 @@ package engine
 // its assets in use, and the scene holds nothing.
 //
 // A load records its set while it runs. It asks for each asset with
-// asset_preload, and a type's preload proc asks for the assets its own file
+// asset_load, and a type's load proc asks for the assets its own file
 // names (a material asks for its textures), so every asset the load asks for
 // is added to the holder that is recording:
 //
 //   h := asset_holder_make("assets/level2.scene")
 //   prev := asset_holder_record(h)
-//   asset_preload(ref)             // `ref` and what it asks for are in `h`
+//   asset_load(ref)                // `ref` and what it asks for are in `h`
 //   asset_holder_record(prev)
 //   ...
 //   asset_holder_release(h)        // the scene's objects exist
@@ -27,14 +27,15 @@ package engine
 // - A scene that a component field names does not load with the scene, so it
 //   is not in the set.
 //
-// An asset_preload call made inside another asset's preload proc records a
-// reference in the asset manager (moonhug:libs/assets, asset_manager.odin).
+// An asset_load call made inside another asset's load proc records a
+// reference in the asset manager (asset_manager.odin).
 //
 // - Nothing is freed here.
-// - Main thread only, like asset_preload.
+// - Main thread only, like asset_load.
 
 import "base:runtime"
 import "core:strings"
+import core "moonhug:libs/core"
 
 // A set of held assets. 0 is no holder: adding to it and releasing it do
 // nothing.
@@ -43,7 +44,7 @@ Asset_Holder :: distinct u32
 @(private = "file")
 _Holder :: struct {
 	name:   string, // owned: who holds, a scene's path
-	assets: map[Asset_GUID]struct{},
+	assets: map[core.Asset_GUID]struct{},
 }
 
 @(private = "file")
@@ -51,12 +52,12 @@ _holders: map[Asset_Holder]_Holder
 
 // How many holders hold each asset. An asset with none is not in the map.
 @(private = "file")
-_held: map[Asset_GUID]int
+_held: map[core.Asset_GUID]int
 
 @(private = "file")
 _next_holder: Asset_Holder
 
-// The holder asset_preload adds to.
+// The holder asset_load adds to.
 @(private = "file")
 _recording: Asset_Holder
 
@@ -70,8 +71,8 @@ asset_holder_make :: proc(name: string) -> Asset_Holder {
 
 // Adds the asset file `guid` to the set of `h`. An asset already in the set
 // stays in it once.
-asset_holder_add :: proc(h: Asset_Holder, guid: Asset_GUID) {
-	if h == 0 || asset_guid_is_empty(guid) do return
+asset_holder_add :: proc(h: Asset_Holder, guid: core.Asset_GUID) {
+	if h == 0 || guid == {} do return
 	hd, ok := &_holders[h]
 	if !ok do return
 	if guid in hd.assets do return
@@ -80,7 +81,7 @@ asset_holder_add :: proc(h: Asset_Holder, guid: Asset_GUID) {
 	_held[guid] += 1
 }
 
-// Makes `h` the holder asset_preload adds to, and gives the one it replaces:
+// Makes `h` the holder asset_load adds to, and gives the one it replaces:
 // the caller puts that one back when its loads are started. 0 records nothing.
 asset_holder_record :: proc(h: Asset_Holder) -> (previous: Asset_Holder) {
 	previous = _recording
@@ -88,8 +89,8 @@ asset_holder_record :: proc(h: Asset_Holder) -> (previous: Asset_Holder) {
 	return previous
 }
 
-// asset_preload calls it for every asset it is asked for.
-asset_holder_note :: proc(guid: Asset_GUID) {
+// asset_load calls it for every asset it is asked for.
+asset_holder_note :: proc(guid: core.Asset_GUID) {
 	asset_holder_add(_recording, guid)
 }
 
@@ -117,12 +118,12 @@ asset_holder_release :: proc(h: Asset_Holder) -> (unheld: int) {
 }
 
 // How many holders hold the asset file `guid`.
-asset_holder_count :: proc(guid: Asset_GUID) -> int {
+asset_holder_count :: proc(guid: core.Asset_GUID) -> int {
 	return _held[guid]
 }
 
 // Whether `guid` is in the set of `h`.
-asset_holder_holds :: proc(h: Asset_Holder, guid: Asset_GUID) -> bool {
+asset_holder_holds :: proc(h: Asset_Holder, guid: core.Asset_GUID) -> bool {
 	hd, ok := &_holders[h]
 	return ok && guid in hd.assets
 }

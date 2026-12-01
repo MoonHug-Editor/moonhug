@@ -10,7 +10,7 @@ package engine
 // - finish, main thread: the type's `finish` proc uploads to the GPU and
 //   puts the result in its cache. Short.
 //
-// An asset type uses it from its @(asset_preload) proc (asset_preload.odin):
+// An asset type uses it from its @(asset_load) proc (asset_load.odin):
 //
 //   asset_job_start(ref, artifact_path, _texture_finish, _texture_work)
 //

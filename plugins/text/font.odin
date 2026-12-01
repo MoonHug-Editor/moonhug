@@ -474,9 +474,9 @@ _font_job_finish :: proc(job: ^engine.Asset_Job) {
 }
 
 // A changed or rebaked font leaves the cache so the next draw reloads it.
-@(asset_on_changed)
-asset_on_changed_font :: proc(guid: engine.Asset_GUID, path: string, change: engine.Asset_Change) {
-	font_unload(guid)
+@(asset_unload={ext="ttf,otf"})
+asset_unload_font :: proc(ref: engine.PPtr) {
+	font_unload(ref.guid)
 }
 
 // Frees the cached font, if any.
@@ -586,8 +586,8 @@ font_import :: proc(source_path, artifact_path: string, settings: rawptr) -> boo
 }
 
 
-// A scene load reads the fonts the scene references (engine/asset_preload.odin).
-@(asset_preload={ext="ttf,otf"})
-asset_preload_font :: proc(ref: engine.PPtr) {
+// A scene load reads the fonts the scene references.
+@(asset_load={ext="ttf,otf"})
+asset_load_font :: proc(ref: engine.PPtr) {
 	font_load_start(ref.guid)
 }

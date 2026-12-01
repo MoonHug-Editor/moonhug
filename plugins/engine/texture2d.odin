@@ -51,11 +51,12 @@ texture_cache_init :: proc() {
     texture_cache = make(map[Asset_GUID]Texture2D)
 }
 
-// Cached textures bake pixels_per_unit at load — a changed or reimported
-// texture leaves the cache so new settings apply without a restart.
-@(asset_on_changed)
-asset_on_changed_texture :: proc(guid: Asset_GUID, path: string, change: Asset_Change) {
-    texture_unload(guid)
+// Cached textures bake pixels_per_unit at load: a changed or reimported
+// texture leaves the cache through this, so new settings apply without a
+// restart.
+@(asset_unload={ext="png,jpg,jpeg,bmp,hdr,noise"})
+asset_unload_texture :: proc(ref: PPtr) {
+    texture_unload(asset_key(ref))
 }
 
 texture_cache_shutdown :: proc() {

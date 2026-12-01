@@ -159,11 +159,11 @@ test_scene_load_async_outside_a_game_loads_before_it_returns :: proc(t: ^testing
 	defer engine.asset_db_shutdown()
 	f, ok := _author(t, tc, dir)
 	if !ok do return
-	engine.asset_preload_add("zzpre", _zz_preload)
+	engine.asset_load_add("zzpre", _zz_preload)
 	_zz_loaded = make([dynamic]engine.PPtr, context.temp_allocator)
 
 	// A prefab by hand: its assets load.
-	testing.expect(t, engine.asset_preload(engine.PPtr{guid = f.inner_guid}), "a prefab preloads")
+	testing.expect(t, engine.asset_load(engine.PPtr{guid = f.inner_guid}), "a prefab preloads")
 	testing.expectf(t, len(_zz_loaded) == 1, "the prefab's .zzpre file loads, got %v", _zz_loaded)
 	clear(&_zz_loaded)
 
@@ -195,7 +195,7 @@ test_scene_load_async_in_a_game_runs_over_steps_and_holds_activation :: proc(t: 
 	defer engine.asset_db_shutdown()
 	f, ok := _author(t, tc, dir)
 	if !ok do return
-	engine.asset_preload_add("zzpre", _zz_preload)
+	engine.asset_load_add("zzpre", _zz_preload)
 	_zz_loaded = make([dynamic]engine.PPtr, context.temp_allocator)
 
 	engine.application_set_playing(true)
@@ -273,7 +273,7 @@ _chain_target: engine.PPtr
 // A type whose file names another asset: its preload proc asks for that one.
 @(private = "file")
 _chain_preload :: proc(ref: engine.PPtr) {
-	engine.asset_preload(_chain_target)
+	engine.asset_load(_chain_target)
 }
 
 // A load holds its file, its nested prefabs, the assets it names and the
@@ -305,7 +305,7 @@ test_scene_load_holds_its_assets_until_the_scene_exists :: proc(t: ^testing.T) {
 	// procs stay registered for the tests after this one: they find no target.
 	_chain_target = engine.PPtr{guid = deep}
 	defer _chain_target = {}
-	engine.asset_preload_add("zzpre", _chain_preload)
+	engine.asset_load_add("zzpre", _chain_preload)
 	_zz_loaded = make([dynamic]engine.PPtr, context.temp_allocator)
 
 	engine.application_set_playing(true)
@@ -380,7 +380,7 @@ test_scene_load_async_waits_for_asset_jobs :: proc(t: ^testing.T) {
 	defer engine.asset_jobs_shutdown()
 	f, ok := _author(t, tc, dir)
 	if !ok do return
-	engine.asset_preload_add("zzpre", _slow_preload)
+	engine.asset_load_add("zzpre", _slow_preload)
 	_zz_loaded = make([dynamic]engine.PPtr, context.temp_allocator)
 	_slow_done = 0
 

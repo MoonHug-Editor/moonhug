@@ -18,9 +18,10 @@ package assets
 // act on twice. The hook gets the guid and the path, so it looks nothing up.
 //
 // Hooks on one change run by `order`, lower first, equal orders in
-// registration order. A hook that unloads needs none. A hook that imports
-// (the shader hot reload) declares a positive order, so every unload of the
-// file has run before the import rebuilds its artifact.
+// registration order. A cache drops a changed asset through its type's
+// @(asset_unload) proc, which runs between the negative orders and the rest.
+// A hook that imports (the shader hot reload) declares a positive order, so
+// every unload of the file has run before the import rebuilds its artifact.
 
 import "base:runtime"
 import "core:encoding/uuid"
@@ -65,13 +66,22 @@ asset_on_changed_add :: proc(ext: string, hook: Asset_Hook, order := 0) {
 }
 
 // Tells every hook registered for the asset's extension that it changed.
+// The unload procs of the file's type (asset_manager.odin) run between the
+// hooks of a negative order and the rest: a hook that ends the asset's jobs
+// runs before, a hook that imports it again runs after.
 asset_changed :: proc(guid: core.Asset_GUID, path: string, change: Asset_Change) {
 	_asset_references_forget(guid)
 	ext := filepath.ext(path)
+	unloaded := false
 	for h in _asset_hooks {
+		if !unloaded && h.order >= 0 {
+			_asset_unload_changed(guid, path)
+			unloaded = true
+		}
 		if h.ext != "" && h.ext != ext do continue
 		h.hook(guid, path, change)
 	}
+	if !unloaded do _asset_unload_changed(guid, path)
 }
 
 // Fired by the import for an asset whose artifact it rebuilt: an importer

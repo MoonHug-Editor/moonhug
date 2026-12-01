@@ -152,9 +152,15 @@ What is not loaded ahead:
 
 - An asset no component of the scene names, such as one a script picks by guid.
 - The assets of a scene that a field names (a list of levels, a prefab a script spawns). Only nested prefabs are opened.
-- `engine.asset_preload(ref)` loads either by hand. For a prefab it loads every asset the prefab references.
+- `engine.asset_load(ref)` loads either by hand. For a prefab it loads every asset the prefab references.
 
-An asset type joins the preload with `@(asset_preload={ext="mp3,wav,ogg"})` on a proc named `asset_preload_<name>` that takes the `PPtr` and starts the asset's load (`plugins/engine/asset_preload.odin`). Several procs can name one extension: a model file holds mesh parts and clips, the engine's proc loads a part id and the animation plugin's proc loads a clip id.
+An asset type declares how it loads and how it unloads, side by side (`moonhug/libs/assets/asset_manager.odin`):
+
+- `@(asset_load={ext="mp3,wav,ogg"})` on a proc named `asset_load_<name>` takes the `PPtr` and starts the asset's load.
+- `@(asset_unload={ext="mp3,wav,ogg"})` on a proc named `asset_unload_<name>` drops the asset from its type's cache, after the cache's users let go of it. A `PPtr` with no local id names the whole file. `engine.asset_unload(ref)` calls it.
+- Several procs can name one type: a model file holds mesh parts and clips, the engine's proc loads a part id and the animation plugin's proc loads a clip id.
+- An asset changed in the editor goes through the unload procs of its file's type, after its asset jobs end and before it is imported again.
+- The engine tells the asset manager the type of a reference (`asset_ref_type` in `plugins/engine/asset_load.odin`), since only the engine knows the sub-assets of scene and model files.
 
 ### Loaded assets
 
@@ -166,7 +172,7 @@ The asset manager (`moonhug/libs/assets/asset_manager.odin`) keeps a table of th
 - `asset_loaded(guid)`, `assets_loaded()` and `assets_loaded_count(type)` read the table.
 - The data assets read once at startup (render layers, groups, input actions, the render pipeline) are not in the table.
 
-A preload proc that calls `asset_preload` on the assets its file names (a material on its textures) records a reference from its asset to each of them. `asset_references(guid)` lists them, and a row carries them too. A changed file forgets its references, and its next load records them again.
+A load proc that calls `asset_load` on the assets its file names (a material on its textures) records a reference from its asset to each of them. `asset_references(guid)` lists them, and a row carries them too. A changed file forgets its references, and its next load records them again.
 
 A scene still loading holds what its load asked for until its objects exist (`plugins/engine/asset_holders.odin`): the scene's own file, the files of its nested prefabs, every asset the scene names, and every asset those ask for. `asset_holder_count(guid)` is the number of holders of an asset.
 

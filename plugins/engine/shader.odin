@@ -226,11 +226,11 @@ _shader_artifact_load :: proc(guid: Asset_GUID) -> (blob: []u8, header: Shader_A
 // fails, the index keeps pointing at the last GOOD artifact (it only
 // re-points on success), so the next shader_load re-registers the previous
 // working pipelines instead of dropping the draw.
-@(asset_on_changed={ext="glsl"})
-asset_on_changed_shader :: proc(guid: Asset_GUID, path: string, change: Asset_Change) {
-	delete_key(&_shader_failed, guid)
+@(asset_unload={ext="glsl,shadergraph"})
+asset_unload_shader :: proc(ref: PPtr) {
+	delete_key(&_shader_failed, ref.guid)
 	// The REIMPORT is editor-side (asset_on_changed_shader_reimport in the
-	// engine editor half) — here only the eviction, so the next load
+	// engine editor half), here only the eviction, so the next load
 	// re-registers from whatever artifact the index points at.
-	shader_unload(guid)
+	shader_unload(ref.guid)
 }

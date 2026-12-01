@@ -89,10 +89,11 @@ _materials: struct {
 	default_guid: engine.Asset_GUID,
 }
 
-// A changed or removed material leaves the cache, and the next step pushes
-// materials into the live shapes again.
-@(asset_on_changed={ext="asset"})
-asset_on_changed_physics_material :: proc(guid: engine.Asset_GUID, path: string, change: engine.Asset_Change) {
+// Drops a material. A changed or removed one leaves the cache through this,
+// and the next step pushes materials into the live shapes again.
+@(asset_unload={ext="asset"})
+asset_unload_physics_material :: proc(ref: engine.PPtr) {
+	guid := ref.guid
 	if guid in _materials.cache {
 		delete_key(&_materials.cache, guid)
 		engine.asset_cache_removed("physics material 2d", guid)

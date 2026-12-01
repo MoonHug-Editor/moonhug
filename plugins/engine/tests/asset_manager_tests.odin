@@ -113,3 +113,52 @@ test_asset_manager_references_are_forgotten_on_change :: proc(t: ^testing.T) {
 	assets.asset_changed(from, "x.mat", .Modified)
 	testing.expect(t, len(engine.asset_references(from)) == 0, "a changed file forgets its references")
 }
+
+@(private = "file")
+_order: [dynamic]string
+
+@(private = "file")
+_unloaded: [dynamic]engine.PPtr
+
+@(private = "file")
+_zz_unload :: proc(ref: engine.PPtr) {
+	append(&_order, "unload")
+	append(&_unloaded, ref)
+}
+
+@(private = "file")
+_zz_before :: proc(guid: engine.Asset_GUID, path: string, change: engine.Asset_Change) {
+	append(&_order, "before")
+}
+
+@(private = "file")
+_zz_after :: proc(guid: engine.Asset_GUID, path: string, change: engine.Asset_Change) {
+	append(&_order, "after")
+}
+
+// A changed file goes through the unload procs of its type, with no local
+// id: after the change hooks of a negative order (the end of its jobs), and
+// before the rest (an import). asset_unload calls the same procs.
+@(test)
+test_asset_manager_unload_procs_run_for_a_changed_file :: proc(t: ^testing.T) {
+	_order = make([dynamic]string, context.temp_allocator)
+	_unloaded = make([dynamic]engine.PPtr, context.temp_allocator)
+	engine.asset_unload_add("zzun", _zz_unload)
+	engine.asset_on_changed_add("zzun", _zz_before, order = -5)
+	engine.asset_on_changed_add("zzun", _zz_after, order = 5)
+	guid := _guid("5a5a5a5a-0000-4000-8000-000000000005")
+
+	assets.asset_changed(guid, "dir/x.zzun", .Modified)
+	testing.expectf(t, len(_unloaded) == 1 && _unloaded[0] == engine.PPtr{guid = guid}, "the unload proc gets the whole file, got %v", _unloaded)
+	found := false
+	for step, i in _order {
+		if step != "unload" do continue
+		found = true
+		testing.expectf(t, i > 0 && _order[i - 1] == "before", "the unload runs after the negative orders, got %v", _order)
+		testing.expectf(t, i + 1 < len(_order) && _order[i + 1] == "after", "and before the rest, got %v", _order)
+	}
+	testing.expect(t, found, "the unload ran")
+
+	assets.asset_changed(guid, "dir/x.other", .Modified)
+	testing.expect(t, len(_unloaded) == 1, "a file of another type does not reach it")
+}

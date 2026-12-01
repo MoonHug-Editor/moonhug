@@ -12,7 +12,7 @@ package engine
 // - list the assets the scene references, and the assets of each nested
 //   prefab. Each prefab file parses on a worker thread, once per process:
 //   its list is kept until an asset changes
-// - load those assets (asset_preload.odin). Each asset's file is read and
+// - load those assets (asset_load.odin). Each asset's file is read and
 //   decoded on a worker thread, all at once. The load waits until every one
 //   is in its cache
 // - create the objects and awake them. A load that is not additive unloads
@@ -32,7 +32,7 @@ package engine
 //   whole scene before it returns.
 // - An asset the scene does not reference still loads on first use. So do
 //   the assets of a prefab that a field names and a script spawns: only
-//   nested prefabs are opened. asset_preload loads either by hand.
+//   nested prefabs are opened. asset_load loads either by hand.
 // - scene_load is the same load in one call, with the same `additive`
 //   parameter. The editor and the boot scene use it. In a game it loads the
 //   scene's assets too.
@@ -215,28 +215,28 @@ scene_loads_cancel :: proc() {
 // before the call returns. scene_load calls it in a game. `holder` gets the
 // scene's file, its nested prefabs and every asset the loads ask for: the
 // caller releases it once the scene's objects exist.
-scene_file_preload_assets :: proc(sf: ^SceneFile, guid: Asset_GUID, holder: Asset_Holder = 0) {
+scene_file_load_assets :: proc(sf: ^SceneFile, guid: Asset_GUID, holder: Asset_Holder = 0) {
 	refs := _refs_make(context.temp_allocator)
 	scene_file_asset_refs(sf, guid, &refs)
 	_scan_all(&refs)
 	_hold_files(holder, guid, refs)
 	recording := asset_holder_record(holder)
-	for ref in refs.assets do asset_preload(ref)
+	for ref in refs.assets do asset_load(ref)
 	asset_holder_record(recording)
 	// A job started earlier can hold one of these assets: a second start of
 	// an asset's load starts no job.
 	asset_jobs_wait_all(asset_jobs_mark())
 }
 
-// asset_preload on a prefab: every asset the prefab references, its nested
+// asset_load on a prefab: every asset the prefab references, its nested
 // prefabs included. For a script that spawns a prefab it holds in a field.
-@(asset_preload={ext="scene"})
-asset_preload_scene :: proc(ref: PPtr) {
+@(asset_load={ext="scene"})
+asset_load_scene :: proc(ref: PPtr) {
 	if ref.local_id != 0 do return
 	refs := _refs_make(context.temp_allocator)
 	append(&refs.scenes, ref.guid)
 	_scan_all(&refs)
-	for r in refs.assets do asset_preload(r)
+	for r in refs.assets do asset_load(r)
 }
 
 @(private = "file")
@@ -303,7 +303,7 @@ _advance :: proc(l: ^_Load) -> bool {
 	case .Assets:
 		if l.loaded < len(l.refs.assets) {
 			recording := asset_holder_record(l.holder)
-			asset_preload(l.refs.assets[l.loaded])
+			asset_load(l.refs.assets[l.loaded])
 			asset_holder_record(recording)
 			l.loaded += 1
 		} else {

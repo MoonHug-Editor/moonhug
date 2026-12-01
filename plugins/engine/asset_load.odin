@@ -1,90 +1,33 @@
 package engine
 
-// Loading an asset before its first use. Every loader loads on first use
-// (texture_load, mesh_load, clip_load): the first frame that draws or plays an
-// asset pays for its file read, decode and GPU upload. A preload makes that
-// happen at a chosen time: a scene load preloads every asset the scene
-// references (scene_load_async.odin), and a game calls asset_preload for an
-// asset it picks in code.
+// The engine's load and unload procs, and the type of the asset a reference
+// names. Every loader loads on first use (texture_load, mesh_load,
+// clip_load): the first frame that draws or plays an asset pays for its file
+// read, decode and GPU upload. asset_load makes that happen at a chosen time:
+// a scene load loads every asset the scene references (scene_load_async.odin),
+// and a game calls asset_load for an asset it picks in code.
 //
-// An asset type joins with one attribute:
+// The lists of load and unload procs are the asset manager's
+// (moonhug:libs/assets, asset_manager.odin), which documents the attributes:
 //
-//   @(asset_preload={ext="mp3,wav,ogg"})
-//   asset_preload_audio_clip :: proc(ref: engine.PPtr) { clip_load(ref.guid) }
+//   @(asset_load={ext="png,jpg"})   asset_load_texture :: proc(ref: PPtr)
+//   @(asset_unload={ext="png,jpg"}) asset_unload_texture :: proc(ref: PPtr)
 //
-// - The name is the contract: `asset_preload_<name>`, the name free.
-// - `ext` lists the types the proc loads: file extensions without the dot,
-//   or the type of a sub-asset ("mat", "noise"): a scene file's, or a
-//   material or an image a model's import made.
-// - Several procs can name one extension. Each gets the reference and loads
-//   it only when it is its own: a model's file holds mesh parts and clips, the
-//   mesh proc loads a part id and the animation proc loads a clip id.
-// - The proc starts the asset's load on a worker thread (asset_jobs.odin),
-//   or calls the type's loader when the load is small. A loaded asset costs a
-//   cache lookup.
 // - A reference to a sub-asset of a scene file is a PPtr, and a loader that
 //   takes one guid gets `asset_key(ref)`.
+// - The manager asks the engine for the type of a reference (asset_ref_type):
+//   only the engine knows the sub-assets of scene and model files.
 
-import "base:runtime"
 import "core:encoding/json"
 import "core:encoding/uuid"
 import "core:path/filepath"
 import "core:strings"
+import assets "moonhug:libs/assets"
 import core "moonhug:libs/core"
 
-Asset_Preload :: proc(ref: PPtr)
-
-@(private = "file")
-_Preload_Entry :: struct {
-	type: string, // "png", lower case, no dot
-	load: Asset_Preload,
-}
-
-@(private = "file")
-_preloads: [dynamic]_Preload_Entry
-
-// The asset whose preload proc runs now, if any.
-@(private = "file")
-_asking: Asset_GUID
-
-// Declares `asset_preload_<name>`, which loads one asset before its first
-// use. `ext` lists the asset types it loads, separated by commas: file
-// extensions without the dot, or scene sub-asset types.
-// Registry state never borrows the caller's allocator.
-@(extension_point={attribute="asset_preload", target="proc", fields="ext"})
-asset_preload_add :: proc(ext: string, load: Asset_Preload) {
-	context.allocator = runtime.default_allocator()
-	rest := ext
-	for part in strings.split_iterator(&rest, ",") {
-		type := strings.trim_space(part)
-		if len(type) > 0 && type[0] == '.' do type = type[1:]
-		if type == "" do continue
-		type = strings.to_lower(type, context.temp_allocator)
-		known := false
-		for e in _preloads do if e.type == type && e.load == load do known = true
-		if !known do append(&_preloads, _Preload_Entry{type = strings.clone(type), load = load})
-	}
-}
-
-// Loads the asset `ref` names now, so its first use does not. False when no
-// preload proc knows the asset's type: the asset then loads on first use.
-asset_preload :: proc(ref: PPtr) -> bool {
-	type := asset_ref_type(ref)
-	if type == "" do return false
-	// The recording holder holds it, and the asset whose preload proc asks
-	// for it references it (asset_holders.odin).
-	asset_holder_note(ref.guid)
-	asset_reference_note(_asking, ref.guid)
-	asking := _asking
-	_asking = ref.guid
-	defer _asking = asking
-	found := false
-	for e in _preloads {
-		if e.type != type do continue
-		e.load(ref)
-		found = true
-	}
-	return found
+@(init)
+_asset_type_of_install :: proc "contextless" () {
+	assets.asset_type_of_set(asset_ref_type)
 }
 
 // The type of the asset `ref` names, lower case without a dot: the type of a
@@ -116,34 +59,34 @@ _asset_file_ext :: proc(guid: Asset_GUID) -> string {
 
 // --- The engine's asset types ---------------------------------------------------
 
-@(asset_preload={ext="png,jpg,jpeg,bmp,hdr,noise"})
-asset_preload_texture :: proc(ref: PPtr) {
+@(asset_load={ext="png,jpg,jpeg,bmp,hdr,noise"})
+asset_load_texture :: proc(ref: PPtr) {
 	// A sprite is {texture, sprite id}: the texture holds every sprite. A
 	// texture another file holds (a noise map of a scene file, an image of a
 	// model) loads by its key.
 	texture_load_start(ref.guid if _asset_file_ext(ref.guid) == asset_ref_type(ref) else asset_key(ref))
 }
 
-@(asset_preload={ext="glb,gltf"})
-asset_preload_mesh :: proc(ref: PPtr) {
+@(asset_load={ext="glb,gltf"})
+asset_load_mesh :: proc(ref: PPtr) {
 	// A clip id of the model is the animation plugin's.
 	if part, ok := mesh_ref_part(ref); ok do mesh_load_start(ref.guid, part)
 }
 
 // The material, its shader and its textures. The material is a small file
 // and loads here. Each texture starts its own load.
-@(asset_preload={ext="mat"})
-asset_preload_material :: proc(ref: PPtr) {
+@(asset_load={ext="mat"})
+asset_load_material :: proc(ref: PPtr) {
 	mat, ok := material_load(asset_key(ref))
 	if !ok do return
-	if mat.custom_shader != {} do asset_preload(mat.custom_shader)
+	if mat.custom_shader != {} do asset_load(mat.custom_shader)
 	textures := [5]PPtr{mat.texture, mat.lit.metallic_roughness_map, mat.lit.normal_map, mat.lit.occlusion_map, mat.lit.emission_map}
-	for t in textures do if t != {} do asset_preload(t)
-	for mt in mat.textures do if mt.texture != {} do asset_preload(mt.texture)
+	for t in textures do if t != {} do asset_load(t)
+	for mt in mat.textures do if mt.texture != {} do asset_load(mt.texture)
 }
 
-@(asset_preload={ext="glsl,shadergraph"})
-asset_preload_shader :: proc(ref: PPtr) {
+@(asset_load={ext="glsl,shadergraph"})
+asset_load_shader :: proc(ref: PPtr) {
 	shader_load(ref.guid)
 }
 
@@ -164,7 +107,7 @@ Scene_Asset_Refs :: struct {
 //
 // A scene a field names is not listed: a list of levels would load every
 // level's assets. A script that spawns a prefab from a field calls
-// asset_preload on it.
+// asset_load on it.
 scene_file_asset_refs :: proc(sf: ^SceneFile, owner: Asset_GUID, out: ^Scene_Asset_Refs) {
 	for c in sf.components do _refs_walk(c, owner, out)
 	for a in sf.assets do _refs_walk(a.data, owner, out)

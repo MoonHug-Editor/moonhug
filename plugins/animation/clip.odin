@@ -416,14 +416,19 @@ animation_clip_preview :: proc(ref: engine.PPtr, clip: AnimationClip) {
 	engine.asset_cache_added("animation clip", ref.guid, part = i64(ref.local_id))
 }
 
-// A changed, removed or reimported clip drops its cached copy, so the next
-// load picks up the new file or artifact — settings changed in the inspector
-// apply without a restart. A reimported MODEL rebakes every clip it holds,
-// each cached under {model guid, clip id}, so every entry with the guid goes.
-@(asset_on_changed)
-asset_on_changed_animation_clip :: proc(guid: engine.Asset_GUID, path: string, change: engine.Asset_Change) {
+// Drops a clip. A reference with no local id drops every clip of the file:
+// a reimported model rebakes every clip it holds, each cached under {model
+// guid, clip id}. A changed, removed or reimported clip leaves the cache
+// through this, so settings changed in the inspector apply without a
+// restart.
+@(asset_unload={ext="anim,glb,gltf"})
+asset_unload_animation_clip :: proc(ref: engine.PPtr) {
+	if ref.local_id != 0 {
+		animation_clip_unload(ref)
+		return
+	}
 	owned := make([dynamic]engine.PPtr, context.temp_allocator)
-	for k in animation_clip_cache do if k.guid == guid do append(&owned, k)
+	for k in animation_clip_cache do if k.guid == ref.guid do append(&owned, k)
 	for k in owned do animation_clip_unload(k)
 }
 
@@ -1103,11 +1108,11 @@ animation_wrap_time :: proc(time, length: f32, wrap: Animation_Wrap) -> (t: f32,
 	return time, false
 }
 
-// A scene load loads the clips the scene references (engine/asset_preload.odin):
-// an .anim file, or a clip inside a model. A model's other sub-assets, its
-// mesh parts, are the engine's to load.
-@(asset_preload={ext="anim,glb,gltf"})
-asset_preload_animation_clip :: proc(ref: engine.PPtr) {
+// A scene load loads the clips the scene references: an .anim file, or a
+// clip inside a model. A model's other sub-assets, its mesh parts, are the
+// engine's to load.
+@(asset_load={ext="anim,glb,gltf"})
+asset_load_animation_clip :: proc(ref: engine.PPtr) {
 	if engine.asset_ref_type(ref) == "anim" {
 		animation_clip_load_start(ref)
 		return

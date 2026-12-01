@@ -132,11 +132,12 @@ _clip_store :: proc(guid: engine.Asset_GUID, audio: ^mix.Audio, streamed: bool) 
 	return clip, true
 }
 
-// A reimported artifact evicts its clip so the next play loads the new
-// master. Tracks may hold the dying mix.Audio — detach them first.
-@(asset_on_changed)
-asset_on_changed_audio_clip :: proc(guid: engine.Asset_GUID, path: string, change: engine.Asset_Change) {
-	if change != .Reimported do return
+// Drops a clip, so a changed or reimported one loads its new master on the
+// next play. Tracks may hold the dying mix.Audio: the sources that play the
+// clip, the editor's preview and the one-shots let go of it first.
+@(asset_unload={ext="mp3,wav,ogg"})
+asset_unload_audio_clip :: proc(ref: engine.PPtr) {
+	guid := ref.guid
 	if guid not_in clip_cache do return
 	if _preview_track != nil {
 		_ = mix.StopTrack(_preview_track, 0)
@@ -147,7 +148,7 @@ asset_on_changed_audio_clip :: proc(guid: engine.Asset_GUID, path: string, chang
 		if pool := audio_sources(w); pool != nil {
 			it := engine.pool_iterator(pool)
 			for src, _ in engine.pool_next(&it) {
-				if src.track == nil do continue
+				if src.track == nil || src.clip.guid != guid do continue
 				_ = mix.StopTrack(src.track, 0)
 				_ = mix.SetTrackAudio(src.track, nil)
 				src.started = false // play-on-awake restarts with the new master
@@ -174,9 +175,8 @@ clip_cache_shutdown :: proc() {
 	engine.asset_cache_cleared("audio clip")
 }
 
-// A scene load decodes the clips the scene references, on worker threads
-// (engine/asset_preload.odin).
-@(asset_preload={ext="mp3,wav,ogg"})
-asset_preload_audio_clip :: proc(ref: engine.PPtr) {
+// A scene load decodes the clips the scene references, on worker threads.
+@(asset_load={ext="mp3,wav,ogg"})
+asset_load_audio_clip :: proc(ref: engine.PPtr) {
 	clip_load_start(ref.guid)
 }
