@@ -22,7 +22,7 @@ The line above the table says how many files are loaded and their total size, an
 
 The table updates every frame. An asset whose count reaches 0 stays in the list with a count of 0 for the Assets setting's `unload_delay`, then leaves it when the game frees it. Outside Play mode the editor frees nothing, so the counts drop and the rows stay.
 
-The loading sample (`plugins/engine/samples/loading_sample`, its boot scene in Play) shows it: two levels and an enemy prefab, each with a material and a texture of its own. Space switches levels, E spawns an enemy and K destroys the spawned ones.
+The loading sample (`plugins/engine/samples/loading_sample`, `demo_loading.scene` in Play) shows it: two levels and an enemy prefab, each with a material and a texture of its own. A level starts with one enemy, E spawns another and K destroys the spawned ones. Space switches levels.
 
 ## For tools
 

@@ -101,9 +101,10 @@ Play mode counts and frees the way a game does. When Play starts, the editor kee
 
 The [Loaded Assets](windows/LoadedAssets.md) window lists every loaded file with its size and count, updated while the game plays.
 
-The loading sample (`plugins/engine/samples/loading_sample`, its boot scene in Play) has two levels and an enemy prefab, each with a material and a texture of its own, and a wardrobe of three skins named by `Lazy` fields:
+The loading sample (`plugins/engine/samples/loading_sample`, `demo_loading.scene` in Play) has two levels and an enemy prefab, each with a material and a texture of its own, and a wardrobe of three skins named by `Lazy` fields:
 
-- Space switches levels, E spawns an enemy and K destroys the spawned ones.
+- A level starts with one enemy. E spawns another and K destroys the spawned ones.
+- Space switches levels.
 - 1 to 3 put a skin on the enemies. Only the skin worn is loaded.
 - The status line at the bottom says what each skin's asset is doing: `Skins: Red freed in 3 s · Green worn · Blue not loaded`.
 

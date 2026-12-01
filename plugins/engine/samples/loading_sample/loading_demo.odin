@@ -1,16 +1,17 @@
 package loading_sample
 
-// The loading demo (assets/boot.scene): two levels and an enemy prefab, each
+// The loading demo (assets/demo_loading.scene): two levels and an enemy prefab, each
 // with a material and a texture of its own, and a wardrobe of skins loaded on
 // demand, to watch assets load and leave memory
 // (plugins/engine/docs/LoadingAssets.md).
 //
-// - The boot scene loads level A at once. Space loads the other level in place
+// - The demo scene loads level A at once. Space loads the other level in place
 //   of the loaded scenes: the level left behind gives back its count of its
 //   scene file, and its own material and texture are freed once they waited
 //   the unload delay.
-// - E spawns an enemy, K destroys the spawned ones. The last one destroyed
-//   brings the enemy prefab to a count of 0, and its material and texture go.
+// - A level starts with one enemy. E spawns another, K destroys the spawned
+//   ones. The last one destroyed brings the enemy prefab to a count of 0, and
+//   its material and texture go.
 // - 1 to 3 put a skin on the enemies. The skins are Lazy fields: only the
 //   one worn is loaded, and the status line says what each skin's asset is
 //   doing.
@@ -41,7 +42,7 @@ LoadingDemoLevel :: struct {
 	// The scene to load. A scene a field names does not load with this one.
 	next:          engine.Asset_GUID,
 	load_on_start: bool,
-	// On the boot object of assets/autoplay.scene: the levels switch by
+	// On the loader of assets/demo_loading_autoplay.scene: the levels switch by
 	// themselves and the game quits after a few (see Autoplay below).
 	autoplay:      bool,
 	loading:       engine.Scene_Load_Handle `json:"-" inspect:"-"`,
@@ -66,14 +67,15 @@ comp_update_LoadingDemoLevel :: proc(dt: f32, lv: ^LoadingDemoLevel) {
 	lv.loading = engine.scene_load_async(path)
 }
 
-// Spawns the enemy prefab under its object on E, destroys what it spawned
-// on K.
+// Spawns the enemy prefab under its object: one when the level starts and
+// one on each E. K destroys what it spawned.
 @(component={menu="Loading Sample/Spawner"})
 @(typ_guid={guid = "f18232ac-cfb9-41de-b32c-d49f3a20582a"})
 LoadingDemoSpawner :: struct {
 	using base: engine.CompData `inspect:"-"`,
 	prefab:     engine.Asset_GUID,
 	spacing:    f32,
+	started:    bool `json:"-" inspect:"-"`,
 	elapsed:    f32 `json:"-" inspect:"-"`,
 }
 
@@ -88,10 +90,12 @@ comp_update_LoadingDemoSpawner :: proc(dt: f32, s: ^LoadingDemoSpawner) {
 	if t == nil do return
 	before := s.elapsed
 	s.elapsed += dt
+	first := !s.started
+	s.started = true
 	// Autoplay: an enemy every 0.2 seconds, three in all, then all destroyed.
 	auto_spawn := _autoplay.on && len(t.children) < 3 && int(s.elapsed / 0.2) > int(before / 0.2) && s.elapsed < 0.8
 	auto_kill := _autoplay.on && before < AUTOPLAY_KILL_SECONDS && s.elapsed >= AUTOPLAY_KILL_SECONDS
-	if input.key_pressed(SPAWN_KEY) || auto_spawn {
+	if first || input.key_pressed(SPAWN_KEY) || auto_spawn {
 		n := len(t.children)
 		if inst := engine.scene_instantiate_guid(s.prefab, s.owner); inst != {} {
 			engine.transform_set_local_position(inst, {f32(n) * s.spacing, 0, 0})
@@ -218,7 +222,7 @@ comp_update_LoadingDemoSkin :: proc(dt: f32, s: ^LoadingDemoSkin) {
 
 // --- Autoplay ------------------------------------------------------------------
 //
-// assets/autoplay.scene (run_configs/run_autoplay.odin) plays the demo with no
+// assets/demo_loading_autoplay.scene (run_configs/run_autoplay.odin) plays the demo with no
 // keys, to check a build: every level spawns three enemies, destroys them,
 // and loads the other level once the Assets setting's unload_delay has freed
 // what the enemies and the level before left (with the 5 second default, a

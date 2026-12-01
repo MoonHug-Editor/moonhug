@@ -64,6 +64,7 @@ _Loaded_Scene :: struct {
 _Snapshot :: struct {
 	scene_bytes: []byte, // the scene as a save writes it
 	scene_id:    u32,
+	scene_guid:  engine.Asset_GUID,
 	scene_path:  string,
 	// The scene had edits not saved at Start. The restore brings those
 	// edits back, so it brings this back too: Save still writes them.
@@ -104,6 +105,7 @@ _capture :: proc() -> (snapshot: []byte, scene: engine.Scene_Ref, ok: bool) {
 		snap.scene_bytes = make([]byte, len(serialized))
 		copy(snap.scene_bytes, serialized)
 		snap.scene_id = active.session_id
+		snap.scene_guid = active.asset_guid
 		snap.scene_path = strings.clone(active.path)
 		snap.scene_dirty = active.dirty
 		sm := engine.ctx_scene_manager()
@@ -136,9 +138,10 @@ _scene_bytes :: proc(s: ^engine.Scene, allocator := context.allocator) -> ([]byt
 	return engine.scene_serialize(s)
 }
 
-// Back to the scene set of Start: scenes the run loaded additively go, and
-// scenes it unloaded come back from disk. Then each scene gets its content of
-// Start back from its bytes, in place, keeping its slot and active status.
+// Back to the scene set of Start: scenes the run loaded go, and scenes it
+// unloaded come back, the simulated scene included. Then each scene gets its
+// content of Start back from its bytes, in place, keeping its slot and active
+// status.
 // The simulated scene always does. Another loaded scene does when the run
 // changed it, so one the run left alone keeps its objects' handles.
 //
@@ -177,7 +180,15 @@ _restore :: proc(snapshot: []byte) -> (scene: engine.Scene_Ref, ok: bool) {
 	}
 
 	target := engine.sm_scene_find_by_session_id(snap.scene_id)
-	if target == nil do return {}, false
+	if target == nil {
+		// The run unloaded the simulated scene, as a game that loads a level
+		// in its place does: an empty scene takes its identity and its slot
+		// as the active scene, and its content of Start loads into it below.
+		target = engine.scene_new()
+		target.session_id = snap.scene_id
+		target.asset_guid = snap.scene_guid
+		engine.sm_scene_set_active(target)
+	}
 	restored := engine.scene_reload_in_place_bytes(target, snap.scene_bytes, target.asset_guid, snap.scene_path)
 	if restored == nil do return {}, false
 	restored.dirty = snap.scene_dirty

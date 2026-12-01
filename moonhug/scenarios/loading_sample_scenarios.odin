@@ -1,8 +1,9 @@
 package scenarios
 
 // The loading sample (plugins/engine/samples/loading_sample) in Play, which
-// counts and frees assets the way a build does: the boot scene loads level
-// A, E spawns enemies and K destroys them, Space switches levels. The loaded
+// counts and frees assets the way a build does: the demo scene loads level
+// A, a level starts with one enemy, E spawns more and K destroys them, Space
+// switches levels. The loaded
 // asset table (the loaded_assets tool) shows the enemy's assets leave with
 // its last instance, each level's own assets leave with the level, and the
 // number of loaded files and their bytes come back to the same value every
@@ -56,7 +57,7 @@ loading_sample_frees_what_leaves_and_comes_back_to_the_same_memory :: proc(t: ^t
 	// it shows, and an asset loaded when Play starts stays loaded for the run.
 	into :: "assets/loading_sample/"
 	files := []string{
-		"boot.scene", "level_a.scene", "level_b.scene", "enemy.scene", "materials", "textures",
+		"demo_loading.scene", "level_a.scene", "level_b.scene", "enemy.scene", "materials", "textures",
 		"materials/LevelA.mat", "materials/LevelB.mat", "materials/Enemy.mat",
 		"textures/level_a.png", "textures/level_b.png", "textures/enemy.png",
 		"materials/SkinRed.mat", "materials/SkinGreen.mat", "materials/SkinBlue.mat",
@@ -83,7 +84,7 @@ loading_sample_frees_what_leaves_and_comes_back_to_the_same_memory :: proc(t: ^t
 	// A short wait at a count of 0, so the frees land within a few frames.
 	project_write(r, "ProjectSettings/assets.json", `{"unload_delay": 0.3}`)
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/loading_sample/boot.scene"}`)
+	call(r, "open_scene", `{"path":"assets/loading_sample/demo_loading.scene"}`)
 	frames(r, 5)
 	call(r, "invoke_menu", `{"path":"Window/General/Game"}`)
 	call(r, "invoke_menu", `{"path":"Edit/Play"}`)
@@ -91,7 +92,7 @@ loading_sample_frees_what_leaves_and_comes_back_to_the_same_memory :: proc(t: ^t
 	scene :: proc(r: ^Run) -> string {
 		return as_string(at(call(r, "editor_state"), "scene"))
 	}
-	testing.expect(t, strings.has_suffix(scene(r), "level_a.scene"), "the boot scene loads level A")
+	testing.expect(t, strings.has_suffix(scene(r), "level_a.scene"), "the demo scene loads level A")
 	testing.expect(t, as_bool(at(call(r, "loaded_assets"), "counting")), "Play mode counts")
 
 	// The first click gives the Game window the keyboard.
@@ -104,10 +105,10 @@ loading_sample_frees_what_leaves_and_comes_back_to_the_same_memory :: proc(t: ^t
 
 	a := _table(r)
 	testing.expectf(t, a.sample["LevelA.mat"] == 1 && a.sample["level_a.png"] == 1, "level A's file counts its material, which counts its texture, got %v", a.sample)
-	testing.expect(t, "LevelB.mat" not_in a.sample && "Enemy.mat" not_in a.sample, "nothing of level B or the enemy is loaded")
+	testing.expect(t, "LevelB.mat" not_in a.sample, "nothing of level B is loaded")
+	testing.expectf(t, a.sample["enemy.scene"] == 1 && a.sample["Enemy.mat"] == 1, "the level starts with one enemy, got %v", a.sample)
 
-	// Three enemies: one count of the prefab each, which counts its material.
-	key(r, "E")
+	// Two more enemies: one count of the prefab each, which counts its material.
 	key(r, "E")
 	key(r, "E")
 	spawned := _table(r)
@@ -183,6 +184,15 @@ loading_sample_frees_what_leaves_and_comes_back_to_the_same_memory :: proc(t: ^t
 		}
 		testing.expectf(t, again_a.files == first_a.files && again_a.bytes == first_a.bytes, "round %d: level A holds %d files, %d bytes, as in round 0 %d files, %d bytes", round, again_a.files, again_a.bytes, first_a.files, first_a.bytes)
 		testing.expectf(t, again_b.files == first_b.files && again_b.bytes == first_b.bytes, "round %d: level B holds %d files, %d bytes, as in round 0 %d files, %d bytes", round, again_b.files, again_b.bytes, first_b.files, first_b.bytes)
+	}
+	// Stop brings back the scene Play started from, which the levels
+	// replaced, and gives back every count the run took.
+	call(r, "invoke_menu", `{"path":"Edit/Play"}`)
+	frames(r, 10)
+	testing.expectf(t, strings.has_suffix(scene(r), "demo_loading.scene"), "Stop restores the demo scene, got %s", scene(r))
+	stopped := _table(r)
+	for name, count in stopped.sample {
+		testing.expectf(t, count == 0, "after Stop %s has no count left, got %d", name, count)
 	}
 	testing.expectf(t, len(log_errors(r)) == 0, "no error in the log, got %v", log_errors(r))
 }
