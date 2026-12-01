@@ -1,3 +1,19 @@
+## [0.178.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.177.0...v0.178.0) (2026-12-01)
+
+### Features
+
+* Lazy fields name assets the export ships but scenes do not load, code loads them in the background or at once and releases them, and the loading sample's wardrobe shows skins loading and leaving memory on a status line ([b35b782](https://github.com/MoonHug-Editor/moonhug/commit/b35b782cd6b48036f92ab57d6a6c52d99770dcac))
+* the package inspector shows a padded header and three tabs, Description, Dependencies with Needs and Used by foldouts, and Samples, every plugin has a short description, and the content roadmap parks milestones 3 and 4 ([0a686fa](https://github.com/MoonHug-Editor/moonhug/commit/0a686faf7b97159859571b9f6088d62bb422f70a))
+
+### Bug Fixes
+
+* a Lazy field is written under the key $lazy, which no field can be named, and its picker offers no embedded asset and no sub-asset ([5822fa8](https://github.com/MoonHug-Editor/moonhug/commit/5822fa8c8cc1fd01f2057c714c9d615454d07689))
+* asset_load_now and asset_loading cover the files an asset names, and tests cover undo and prefab overrides of a Lazy field ([56ca0c0](https://github.com/MoonHug-Editor/moonhug/commit/56ca0c0832daa432de38e8310ea4dde0f21e99e7))
+* ols.json defines the moonhug collection, so go to definition resolves moonhug: imports ([63eaadd](https://github.com/MoonHug-Editor/moonhug/commit/63eaadd1047082c9f75e3e462218b8c65e763fa3))
+* Stop restores the scene Play started from when the game loaded another in its place, the loading sample's scenes are named demo_loading and demo_loading_autoplay, and each level starts with one enemy ([2691e09](https://github.com/MoonHug-Editor/moonhug/commit/2691e09ed70ffc1b17ec7944c06e7ac1e16789c2))
+* the essentials plugin keeps only the default pipeline and render layers loaded, and a game frees primitive meshes and the default material with the scenes that use them ([ed9ed4b](https://github.com/MoonHug-Editor/moonhug/commit/ed9ed4b8384f4fb7b52b44f52412f7c483a2fb23))
+* the package inspector's tabs draw no background behind their content ([9ee2c50](https://github.com/MoonHug-Editor/moonhug/commit/9ee2c5015024683b2831377cebd91f407d842a57))
+
 ## [0.177.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.176.0...v0.177.0) (2026-12-01)
 
 ### Features
