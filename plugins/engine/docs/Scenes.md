@@ -182,7 +182,7 @@ Every asset file has a count, the number of users that keep it loaded (`asset_co
 - The editor counts no scene and no spawn: it loads each asset on first use.
 - Game code that keeps an asset loaded, or puts an asset into a component by hand, counts it itself: [Loading Assets](LoadingAssets.md).
 
-Nothing is freed yet. At the end of each frame a game logs the files whose count reached 0, by type: `[Assets] 5 assets have a count of 0 (glb 1, mat 2, scene 1, png 1)`. Freeing them is the next step of the [Content Roadmap](../../../docs/core/ContentRoadmap.md).
+At the end of each frame a game frees the textures, models and audio clips whose count reached 0, through their unload procs, and logs the other types it keeps: [Loading Assets](LoadingAssets.md), "When an asset is freed".
 
 ### Asset jobs
 

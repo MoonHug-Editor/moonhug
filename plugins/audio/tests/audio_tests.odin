@@ -218,3 +218,47 @@ test_import_copies_untouched_compressed_sources :: proc(t: ^testing.T) {
 	testing.expect(t, !audio_editor.audio_import_copies("music/theme.mp3", 1, true), "normalize is baked in, so it is decoded")
 	testing.expect(t, !audio_editor.audio_import_copies("sfx/hit.wav", 1, false), "a wav is decoded to the float format")
 }
+
+// Unloading a clip stops the one-shots that play it and leaves the others.
+@(test)
+test_unloading_a_clip_stops_only_its_one_shots :: proc(t: ^testing.T) {
+	tc := new(common.TestCtx)
+	defer free(tc)
+	common.setup(tc)
+	registration.register_importers()
+	context.user_ptr = &tc.uc
+	defer common.teardown(tc)
+	audio.mixer_init_headless()
+
+	src_dir :: "moonhug/tests/fixtures/_audio_unload_tmp"
+	os.make_directory(src_dir)
+	defer {
+		audio.clip_cache_shutdown()
+		_remove_tree(src_dir)
+		_remove_tree(engine.library_dir())
+	}
+	asset_pipeline.asset_pipeline_init()
+	guids: [2]engine.Asset_GUID
+	for name, i in ([]string{"a.wav", "b.wav"}) {
+		wav := strings.concatenate({src_dir, "/", name}, context.temp_allocator)
+		testing.expect(t, _write_test_wav(wav), "fixture wav written")
+		asset_pipeline.asset_pipeline_ensure_import_meta(wav)
+		testing.expect(t, asset_pipeline.asset_pipeline_import_asset(wav))
+		Meta :: struct {
+			guid: string,
+		}
+		meta: Meta
+		meta_data, _ := os.read_entire_file(strings.concatenate({wav, ".meta"}, context.temp_allocator), context.temp_allocator)
+		testing.expect(t, json.unmarshal(meta_data, &meta, allocator = context.temp_allocator) == nil)
+		raw, _ := uuid.read(meta.guid)
+		guids[i] = engine.Asset_GUID(raw)
+	}
+	testing.expect(t, audio.play_clip(guids[0]) && audio.play_clip(guids[1]), "both clips play")
+	defer audio._one_shots_clear()
+	testing.expect_value(t, len(audio._one_shots), 2)
+
+	audio.asset_unload_audio_clip(engine.PPtr{guid = guids[0]})
+	testing.expect_value(t, len(audio._one_shots), 1)
+	testing.expect(t, audio._one_shots[0].clip == guids[1], "the other clip's one-shot plays on")
+	testing.expect(t, guids[0] not_in audio.clip_cache && guids[1] in audio.clip_cache, "only the unloaded clip left the cache")
+}

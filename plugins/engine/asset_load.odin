@@ -32,28 +32,58 @@ _asset_type_of_install :: proc "contextless" () {
 	assets.asset_type_of_set(asset_ref_type)
 }
 
+// The asset types a game frees at count 0: textures, models and audio clips,
+// the large ones. The other types are listed in the log, freeing them is the
+// next step of the content roadmap (docs/core/ContentRoadmap.md).
+@(private = "file")
+_FREED_TYPES :: [?]string{"png", "jpg", "jpeg", "bmp", "hdr", "noise", "glb", "gltf", "mp3", "wav", "ogg"}
+
 // The asset files whose count reached 0 this frame and stayed there. A game
-// logs them by type: freeing them is the next step of the content roadmap.
-// frame_tick calls it after the frame's destroys.
+// frees those of a freed type through their unload procs, after any load of
+// theirs still running ends, and logs what it freed and what it kept, by
+// type. frame_tick calls it after the frame's destroys. The editor frees
+// nothing.
 assets_unused_frame :: proc() {
+	if application_is_editor() {
+		_ = assets_unused_take()
+		return
+	}
 	unused := assets_unused_take()
-	if len(unused) == 0 || application_is_editor() do return
-	counts := make(map[string]int, context.temp_allocator)
+	if len(unused) == 0 do return
+	freed := make([dynamic]string, context.temp_allocator)
+	kept := make([dynamic]string, context.temp_allocator)
 	for guid in unused {
 		type := asset_ref_type(PPtr{guid = guid})
-		counts[type if type != "" else "unknown"] += 1
+		if type == "" do type = "unknown"
+		freed_types := _FREED_TYPES
+		if !slice.contains(freed_types[:], type) {
+			append(&kept, type)
+			continue
+		}
+		asset_jobs_wait_guid(guid)
+		asset_unload(PPtr{guid = guid})
+		append(&freed, type)
 	}
-	types := make([dynamic]string, 0, len(counts), context.temp_allocator)
-	for type in counts do append(&types, type)
-	slice.sort(types[:])
+	if len(freed) > 0 do log.infof("[Assets] freed %d assets (%s)", len(freed), _by_type(freed[:]))
+	if len(kept) > 0 do log.infof("[Assets] %d assets have a count of 0 and stay loaded (%s)", len(kept), _by_type(kept[:]))
+}
+
+// "mat 2, png 3": how often each type is in `types`, by name.
+@(private = "file")
+_by_type :: proc(types: []string) -> string {
+	counts := make(map[string]int, context.temp_allocator)
+	for type in types do counts[type] += 1
+	names := make([dynamic]string, 0, len(counts), context.temp_allocator)
+	for type in counts do append(&names, type)
+	slice.sort(names[:])
 	b := strings.builder_make(context.temp_allocator)
-	for type, i in types {
+	for type, i in names {
 		if i > 0 do strings.write_string(&b, ", ")
 		strings.write_string(&b, type)
 		strings.write_byte(&b, ' ')
 		strings.write_int(&b, counts[type])
 	}
-	log.infof("[Assets] %d assets have a count of 0 (%s)", len(unused), strings.to_string(b))
+	return strings.to_string(b)
 }
 
 // The type of the asset `ref` names, lower case without a dot: the type of a

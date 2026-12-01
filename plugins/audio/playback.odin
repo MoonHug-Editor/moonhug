@@ -133,6 +133,7 @@ _One_Shot :: struct {
 	position: [3]f32,
 	volume:   f32,
 	spatial:  bool,
+	clip:     engine.Asset_GUID, // what it plays, so unloading a clip stops its own
 }
 
 _one_shots: [dynamic]_One_Shot
@@ -190,7 +191,7 @@ _one_shot_start :: proc(guid: engine.Asset_GUID, position: [3]f32, volume: f32, 
 		_one_shot_release(track)
 		return false
 	}
-	shot := _One_Shot{track, position, volume, spatial}
+	shot := _One_Shot{track, position, volume, spatial, guid}
 	_one_shot_apply(&shot)
 	context.allocator = runtime.default_allocator()
 	append(&_one_shots, shot)
@@ -244,6 +245,16 @@ _one_shots_reap :: proc() {
 _one_shots_clear :: proc() {
 	for shot in _one_shots do _one_shot_release(shot.track)
 	clear(&_one_shots)
+}
+
+// Stops the one-shots that play the clip `guid`. Their tracks stay in the
+// pool.
+_one_shots_clear_clip :: proc(guid: engine.Asset_GUID) {
+	for i := len(_one_shots) - 1; i >= 0; i -= 1 {
+		if _one_shots[i].clip != guid do continue
+		_one_shot_release(_one_shots[i].track)
+		unordered_remove(&_one_shots, i)
+	}
 }
 
 // Inspector action buttons — auditioning a source without entering play

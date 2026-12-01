@@ -56,6 +56,12 @@ renderer.materials[0] = item.material
 
 The code that assigns such an asset loads it, and releases it when the component stops using it or is destroyed. Without that, the asset's count can reach 0 while the component still draws or plays it.
 
-## Nothing is freed yet
+## When an asset is freed
 
-The counts are kept and a game logs the files whose count reaches 0, at the end of each frame. Freeing them is the next step of the [Content Roadmap](/docs/core/ContentRoadmap.md).
+At the end of each frame a game frees the files whose count reached 0 and stayed there, through their unload procs:
+
+- Textures, models and audio clips are freed. A load of theirs still running ends first.
+- The other types stay loaded and are logged, until the next step of the [Content Roadmap](/docs/core/ContentRoadmap.md) frees them too.
+- The log says what went: `[Assets] freed 3 assets (glb 1, png 2)` and `[Assets] 2 assets have a count of 0 and stay loaded (mat 2)`.
+- An asset counted again within the same frame stays: a prefab destroyed and spawned again in one frame reloads nothing.
+- The editor frees nothing, Play mode included.

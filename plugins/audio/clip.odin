@@ -133,8 +133,9 @@ _clip_store :: proc(guid: engine.Asset_GUID, audio: ^mix.Audio, streamed: bool) 
 }
 
 // Drops a clip, so a changed or reimported one loads its new master on the
-// next play. Tracks may hold the dying mix.Audio: the sources that play the
-// clip, the editor's preview and the one-shots let go of it first.
+// next play, and an unused one leaves memory. Tracks may hold the dying
+// mix.Audio: the editor's preview, and the sources and one-shots that play
+// the clip, let go of it first.
 @(asset_unload={ext="mp3,wav,ogg"})
 asset_unload_audio_clip :: proc(ref: engine.PPtr) {
 	guid := ref.guid
@@ -143,7 +144,7 @@ asset_unload_audio_clip :: proc(ref: engine.PPtr) {
 		_ = mix.StopTrack(_preview_track, 0)
 		_ = mix.SetTrackAudio(_preview_track, nil)
 	}
-	_one_shots_clear() // transient tracks may hold the dying mix.Audio
+	_one_shots_clear_clip(guid) // their tracks hold the dying mix.Audio
 	if w := engine.ctx_world(); w != nil {
 		if pool := audio_sources(w); pool != nil {
 			it := engine.pool_iterator(pool)

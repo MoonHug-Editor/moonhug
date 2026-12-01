@@ -165,3 +165,68 @@ test_asset_manager_unload_procs_run_for_a_changed_file :: proc(t: ^testing.T) {
 	assets.asset_changed(guid, "dir/x.other", .Modified)
 	testing.expect(t, len(_unloaded) == 1, "a file of another type does not reach it")
 }
+
+@(private = "file")
+_freed: [dynamic]engine.PPtr
+
+@(private = "file")
+_png_unload :: proc(ref: engine.PPtr) {
+	append(&_freed, ref)
+}
+
+@(private = "file")
+_mat_unload :: proc(ref: engine.PPtr) {
+	append(&_freed, ref)
+}
+
+// At the end of a frame a game frees the textures, models and audio clips
+// whose count reached 0, through their unload procs. Other types stay
+// loaded, and the editor frees nothing.
+@(test)
+test_unused_large_assets_are_freed_at_the_end_of_the_frame :: proc(t: ^testing.T) {
+	tc := new(TestCtx)
+	defer free(tc)
+	setup(tc, "")
+	context.user_ptr = &tc.uc
+	defer teardown(tc)
+	dir :: "moonhug/tests/fixtures/_asset_free_tmp"
+	defer _remove_tree(dir)
+	os.make_directory(dir)
+	testing.expect(t, os.write_entire_file(dir + "/rock.png", transmute([]byte)string("not a png")) == nil)
+	testing.expect(t, os.write_entire_file(dir + "/rock.mat", transmute([]byte)string(`{"color": [1, 1, 1, 1]}`)) == nil)
+	engine.asset_db_init(dir)
+	defer engine.asset_db_shutdown()
+	asset_pipeline.asset_db_refresh()
+	png_raw, _ := engine.asset_db_get_guid(dir + "/rock.png")
+	mat_raw, _ := engine.asset_db_get_guid(dir + "/rock.mat")
+	png := engine.PPtr{guid = engine.Asset_GUID(png_raw)}
+	mat := engine.PPtr{guid = engine.Asset_GUID(mat_raw)}
+	_freed = make([dynamic]engine.PPtr, context.temp_allocator)
+	engine.asset_unload_add("png", _png_unload)
+	engine.asset_unload_add("mat", _mat_unload)
+	_ = engine.assets_unused_take()
+
+	// The editor: a count reaching 0 frees nothing.
+	engine.asset_hold(png)
+	engine.asset_release(png)
+	engine.assets_unused_frame()
+	testing.expect(t, len(_freed) == 0, "the editor frees nothing")
+
+	tc.uc.is_editor = false
+	defer tc.uc.is_editor = true
+	engine.asset_hold(png)
+	engine.asset_hold(mat)
+	engine.asset_release(png)
+	engine.asset_release(mat)
+	engine.assets_unused_frame()
+	testing.expectf(t, len(_freed) == 1 && _freed[0] == png, "the texture file is freed, the material stays, got %v", _freed)
+
+	// Counted again within the frame: not freed.
+	engine.asset_hold(png)
+	engine.asset_release(png)
+	engine.asset_hold(png)
+	engine.assets_unused_frame()
+	testing.expect(t, len(_freed) == 1, "a file counted again by the end of the frame stays")
+	engine.asset_release(png)
+	engine.assets_unused_frame()
+}
