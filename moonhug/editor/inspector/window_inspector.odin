@@ -402,9 +402,13 @@ _draw_package_inspector :: proc() {
     // from the tab bar and from both of the window's sides.
     tab_begin :: proc(label: cstring) -> bool {
         if !im.BeginTabItem(label) do return false
+        // Padding and no background: read by BeginChild only, popups inside
+        // keep the style's.
         im.PushStyleVarImVec2(.WindowPadding, {PAD, PAD})
+        im.PushStyleColorImVec4(.ChildBg, {})
         im.BeginChild("##pkg_tab_body", {0, 0}, {.AlwaysUseWindowPadding, .AutoResizeY})
-        im.PopStyleVar() // read by BeginChild only, popups inside keep the style's padding
+        im.PopStyleColor()
+        im.PopStyleVar()
         return true
     }
     tab_end :: proc() {
