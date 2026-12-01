@@ -1,7 +1,7 @@
 {
   "name": "plugin_example",
   "guid": "bb677d1b-9069-433c-b198-644bfc3a13e6",
-  "description": "",
+  "description": "An example plugin: a component, a fixed tick, a clock, an asset type and an editor menu item",
   "dependencies": ["engine", "tween"],
   "dependencies_custom": []
 }

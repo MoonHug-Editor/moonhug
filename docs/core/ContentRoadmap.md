@@ -61,25 +61,25 @@ Steps 1 to 6 free nothing: step 4 reports each asset whose count reaches 0, so t
 
 | # | Step | What it is | Needs | Size | Status |
 |---|---|---|---|---|---|
-| 15 | Content hashes | The export hashes each shipped file's bytes and stores the files by hash. Each catalog entry gains the hash and size of its files, and the game reads through the catalog | | M | Open |
-| 16 | Format identity | A hash of every serialized type's guid, field names and field types, every importer's version and the target platform, computed at build time, in the catalog. A game refuses content of another format with a message that names both | 15 | S | Open |
-| 17 | Packs | A pack asset lists root assets. The export walks the references from each pack's roots, puts what only a pack needs into that pack and prints each pack's size. A file two packs need and the base does not is listed in both and stored once | 15 | M | Open |
-| 18 | Mounting | The game lists packs, mounts one, and reports a clear error when it loads from a pack that is not mounted | 17 | S | Open |
-| 19 | Content window | Read only: the packs, their root assets and sizes | 17 | S | Open |
-| 20 | Proof | A scenario exports a build with one pack: the game starts on the base alone, a load from the pack fails with the error, and works after the mount | 18 | S | Open |
+| 15 | Content hashes | The export hashes each shipped file's bytes and stores the files by hash. Each catalog entry gains the hash and size of its files, and the game reads through the catalog | | M | Parked |
+| 16 | Format identity | A hash of every serialized type's guid, field names and field types, every importer's version and the target platform, computed at build time, in the catalog. A game refuses content of another format with a message that names both | 15 | S | Parked |
+| 17 | Packs | A pack asset lists root assets. The export walks the references from each pack's roots, puts what only a pack needs into that pack and prints each pack's size. A file two packs need and the base does not is listed in both and stored once | 15 | M | Parked |
+| 18 | Mounting | The game lists packs, mounts one, and reports a clear error when it loads from a pack that is not mounted | 17 | S | Parked |
+| 19 | Content window | Read only: the packs, their root assets and sizes | 17 | S | Parked |
+| 20 | Proof | A scenario exports a build with one pack: the game starts on the base alone, a load from the pack fails with the error, and works after the mount | 18 | S | Parked |
 
 ## Milestone 4: data-only updates over the network
 
 | # | Step | What it is | Needs | Size | Status |
 |---|---|---|---|---|---|
 | 21 | User data folder | A writable folder per user and platform, shared with save and load: `user_data_dir` | | S | Done |
-| 22 | HTTPS client, macOS | The platform's own client or a bundled one, decided here | | M | Open |
-| 23 | Finding an update | The game asks its update address for the newest catalog of its format and reports the download size | 18, 22 | M | Open |
-| 24 | Download and switch | The missing hashes download into the user data folder with progress, and each file is checked against its hash. The switch to the new catalog is one step that cannot stop half way, at a moment the game picks, so loaded content never mixes two versions | 23, 21 | M | Open |
-| 25 | Cancel, resume and cleanup | A download stops and continues where it stopped. Files no catalog names any more are deleted | 24 | M | Open |
-| 26 | Simulated download | A dev run serves packs from a local server with added latency | 24 | S | Open |
-| 27 | Proof | A scenario serves a second version of the content from a local server: the game finds it, downloads only the changed files and loads the new content | 26 | S | Open |
-| 28 | HTTPS on the other platforms | Windows, Linux, Android, iOS, web | 22 | M each | Open |
+| 22 | HTTPS client, macOS | The platform's own client or a bundled one, decided here | | M | Parked |
+| 23 | Finding an update | The game asks its update address for the newest catalog of its format and reports the download size | 18, 22 | M | Parked |
+| 24 | Download and switch | The missing hashes download into the user data folder with progress, and each file is checked against its hash. The switch to the new catalog is one step that cannot stop half way, at a moment the game picks, so loaded content never mixes two versions | 23, 21 | M | Parked |
+| 25 | Cancel, resume and cleanup | A download stops and continues where it stopped. Files no catalog names any more are deleted | 24 | M | Parked |
+| 26 | Simulated download | A dev run serves packs from a local server with added latency | 24 | S | Parked |
+| 27 | Proof | A scenario serves a second version of the content from a local server: the game finds it, downloads only the changed files and loads the new content | 26 | S | Parked |
+| 28 | HTTPS on the other platforms | Windows, Linux, Android, iOS, web | 22 | M each | Parked |
 
 ## Not planned
 

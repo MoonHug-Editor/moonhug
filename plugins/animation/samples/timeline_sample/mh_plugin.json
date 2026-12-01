@@ -1,7 +1,7 @@
 {
   "name": "timeline_sample",
   "guid": "e12a9e98-a6f4-4b20-b554-f4f9ca67b7f1",
-  "description": "",
+  "description": "Timelines on a director: a fireworks show with particles and audio, and a body leaned by a TimelineAnimator",
   "dependencies": ["animation", "app", "audio", "engine", "essentials", "particles", "sequencer", "sprites"],
   "dependencies_custom": []
 }

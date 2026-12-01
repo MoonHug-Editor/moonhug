@@ -1,7 +1,7 @@
 {
   "name": "rigging_sample",
   "guid": "93a95c86-bd29-48e3-9e17-1a10b0df9a71",
-  "description": "",
+  "description": "Each rigging component next to the same setup without it: IK characters and spring chains",
   "dependencies": ["animation", "engine", "essentials", "rigging"],
   "dependencies_custom": []
 }

@@ -350,8 +350,10 @@ _asset_preview_drawer :: proc() -> proc(path: string) {
     return mapAssetPreview[ext] or_else nil
 }
 
-// Samples section hook, injected by the editor root at startup (the file ops
-// and dir cache live there, and this package can't import the editor root).
+// The Samples tab, injected by the editor root at startup (the file ops and
+// dir cache live there, and this package can't import the editor root): how
+// many samples the package has, and their rows.
+package_samples_count: proc(pkg_name: string) -> int
 package_samples_draw: proc(pkg_name: string)
 
 // Reveal a package in the Project window, injected the same way: select=false
@@ -359,46 +361,107 @@ package_samples_draw: proc(pkg_name: string)
 package_reveal: proc(pkg_name: string, select: bool)
 
 // Package inspector (docs/core/Plugins.md): shown when a package is selected in
-// the Project window's Packages section (left-pane node or right-pane row).
+// the Project window's Packages section (left-pane node or right-pane row). A
+// header with the package's name, then three tabs: Description, Dependencies
+// and Samples. The Samples tab shows only for a package that has samples.
 _draw_package_inspector :: proc() {
     tc :: proc(s: string) -> cstring { return strings.clone_to_cstring(s, context.temp_allocator) }
-    im.TextUnformatted(tc(fmt.tprintf("Package: %s", inspectorData.packageName)))
+    m := &inspectorData.packageManifest
+    name := inspectorData.packageName
+
+    // Header: the name, large, then where it lives and how many assets it
+    // has, inset from the window's edges.
+    PAD :: f32(6)
+    im.Dummy({0, PAD})
+    im.Indent(PAD)
+    im.PushFontFloat(widgets.font_headers, widgets.FONT_SIZE * 1.6)
+    im.TextUnformatted(tc(name))
+    im.PopFont()
+    im.Dummy({0, 2})
+    location := fmt.tprintf("packages/%s", name)
+    if n := inspectorData.packageAssetCount; n > 0 do location = fmt.tprintf("%s · %d %s", location, n, "asset" if n == 1 else "assets")
+    im.TextDisabledUnformatted(tc(location))
+    missing := 0
+    for d in m.dependencies do if !d.installed do missing += 1
+    switch {
+    case !m.found:
+        im.TextDisabledUnformatted(tc(fmt.tprintf("No mh_plugin.json (mh deps %s makes it)", name)))
+    case !m.ok:
+        im.TextColored({1, 0.4, 0.4, 1}, "mh_plugin.json does not parse")
+    case missing > 0:
+        im.TextColoredUnformatted({1, 0.75, 0.3, 1}, tc(fmt.tprintf("%s %d dependencies not installed", icons.ICON_MD_WARNING, missing)))
+    }
+    im.Unindent(PAD)
+    im.Dummy({0, PAD})
     im.Separator()
-    im.TextUnformatted(tc(fmt.tprintf("Assets: %d", inspectorData.packageAssetCount)))
-    _draw_package_manifest(&inspectorData.packageManifest)
-    if package_samples_draw != nil {
-        package_samples_draw(inspectorData.packageName)
+    im.Dummy({0, PAD})
+
+    if !im.BeginTabBar("##pkg_tabs") do return
+    defer im.EndTabBar()
+    // Each tab's content sits in a child as tall as what it draws, padded
+    // from the tab bar and from both of the window's sides.
+    tab_begin :: proc(label: cstring) -> bool {
+        if !im.BeginTabItem(label) do return false
+        im.PushStyleVarImVec2(.WindowPadding, {PAD, PAD})
+        im.BeginChild("##pkg_tab_body", {0, 0}, {.AlwaysUseWindowPadding, .AutoResizeY})
+        im.PopStyleVar() // read by BeginChild only, popups inside keep the style's padding
+        return true
+    }
+    tab_end :: proc() {
+        im.EndChild()
+        im.EndTabItem()
+    }
+    if tab_begin("Description###pkg_description") {
+        if m.description != "" {
+            im.TextWrappedUnformatted(tc(m.description))
+        } else {
+            im.TextDisabled("No description")
+        }
+        tab_end()
+    }
+    deps_label := fmt.tprintf("Dependencies (%d)###pkg_dependencies", len(m.dependencies))
+    if missing > 0 do deps_label = fmt.tprintf("%s Dependencies (%d)###pkg_dependencies", icons.ICON_MD_WARNING, len(m.dependencies))
+    if tab_begin(tc(deps_label)) {
+        _draw_package_dependencies(m)
+        tab_end()
+    }
+    samples := package_samples_count(name) if package_samples_count != nil else 0
+    if samples > 0 && package_samples_draw != nil && tab_begin(tc(fmt.tprintf("Samples (%d)###pkg_samples", samples))) {
+        package_samples_draw(name)
+        tab_end()
     }
 }
 
-// The manifest section (docs/core/Plugins.md, "Plugin manifest"): what `mh deps`
-// gathered as a table (name, and a dot under Compile, Tests or Content for
-// what needs it, none for a hand-written entry), and the installed plugins that use
-// this one. Two foldouts, open by default. A row pings its package in the
-// Project window, a double click selects it.
+// The Dependencies tab (docs/core/Plugins.md, "Plugin manifest"): what `mh
+// deps` gathered as a table (name, and a dot under Compile, Tests or Content
+// for what needs it, none for a hand-written entry), then the installed
+// plugins that use this one. A row pings its package in the Project window, a
+// double click selects it.
 @(private = "file")
-_draw_package_manifest :: proc(m: ^Plugin_Manifest_View) {
+_draw_package_dependencies :: proc(m: ^Plugin_Manifest_View) {
     tc :: proc(s: string) -> cstring { return strings.clone_to_cstring(s, context.temp_allocator) }
-    if !m.found {
-        im.TextDisabledUnformatted(tc(fmt.tprintf("No mh_plugin.json (mh deps %s makes it)", inspectorData.packageName)))
-        return
-    }
     if !m.ok {
-        im.TextColored({1, 0.4, 0.4, 1}, "mh_plugin.json does not parse")
+        im.TextDisabled("No manifest to read")
         return
     }
-    if m.description != "" do im.TextWrappedUnformatted(tc(m.description))
-    im.Spacing()
+    if _dependencies_foldout(fmt.tprintf("Needs (%d)###pkg_needs", len(m.dependencies))) {
+        _draw_dependency_table("##pkg_deps_table", m.dependencies)
+        im.TreePop()
+    }
+    im.Dummy({0, 6})
+    if _dependencies_foldout(fmt.tprintf("Used by (%d)###pkg_used_by", len(m.used_by))) {
+        _draw_dependency_table("##pkg_used_by_table", m.used_by)
+        im.TreePop()
+    }
+}
 
-    missing := 0
-    for d in m.dependencies do if !d.installed do missing += 1
-    im.SetNextItemOpen(true, .Once)
-    label := fmt.tprintf("Dependencies (%d)###pkg_deps", len(m.dependencies))
-    if missing > 0 do label = fmt.tprintf("%s Dependencies (%d, %d not installed)###pkg_deps", icons.ICON_MD_WARNING, len(m.dependencies), missing)
-    if im.CollapsingHeader(tc(label)) do _draw_dependency_table("##pkg_deps_table", m.dependencies)
-
-    im.SetNextItemOpen(true, .Once)
-    if im.CollapsingHeader(tc(fmt.tprintf("Used by (%d)###pkg_used_by", len(m.used_by)))) do _draw_dependency_table("##pkg_used_by_table", m.used_by)
+// A table's foldout, open at first, its title in the header font. When it
+// returns true the caller ends it with im.TreePop().
+@(private = "file")
+_dependencies_foldout :: proc(title: string) -> bool {
+    im.PushFontFloat(widgets.font_headers, 0)
+    defer im.PopFont()
+    return row_foldout(strings.clone_to_cstring(title, context.temp_allocator), default_open = true)
 }
 
 // Name, then Compile, Tests, Content for the scopes some row marks: a dot

@@ -165,17 +165,20 @@ _sample_remove_confirmed :: proc() {
 // @(init) keeps the wiring here with the feature instead of in editor init.
 @(init)
 _package_samples_hook :: proc "contextless" () {
+	inspector.package_samples_count = package_samples_count
 	inspector.package_samples_draw = package_samples_draw
 }
 
-// Drawn by the package inspector.
+// How many samples the package has: the package inspector shows its Samples
+// tab when there are any.
+package_samples_count :: proc(pkg: string) -> int {
+	return len(package_samples_list(pkg))
+}
+
+// The package inspector's Samples tab: one row per sample, its buttons on the
+// right.
 package_samples_draw :: proc(pkg: string) {
 	samples := package_samples_list(pkg)
-	if len(samples) == 0 do return
-
-	// A foldout like the manifest's, open by default, a stable id across packages.
-	im.SetNextItemOpen(true, .Once)
-	if !im.CollapsingHeader(strings.clone_to_cstring(fmt.tprintf("Samples (%d)###pkg_samples", len(samples)), context.temp_allocator)) do return
 	style := im.GetStyle()
 	btn_w :: proc(label: cstring) -> f32 {
 		return im.CalcTextSize(label).x + im.GetStyle().FramePadding.x * 2

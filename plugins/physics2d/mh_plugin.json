@@ -1,7 +1,7 @@
 {
   "name": "physics2d",
   "guid": "d3bbc456-fcb0-4cee-b353-f0b9cf39a5f0",
-  "description": "",
+  "description": "2D physics on box2d: Rigidbody2D, colliders, joints, physics materials, collision layers and contact events",
   "dependencies": ["engine"],
   "dependencies_custom": []
 }

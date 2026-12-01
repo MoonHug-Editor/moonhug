@@ -1,7 +1,7 @@
 {
   "name": "animation",
   "guid": "8cd3adc0-43de-4500-b55a-0dff9dda4227",
-  "description": "",
+  "description": "Clip-based animation: the Animation component, clips, the Animation window and timeline states",
   "dependencies": ["engine"],
   "dependencies_custom": []
 }

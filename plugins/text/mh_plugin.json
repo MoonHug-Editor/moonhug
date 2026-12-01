@@ -1,7 +1,7 @@
 {
   "name": "text",
   "guid": "331a50d0-3f46-45b8-9b10-0143379827b9",
-  "description": "",
+  "description": "SDF text for the UI canvas: fonts baked at import, the Text component, and a material with outline and shadow",
   "dependencies": ["engine", "mhgui"],
   "dependencies_custom": []
 }

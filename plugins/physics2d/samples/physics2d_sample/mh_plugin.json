@@ -1,7 +1,7 @@
 {
   "name": "physics2d_sample",
   "guid": "c54ae32d-848c-492f-8a76-12ad0e768592",
-  "description": "",
+  "description": "A marble going around a machine, one station per 2D physics feature",
   "dependencies": ["engine", "physics2d", "sprites"],
   "dependencies_custom": []
 }

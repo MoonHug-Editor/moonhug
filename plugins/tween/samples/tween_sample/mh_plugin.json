@@ -1,7 +1,7 @@
 {
   "name": "tween_sample",
   "guid": "486dd884-2aed-4625-8ab6-ae69c5492b09",
-  "description": "",
+  "description": "A field of cubes, each moved by a tween script configured in the inspector",
   "dependencies": ["engine", "essentials", "tween"],
   "dependencies_custom": []
 }

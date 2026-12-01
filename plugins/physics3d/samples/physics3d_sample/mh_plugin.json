@@ -1,7 +1,7 @@
 {
   "name": "physics3d_sample",
   "guid": "b6e75346-0b1b-45f5-9b29-0386644988e2",
-  "description": "",
+  "description": "Dynamic bodies dropped onto a ground and a tilted ramp",
   "dependencies": ["engine", "essentials", "physics3d"],
   "dependencies_custom": []
 }

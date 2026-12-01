@@ -1,7 +1,7 @@
 {
   "name": "essentials",
   "guid": "8eb0b8bc-79de-4f14-a3b6-6b484977094e",
-  "description": "",
+  "description": "Shared defaults: primitive meshes, the default material, render pipeline and render layers, and sample characters",
   "dependencies": ["engine"],
   "dependencies_custom": []
 }

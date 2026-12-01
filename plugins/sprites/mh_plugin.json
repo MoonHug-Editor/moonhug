@@ -1,7 +1,7 @@
 {
   "name": "sprites",
   "guid": "eaba9a17-7568-425d-91cd-590bd6578516",
-  "description": "",
+  "description": "2D sprites: SpriteRenderer, sorting groups, texture slices edited in the Sprite Editor and a fade tween for timelines",
   "dependencies": ["engine"],
   "dependencies_custom": []
 }

@@ -1,7 +1,7 @@
 {
   "name": "loading_sample",
   "guid": "94c61c25-22d9-44d9-a153-7fc77e450bf6",
-  "description": "Two levels, an enemy prefab and a wardrobe of skins loaded on demand, whose assets load and leave memory",
+  "description": "Two levels, an enemy prefab and skins loaded on demand, to watch assets load and leave memory",
   "dependencies": [
     "engine",
     "essentials",

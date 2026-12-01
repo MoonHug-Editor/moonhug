@@ -1,7 +1,7 @@
 {
   "name": "audio",
   "guid": "fbf4cff2-69d3-4367-ba54-468b3e5aa45e",
-  "description": "",
+  "description": "Sound: audio clips, the AudioSource and AudioListener components, one-shots, spatial sound and a timeline track",
   "dependencies": ["engine"],
   "dependencies_custom": []
 }

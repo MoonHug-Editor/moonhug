@@ -1,7 +1,7 @@
 {
   "name": "particles",
   "guid": "6d814299-4ab5-48bf-a806-92dd1631cd77",
-  "description": "",
+  "description": "CPU particles: the ParticleSystem component with its modules, sub-emitters, trails and a timeline track",
   "dependencies": ["engine"],
   "dependencies_custom": []
 }
