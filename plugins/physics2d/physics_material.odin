@@ -53,13 +53,34 @@ material_of :: proc(guid: engine.Asset_GUID) -> PhysicsMaterial2D {
 		return material_of(d) if d != {} else _default_material()
 	}
 	if m, ok := _materials.cache[guid]; ok do return m
+	if m, ok := _material_load(guid); ok do return m
+	// A file that does not read as a material: the defaults, kept so the
+	// file is read once.
+	m := _default_material()
 	context.allocator = runtime.default_allocator()
-	if _materials.cache == nil do _materials.cache = make(map[engine.Asset_GUID]PhysicsMaterial2D)
-	m, ok := engine.asset_load_as(guid, PhysicsMaterial2D)
-	if !ok do m = _default_material()
 	_materials.cache[guid] = m
 	engine.asset_cache_added("physics material 2d", guid)
 	return m
+}
+
+// A scene load loads the materials its colliders name. A data asset of
+// another type is left alone.
+@(asset_load={ext="asset"})
+asset_load_physics_material :: proc(ref: engine.PPtr) {
+	if ref.guid == {} || ref.guid in _materials.cache do return
+	_material_load(ref.guid)
+}
+
+// Reads the material `guid` names into the cache. ok=false, with nothing
+// cached, when the file is missing or of another type.
+@(private = "file")
+_material_load :: proc(guid: engine.Asset_GUID) -> (m: PhysicsMaterial2D, ok: bool) {
+	m = engine.asset_load_as(guid, PhysicsMaterial2D) or_return
+	context.allocator = runtime.default_allocator()
+	if _materials.cache == nil do _materials.cache = make(map[engine.Asset_GUID]PhysicsMaterial2D)
+	_materials.cache[guid] = m
+	engine.asset_cache_added("physics material 2d", guid)
+	return m, true
 }
 
 // Editor hook: an open document's values replace the cached ones, so an edit

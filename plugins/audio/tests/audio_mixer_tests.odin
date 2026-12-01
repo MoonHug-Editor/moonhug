@@ -326,3 +326,26 @@ test_audio_mixer_ships_when_a_scene_names_a_group :: proc(t: ^testing.T) {
 	defer audio.type_cleanup_AudioMixer(&m)
 	testing.expect(t, loaded && len(m.groups) == 2 && m.groups[1].name == "Music", "the shipped mixer loads with its groups")
 }
+
+// A scene load loads the mixers its sources name through asset_load, so the
+// first sound reads no file.
+@(test)
+test_audio_mixer_loads_through_asset_load :: proc(t: ^testing.T) {
+	audio.mixer_init_headless()
+	defer audio.mixer_runtime_reset()
+	dir :: "moonhug/tests/fixtures/_audio_mixer_load_tmp"
+	defer _remove_tree(dir)
+	os.make_directory(dir)
+	testing.expect(t, os.write_entire_file(dir + "/Main.mixer", transmute([]byte)string(`{"__type_guid": "cf6fc86b-7790-48e0-b534-e4508d1cf3bd", "groups": [{"id": 1, "parent": 0, "name": "Master"}], "next_id": 2}`)) == nil)
+	engine.asset_db_init(dir)
+	defer engine.asset_db_shutdown()
+	asset_pipeline.asset_db_refresh()
+	raw, ok := engine.asset_db_get_guid(dir + "/Main.mixer")
+	if !testing.expect(t, ok, "the mixer is in the asset db") do return
+	ref := engine.PPtr{guid = engine.Asset_GUID(raw)}
+
+	testing.expect(t, engine.asset_load(ref), "a load proc knows .mixer files")
+	defer engine.asset_release(ref)
+	row, loaded := engine.asset_loaded(ref.guid)
+	testing.expectf(t, loaded && row.entries == 1, "the mixer is loaded, got %v", row)
+}

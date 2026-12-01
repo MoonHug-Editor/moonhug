@@ -180,6 +180,7 @@ Every asset file has a count, the number of users that keep it loaded (`asset_co
 - A level keeps one count of its scene file, taken when its load starts and given back when the scene is destroyed. Its file counts the assets it names and the prefabs placed in it, and each prefab counts its own assets. So a prefab placed in a level stays loaded with the level.
 - A prefab a game spawns (`scene_instantiate_guid`) keeps one count of the prefab per instance, given back when the instance's root is destroyed. The last instance destroyed brings the prefab to 0, and what only the prefab names follows.
 - The editor counts no scene and no spawn: it loads each asset on first use.
+- Game code that keeps an asset loaded, or puts an asset into a component by hand, counts it itself: [Loading Assets](LoadingAssets.md).
 
 Nothing is freed yet. At the end of each frame a game logs the files whose count reached 0, by type: `[Assets] 5 assets have a count of 0 (glb 1, mat 2, scene 1, png 1)`. Freeing them is the next step of the [Content Roadmap](../../../docs/core/ContentRoadmap.md).
 

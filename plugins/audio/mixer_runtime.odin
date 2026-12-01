@@ -197,17 +197,32 @@ audio_mixer_exiting_play_mode :: proc() {
 
 // --- Loading -----------------------------------------------------------------
 
+// A scene load loads the mixers its sources name as their output, so the
+// first sound plays without reading the file.
+@(asset_load={ext="mixer"})
+asset_load_audio_mixer :: proc(ref: engine.PPtr) {
+	_mixer_load(ref.guid)
+}
+
+// The loaded mixer `guid` names, read from its file the first time. nil
+// when the file does not read as a mixer.
+@(private)
+_mixer_load :: proc(guid: engine.Asset_GUID) -> ^_Mixer {
+	if guid == {} do return nil
+	if mx := _mixer_find(guid, create = false); mx != nil do return mx
+	m, ok := engine.asset_load_as(guid, AudioMixer)
+	if !ok do return nil
+	defer type_cleanup_AudioMixer(&m)
+	mx := _mixer_find(guid, create = true)
+	_mixer_apply(mx, &m)
+	return mx
+}
+
 @(private)
 _node_of :: proc(ref: engine.PPtr) -> ^_Node {
 	if ref.guid == {} || ref.local_id == 0 do return nil
-	mx := _mixer_find(ref.guid, create = false)
-	if mx == nil {
-		m, ok := engine.asset_load_as(ref.guid, AudioMixer)
-		if !ok do return nil
-		mx = _mixer_find(ref.guid, create = true)
-		_mixer_apply(mx, &m)
-		type_cleanup_AudioMixer(&m)
-	}
+	mx := _mixer_load(ref.guid)
+	if mx == nil do return nil
 	// Made before the device opened, at another rate.
 	if rate := _mix_rate(); mx.rate != rate {
 		_lock()

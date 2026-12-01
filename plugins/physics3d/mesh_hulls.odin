@@ -77,6 +77,19 @@ mesh_hulls :: proc(guid: engine.Asset_GUID, set: engine.Local_ID) -> ([][][3]f32
 	return nil, .Missing
 }
 
+// A scene load loads the hull sets its mesh colliders name: a model's
+// sub-asset, by its set id. The model's other sub-assets are the engine's and
+// the animation plugin's to load.
+@(asset_load={ext="glb,gltf"})
+asset_load_hull_set :: proc(ref: engine.PPtr) {
+	if ref.local_id == 0 do return
+	for set in engine.mesh_hull_sets(ref.guid) {
+		if set.id != ref.local_id do continue
+		mesh_hulls(ref.guid, ref.local_id)
+		return
+	}
+}
+
 // The set's sub-asset file beside the model's artifact. Temp-allocated.
 // ok=false when the model has no artifact.
 mesh_hulls_path :: proc(guid: engine.Asset_GUID, set: engine.Local_ID) -> (string, bool) {

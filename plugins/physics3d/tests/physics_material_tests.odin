@@ -4,7 +4,9 @@ package physics3d_tests
 // of a collider with none, and a material reaching the solver.
 
 import "core:encoding/uuid"
+import "core:os"
 import "core:testing"
+import asset_pipeline "moonhug:editor/assets"
 import "moonhug:packages/engine"
 import common "moonhug:tests/common"
 import physics3d ".."
@@ -137,4 +139,36 @@ physics3d_explicit_mass :: proc(t: ^testing.T) {
 	testing.expect_value(t, b3.Body_GetMass(body), f32(2))
 	i2 := b3.Body_GetMassData(body).inertia[0, 0]
 	testing.expectf(t, abs(i2 / i5 - 0.4) < 1e-4, "the inertia scales with the mass (%v -> %v)", i5, i2)
+}
+
+// A scene load loads the materials its colliders name through asset_load. A
+// data asset of another type is left alone.
+@(test)
+physics3d_material_loads_through_asset_load :: proc(t: ^testing.T) {
+	dir :: "moonhug/tests/fixtures/_physics3d_material_load_tmp"
+	defer common.remove_tree(dir)
+	os.make_directory(dir)
+	ice :: `{"__type_guid": "2f42e801-bc46-42c0-ba13-d3d8c3e2a2c6", "friction": 0.05}`
+	other :: `{"__type_guid": "00000000-1111-4222-8333-444444444444", "friction": 0.9}`
+	testing.expect(t, os.write_entire_file(dir + "/Ice.asset", transmute([]byte)string(ice)) == nil)
+	testing.expect(t, os.write_entire_file(dir + "/Other.asset", transmute([]byte)string(other)) == nil)
+	engine.asset_db_init(dir)
+	defer engine.asset_db_shutdown()
+	asset_pipeline.asset_db_refresh()
+	ice_raw, ok1 := engine.asset_db_get_guid(dir + "/Ice.asset")
+	other_raw, ok2 := engine.asset_db_get_guid(dir + "/Other.asset")
+	if !testing.expect(t, ok1 && ok2, "both assets are in the asset db") do return
+	ice_ref := engine.PPtr{guid = engine.Asset_GUID(ice_raw)}
+	other_ref := engine.PPtr{guid = engine.Asset_GUID(other_raw)}
+	defer engine.asset_unload(ice_ref)
+
+	testing.expect(t, engine.asset_load(ice_ref), "a load proc knows .asset files")
+	engine.asset_load(other_ref)
+	defer engine.asset_release(ice_ref)
+	defer engine.asset_release(other_ref)
+	row, loaded := engine.asset_loaded(ice_ref.guid)
+	testing.expectf(t, loaded && row.entries == 1, "the material is in the cache, got %v", row)
+	_, other_loaded := engine.asset_loaded(other_ref.guid)
+	testing.expect(t, !other_loaded, "an asset of another type is not")
+	testing.expect_value(t, physics3d.material_of(ice_ref.guid).friction, f32(0.05))
 }
