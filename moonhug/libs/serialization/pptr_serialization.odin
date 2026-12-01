@@ -72,11 +72,11 @@ pptr_unmarshal :: proc(p: ^json.Parser, v: any) -> json.Unmarshal_Error {
 	return _pptr_from_value(val, cast(^core.PPtr)v.data)
 }
 
-// A core.Lazy is written as `{"lazy": <its reference, as a PPtr is
+// A core.Lazy is written as `{"$lazy": <its reference, as a PPtr is
 // written>}`. A plain reference reads too, as the same reference.
 lazy_marshal :: proc(w: io.Writer, v: any, opt: ^json.Marshal_Options) -> json.Marshal_Error {
 	l := cast(^core.Lazy)v.data
-	io.write_string(w, `{"lazy": `) or_return
+	io.write_string(w, `{"` + core.LAZY_KEY + `": `) or_return
 	pptr_marshal(w, any{&l.ref, typeid_of(core.PPtr)}, opt) or_return
 	io.write_string(w, "}") or_return
 	return nil
@@ -88,7 +88,7 @@ lazy_unmarshal :: proc(p: ^json.Parser, v: any) -> json.Unmarshal_Error {
 	defer json.destroy_value(val)
 	l := cast(^core.Lazy)v.data
 	if obj, is_obj := val.(json.Object); is_obj {
-		if inner, has := obj["lazy"]; has do return _pptr_from_value(inner, &l.ref)
+		if inner, has := obj[core.LAZY_KEY]; has do return _pptr_from_value(inner, &l.ref)
 	}
 	return _pptr_from_value(val, &l.ref)
 }

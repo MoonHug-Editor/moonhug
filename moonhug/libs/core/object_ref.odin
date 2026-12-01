@@ -20,12 +20,16 @@ PPtr :: struct {
 // A reference to an asset that is loaded on demand: the export ships the
 // asset, and a scene that names it in a field does not load it. Code loads
 // it with asset_load(lazy.ref) and gives it back with asset_release. Written
-// as `{"lazy": <the reference>}`, so a scene's load can tell it from a
+// as `{"$lazy": <the reference>}`, so a scene's load can tell it from a
 // reference to load. A field takes the `ext` tag like a PPtr field.
 @(typ_guid={guid="d3fc186a-e77f-406b-b161-f74df9bb86b3"})
 Lazy :: struct {
     ref: PPtr,
 }
+
+// The one key of a written Lazy. No field can have this name, so no other
+// value is written in the same shape.
+LAZY_KEY :: "$lazy"
 
 // reference to local object
 Ref_Local :: struct {

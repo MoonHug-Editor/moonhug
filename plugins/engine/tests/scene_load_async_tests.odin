@@ -531,7 +531,7 @@ test_unknown_scene_counts_under_a_key_of_its_own :: proc(t: ^testing.T) {
 	testing.expect(t, engine.asset_count(f.inner_guid) == 0 && engine.asset_count(f.stone_guid) == 0, "destroying it gives every count back")
 }
 
-// A Lazy value is written as {"lazy": <reference>}, reads back the same, and
+// A Lazy value is written as {"$lazy": <reference>}, reads back the same, and
 // a plain reference reads into one too.
 @(test)
 test_lazy_json_form :: proc(t: ^testing.T) {
@@ -544,14 +544,14 @@ test_lazy_json_form :: proc(t: ^testing.T) {
 	h := Holder{skin = {ref = {guid = g}}}
 	data, merr := json.marshal(h, {spec = .JSON}, context.temp_allocator)
 	if !testing.expect(t, merr == nil) do return
-	testing.expectf(t, strings.contains(string(data), fmt.tprintf(`{{"lazy": "%s"}}`, guid_text)), "written as a lazy object, got %s", string(data))
+	testing.expectf(t, strings.contains(string(data), fmt.tprintf(`{{"$lazy": "%s"}}`, guid_text)), "written as a lazy object, got %s", string(data))
 	back: Holder
 	testing.expect(t, json.unmarshal(data, &back, allocator = context.temp_allocator) == nil && back.skin.ref == h.skin.ref, "it reads back")
 
 	plain: Holder
 	testing.expect(t, json.unmarshal(transmute([]byte)fmt.tprintf(`{{"skin": "%s"}}`, guid_text), &plain, allocator = context.temp_allocator) == nil && plain.skin.ref.guid == g, "a plain reference reads")
 	sub: Holder
-	testing.expect(t, json.unmarshal(transmute([]byte)fmt.tprintf(`{{"skin": {{"lazy": {{"local_id": 5, "guid": "%s"}}}}}}`, guid_text), &sub, allocator = context.temp_allocator) == nil && sub.skin.ref == engine.PPtr{guid = g, local_id = 5}, "a sub-asset reads")
+	testing.expect(t, json.unmarshal(transmute([]byte)fmt.tprintf(`{{"skin": {{"$lazy": {{"local_id": 5, "guid": "%s"}}}}}}`, guid_text), &sub, allocator = context.temp_allocator) == nil && sub.skin.ref == engine.PPtr{guid = g, local_id = 5}, "a sub-asset reads")
 }
 
 // A scene's load skips what a Lazy value names and loads a plain reference.
@@ -570,7 +570,7 @@ test_scene_asset_refs_skip_lazy_values :: proc(t: ^testing.T) {
 	if !ok do return
 	stone := uuid.to_string(uuid.Identifier(f.stone_guid), context.temp_allocator)
 	zz := uuid.to_string(uuid.Identifier(f.zz_guid), context.temp_allocator)
-	comp, perr := json.parse_string(fmt.tprintf(`{{"__type": "73e161a0-c599-4cfb-9826-447e05baa76c", "materials": ["%s"], "skins": [{{"lazy": "%s"}}]}}`, stone, zz), parse_integers = true, allocator = context.temp_allocator)
+	comp, perr := json.parse_string(fmt.tprintf(`{{"__type": "73e161a0-c599-4cfb-9826-447e05baa76c", "materials": ["%s"], "skins": [{{"$lazy": "%s"}}]}}`, stone, zz), parse_integers = true, allocator = context.temp_allocator)
 	if !testing.expect(t, perr == nil) do return
 	sf: engine.SceneFile
 	sf.components = make([dynamic]json.Value, context.temp_allocator)

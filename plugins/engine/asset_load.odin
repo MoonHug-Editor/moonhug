@@ -347,9 +347,9 @@ _refs_walk_text :: proc(text: string, owner: Asset_GUID, out: ^Scene_Asset_Refs)
 _refs_walk :: proc(v: json.Value, owner: Asset_GUID, out: ^Scene_Asset_Refs) {
 	#partial switch x in v {
 	case json.Object:
-		// {"lazy": ...}: an asset loaded on demand (core.Lazy), not with the
+		// {"$lazy": ...}: an asset loaded on demand (core.Lazy), not with the
 		// scene.
-		if len(x) == 1 && "lazy" in x do return
+		if core.LAZY_KEY in x do return
 		// {local_id, guid}: one reference, to a sub-asset.
 		if gs, has := x["guid"].(json.String); has && "local_id" in x {
 			if guid, ok := _refs_guid(gs); ok {

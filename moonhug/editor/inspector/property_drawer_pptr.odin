@@ -96,8 +96,11 @@ property_drawer_PPtr :: proc(ctx: ^Ctx) {
 // (subassets.can_live_inside): its loader reads an imported artifact.
 // Copy takes the asset the field points at, a file or a sub-asset the
 // inspector edits as a document, unsaved edits included.
+// A core.Lazy field has none of these rows: both kinds live in the scene's
+// own file and load with it.
 @(private = "file")
 _pptr_picker_make_rows :: proc(ctx: ^Ctx, ref_ptr: ^core.PPtr) {
+    if ctx.tid == typeid_of(core.Lazy) do return
     embedded, _, can_embed := subassets.of(core.EMBEDDED_ASSETS)
     can_embed = can_embed && embedded.create != nil
     owner := sub_asset_scope.owner
