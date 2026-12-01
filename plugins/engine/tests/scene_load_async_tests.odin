@@ -221,7 +221,7 @@ test_scene_load_async_in_a_game_runs_over_steps_and_holds_activation :: proc(t: 
 	testing.expectf(t, steps > 3, "the work is spread over steps, got %d", steps)
 	testing.expectf(t, len(_zz_loaded) == 1, "the assets are loaded at the hold, got %v", _zz_loaded)
 	testing.expect(t, last < 1 && !engine.scene_load_done(h) && engine.scene_load_scene(h) == nil, "no scene yet")
-	testing.expect(t, engine.asset_holder_count(f.stone_guid) == 1, "the load holds its assets before its scene exists")
+	testing.expect(t, engine.asset_count(f.stone_guid) == 1, "the assets are counted before the scene exists")
 
 	// Held: more steps change nothing.
 	engine.scene_loads_step(0)
@@ -234,37 +234,55 @@ test_scene_load_async_in_a_game_runs_over_steps_and_holds_activation :: proc(t: 
 	if !testing.expect(t, s != nil, "the scene is loaded") do return
 	testing.expect(t, s != tc.scene && engine.sm_scene_is_loaded(tc.scene), "additive: the first scene stays")
 	testing.expectf(t, _renderer_count(tc, s) == 1, "inner's renderer is in the new scene")
-	testing.expect(t, engine.asset_holder_count(f.stone_guid) == 0, "the scene's objects exist: the load holds nothing")
+	testing.expect(t, engine.asset_count(f.stone_guid) == 1, "the scene keeps the load's count")
 }
 
-// A holder is a set: an asset is in it once, and an asset's count is the
-// number of holders that list it.
+// A file's count: the caller's own, and one for each file that names it,
+// however often. A count that reaches 0 gives back the counts of the files
+// it names, and the files that reached 0 are listed once.
 @(test)
-test_asset_holder_counts_the_holders_of_each_asset :: proc(t: ^testing.T) {
+test_asset_counts_follow_loads_references_and_releases :: proc(t: ^testing.T) {
 	guid :: proc(text: string) -> engine.Asset_GUID {
 		id, _ := uuid.read(text)
 		return engine.Asset_GUID(id)
 	}
-	shared := guid("11111111-1111-4111-8111-111111111111")
-	own := guid("22222222-2222-4222-8222-222222222222")
+	level := guid("11111111-1111-4111-8111-111111111111")
+	shared := guid("22222222-2222-4222-8222-222222222222")
+	other := guid("33333333-3333-4333-8333-333333333333")
+	_ = engine.assets_unused_take()
 
-	a := engine.asset_holder_make("a")
-	b := engine.asset_holder_make("b")
-	engine.asset_holder_add(a, shared)
-	engine.asset_holder_add(a, shared)
-	engine.asset_holder_add(a, own)
-	engine.asset_holder_add(b, shared)
-	engine.asset_holder_add(0, own)
-	engine.asset_holder_add(a, {})
-	testing.expect(t, engine.asset_holder_size(a) == 2 && engine.asset_holder_size(b) == 1, "an asset is in a set once, the empty guid never")
-	testing.expect(t, engine.asset_holder_count(shared) == 2 && engine.asset_holder_count(own) == 1)
-	testing.expect(t, engine.asset_holder_holds(a, own) && !engine.asset_holder_holds(b, own))
+	engine.asset_hold(engine.PPtr{guid = level})
+	engine.asset_hold(engine.PPtr{guid = level})
+	engine.asset_load_for(level, engine.PPtr{guid = shared})
+	engine.asset_load_for(level, engine.PPtr{guid = shared, local_id = 4})
+	engine.asset_load_for(level, engine.PPtr{guid = level, local_id = 7})
+	engine.asset_load_for(other, engine.PPtr{guid = shared})
+	testing.expect(t, engine.asset_count(level) == 2, "two holds, and naming its own sub-asset adds nothing")
+	testing.expect(t, engine.asset_count(shared) == 2, "one count per file that names it")
+	testing.expectf(t, len(engine.asset_references(level)) == 1, "the level names one file, got %v", engine.asset_references(level))
 
-	testing.expect(t, engine.asset_holder_release(a) == 1, "only the asset `a` held alone is left with no holder")
-	testing.expect(t, engine.asset_holder_count(shared) == 1 && engine.asset_holder_count(own) == 0)
-	testing.expect(t, engine.asset_holder_release(a) == 0 && engine.asset_holder_release(0) == 0, "a released holder and holder 0 release nothing")
-	testing.expect(t, engine.asset_holder_release(b) == 1)
-	testing.expect(t, engine.asset_holder_count(shared) == 0)
+	engine.asset_release(engine.PPtr{guid = level})
+	testing.expect(t, engine.asset_count(level) == 1 && engine.asset_count(shared) == 2, "a count left keeps what it names")
+	engine.asset_release(engine.PPtr{guid = level})
+	testing.expect(t, engine.asset_count(level) == 0 && engine.asset_count(shared) == 1, "at 0 the level gives back its references")
+	testing.expect(t, len(engine.asset_references(level)) == 0, "and forgets them")
+	unused := engine.assets_unused_take()
+	testing.expectf(t, len(unused) == 1 && unused[0] == level, "only the level reached 0, got %v", unused)
+
+	// `other` was never held: it gives back its reference all the same.
+	engine.asset_hold(engine.PPtr{guid = other})
+	engine.asset_release(engine.PPtr{guid = other})
+	testing.expect(t, engine.asset_count(shared) == 0)
+	unused = engine.assets_unused_take()
+	testing.expectf(t, len(unused) == 2, "other and shared reached 0, got %v", unused)
+
+	// Counted again from 0: a file that reached 0 and came back is not unused.
+	engine.asset_hold(engine.PPtr{guid = shared})
+	engine.asset_release(engine.PPtr{guid = shared})
+	engine.asset_hold(engine.PPtr{guid = shared})
+	testing.expect(t, len(engine.assets_unused_take()) == 0, "a file counted again by the time of the list is not unused")
+	engine.asset_release(engine.PPtr{guid = shared})
+	_ = engine.assets_unused_take()
 }
 
 @(private = "file")
@@ -276,17 +294,18 @@ _chain_preload :: proc(ref: engine.PPtr) {
 	engine.asset_load(_chain_target)
 }
 
-// A load holds its file, its nested prefabs, the assets it names and the
-// assets those ask for until its scene's objects exist, then nothing. A
-// preload proc that asks for another asset records a reference.
+// A level keeps one count of its scene file from the start of its load. The
+// file counts the prefab nested in it, the prefab counts the assets it
+// names, and a load proc that asks for another asset counts it. Unloading
+// the level brings every count back to 0.
 @(test)
-test_scene_load_holds_its_assets_until_the_scene_exists :: proc(t: ^testing.T) {
+test_scene_load_counts_its_file_and_what_the_file_names :: proc(t: ^testing.T) {
 	tc := new(TestCtx)
 	defer free(tc)
 	setup(tc, "")
 	context.user_ptr = &tc.uc
 	defer teardown(tc)
-	dir :: "moonhug/tests/fixtures/_scene_load_holds_tmp"
+	dir :: "moonhug/tests/fixtures/_scene_load_counts_tmp"
 	defer _remove_tree(dir)
 	defer engine.scene_lib_shutdown()
 	defer engine.asset_db_shutdown()
@@ -299,14 +318,15 @@ test_scene_load_holds_its_assets_until_the_scene_exists :: proc(t: ^testing.T) {
 	deep := engine.Asset_GUID(deep_raw)
 	host_raw, _ := engine.asset_db_get_guid(f.host)
 	host := engine.Asset_GUID(host_raw)
-	held := []engine.Asset_GUID{host, f.inner_guid, f.stone_guid, f.zz_guid, deep}
+	counted := []engine.Asset_GUID{host, f.inner_guid, f.stone_guid, f.zz_guid, deep}
 
-	// thing.zzpre asks for deep.zzdeep, which no scene names. The preload
+	// thing.zzpre asks for deep.zzdeep, which no scene names. The load
 	// procs stay registered for the tests after this one: they find no target.
 	_chain_target = engine.PPtr{guid = deep}
 	defer _chain_target = {}
 	engine.asset_load_add("zzpre", _chain_preload)
 	_zz_loaded = make([dynamic]engine.PPtr, context.temp_allocator)
+	_ = engine.assets_unused_take()
 
 	engine.application_set_playing(true)
 	defer engine.application_set_playing(false)
@@ -318,21 +338,29 @@ test_scene_load_holds_its_assets_until_the_scene_exists :: proc(t: ^testing.T) {
 		time.sleep(100 * time.Microsecond)
 	}
 	if !testing.expect(t, engine.scene_load_ready(h), "the load reaches its hold") do return
-	for guid in held {
-		testing.expectf(t, engine.asset_holder_count(guid) == 1, "the load on hold holds %v", guid)
+	for guid in counted {
+		testing.expectf(t, engine.asset_count(guid) == 1, "%v has one count on hold, got %d", guid, engine.asset_count(guid))
 	}
+	testing.expectf(t, len(engine.asset_references(host)) == 1 && engine.asset_references(host)[0] == f.inner_guid, "the level's file names its prefab, got %v", engine.asset_references(host))
+	refs := engine.asset_references(f.zz_guid)
+	testing.expectf(t, len(refs) == 1 && refs[0] == deep, "thing.zzpre names deep.zzdeep alone, got %v", refs)
 
 	engine.scene_load_activate(h)
 	for _ in 0 ..< 4 do engine.scene_loads_step(0)
-	testing.expect(t, engine.scene_load_done(h) && engine.scene_load_scene(h) != nil, "the scene exists")
-	for guid in held {
-		testing.expectf(t, engine.asset_holder_count(guid) == 0, "%v is held by nothing once the scene exists", guid)
+	s := engine.scene_load_scene(h)
+	if !testing.expect(t, s != nil && s.counted, "the scene exists and keeps the count") do return
+	for guid in counted {
+		testing.expectf(t, engine.asset_count(guid) == 1, "%v keeps its count once the scene exists", guid)
 	}
 
-	refs := engine.asset_references(f.zz_guid)
-	testing.expectf(t, len(refs) == 1 && refs[0] == deep, "thing.zzpre references deep.zzdeep alone, got %v", refs)
+	engine.sm_scene_unload(s)
+	for guid in counted {
+		testing.expectf(t, engine.asset_count(guid) == 0, "%v has no count once the scene is unloaded", guid)
+	}
+	unused := engine.assets_unused_take()
+	testing.expectf(t, len(unused) == len(counted), "every counted file reached 0, got %v", unused)
 
-	// A load that fails holds nothing.
+	// A load that fails counts nothing.
 	failed := engine.scene_load_async(dir + "/nope.scene", additive = true)
 	start = time.tick_now()
 	for !engine.scene_load_done(failed) && time.duration_seconds(time.tick_since(start)) < 2 {
@@ -340,9 +368,42 @@ test_scene_load_holds_its_assets_until_the_scene_exists :: proc(t: ^testing.T) {
 		time.sleep(100 * time.Microsecond)
 	}
 	testing.expect(t, engine.scene_load_done(failed) && engine.scene_load_scene(failed) == nil, "the load fails")
-	for guid in held {
-		testing.expectf(t, engine.asset_holder_count(guid) == 0, "a failed load holds nothing, %v", guid)
+	for guid in counted {
+		testing.expectf(t, engine.asset_count(guid) == 0, "a failed load counts nothing, %v", guid)
 	}
+}
+
+// Each prefab a game spawns keeps one count of its prefab file until its
+// root is destroyed. The last one gives the prefab, and what only it names,
+// back to 0.
+@(test)
+test_spawned_prefab_counts_until_destroyed :: proc(t: ^testing.T) {
+	tc := new(TestCtx)
+	defer free(tc)
+	setup(tc, "")
+	context.user_ptr = &tc.uc
+	defer teardown(tc)
+	dir :: "moonhug/tests/fixtures/_spawn_counts_tmp"
+	defer _remove_tree(dir)
+	defer engine.scene_lib_shutdown()
+	defer engine.asset_db_shutdown()
+	f, ok := _author(t, tc, dir)
+	if !ok do return
+	root := engine.Transform_Handle(tc.scene.root.handle)
+	// A game: the editor counts nothing yet.
+	tc.uc.is_editor = false
+	defer tc.uc.is_editor = true
+
+	a := engine.scene_instantiate_guid(f.inner_guid, root)
+	b := engine.scene_instantiate_guid(f.inner_guid, root)
+	if !testing.expect(t, a != {} && b != {}, "both spawn") do return
+	testing.expectf(t, engine.asset_count(f.inner_guid) == 2, "one count per spawned instance, got %d", engine.asset_count(f.inner_guid))
+	testing.expectf(t, engine.asset_count(f.stone_guid) == 1, "the prefab names its material once, got %d", engine.asset_count(f.stone_guid))
+
+	engine.transform_destroy(a)
+	testing.expect(t, engine.asset_count(f.inner_guid) == 1 && engine.asset_count(f.stone_guid) == 1, "one instance left keeps the prefab")
+	engine.transform_destroy(b)
+	testing.expect(t, engine.asset_count(f.inner_guid) == 0 && engine.asset_count(f.stone_guid) == 0 && engine.asset_count(f.zz_guid) == 0, "the last instance gives everything back")
 }
 
 @(private = "file")

@@ -172,11 +172,16 @@ The asset manager (`moonhug/libs/assets/asset_manager.odin`) keeps a table of th
 - `asset_loaded(guid)`, `assets_loaded()` and `assets_loaded_count(type)` read the table.
 - The data assets read once at startup (render layers, groups, input actions, the render pipeline) are not in the table.
 
-A load proc that calls `asset_load` on the assets its file names (a material on its textures) records a reference from its asset to each of them. `asset_references(guid)` lists them, and a row carries them too. A changed file forgets its references, and its next load records them again.
+Every asset file has a count, the number of users that keep it loaded (`asset_count(guid)`):
 
-A scene still loading holds what its load asked for until its objects exist (`plugins/engine/asset_holders.odin`): the scene's own file, the files of its nested prefabs, every asset the scene names, and every asset those ask for. `asset_holder_count(guid)` is the number of holders of an asset.
+- `asset_load(ref)` gives the caller one count, and `asset_release(ref)` gives it back. `asset_hold(ref)` takes a count without loading.
+- A load proc that calls `asset_load` on the assets its file names (a material on its textures) records a reference: the first time a file names another, the other gets one count. `asset_references(guid)` lists them, and a row of the table carries them.
+- A file whose count reaches 0 gives back the counts of the files it names, and forgets them. Its next load records them again.
+- A level keeps one count of its scene file, taken when its load starts and given back when the scene is destroyed. Its file counts the assets it names and the prefabs placed in it, and each prefab counts its own assets. So a prefab placed in a level stays loaded with the level.
+- A prefab a game spawns (`scene_instantiate_guid`) keeps one count of the prefab per instance, given back when the instance's root is destroyed. The last instance destroyed brings the prefab to 0, and what only the prefab names follows.
+- The editor counts no scene and no spawn: it loads each asset on first use.
 
-Nothing is freed from this yet. Counting each asset's users and freeing it at 0 are the next steps of the [Content Roadmap](../../../docs/core/ContentRoadmap.md).
+Nothing is freed yet. At the end of each frame a game logs the files whose count reached 0, by type: `[Assets] 5 assets have a count of 0 (glb 1, mat 2, scene 1, png 1)`. Freeing them is the next step of the [Content Roadmap](../../../docs/core/ContentRoadmap.md).
 
 ### Asset jobs
 

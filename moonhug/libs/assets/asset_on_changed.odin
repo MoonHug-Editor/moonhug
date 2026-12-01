@@ -70,7 +70,6 @@ asset_on_changed_add :: proc(ext: string, hook: Asset_Hook, order := 0) {
 // hooks of a negative order and the rest: a hook that ends the asset's jobs
 // runs before, a hook that imports it again runs after.
 asset_changed :: proc(guid: core.Asset_GUID, path: string, change: Asset_Change) {
-	_asset_references_forget(guid)
 	ext := filepath.ext(path)
 	unloaded := false
 	for h in _asset_hooks {

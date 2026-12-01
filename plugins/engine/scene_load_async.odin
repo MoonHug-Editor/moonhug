@@ -75,15 +75,16 @@ _Load :: struct {
 	parsed:    bool, // `sf` holds the parsed file
 	sf_allocator: runtime.Allocator, // of `sf`: the scene takes parts of it, so the scene is built on it too
 	guid:      Asset_GUID,
-	refs:      Scene_Asset_Refs,
+	refs:      Scene_Asset_Refs, // the scene file's references and its nested prefabs', for the parses ahead
+	own:       Scene_Asset_Refs, // the scene file's own references
 	scanned:   int, // refs.scenes read so far
-	loaded:    int, // refs.assets started so far
+	loaded:    int, // own.assets, then own.scenes, started so far
 	mark:      u64, // the last asset job started by the Assets stage
 	jobs:      int, // of the jobs up to `mark`, the pending ones when the Jobs stage began
 	jobs_done: int, // of those, the most seen done
 	progress:  f32, // the highest value scene_load_progress gave out
 	scene:     u32, // session id of the result
-	holder:    Asset_Holder, // of the assets the load asks for, until the scene's objects exist
+	counted:   bool, // the load holds one count of its scene file, which the scene takes over
 }
 
 // Every load of every world. A finished load keeps its record, without the
@@ -114,7 +115,7 @@ scene_load_async :: proc(path: string, additive := false, activate := true) -> S
 		l.additive = additive
 		l.activate = activate
 		l.refs = _refs_make(runtime.default_allocator())
-		l.holder = asset_holder_make(path)
+		l.own = _refs_make(runtime.default_allocator())
 		append(&_loads, l)
 	}
 	if !game_running() {
@@ -134,7 +135,7 @@ scene_load_progress :: proc(h: Scene_Load_Handle) -> f32 {
 	if l.stage == .Read || l.stage == .Parse do return 0
 	// The file, each nested prefab and the objects are one piece each. An
 	// asset is two: its load started, its load done.
-	assets := len(l.refs.assets)
+	assets := len(l.own.assets) + len(l.own.scenes)
 	total := 2 + len(l.refs.scenes) + 2 * assets
 	done := 1 + l.scanned + l.loaded
 	if l.stage == .Wait || l.stage == .Build {
@@ -142,8 +143,7 @@ scene_load_progress :: proc(h: Scene_Load_Handle) -> f32 {
 	} else if l.stage == .Jobs && l.jobs > 0 {
 		done += assets * l.jobs_done / l.jobs
 	}
-	// Opening a nested prefab adds its assets to the total: the value given
-	// out never goes back.
+	// The value given out never goes back.
 	l.progress = max(l.progress, f32(done) / f32(total))
 	return l.progress
 }
@@ -204,7 +204,7 @@ scene_loads_cancel :: proc() {
 		l := _loads[i]
 		if l.world != w do continue
 		_release(l)
-		asset_holder_release(l.holder)
+		_uncount(l)
 		delete(l.path, runtime.default_allocator())
 		free(l, runtime.default_allocator())
 		ordered_remove(&_loads, i)
@@ -212,31 +212,37 @@ scene_loads_cancel :: proc() {
 }
 
 // Loads every asset the scene file references, nested prefabs included,
-// before the call returns. scene_load calls it in a game. `holder` gets the
-// scene's file, its nested prefabs and every asset the loads ask for: the
-// caller releases it once the scene's objects exist.
-scene_file_load_assets :: proc(sf: ^SceneFile, guid: Asset_GUID, holder: Asset_Holder = 0) {
-	refs := _refs_make(context.temp_allocator)
-	scene_file_asset_refs(sf, guid, &refs)
-	_scan_all(&refs)
-	_hold_files(holder, guid, refs)
-	recording := asset_holder_record(holder)
-	for ref in refs.assets do asset_load(ref)
-	asset_holder_record(recording)
+// before the call returns, and gives the caller one count of the scene file
+// `guid`: the file counts the assets and the prefabs it names, each prefab
+// counts its own. scene_load calls it in a game.
+scene_file_load_assets :: proc(sf: ^SceneFile, guid: Asset_GUID) {
+	own := _refs_make(context.temp_allocator)
+	scene_file_asset_refs(sf, guid, &own)
+	// The nested prefabs parse on the workers together, before their loads
+	// read them.
+	all := _refs_make(context.temp_allocator)
+	_refs_merge(&all, own)
+	_scan_all(&all)
+	asset_hold(PPtr{guid = guid})
+	for ref in own.assets do asset_load_for(guid, ref)
+	for g in own.scenes do asset_load_for(guid, PPtr{guid = g})
 	// A job started earlier can hold one of these assets: a second start of
 	// an asset's load starts no job.
 	asset_jobs_wait_all(asset_jobs_mark())
 }
 
-// asset_load on a prefab: every asset the prefab references, its nested
-// prefabs included. For a script that spawns a prefab it holds in a field.
+// asset_load on a prefab: every asset the prefab references, and its nested
+// prefabs, each of which loads its own. For a script that spawns a prefab it
+// holds in a field, and for the nested prefabs of a scene's load.
 @(asset_load={ext="scene"})
 asset_load_scene :: proc(ref: PPtr) {
 	if ref.local_id != 0 do return
-	refs := _refs_make(context.temp_allocator)
-	append(&refs.scenes, ref.guid)
-	_scan_all(&refs)
-	for r in refs.assets do asset_load(r)
+	all := _refs_make(context.temp_allocator)
+	append(&all.scenes, ref.guid)
+	_scan_all(&all)
+	own := _prefab_refs[ref.guid]
+	for r in own.assets do asset_load(r)
+	for g in own.scenes do asset_load(PPtr{guid = g})
 }
 
 @(private = "file")
@@ -257,6 +263,12 @@ _advance :: proc(l: ^_Load) -> bool {
 	switch l.stage {
 	case .Read:
 		if g, gok := asset_db_get_guid(l.path); gok do l.guid = Asset_GUID(g)
+		// The load's count of its scene file, from the start: the assets it
+		// names stay counted while the scene it replaces is unloaded.
+		if !asset_guid_is_empty(l.guid) {
+			asset_hold(PPtr{guid = l.guid})
+			l.counted = true
+		}
 		l.stage = .Parse
 		if !game_running() {
 			// The call loads the whole scene: the parse runs here, on the
@@ -278,7 +290,8 @@ _advance :: proc(l: ^_Load) -> bool {
 		_parse_start(PPtr{guid = l.guid, local_id = Local_ID(l.id)}, l.path, _load_job_finish, context.allocator)
 	case .Parse:
 		if !l.parsed do return false
-		scene_file_asset_refs(&l.sf, l.guid, &l.refs)
+		scene_file_asset_refs(&l.sf, l.guid, &l.own)
+		_refs_merge(&l.refs, l.own)
 		l.stage = .Scan
 	case .Scan:
 		// Each listed prefab's references come from the cache, or from a
@@ -298,13 +311,15 @@ _advance :: proc(l: ^_Load) -> bool {
 			_refs_merge(&l.refs, r)
 			l.scanned += 1
 		}
-		_hold_files(l.holder, l.guid, l.refs)
 		l.stage = .Assets
 	case .Assets:
-		if l.loaded < len(l.refs.assets) {
-			recording := asset_holder_record(l.holder)
-			asset_load(l.refs.assets[l.loaded])
-			asset_holder_record(recording)
+		// The scene file names its assets and its nested prefabs, one per
+		// step. Each prefab loads its own.
+		if n := len(l.own.assets); l.loaded < n {
+			asset_load_for(l.guid, l.own.assets[l.loaded])
+			l.loaded += 1
+		} else if l.loaded < n + len(l.own.scenes) {
+			asset_load_for(l.guid, PPtr{guid = l.own.scenes[l.loaded - n]})
 			l.loaded += 1
 		} else {
 			// The load waits for the jobs started up to now. A job started
@@ -330,9 +345,9 @@ _advance :: proc(l: ^_Load) -> bool {
 		}
 		s.path = strings.clone(l.path)
 		l.scene = s.session_id
-		// The scene's objects exist: they keep the assets in use from here on.
-		asset_holder_release(l.holder)
-		l.holder = 0
+		// The scene keeps the load's count of its scene file.
+		s.counted = l.counted
+		l.counted = false
 		_release(l)
 		l.stage = .Done
 	case .Done, .Failed:
@@ -343,8 +358,7 @@ _advance :: proc(l: ^_Load) -> bool {
 @(private = "file")
 _fail :: proc(l: ^_Load) {
 	_release(l)
-	asset_holder_release(l.holder)
-	l.holder = 0
+	_uncount(l)
 	l.stage = .Failed
 }
 
@@ -361,18 +375,21 @@ _release :: proc(l: ^_Load) {
 	delete(l.refs.assets)
 	delete(l.refs.scenes)
 	l.refs = {}
+	delete(l.own.assets)
+	delete(l.own.scenes)
+	l.own = {}
 	l.scanned = 0
 	l.loaded = 0
 	l.jobs = 0
 	l.jobs_done = 0
 }
 
-// The files a scene holds beside the assets its load asks for: its own and
-// its nested prefabs'.
+// Gives back the load's count of its scene file: a load that failed or was
+// dropped.
 @(private = "file")
-_hold_files :: proc(holder: Asset_Holder, guid: Asset_GUID, refs: Scene_Asset_Refs) {
-	asset_holder_add(holder, guid)
-	for g in refs.scenes do asset_holder_add(holder, g)
+_uncount :: proc(l: ^_Load) {
+	if l.counted do asset_release(PPtr{guid = l.guid})
+	l.counted = false
 }
 
 @(private = "file")

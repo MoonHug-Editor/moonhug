@@ -49,6 +49,7 @@ frame_tick :: proc(hooks: Tick_Hooks, dt: f32, step := false) {
 	if hooks.update != nil do hooks.update(frame_dt)
 	if hooks.late_update != nil do hooks.late_update(frame_dt)
 	transform_destroy_pending()
+	assets_unused_frame()
 	// The frame's updates are over. Objects attached to bones take their
 	// places (component_BoneAttachment.odin), and canvases that changed are
 	// made again once, before any view draws them (ui_canvas_cache.odin).

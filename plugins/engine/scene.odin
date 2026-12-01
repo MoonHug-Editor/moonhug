@@ -40,6 +40,13 @@ Scene :: struct {
 	// The sub-assets the scene's file holds (scene_sub_assets.odin): what a
 	// save writes under `assets`. On the default allocator.
 	assets:               [dynamic]Scene_Sub_Asset `json:"-"`,
+	// The scene keeps one count of its scene file (asset_count): a game's
+	// load took it. Destroying the scene gives it back.
+	counted:              bool `json:"-"`,
+	// The roots of the prefabs a game spawned into the scene, by the prefab
+	// each counts (scene_instantiate_guid). Destroying a root gives its
+	// count back.
+	spawned:              map[Handle]Asset_GUID `json:"-"`,
 }
 
 @(private = "file")
@@ -79,6 +86,10 @@ scene_destroy :: proc(s: ^Scene) {
 		// A parent's destroy recurses into children — validate per entry.
 		if pool_valid(&w.transforms, h) do transform_destroy(Transform_Handle(h))
 	}
+	// What the destroys above left: spawned roots outside the scene's tree.
+	for _, guid in s.spawned do asset_release(PPtr{guid = guid})
+	delete(s.spawned)
+	if s.counted do asset_release(PPtr{guid = s.asset_guid})
 	delete(s.path)
 	for &ns in s.nested_scenes {
 		nested_scene_free_owned(&ns)

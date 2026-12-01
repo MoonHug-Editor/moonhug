@@ -26,8 +26,8 @@ package assets
 //   entry that is not in the table does nothing: an unload proc runs for any
 //   changed asset, loaded or not.
 // - A reference is an asset file that another asset's file names. A load
-//   proc that loads the assets its file names records them
-//   (asset_reference_note).
+//   proc that loads the assets its file names records them (see "Counts and
+//   references" below).
 // - Main thread only, like the caches.
 //
 // The data assets read once at startup (render layers, groups, input
@@ -49,7 +49,8 @@ Loaded_Asset :: struct {
 	type:       string,
 	bytes:      int, // the sum over its entries
 	entries:    int, // cache entries loaded from the file
-	// The asset files its load named. Valid until the next note.
+	count:      int, // users that keep it loaded, asset_count
+	// The asset files it names. Valid until the next load.
 	references: []core.Asset_GUID,
 }
 
@@ -165,6 +166,7 @@ _loaded :: proc(guid: core.Asset_GUID, row: _Row) -> Loaded_Asset {
 		type       = _type(guid),
 		bytes      = row.bytes,
 		entries    = row.entries,
+		count      = asset_count(guid),
 		references = asset_references(guid),
 	}
 }
@@ -180,32 +182,109 @@ _type :: proc(guid: core.Asset_GUID) -> string {
 	return strings.to_lower(ext, context.temp_allocator)
 }
 
-// Records that the file `from` names the file `to`. A load proc calls it,
-// through asset_load, for each asset its file names. Nothing happens for
-// an empty guid, for `from == to` (a model naming its own sub-asset), and for
-// a pair already recorded.
-asset_reference_note :: proc(from, to: core.Asset_GUID) {
-	if _is_empty(from) || _is_empty(to) || from == to do return
-	context.allocator = runtime.default_allocator()
-	_, refs, _, _ := map_entry(&_references, from)
-	for g in refs do if g == to do return
-	append(refs, to)
+// --- Counts and references --------------------------------------------------
+//
+// Every asset file has a count: how many users keep it loaded. A file whose
+// count reaches 0 is unused, and freeing it is the next step of the content
+// roadmap (docs/core/ContentRoadmap.md). For now the files that reach 0 are
+// listed (assets_unused_take), and a game logs them.
+//
+// - asset_load(ref) outside a load proc gives the caller one count, and the
+//   caller gives it back with asset_release. asset_hold takes one count
+//   without loading.
+// - asset_load(ref) inside the load proc of another asset records a
+//   reference: the asset whose proc runs names `ref`'s file. The first time
+//   a file names another, the other gets one count. A file can name another
+//   many times: a model's mesh parts and clips, a material's textures.
+// - A file whose count reaches 0 gives back the count of each file it
+//   names, and forgets them. Its next load records them again.
+// - asset_load_for(owner, ref) records a reference from `owner` without
+//   running in its load proc: a scene load names the assets of its scene
+//   file one per frame (scene_load_async.odin).
+// - A file's references stay as recorded when the file changes in the
+//   editor, until its count reaches 0.
+
+@(private = "file")
+_counts: map[core.Asset_GUID]int
+
+// The files whose count reached 0 since the last asset_unused_take.
+@(private = "file")
+_unused: [dynamic]core.Asset_GUID
+
+// How many users keep the file `guid` loaded.
+asset_count :: proc(guid: core.Asset_GUID) -> int {
+	return _counts[guid]
 }
 
-// The asset files the load of `guid` named. Valid until the next note.
+// Gives the caller one count of `ref`'s file, without loading it.
+asset_hold :: proc(ref: core.PPtr) {
+	_count_add(ref.guid)
+}
+
+// Gives back one count of `ref`'s file. A file whose count reaches 0 gives
+// back the counts of the files it names. A release with no count to give
+// back is a caller's bug and panics.
+asset_release :: proc(ref: core.PPtr) {
+	if _is_empty(ref.guid) do return
+	n, ok := _counts[ref.guid]
+	if !ok || n <= 0 do panic("asset_release: the asset has no count to give back")
+	context.allocator = runtime.default_allocator()
+	stack := make([dynamic]core.Asset_GUID, context.temp_allocator)
+	append(&stack, ref.guid)
+	for len(stack) > 0 {
+		g := pop(&stack)
+		left := _counts[g] - 1
+		if left > 0 {
+			_counts[g] = left
+			continue
+		}
+		delete_key(&_counts, g)
+		append(&_unused, g)
+		if refs, has := _references[g]; has {
+			for r in refs do append(&stack, r)
+			delete(refs)
+			delete_key(&_references, g)
+		}
+	}
+}
+
+// The files whose count reached 0 since the last call and is still 0, once
+// each. On `allocator`.
+assets_unused_take :: proc(allocator := context.temp_allocator) -> []core.Asset_GUID {
+	out := make([dynamic]core.Asset_GUID, 0, len(_unused), allocator)
+	for g in _unused {
+		if g in _counts do continue
+		if slice.contains(out[:], g) do continue
+		append(&out, g)
+	}
+	clear(&_unused)
+	return out[:]
+}
+
+@(private = "file")
+_count_add :: proc(guid: core.Asset_GUID) {
+	if _is_empty(guid) do return
+	context.allocator = runtime.default_allocator()
+	_counts[guid] += 1
+}
+
+// Records that the file `from` names the file `to`. True the first time:
+// `to` then gets a count for it.
+@(private = "file")
+_reference_add :: proc(from, to: core.Asset_GUID) -> bool {
+	if _is_empty(from) || _is_empty(to) || from == to do return false
+	context.allocator = runtime.default_allocator()
+	_, refs, _, _ := map_entry(&_references, from)
+	for g in refs do if g == to do return false
+	append(refs, to)
+	return true
+}
+
+// The asset files the file `guid` names, as its loads recorded them. Valid
+// until the next load.
 asset_references :: proc(guid: core.Asset_GUID) -> []core.Asset_GUID {
 	refs, ok := _references[guid]
 	return refs[:] if ok else nil
-}
-
-// An edited asset can name other assets: its references are recorded again
-// on its next load. asset_changed calls it.
-@(private)
-_asset_references_forget :: proc(guid: core.Asset_GUID) {
-	if refs, ok := _references[guid]; ok {
-		delete(refs)
-		delete_key(&_references, guid)
-	}
 }
 
 // --- Load and unload procs ---------------------------------------------------
@@ -308,16 +387,26 @@ _procs_add :: proc(list: ^[dynamic]_Proc_Entry, ext: string, call: Asset_Proc) {
 	}
 }
 
-// Loads the asset `ref` names now, so its first use does not. False when no
-// load proc knows the asset's type: the asset then loads on first use.
-// Called inside another asset's load proc, it records a reference from that
-// asset to this one. A scene still loading holds what it asks for
-// (asset_holders.odin).
+// Loads the asset `ref` names now, so its first use does not, and counts it:
+// the caller gets one count, or inside another asset's load proc that asset
+// records a reference. False when no load proc knows the asset's type: the
+// asset then loads on first use, counted all the same.
 asset_load :: proc(ref: core.PPtr) -> bool {
+	return asset_load_for(_asking, ref)
+}
+
+// Loads the asset `ref` names as a reference of the file `owner`: the first
+// time `owner` names its file, the file gets a count that `owner` gives back
+// when its own count reaches 0. With no owner the caller gets the count.
+asset_load_for :: proc(owner: core.Asset_GUID, ref: core.PPtr) -> bool {
+	if _is_empty(ref.guid) do return false
+	if _is_empty(owner) {
+		_count_add(ref.guid)
+	} else if _reference_add(owner, ref.guid) {
+		_count_add(ref.guid)
+	}
 	type := _type_of(ref)
 	if type == "" do return false
-	asset_holder_note(ref.guid)
-	asset_reference_note(_asking, ref.guid)
 	asking := _asking
 	_asking = ref.guid
 	defer _asking = asking
@@ -369,14 +458,19 @@ _is_empty :: proc(guid: core.Asset_GUID) -> bool {
 	return guid == {}
 }
 
-// Frees the table and the references. The caches drop their assets first.
+// Frees the table, the counts and the references. The caches drop their
+// assets first.
 @(phase={key=EngineShutdown, order=-10})
 engine_shutdown_asset_manager :: proc() {
 	delete(_entries)
 	delete(_rows)
 	for _, refs in _references do delete(refs)
 	delete(_references)
+	delete(_counts)
+	delete(_unused)
 	_entries = nil
 	_rows = nil
 	_references = nil
+	_counts = nil
+	_unused = nil
 }

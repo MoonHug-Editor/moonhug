@@ -21,13 +21,39 @@ package engine
 import "core:encoding/json"
 import "core:encoding/uuid"
 import "core:path/filepath"
+import "core:slice"
 import "core:strings"
 import assets "moonhug:libs/assets"
 import core "moonhug:libs/core"
+import "moonhug:libs/log"
 
 @(init)
 _asset_type_of_install :: proc "contextless" () {
 	assets.asset_type_of_set(asset_ref_type)
+}
+
+// The asset files whose count reached 0 this frame and stayed there. A game
+// logs them by type: freeing them is the next step of the content roadmap.
+// frame_tick calls it after the frame's destroys.
+assets_unused_frame :: proc() {
+	unused := assets_unused_take()
+	if len(unused) == 0 || application_is_editor() do return
+	counts := make(map[string]int, context.temp_allocator)
+	for guid in unused {
+		type := asset_ref_type(PPtr{guid = guid})
+		counts[type if type != "" else "unknown"] += 1
+	}
+	types := make([dynamic]string, 0, len(counts), context.temp_allocator)
+	for type in counts do append(&types, type)
+	slice.sort(types[:])
+	b := strings.builder_make(context.temp_allocator)
+	for type, i in types {
+		if i > 0 do strings.write_string(&b, ", ")
+		strings.write_string(&b, type)
+		strings.write_byte(&b, ' ')
+		strings.write_int(&b, counts[type])
+	}
+	log.infof("[Assets] %d assets have a count of 0 (%s)", len(unused), strings.to_string(b))
 }
 
 // The type of the asset `ref` names, lower case without a dot: the type of a

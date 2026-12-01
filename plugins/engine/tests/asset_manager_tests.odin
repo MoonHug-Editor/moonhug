@@ -97,21 +97,24 @@ test_asset_manager_caches_report_loads_and_unloads :: proc(t: ^testing.T) {
 	engine.material_cache_init()
 }
 
-// A reference recorded for a file is in its row, and leaves when the file
-// changes: its next load records again.
+// A file's row carries its count and the files it names. A change in the
+// editor keeps both: they go when the count reaches 0.
 @(test)
-test_asset_manager_references_are_forgotten_on_change :: proc(t: ^testing.T) {
+test_asset_manager_rows_carry_counts_and_references :: proc(t: ^testing.T) {
 	from := _guid("5a5a5a5a-0000-4000-8000-000000000003")
 	to := _guid("5a5a5a5a-0000-4000-8000-000000000004")
 	defer engine.asset_cache_cleared("test refs")
-	engine.asset_reference_note(from, to)
-	engine.asset_reference_note(from, to)
-	engine.asset_reference_note(from, from)
+	engine.asset_hold(engine.PPtr{guid = from})
+	engine.asset_load_for(from, engine.PPtr{guid = to})
+	engine.asset_load_for(from, engine.PPtr{guid = to})
 	engine.asset_cache_added("test refs", from)
 	row, _ := engine.asset_loaded(from)
-	testing.expectf(t, len(row.references) == 1 && row.references[0] == to, "the row lists the reference once, got %v", row.references)
+	testing.expectf(t, row.count == 1 && len(row.references) == 1 && row.references[0] == to, "the row has its count and names `to` once, got %v", row)
 	assets.asset_changed(from, "x.mat", .Modified)
-	testing.expect(t, len(engine.asset_references(from)) == 0, "a changed file forgets its references")
+	testing.expect(t, len(engine.asset_references(from)) == 1, "a change keeps the references")
+	engine.asset_release(engine.PPtr{guid = from})
+	testing.expect(t, len(engine.asset_references(from)) == 0 && engine.asset_count(to) == 0, "the count reaching 0 gives them back")
+	_ = engine.assets_unused_take()
 }
 
 @(private = "file")

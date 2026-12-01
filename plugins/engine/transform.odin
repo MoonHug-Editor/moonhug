@@ -103,6 +103,16 @@ transform_destroy :: proc(tH: Transform_Handle) {
         if t.scene != nil && t.scene.root.handle == Handle(tH) do scene_clear_root(t.scene)
     }
 
+    // The root of a prefab a game spawned gives back its count of the prefab.
+    if s := t.scene; s != nil && len(s.spawned) > 0 {
+        key := Handle(tH)
+        key.type_key = .Transform
+        if guid, spawned := s.spawned[key]; spawned {
+            delete_key(&s.spawned, key)
+            asset_release(PPtr{guid = guid})
+        }
+    }
+
     children_copy := make([]Ref, len(t.children), context.temp_allocator)
     copy(children_copy, t.children[:])
     for child in children_copy {

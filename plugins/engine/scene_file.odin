@@ -1684,20 +1684,19 @@ scene_load :: proc(path: string, additive := false) -> ^Scene {
 	if g, gok := asset_db_get_guid(path); gok {
 		scene_guid = Asset_GUID(g)
 	}
-	// A game loads the scene's assets now. The load holds them until the
-	// scene's objects exist, after that the live components keep them in use.
-	// The holder exists before the loaded scenes are unloaded, so an asset
-	// both use stays in use. The editor loads each asset on first use.
-	holder: Asset_Holder
-	defer asset_holder_release(holder)
-	if !application_is_editor() {
-		holder = asset_holder_make(path)
-		scene_file_load_assets(&sf, scene_guid, holder)
-	}
+	// A game loads the scene's assets now, and the scene keeps one count of
+	// its scene file, which counts the assets the file names. The count is
+	// taken before the loaded scenes are unloaded, so an asset both use never
+	// reaches 0. The editor loads each asset on first use.
+	counted := !application_is_editor() && !asset_guid_is_empty(scene_guid)
+	if counted do scene_file_load_assets(&sf, scene_guid)
 	s := _scene_load_additive(&sf, scene_guid) if additive else _scene_load_single(&sf, scene_guid)
-	if s != nil {
-		s.path = strings.clone(path)
+	if s == nil {
+		if counted do asset_release(PPtr{guid = scene_guid})
+		return nil
 	}
+	s.path = strings.clone(path)
+	s.counted = counted
 	return s
 }
 

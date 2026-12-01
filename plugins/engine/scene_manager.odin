@@ -548,6 +548,9 @@ scene_instantiate_guid :: proc(guid: Asset_GUID, parent: Transform_Handle) -> (i
     // its own, the instance awakes once at the end.
     awake_batch_begin()
     defer awake_batch_end(instance)
+    // In a game the instance keeps one count of the prefab, which loads it,
+    // until its root is destroyed.
+    defer if !application_is_editor() do _spawn_count(guid, instance)
 
     if cached, has := scene_lib_unpacked_cache[guid]; has {
         return scene_paste_subtree(cached, parent)
@@ -569,6 +572,21 @@ scene_instantiate_guid :: proc(guid: Asset_GUID, parent: Transform_Handle) -> (i
         asset_cache_added("unpacked prefab", guid, len(owned))
     }
     return host_tH
+}
+
+// Gives a spawned instance's scene one count of its prefab for it. Nothing
+// for a failed spawn.
+@(private = "file")
+_spawn_count :: proc(guid: Asset_GUID, instance: Transform_Handle) {
+    if instance == {} do return
+    w := ctx_world()
+    t := pool_get(&w.transforms, Handle(instance))
+    if t == nil || t.scene == nil do return
+    asset_load(PPtr{guid = guid})
+    key := Handle(instance)
+    key.type_key = .Transform
+    context.allocator = runtime.default_allocator()
+    t.scene.spawned[key] = guid
 }
 
 // Editor spawn: instantiates a prefab as a NestedScene reference under
