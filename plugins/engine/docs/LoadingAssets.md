@@ -78,7 +78,7 @@ Play mode counts and frees the way a game does. When Play starts, the editor kee
 
 The [Loaded Assets](windows/LoadedAssets.md) window lists every loaded file with its size and count, updated while the game plays. The loading sample (`plugins/engine/samples/loading_sample`) has two levels and an enemy prefab, each with a material and a texture of its own: in Play, Space switches levels, E spawns an enemy and K destroys the spawned ones, and the window shows each level's assets and the enemy's leave memory.
 
-Its autoplay run (`make play PKG=loading_sample:run_autoplay`) checks a build with no keys: every level spawns and destroys enemies, then loads the other level, and the game quits after seven levels. Before each switch the log says what is loaded, and the same level comes back to the same files and bytes:
+Its autoplay run (`make play PKG=loading_sample:run_autoplay`) checks a build with no keys: every level spawns and destroys enemies, then loads the other level, and the game quits after five levels. Each level stays until the unload delay has freed what the one before left, about 7 seconds with the 5 second default. Before each switch the log says what is loaded, and the same level comes back to the same files and bytes:
 
 ```
 [Assets] freed 3 assets (mat 1, png 1, scene 1)

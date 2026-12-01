@@ -48,7 +48,7 @@ comp_update_LoadingDemoLevel :: proc(dt: f32, lv: ^LoadingDemoLevel) {
 	switch {
 	case lv.load_on_start:
 	case input.key_pressed(NEXT_LEVEL_KEY):
-	case _autoplay.on && lv.elapsed >= AUTOPLAY_LEVEL_SECONDS:
+	case _autoplay.on && lv.elapsed >= AUTOPLAY_KILL_SECONDS + engine.asset_unload_delay() + AUTOPLAY_MARGIN_SECONDS:
 		if _autoplay_level_done() do return
 	case:
 		return
@@ -82,7 +82,7 @@ comp_update_LoadingDemoSpawner :: proc(dt: f32, s: ^LoadingDemoSpawner) {
 	s.elapsed += dt
 	// Autoplay: an enemy every 0.2 seconds, three in all, then all destroyed.
 	auto_spawn := _autoplay.on && len(t.children) < 3 && int(s.elapsed / 0.2) > int(before / 0.2) && s.elapsed < 0.8
-	auto_kill := _autoplay.on && before < 1.2 && s.elapsed >= 1.2
+	auto_kill := _autoplay.on && before < AUTOPLAY_KILL_SECONDS && s.elapsed >= AUTOPLAY_KILL_SECONDS
 	if input.key_pressed(SPAWN_KEY) || auto_spawn {
 		n := len(t.children)
 		if inst := engine.scene_instantiate_guid(s.prefab, s.owner); inst != {} {
@@ -98,40 +98,35 @@ comp_update_LoadingDemoSpawner :: proc(dt: f32, s: ^LoadingDemoSpawner) {
 //
 // assets/autoplay.scene (run_configs/run_autoplay.odin) plays the demo with no
 // keys, to check a build: every level spawns three enemies, destroys them,
-// and loads the other level. The unload delay drops to half a second, so a
-// level stays a few seconds only. Before each switch the game logs what is
+// and loads the other level once the Assets setting's unload_delay has freed
+// what the enemies and the level before left (with the 5 second default, a
+// level stays about 7 seconds). Before each switch the game logs what is
 // loaded, and it quits after AUTOPLAY_LEVELS levels:
 //
-//   [Loading sample] level 3, Level A: 18 files, 9136827 bytes
+//   [Loading sample] level 3, Level A: 6 files, 102104 bytes
 //
-// The same level logs the same files and bytes every time it comes back,
-// from its second visit on: the first visits load the primitive meshes the
-// essentials plugin keeps for good.
+// The same level logs the same files and bytes every time it comes back.
 
-AUTOPLAY_LEVEL_SECONDS :: 2.5
-AUTOPLAY_LEVELS :: 7
-AUTOPLAY_UNLOAD_DELAY :: 0.5
+// When the spawner destroys its enemies (LoadingDemoSpawner), and how long
+// after the unload delay a level waits before it logs and switches.
+AUTOPLAY_KILL_SECONDS :: 1.2
+AUTOPLAY_MARGIN_SECONDS :: 1
+AUTOPLAY_LEVELS :: 5
 
 @(private = "file")
 _autoplay: struct {
-	on:          bool,
-	levels:      int,
-	saved_delay: f32, // the project's unload delay, back when the run ends
+	on:     bool,
+	levels: int,
 }
 
 @(private = "file")
 _autoplay_begin :: proc() {
-	if _autoplay.on do return
 	_autoplay.on = true
-	engine._ensure_asset_settings()
-	_autoplay.saved_delay = engine.asset_settings.unload_delay
-	engine.asset_settings.unload_delay = AUTOPLAY_UNLOAD_DELAY
 }
 
 // The editor's Play ends: the next run starts without autoplay.
 @(phase={key=ExitingPlayMode})
 loading_demo_exiting_play_mode :: proc() {
-	if _autoplay.on do engine.asset_settings.unload_delay = _autoplay.saved_delay
 	_autoplay = {}
 }
 

@@ -26,7 +26,7 @@ _ensure_time_settings :: proc() {
 
 // How a game frees assets (plugins/engine/docs/LoadingAssets.md).
 Asset_Settings :: struct {
-    unload_delay: f32 `decor:help(text="Seconds an asset waits at a count of 0 before a game frees it. A prefab spawned again within them loads nothing again. 0 frees at the end of the frame its count reaches 0.")`,
+    unload_delay: f32 `decor:min(0) decor:help(text="Seconds an asset waits at a count of 0 before a game frees it. A prefab spawned again within them loads nothing again. 0 frees at the end of the frame its count reaches 0.")`,
 }
 
 ASSET_UNLOAD_DELAY_DEFAULT :: f32(5)

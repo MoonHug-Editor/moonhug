@@ -164,12 +164,16 @@ start :: proc(paused := false) -> bool {
     if _state != .Stopped do return false
     if !available() {
         log.error("Simulate: no sim host")
+        _start_failed()
         return false
     }
 
     // The world logs why a capture fails (no active scene, serialize error).
     snapshot, captured, ok := world_capture()
-    if !ok do return false
+    if !ok {
+        _start_failed()
+        return false
+    }
     _snapshot = snapshot
     _scene = captured
 
@@ -190,6 +194,15 @@ start :: proc(paused := false) -> bool {
     world_reset_time()
     _fire(.EnteredPlayMode)
     return true
+}
+
+// A start that did not happen gives back the ExitingEditMode its request
+// fired, so the editor is in edit mode again.
+@(private = "file")
+_start_failed :: proc() {
+    if !_exit_fired do return
+    _exit_fired = false
+    _fire(.EnteredEditMode)
 }
 
 // Roll the scene back to its state at Start.

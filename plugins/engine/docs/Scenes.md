@@ -177,6 +177,7 @@ Every asset file has a count, the number of users that keep it loaded (`asset_co
 - `asset_load(ref)` gives the caller one count, and `asset_release(ref)` gives it back. `asset_hold(ref)` takes a count without loading.
 - A load proc that calls `asset_load` on the assets its file names (a material on its textures) records a reference: the first time a file names another, the other gets one count. `asset_references(guid)` lists them, and a row of the table carries them.
 - A file whose count reaches 0 gives back the counts of the files it names, and forgets them. Its next load records them again.
+- Two files that name each other, a broken nesting cycle, are counted one way only: the reference that would close the loop is left out and logged, so both can reach 0.
 - A level keeps one count of its scene file, taken when its load starts and given back when the scene is destroyed. Its file counts the assets it names and the prefabs placed in it, and each prefab counts its own assets. So a prefab placed in a level stays loaded with the level.
 - A prefab a game spawns (`scene_instantiate_guid`) keeps one count of the prefab per instance, given back when the instance's root is destroyed. The last instance destroyed brings the prefab to 0, and what only the prefab names follows.
 - The editor outside Play mode counts no scene and no spawn: it loads each asset on first use. Play mode counts like a game.

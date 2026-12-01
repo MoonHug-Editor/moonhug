@@ -238,6 +238,7 @@ scene_file_load_assets :: proc(sf: ^SceneFile, guid: Asset_GUID, key: Asset_GUID
 asset_load_scene :: proc(ref: PPtr) {
 	if ref.local_id != 0 do return
 	all := _refs_make(context.temp_allocator)
+	_refs_mark(&all, PPtr{guid = ref.guid, local_id = -1})
 	append(&all.scenes, ref.guid)
 	_scan_all(&all)
 	own := _prefab_refs[ref.guid]

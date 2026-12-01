@@ -40,6 +40,7 @@ import "core:path/filepath"
 import "core:slice"
 import "core:strings"
 import core "moonhug:libs/core"
+import "moonhug:libs/log"
 
 // One loaded asset file.
 Loaded_Asset :: struct {
@@ -316,6 +317,13 @@ _reference_add :: proc(from, to: core.Asset_GUID) -> bool {
 	if _is_empty(from) || _is_empty(to) || from == to do return false
 	pair := [2]core.Asset_GUID{from, to}
 	if pair in _reference_pairs do return false
+	// `to` names `from` already, through other files: a nesting cycle. Each
+	// file of the loop would keep a count of the next and none would reach
+	// 0, so this reference is not recorded.
+	if _reaches(to, from) {
+		log.errorf("[Assets] %s and %s name each other: a nesting cycle, so one reference is not counted", _path_or_guid(from), _path_or_guid(to))
+		return false
+	}
 	context.allocator = runtime.default_allocator()
 	_reference_pairs[pair] = {}
 	_, refs, _, _ := map_entry(&_references, from)
@@ -329,6 +337,31 @@ asset_named_by :: proc(guid: core.Asset_GUID, allocator := context.temp_allocato
 	out := make([dynamic]core.Asset_GUID, allocator)
 	for from, refs in _references do if slice.contains(refs[:], guid) do append(&out, from)
 	return out[:]
+}
+
+// Whether `from` names `target` through recorded references, at any depth.
+@(private = "file")
+_reaches :: proc(from, target: core.Asset_GUID) -> bool {
+	if from not_in _references do return false
+	stack := make([dynamic]core.Asset_GUID, context.temp_allocator)
+	seen := make(map[core.Asset_GUID]struct{}, context.temp_allocator)
+	append(&stack, from)
+	for len(stack) > 0 {
+		g := pop(&stack)
+		if g == target do return true
+		if g in seen do continue
+		seen[g] = {}
+		refs, has := _references[g]
+		if !has do continue
+		for r in refs do append(&stack, r)
+	}
+	return false
+}
+
+@(private = "file")
+_path_or_guid :: proc(guid: core.Asset_GUID) -> string {
+	if path, ok := asset_db_get_path(uuid.Identifier(guid)); ok do return path
+	return uuid.to_string(uuid.Identifier(guid), context.temp_allocator)
 }
 
 // The asset files the file `guid` names, as its loads recorded them. Valid
@@ -382,9 +415,10 @@ _loads: [dynamic]_Proc_Entry
 @(private = "file")
 _unloads: [dynamic]_Proc_Entry
 
-// The asset whose load proc runs now, if any.
+// The references whose load procs run now, outermost first. The last one is
+// the asset that names what its load procs load.
 @(private = "file")
-_asking: core.Asset_GUID
+_loading: [dynamic]core.PPtr
 
 // The type of the asset a reference names. The engine sets it, since only
 // the engine knows the type of a sub-asset inside a scene or a model file.
@@ -443,7 +477,9 @@ _procs_add :: proc(list: ^[dynamic]_Proc_Entry, ext: string, call: Asset_Proc) {
 // records a reference. False when no load proc knows the asset's type: the
 // asset then loads on first use, counted all the same.
 asset_load :: proc(ref: core.PPtr) -> bool {
-	return asset_load_for(_asking, ref)
+	owner: core.Asset_GUID
+	if n := len(_loading); n > 0 do owner = _loading[n - 1].guid
+	return asset_load_for(owner, ref)
 }
 
 // Loads the asset `ref` names as a reference of the file `owner`: the first
@@ -458,9 +494,14 @@ asset_load_for :: proc(owner: core.Asset_GUID, ref: core.PPtr) -> bool {
 	}
 	type := _type_of(ref)
 	if type == "" do return false
-	asking := _asking
-	_asking = ref.guid
-	defer _asking = asking
+	// Loading already, further up: a prefab that nests itself, directly or
+	// through others. Its load procs do not run again.
+	if slice.contains(_loading[:], ref) do return true
+	{
+		context.allocator = runtime.default_allocator()
+		append(&_loading, ref)
+	}
+	defer pop(&_loading)
 	found := false
 	for e in _loads {
 		if e.type != type do continue
@@ -521,6 +562,8 @@ engine_shutdown_asset_manager :: proc() {
 	delete(_unused)
 	delete(_reference_pairs)
 	delete(_keeps)
+	delete(_loading)
+	_loading = nil
 	_reference_pairs = nil
 	_keeps = nil
 	_entries = nil

@@ -363,8 +363,17 @@ test_unused_assets_wait_the_unload_delay :: proc(t: ^testing.T) {
 	_, b_loaded := engine.asset_loaded(b.guid)
 	testing.expect(t, b_loaded, "the file counted again stays")
 
-	// Its count reaching 0 again starts a new wait.
+	// Its count reaching 0 again starts a new wait. A use while it waits, a
+	// count taken and given back in one frame, starts the wait again too.
 	engine.asset_release(b)
+	engine.assets_unused_frame()
+	time.sleep(120 * time.Millisecond)
+	engine.asset_hold(b)
+	engine.asset_release(b)
+	engine.assets_unused_frame()
+	time.sleep(120 * time.Millisecond)
+	engine.assets_unused_frame()
+	testing.expect(t, len(_freed) == 1, "the use restarted the wait, so the first one's 0.2 seconds free nothing")
 	engine.assets_unused_frame()
 	testing.expect(t, len(_freed) == 1, "a new wait starts")
 	time.sleep(250 * time.Millisecond)
@@ -406,5 +415,54 @@ test_kept_default_counts_the_files_it_names :: proc(t: ^testing.T) {
 	engine.assets_unused_frame()
 	testing.expect(t, engine.asset_count(material.guid) == 1, "the keep's count stays")
 	testing.expectf(t, engine.asset_count(texture.guid) == 1, "the first counted frame loads it, and it counts its texture, got %d", engine.asset_count(texture.guid))
+	_ = engine.assets_unused_take()
+}
+
+@(private = "file")
+_cycle_partner: map[engine.Asset_GUID]engine.Asset_GUID
+
+// A file that names the other file of a broken pair, as a prefab nests one.
+@(private = "file")
+_cycle_load :: proc(ref: engine.PPtr) {
+	if partner, ok := _cycle_partner[ref.guid]; ok do engine.asset_load(engine.PPtr{guid = partner})
+}
+
+// Two files that name each other, a broken nesting cycle: their loads end,
+// and one of the two references is left out, so releasing them brings both
+// to 0 whichever loads first.
+@(test)
+test_asset_files_naming_each_other_load_and_reach_zero :: proc(t: ^testing.T) {
+	dir :: "moonhug/tests/fixtures/_asset_cycle_tmp"
+	defer _remove_tree(dir)
+	os.make_directory(dir)
+	for f in ([]string{"/a.zzcycle", "/b.zzcycle"}) do testing.expect(t, os.write_entire_file(strings.concatenate({dir, f}, context.temp_allocator), transmute([]byte)string("x")) == nil)
+	engine.asset_db_init(dir)
+	defer engine.asset_db_shutdown()
+	asset_pipeline.asset_db_refresh()
+	a_raw, _ := engine.asset_db_get_guid(dir + "/a.zzcycle")
+	b_raw, _ := engine.asset_db_get_guid(dir + "/b.zzcycle")
+	a := engine.PPtr{guid = engine.Asset_GUID(a_raw)}
+	b := engine.PPtr{guid = engine.Asset_GUID(b_raw)}
+	_cycle_partner = make(map[engine.Asset_GUID]engine.Asset_GUID, context.temp_allocator)
+	_cycle_partner[a.guid] = b.guid
+	_cycle_partner[b.guid] = a.guid
+	defer _cycle_partner = nil
+	engine.asset_load_add("zzcycle", _cycle_load)
+	_ = engine.assets_unused_take()
+
+	// A, then B on its own while A is loaded: the order that would close the
+	// loop.
+	engine.asset_load(a)
+	engine.asset_load(b)
+	testing.expectf(t, len(engine.asset_references(a.guid)) + len(engine.asset_references(b.guid)) == 1, "one of the two references is recorded, got %v and %v", engine.asset_references(a.guid), engine.asset_references(b.guid))
+	engine.asset_release(a)
+	engine.asset_release(b)
+	testing.expect(t, engine.asset_count(a.guid) == 0 && engine.asset_count(b.guid) == 0, "both reach 0")
+
+	// A file that names itself loads too.
+	_cycle_partner[a.guid] = a.guid
+	engine.asset_load(a)
+	testing.expect(t, engine.asset_count(a.guid) == 1, "naming itself adds no count")
+	engine.asset_release(a)
 	_ = engine.assets_unused_take()
 }

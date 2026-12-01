@@ -321,6 +321,29 @@ test_sim_request_start_defers_one_frame :: proc(t: ^testing.T) {
 	testing.expect(t, sim.state() == .Stopped, "the cancelled start never runs")
 }
 
+// A queued start that fails (here: no sim host) gives back the ExitingEditMode
+// its request fired, and the next start fires its own.
+@(test)
+test_sim_failed_start_returns_to_edit_mode :: proc(t: ^testing.T) {
+	tc_mem := new(TestCtx)
+	defer free(tc_mem)
+	setup(tc_mem, "moonhug/tests/fixtures/_test_sim_fail.scene")
+	context.user_ptr = &tc_mem.uc
+	defer teardown(tc_mem)
+	_sim_install({})
+	defer _sim_uninstall()
+
+	sim.request_start()
+	sim.tick_pending()
+	testing.expect(t, sim.state() == .Stopped, "with no host the start fails")
+	testing.expectf(t, len(_phases_seen()) == 2 && _phase_buf[0] == .ExitingEditMode && _phase_buf[1] == .EnteredEditMode, "the failed start returns to edit mode, got %v", _phases_seen())
+
+	_sim_install(_one_host())
+	testing.expect(t, sim.start(), "a direct start with a host runs")
+	testing.expectf(t, len(_phases_seen()) == 2 && _phase_buf[0] == .ExitingEditMode && _phase_buf[1] == .EnteredPlayMode, "it fires its own ExitingEditMode, got %v", _phases_seen())
+	sim.stop()
+}
+
 // Stop restores the scene SET of Start: a scene the run loaded additively is
 // gone, a scene present at Start that the run unloaded is back.
 @(test)

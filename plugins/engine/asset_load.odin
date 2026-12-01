@@ -75,6 +75,13 @@ assets_entered_edit_mode :: proc() {
 @(private = "file")
 _waiting: map[Asset_GUID]time.Tick
 
+// Seconds a file waits at a count of 0 before a game frees it: the Assets
+// project setting's unload_delay.
+asset_unload_delay :: proc() -> f32 {
+	_ensure_asset_settings()
+	return max(asset_settings.unload_delay, 0)
+}
+
 // Run once per counted frame, after the frame's destroys (frame_tick):
 //
 // - The defaults packages keep (asset_keep) load once, so the files they
@@ -95,12 +102,13 @@ assets_unused_frame :: proc() {
 	assets.asset_keeps_load()
 	now := time.tick_now()
 	{
+		// Each time a file reaches 0 its wait starts again, so a file used
+		// while it waited waits the whole delay after that use.
 		context.allocator = runtime.default_allocator()
-		for guid in assets_unused_take() do if guid not_in _waiting do _waiting[guid] = now
+		for guid in assets_unused_take() do _waiting[guid] = now
 	}
 	if len(_waiting) == 0 do return
-	_ensure_asset_settings()
-	delay := f64(max(asset_settings.unload_delay, 0))
+	delay := f64(asset_unload_delay())
 	due := make([dynamic]Asset_GUID, context.temp_allocator)
 	counted_again := make([dynamic]Asset_GUID, context.temp_allocator)
 	for guid, since in _waiting {
