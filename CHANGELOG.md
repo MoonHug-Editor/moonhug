@@ -1,3 +1,13 @@
+## [0.179.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.178.0...v0.179.0) (2026-12-03)
+
+### Features
+
+* the editor builds on Odin dev-2026-12, saved assets write an empty array as [], a short lanes array keeps the other lanes on, and a failed asset load frees the error's field name ([d7bf22f](https://github.com/MoonHug-Editor/moonhug/commit/d7bf22f6550331697beb8c2cf65d78d9360a7187))
+
+### Bug Fixes
+
+* the Lazy override test removes the material it writes, so it leaves no folder behind ([52c1d07](https://github.com/MoonHug-Editor/moonhug/commit/52c1d07f31c35170c65f0668221f1ceaceb9a24a))
+
 ## [0.178.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.177.0...v0.178.0) (2026-12-01)
 
 ### Features
