@@ -198,7 +198,7 @@ _documented_packages :: proc() -> []Pkg_Page {
 		if !ok do continue
 		append(&pages, Pkg_Page{repo_path = d, import_path = fmt.tprintf("moonhug:%s", d[len("moonhug/"):]), layer = layer, order = order, slug = slug, real = real})
 	}
-	slice.sort_by(pages[:], proc(a, b: Pkg_Page) -> bool {
+	slice.cold_sort_by(pages[:], proc(a, b: Pkg_Page) -> bool {
 		if a.order != b.order do return a.order < b.order
 		if a.layer != b.layer do return a.layer < b.layer
 		return a.repo_path < b.repo_path
@@ -350,7 +350,7 @@ _write_package_page :: proc(r: ^Render, p: ^Pkg_Page, weight: int) -> bool {
 	}
 	by_name :: proc(r: ^Render, list: []doc.Entity_Index) {
 		context.user_ptr = r
-		slice.sort_by(list, proc(a, b: doc.Entity_Index) -> bool {
+		slice.cold_sort_by(list, proc(a, b: doc.Entity_Index) -> bool {
 			rr := cast(^Render)context.user_ptr
 			return _s(rr, rr.ents[a].name) < _s(rr, rr.ents[b].name)
 		})
@@ -920,7 +920,7 @@ _procs_with_sig :: proc(r: ^Render, ti: doc.Type_Index) -> []doc.Entity_Index {
 	if !ok || len(matches) == 0 do return nil
 	sorted := slice.clone(matches[:], context.temp_allocator)
 	context.user_ptr = r
-	slice.sort_by(sorted, proc(a, b: doc.Entity_Index) -> bool {
+	slice.cold_sort_by(sorted, proc(a, b: doc.Entity_Index) -> bool {
 		rr := cast(^Render)context.user_ptr
 		return _s(rr, rr.ents[a].name) < _s(rr, rr.ents[b].name)
 	})

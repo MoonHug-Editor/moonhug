@@ -211,7 +211,7 @@ _by_type :: proc(types: []string) -> string {
 	for type in types do counts[type] += 1
 	names := make([dynamic]string, 0, len(counts), context.temp_allocator)
 	for type in counts do append(&names, type)
-	slice.sort(names[:])
+	slice.cold_sort(names[:])
 	b := strings.builder_make(context.temp_allocator)
 	for type, i in names {
 		if i > 0 do strings.write_string(&b, ", ")

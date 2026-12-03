@@ -126,7 +126,7 @@ leak_report_print :: proc() {
 	if len(sites) == 0 do return
 	list := make([dynamic]_Leak_Site, context.temp_allocator)
 	for _, s in sites do append(&list, s)
-	slice.sort_by(list[:], proc(a, b: _Leak_Site) -> bool {
+	slice.cold_sort_by(list[:], proc(a, b: _Leak_Site) -> bool {
 		if a.bad != b.bad do return a.bad
 		if a.bytes != b.bytes do return a.bytes > b.bytes
 		return a.where_ < b.where_

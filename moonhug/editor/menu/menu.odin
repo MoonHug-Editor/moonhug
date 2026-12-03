@@ -135,7 +135,7 @@ _sort_children_by_order :: proc(node: ^MenuNode, parent_path: string, top_order:
 	// STABLE sort: equal orders keep registration order (an unstable sort
 	// scrambled ties — e.g. the Component menu, which prebuild already emits
 	// alphabetically and registers in one run).
-	slice.stable_sort_by(pairs[:], proc(a, b: _NodeOrder) -> bool {
+	slice.cold_sort_by(pairs[:], proc(a, b: _NodeOrder) -> bool {
 		return a.order < b.order
 	})
 	clear(children)

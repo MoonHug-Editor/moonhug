@@ -132,7 +132,7 @@ asset_db_package_roots :: proc() -> []Asset_Package_Root {
         os.make_directory(assets_path) // ensure — no-op when it exists
         append(&roots, Asset_Package_Root{name = strings.clone(entry.name, context.temp_allocator), assets_path = assets_path})
     }
-    slice.sort_by(roots[:], proc(a, b: Asset_Package_Root) -> bool { return a.name < b.name })
+    slice.cold_sort_by(roots[:], proc(a, b: Asset_Package_Root) -> bool { return a.name < b.name })
     return roots[:]
 }
 

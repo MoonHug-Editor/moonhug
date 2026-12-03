@@ -133,7 +133,7 @@ _rp_model :: proc(slot: string) -> _Model {
 	}
 
 	// The scene row first, then the rest in first-touch order (as built).
-	slice.stable_sort_by(res[:], proc(a, b: _Resource) -> bool { return a.scene && !b.scene })
+	slice.cold_sort_by(res[:], proc(a, b: _Resource) -> bool { return a.scene && !b.scene })
 	return _Model{cols = cols[:], n_frame = n_frame, res = res[:]}
 }
 

@@ -319,7 +319,7 @@ matched :: proc(w: ^World, m: ^Matcher) -> []Entity {
 		append(&m.result, e)
 	}
 
-	slice.sort(m.result[:])
+	slice.cold_sort(m.result[:])
 	return m.result[:]
 }
 ///////////////////////////////////////////////////////////////////////////////
@@ -401,7 +401,7 @@ run_all :: proc(packages: []string) -> bool {
 	post_processor("gen_db/write", _write_generated_files)
 
 	systems := _systems[:_system_count]
-	slice.sort_by(systems, proc(a, b: System) -> bool {
+	slice.cold_sort_by(systems, proc(a, b: System) -> bool {
 		if a.stage != b.stage do return a.stage < b.stage
 		if a.order != b.order do return a.order < b.order
 		return a.name < b.name
@@ -473,7 +473,7 @@ _scan :: proc(w: ^World) -> bool {
 		file_paths: [dynamic]string
 		defer delete(file_paths)
 		for file_path in pkg.files do append(&file_paths, file_path)
-		slice.sort(file_paths[:])
+		slice.cold_sort(file_paths[:])
 
 		for file_path in file_paths {
 			file := pkg.files[file_path]

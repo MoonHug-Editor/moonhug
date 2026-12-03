@@ -132,7 +132,7 @@ generate :: proc(w: ^db.World) -> bool {
 	// Group per component type; inside a type HIGHER row renders HIGHER on
 	// screen (descending sort), then (label, proc) keeps two packages
 	// contributing buttons deterministic.
-	slice.sort_by(entries[:], proc(a, b: ButtonEntry) -> bool {
+	slice.cold_sort_by(entries[:], proc(a, b: ButtonEntry) -> bool {
 		if a.comp_pkg != b.comp_pkg do return a.comp_pkg < b.comp_pkg
 		if a.comp_type != b.comp_type do return a.comp_type < b.comp_type
 		if a.row != b.row do return a.row > b.row
@@ -153,7 +153,7 @@ generate :: proc(w: ^db.World) -> bool {
 	import_pkgs: [dynamic]string
 	defer delete(import_pkgs)
 	for pkg in packages_used do append(&import_pkgs, pkg)
-	slice.sort(import_pkgs[:])
+	slice.cold_sort(import_pkgs[:])
 
 	strings.write_string(&b, "package inspector\n\n")
 	for pkg in import_pkgs {

@@ -812,7 +812,7 @@ nested_scene_diff_overrides :: proc(base_raw: []byte, work_raw: []byte, prefab_g
     // would capture the same overrides in a different order from one session
     // to the next. At most one override exists per (target, property_path),
     // so sorting is purely cosmetic and makes serialization byte-stable.
-    slice.sort_by(out[:], proc(a, b: Override) -> bool {
+    slice.cold_sort_by(out[:], proc(a, b: Override) -> bool {
         if a.target.local_id != b.target.local_id do return a.target.local_id < b.target.local_id
         ga := transmute(u128be)a.target.guid
         gb := transmute(u128be)b.target.guid

@@ -100,7 +100,7 @@ generate :: proc(w: ^db.World) -> bool {
 		append(&entries, db.get(installs, entity).entry)
 	}
 
-	slice.sort_by(entries[:], proc(a, b: Install_Entry) -> bool {
+	slice.cold_sort_by(entries[:], proc(a, b: Install_Entry) -> bool {
 		if a.pkg_path != b.pkg_path do return a.pkg_path < b.pkg_path
 		return a.name < b.name
 	})
@@ -121,7 +121,7 @@ generate :: proc(w: ^db.World) -> bool {
 		path_of_name[e.pkg_name] = e.pkg_path
 		append(&import_names, e.pkg_name)
 	}
-	slice.sort(import_names[:])
+	slice.cold_sort(import_names[:])
 
 	editor_ok := _emit(w, "moonhug/editor/providers_generated.odin", "editor", "editor_init calls it right after inspector.init.", entries[:], import_names[:], path_of_name)
 	tests_ok := _emit(w, "moonhug/tests/common/providers_generated.odin", "tests_common", "_register_once calls it, the test binary runs no editor phases.", entries[:], import_names[:], path_of_name)

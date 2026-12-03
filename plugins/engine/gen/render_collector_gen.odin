@@ -71,7 +71,7 @@ render_collector_generate :: proc(w: ^db.World) -> bool {
 		decl := db.get(decls, entity)
 		append(&rows, _Collector_Row{name = decl.name, pkg = decl.pkg.name, path = decl.pkg_path, editor = db.get(collectors, entity).editor})
 	}
-	slice.sort_by(rows[:], proc(a, b: _Collector_Row) -> bool {
+	slice.cold_sort_by(rows[:], proc(a, b: _Collector_Row) -> bool {
 		if a.pkg != b.pkg do return a.pkg < b.pkg
 		return a.name < b.name
 	})
@@ -134,6 +134,6 @@ _write_collector_imports :: proc(b: ^strings.Builder, rows: []_Collector_Row, ow
 		paths[r.pkg] = gen_facts.pkg_import_path(r.path)
 		append(&names, r.pkg)
 	}
-	slice.sort(names[:])
+	slice.cold_sort(names[:])
 	for name in names do fmt.sbprintf(b, "import %s %q\n", name, paths[name])
 }

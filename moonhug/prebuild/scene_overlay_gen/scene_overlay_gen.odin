@@ -127,7 +127,7 @@ generate :: proc(w: ^db.World) -> bool {
 	// (order, id, name): items sort inside their overlay by order; the first
 	// emitted item of an id creates the overlay, so overlays stack in their
 	// dock zone by lowest item order.
-	slice.sort_by(entries[:], proc(a, b: OverlayEntry) -> bool {
+	slice.cold_sort_by(entries[:], proc(a, b: OverlayEntry) -> bool {
 		if a.order != b.order do return a.order < b.order
 		if a.id != b.id do return a.id < b.id
 		return a.name < b.name
@@ -160,7 +160,7 @@ generate :: proc(w: ^db.World) -> bool {
 	for pkg in packages_used {
 		append(&import_pkgs, pkg)
 	}
-	slice.sort(import_pkgs[:])
+	slice.cold_sort(import_pkgs[:])
 
 	strings.write_string(&b, "package ")
 	strings.write_string(&b, _PKG_NAME)

@@ -320,7 +320,7 @@ project_asset_dirs :: proc(root: string) -> []string {
 		if !os.is_dir(strings.concatenate({packages, "/", e.name, "/assets"}, context.temp_allocator)) do continue
 		append(&names, e.name)
 	}
-	slice.sort(names[:])
+	slice.cold_sort(names[:])
 	for n in names do append(&dirs, strings.concatenate({"packages/", n, "/assets"}, context.temp_allocator))
 	return dirs[:]
 }

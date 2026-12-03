@@ -104,7 +104,7 @@ generate :: proc(w: ^db.World) -> bool {
 	for entity in db.matched(w, &m) do append(&entries, db.get(_menus, entity)^)
 
 	// A total order, so the file does not churn between builds.
-	slice.sort_by(entries[:], proc(a, b: ContextMenu_GenComp) -> bool {
+	slice.cold_sort_by(entries[:], proc(a, b: ContextMenu_GenComp) -> bool {
 		if a.type_name != b.type_name do return a.type_name < b.type_name
 		if a.order != b.order do return a.order < b.order
 		return a.proc_name < b.proc_name
@@ -125,7 +125,7 @@ generate :: proc(w: ^db.World) -> bool {
 	names: [dynamic]string
 	defer delete(names)
 	for pkg in imports do append(&names, pkg)
-	slice.sort(names[:])
+	slice.cold_sort(names[:])
 
 	b := strings.builder_make()
 	defer strings.builder_destroy(&b)

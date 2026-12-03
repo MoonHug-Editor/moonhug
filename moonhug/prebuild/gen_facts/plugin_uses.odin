@@ -111,7 +111,7 @@ plugin_all_uses :: proc(p: Plugin_Folder, dirs: map[string]string, owners: map[s
 		if !strings.has_prefix(dir, p.dir) || strings.has_prefix(dir, tests_dir) do continue
 		append(&files, ..plugin_dir_odin_files(dir)[:])
 	}
-	slice.sort(files[:])
+	slice.cold_sort(files[:])
 	reached_by := make(map[string]map[string]bool, context.temp_allocator)
 	for f in files {
 		text, ok := plugin_read_text(f)
@@ -183,7 +183,7 @@ plugin_deps_on_disk :: proc(root := PLUGINS_DIR) -> [dynamic]Plugin_Dep_Row {
 			}
 		}
 	}
-	slice.sort_by(rows[:], proc(a, b: Plugin_Dep_Row) -> bool {
+	slice.cold_sort_by(rows[:], proc(a, b: Plugin_Dep_Row) -> bool {
 		if a.plugin != b.plugin do return a.plugin < b.plugin
 		return a.needs < b.needs
 	})

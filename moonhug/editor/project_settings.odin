@@ -88,7 +88,7 @@ settings_add_tab :: proc(name: string, ptr: rawptr, tid: typeid, origin := "") {
 		name = name, ptr = ptr, tid = tid, origin = origin,
 		last_json = undo.capture_json(ptr, tid),
 	})
-	slice.sort_by(_settings_tabs[:], proc(a, b: _Settings_Tab) -> bool {
+	slice.cold_sort_by(_settings_tabs[:], proc(a, b: _Settings_Tab) -> bool {
 		return a.name < b.name
 	})
 }
@@ -102,7 +102,7 @@ settings_add_user_tab :: proc(tab, file: string, ptr: rawptr, tid: typeid, origi
 		name = tab, file = file, ptr = ptr, tid = tid, origin = origin, level = .User,
 		last_json = undo.capture_json(ptr, tid),
 	})
-	slice.sort_by(_settings_tabs[:], proc(a, b: _Settings_Tab) -> bool {
+	slice.cold_sort_by(_settings_tabs[:], proc(a, b: _Settings_Tab) -> bool {
 		return a.name < b.name
 	})
 }
@@ -116,7 +116,7 @@ settings_add_system_tab :: proc(tab, file: string, ptr: rawptr, tid: typeid, ori
 		name = tab, file = file, ptr = ptr, tid = tid, origin = origin, level = .System,
 		last_json = undo.capture_json(ptr, tid),
 	})
-	slice.sort_by(_settings_tabs[:], proc(a, b: _Settings_Tab) -> bool {
+	slice.cold_sort_by(_settings_tabs[:], proc(a, b: _Settings_Tab) -> bool {
 		return a.name < b.name
 	})
 }
@@ -124,7 +124,7 @@ settings_add_system_tab :: proc(tab, file: string, ptr: rawptr, tid: typeid, ori
 // Registers a tab drawn by `draw`, for state that is not a settings struct.
 settings_add_custom_tab :: proc(name: string, draw: proc()) {
 	append(&_settings_tabs, _Settings_Tab{name = name, draw = draw})
-	slice.sort_by(_settings_tabs[:], proc(a, b: _Settings_Tab) -> bool {
+	slice.cold_sort_by(_settings_tabs[:], proc(a, b: _Settings_Tab) -> bool {
 		return a.name < b.name
 	})
 }

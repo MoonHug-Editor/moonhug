@@ -198,7 +198,7 @@ add_drawer :: proc(tid: typeid, fn: Drawer, order := ORDER_INNER, origin := "") 
 	entries := &_steps[tid]
 	_step_seq += 1
 	append(entries, _Step{fn, order, _step_seq, origin})
-	slice.sort_by(entries[:], proc(a, b: _Step) -> bool {
+	slice.cold_sort_by(entries[:], proc(a, b: _Step) -> bool {
 		return a.order < b.order || (a.order == b.order && a.seq < b.seq)
 	})
 	if _chains == nil do _chains = make(map[typeid][]Drawer)

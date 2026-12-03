@@ -516,7 +516,7 @@ docs_write_plugin_mounts :: proc() -> bool {
 		if e.type != .Directory do continue
 		if os.is_dir(fmt.tprintf("plugins/%s/docs", e.name)) do append(&names, e.name)
 	}
-	slice.sort(names[:])
+	slice.cold_sort(names[:])
 
 	b := strings.builder_make(context.temp_allocator)
 	strings.write_string(&b, "# Written by `mh docs`. Not committed, not edited.\n")
@@ -851,7 +851,7 @@ docs_page_mounts :: proc(b: ^strings.Builder, plugins: []string) -> (groups: []s
 		defer os.close(handle)
 		entries, rerr := os.read_dir(handle, -1, context.temp_allocator)
 		if rerr != nil do return true
-		slice.sort_by(entries, proc(a, c: os.File_Info) -> bool { return a.name < c.name })
+		slice.cold_sort_by(entries, proc(a, c: os.File_Info) -> bool { return a.name < c.name })
 		for e in entries {
 			if e.type == .Directory {
 				if !walk(b, pages, first, dirs, fmt.tprintf("%s/%s", dir, e.name), fmt.tprintf("%s/%s", default_dir, e.name)) do return false
@@ -866,7 +866,7 @@ docs_page_mounts :: proc(b: ^strings.Builder, plugins: []string) -> (groups: []s
 	if handle, oerr := os.open("docs"); oerr == nil {
 		defer os.close(handle)
 		entries, _ := os.read_dir(handle, -1, context.temp_allocator)
-		slice.sort_by(entries, proc(a, c: os.File_Info) -> bool { return a.name < c.name })
+		slice.cold_sort_by(entries, proc(a, c: os.File_Info) -> bool { return a.name < c.name })
 		for e in entries {
 			if e.type != .Directory || e.name == "reference" do continue
 			if !walk(b, &pages, &first, &dirs, fmt.tprintf("docs/%s", e.name), e.name) do return {}, false
@@ -890,7 +890,7 @@ docs_page_mounts :: proc(b: ^strings.Builder, plugins: []string) -> (groups: []s
 		if strings.has_prefix(dir, "plugins/") && strings.count(dir, "/") == 1 do continue
 		append(&missing, dir)
 	}
-	slice.sort(missing[:])
+	slice.cold_sort(missing[:])
 	return missing[:], true
 }
 
@@ -994,7 +994,7 @@ docs_write_extended_by :: proc(plugins: []string) -> bool {
 			if !os.is_dir(dir) do continue
 			pages := make([dynamic]string, context.temp_allocator)
 			_collect_md(dir, &pages)
-			slice.sort(pages[:])
+			slice.cold_sort(pages[:])
 			fmt.sbprintf(&b, "\n## %s\n\n", m)
 			for page in pages {
 				title := filepath.stem(page)

@@ -79,7 +79,7 @@ generate :: proc(w: ^db.World) -> bool {
 	for &c in rules.rows[:db.comps_len(rules)] do append(&entries, c.rule)
 	// A stable file: by package, then name. The registry orders the rules of
 	// one place itself, a kind before plain "asset".
-	slice.sort_by(entries[:], proc(a, b: Drop_Rule) -> bool {
+	slice.cold_sort_by(entries[:], proc(a, b: Drop_Rule) -> bool {
 		if a.pkg_name != b.pkg_name do return a.pkg_name < b.pkg_name
 		return a.name < b.name
 	})
@@ -95,7 +95,7 @@ generate :: proc(w: ^db.World) -> bool {
 		imported[e.pkg_name] = true
 		append(&names, e.pkg_name)
 	}
-	slice.sort(names[:])
+	slice.cold_sort(names[:])
 	for name in names {
 		for e in entries do if e.pkg_name == name {
 			fmt.sbprintf(&b, "import %s \"%s\"\n", name, gen_facts.pkg_import_path(e.pkg_path))

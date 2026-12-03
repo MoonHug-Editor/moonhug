@@ -352,6 +352,9 @@ _execute_meshes :: proc(view: Render_View, commands: []Render_Command) {
 			append(&items, Item{material = mat, sub = i32(i), cull = cull, mirrored = mirrored, cmd = &cmd, loaded = mesh})
 		}
 	}
+	// The fast sort: it runs every frame over every draw of the view. A sort
+	// that runs rarely or over a few items uses slice.cold_sort, whose code is
+	// about a twentieth of this one's for each element type.
 	slice.sort(keys[:])
 
 	for key in keys {
@@ -660,7 +663,7 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 		if !transform_active_in_hierarchy(cam.owner) do continue
 		append(&cams, cam)
 	}
-	slice.sort_by(cams[:], proc(a, b: ^Camera) -> bool {
+	slice.cold_sort_by(cams[:], proc(a, b: ^Camera) -> bool {
 		return a.order < b.order
 	})
 

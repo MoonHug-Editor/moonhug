@@ -131,11 +131,11 @@ canvas_raycast :: proc(point: [2]f32, viewport: [2]f32) -> engine.Transform_Hand
 		if rc == nil || !rc.enabled do continue
 		append(&hit_canvases, Hit_Canvas{canvas.owner, canvas.sort_order, rc.ignore_reversed_graphics})
 	}
-	slice.stable_sort_by(hit_canvases[:], proc(a, b: Hit_Canvas) -> bool { return a.sort_order < b.sort_order })
+	slice.cold_sort_by(hit_canvases[:], proc(a, b: Hit_Canvas) -> bool { return a.sort_order < b.sort_order })
 
 	// Overlay engine.canvases lie over the camera-space and world ones, so they are
 	// tested last and win.
-	slice.stable_sort_by(hit_canvases[:], proc(a, b: Hit_Canvas) -> bool {
+	slice.cold_sort_by(hit_canvases[:], proc(a, b: Hit_Canvas) -> bool {
 		_, ca := engine.transform_get_comp(a.tH, engine.Canvas)
 		_, cb := engine.transform_get_comp(b.tH, engine.Canvas)
 		oa := ca != nil && ca.render_mode == .ScreenSpaceOverlay

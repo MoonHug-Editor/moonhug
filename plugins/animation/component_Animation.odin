@@ -408,7 +408,7 @@ animation_entry_build :: proc(
 			length, wrap := _anim_clip_info(ce.clip)
 			append(leaves, Animation_Blend_Child{clip = ce.clip, node = leaf, pos = child.pos.x, length = length, wrap = wrap})
 		}
-		slice.sort_by((leaves^)[first:], proc(x, y: Animation_Blend_Child) -> bool {
+		slice.cold_sort_by((leaves^)[first:], proc(x, y: Animation_Blend_Child) -> bool {
 			return x.pos < y.pos
 		})
 		return node, true

@@ -175,7 +175,7 @@ update_generate :: proc(w: ^db.World) -> bool {
 		// Total order — same-order ticks (the common case: no explicit order)
 		// would otherwise emit in entity iteration order and churn between
 		// builds. Call order within a tie is arbitrary but now STABLE.
-		slice.sort_by(rows, proc(a, b: _UpdateRow) -> bool {
+		slice.cold_sort_by(rows, proc(a, b: _UpdateRow) -> bool {
 			if a.order != b.order do return a.order < b.order
 			if a.pkg != b.pkg do return a.pkg < b.pkg
 			return a.name < b.name
@@ -248,7 +248,7 @@ _generate_host :: proc(w: ^db.World, host: gen_facts.Runnable_Pkg, frame_rows, l
 	// __ticks and __frame_tick are engine types, divisor guards read its tick
 	// counter, wrappers its world.
 	_add_import(&imports, "engine", "moonhug/packages/engine")
-	slice.sort_by(imports[:], proc(a, b: _UpdateRow) -> bool { return a.pkg < b.pkg })
+	slice.cold_sort_by(imports[:], proc(a, b: _UpdateRow) -> bool { return a.pkg < b.pkg })
 	for p in imports {
 		fmt.sbprintf(&b, "import %s \"moonhug:packages/%s\"\n", p.pkg, p.path[len(_PACKAGES_PREFIX):])
 	}

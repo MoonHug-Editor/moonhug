@@ -1149,7 +1149,7 @@ _project_search_hits :: proc(query: string) -> []Project_Search_Hit {
         append(&_pv.search_hits, Project_Search_Hit{path = strings.clone(h.path), is_dir = h.is_dir, sub = h.sub, sub_name = strings.clone(h.sub_name), sub_kind = strings.clone(h.sub_kind)})
     }
     // Map iteration order is unstable: sorted, rows keep their places.
-    slice.sort_by(_pv.search_hits[:], proc(a, b: Project_Search_Hit) -> bool {
+    slice.cold_sort_by(_pv.search_hits[:], proc(a, b: Project_Search_Hit) -> bool {
         if (a.sub != 0) != (b.sub != 0) do return a.sub == 0
         if a.path != b.path do return a.path < b.path
         return a.sub_name < b.sub_name

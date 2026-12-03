@@ -194,7 +194,7 @@ render_step_generate :: proc(w: ^db.World) -> bool {
 		})
 	}
 	// Stable order: the row order the generated files list steps in.
-	slice.sort_by(rows[:], proc(a, b: _Step_Row) -> bool {
+	slice.cold_sort_by(rows[:], proc(a, b: _Step_Row) -> bool {
 		if a.pkg != b.pkg do return a.pkg < b.pkg
 		return a.name < b.name
 	})
@@ -274,7 +274,7 @@ _write_imports :: proc(b: ^strings.Builder, rows: []_Step_Row, own_pkg: string) 
 	for r in rows do if r.pkg != own_pkg && r.pkg not_in imports do imports[r.pkg] = _rg_import_path(r.path)
 	names := make([dynamic]string, context.temp_allocator)
 	for name in imports do append(&names, name)
-	slice.sort(names[:])
+	slice.cold_sort(names[:])
 	if own_pkg != "engine" do fmt.sbprintf(b, "import engine %q\n", _ENGINE_IMPORT)
 	for name in names do if name != "engine" do fmt.sbprintf(b, "import %s %q\n", name, imports[name])
 }

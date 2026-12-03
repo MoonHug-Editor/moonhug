@@ -142,7 +142,7 @@ _dir_scan :: proc(path: string) -> ([]Project_Dir_Entry, bool) {
 			is_link = info.type == .Symlink,
 		})
 	}
-	slice.sort_by(rows[:], proc(a, b: Sort_Row) -> bool {
+	slice.cold_sort_by(rows[:], proc(a, b: Sort_Row) -> bool {
 		return a.lower < b.lower
 	})
 

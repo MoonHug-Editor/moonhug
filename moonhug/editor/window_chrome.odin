@@ -138,7 +138,7 @@ window_chrome_shutdown :: proc() {
 _window_tab_bar_items_for :: proc(window: string) -> []Window_Tab_Bar_Item {
 	out := make([dynamic]Window_Tab_Bar_Item, context.temp_allocator)
 	for it in _window_tab_bar_items do if it.window == window do append(&out, it)
-	slice.sort_by(out[:], proc(a, b: Window_Tab_Bar_Item) -> bool { return a.order < b.order })
+	slice.cold_sort_by(out[:], proc(a, b: Window_Tab_Bar_Item) -> bool { return a.order < b.order })
 	// A window that declares a lock gets its padlock first, from the
 	// shell, the same for every such window (window_lock.odin).
 	if wnd.lock_mode(window) != .None {
@@ -264,7 +264,7 @@ window_menu_paths :: proc(allocator := context.temp_allocator) -> []string {
         prefix := strings.concatenate({WINDOW_MENU_PREFIX, window}, allocator)
         append(&out, ..menu.tree_collect(tree, prefix, allocator))
     }
-    slice.sort(out[:])
+    slice.cold_sort(out[:])
     return out[:]
 }
 

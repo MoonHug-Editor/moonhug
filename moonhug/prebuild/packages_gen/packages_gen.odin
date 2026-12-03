@@ -138,9 +138,9 @@ generate :: proc(w: ^db.World) -> bool {
 			}
 		}
 	}
-	slice.sort(runtime_pkgs[:])
-	slice.sort(editor_pkgs[:])
-	slice.sort_by(sub_pkgs[:], proc(a, b: Sub_Pkg) -> bool { return a.path < b.path })
+	slice.cold_sort(runtime_pkgs[:])
+	slice.cold_sort(editor_pkgs[:])
+	slice.cold_sort_by(sub_pkgs[:], proc(a, b: Sub_Pkg) -> bool { return a.path < b.path })
 
 	runnables := gen_facts.runnable_packages(w)
 	defer delete(runnables)

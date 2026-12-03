@@ -686,7 +686,7 @@ command_remove :: proc(name: string) {
 // name, so the order is the same whatever the registration order.
 @(private = "file")
 _sort :: proc() {
-	slice.sort_by(_keymaps[:], proc(a, b: ^Keymap) -> bool {
+	slice.cold_sort_by(_keymaps[:], proc(a, b: ^Keymap) -> bool {
 		if a.priority != b.priority do return a.priority > b.priority
 		return a.name < b.name
 	})
@@ -1155,13 +1155,13 @@ overrides_save :: proc() -> bool {
 	strings.write_string(&b, "{\n")
 	names := make([dynamic]string, context.temp_allocator)
 	for k in _overrides do append(&names, k)
-	slice.sort(names[:])
+	slice.cold_sort(names[:])
 	for name, ni in names {
 		cmds := _overrides[name]
 		fmt.sbprintf(&b, "\t%q: {{\n", name)
 		cnames := make([dynamic]string, context.temp_allocator)
 		for c in cmds do append(&cnames, c)
-		slice.sort(cnames[:])
+		slice.cold_sort(cnames[:])
 		for cname, ci in cnames {
 			fmt.sbprintf(&b, "\t\t%q: [", cname)
 			for chord, i in cmds[cname] {

@@ -323,7 +323,7 @@ _add_tab_items :: proc(node: im.ID) {
 	}
 	entries := make([dynamic]Entry, context.temp_allocator)
 	for w in wnd.registered() do append(&entries, Entry{label = w.title, id = w.id})
-	slice.sort_by(entries[:], proc(a, b: Entry) -> bool { return a.label < b.label })
+	slice.cold_sort_by(entries[:], proc(a, b: Entry) -> bool { return a.label < b.label })
 	for e in entries {
 		if !im.MenuItem(strings.clone_to_cstring(e.label, context.temp_allocator)) do continue
 		w := wnd.open_another(e.id) if wnd.find(e.id) != nil else wnd.open(e.id)

@@ -118,7 +118,7 @@ generate :: proc(w: ^db.World) -> bool {
 		append(&rows, _Row{type_name = decl.name, pkg_name = decl.pkg.name, pkg_path = decl.pkg_path, has = db.get(comps, entity).has})
 	}
 	// The shell's own commands first, then by name: a stable union whatever is installed.
-	slice.sort_by(rows[:], proc(a, b: _Row) -> bool {
+	slice.cold_sort_by(rows[:], proc(a, b: _Row) -> bool {
 		a_own := a.pkg_name == "undo"
 		b_own := b.pkg_name == "undo"
 		if a_own != b_own do return a_own

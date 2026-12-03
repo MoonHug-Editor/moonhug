@@ -247,7 +247,7 @@ user_files_list :: proc(dir: string) -> []User_File_Info {
 		if (slash < 0 ? "" : name[:slash]) != dir do continue
 		append(&out, User_File_Info{name = name})
 	}
-	slice.sort_by(out[:], proc(a, b: User_File_Info) -> bool { return a.name < b.name })
+	slice.cold_sort_by(out[:], proc(a, b: User_File_Info) -> bool { return a.name < b.name })
 	return out[:]
 }
 
@@ -352,7 +352,7 @@ _user_file_write :: proc(file: string, f: ^_User_File) -> bool {
 	}
 	keys := make([dynamic]string, 0, len(f.values), context.temp_allocator)
 	for key in f.values do append(&keys, key)
-	slice.sort(keys[:])
+	slice.cold_sort(keys[:])
 	b := strings.builder_make(context.temp_allocator)
 	strings.write_string(&b, "{\n")
 	for key, i in keys {

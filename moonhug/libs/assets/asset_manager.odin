@@ -145,7 +145,7 @@ asset_loaded :: proc(guid: core.Asset_GUID) -> (Loaded_Asset, bool) {
 assets_loaded :: proc(allocator := context.temp_allocator) -> []Loaded_Asset {
 	out := make([dynamic]Loaded_Asset, 0, len(_rows), allocator)
 	for guid, row in _rows do append(&out, _loaded(guid, row))
-	slice.sort_by(out[:], proc(a, b: Loaded_Asset) -> bool {
+	slice.cold_sort_by(out[:], proc(a, b: Loaded_Asset) -> bool {
 		if a.type != b.type do return a.type < b.type
 		return transmute(u128)a.guid < transmute(u128)b.guid
 	})

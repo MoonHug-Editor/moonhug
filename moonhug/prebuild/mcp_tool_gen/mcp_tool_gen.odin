@@ -143,7 +143,7 @@ provide :: proc(w: ^db.World) -> bool {
 			}
 			// Attribute fields come from a map — sort so the emitted schema
 			// is stable across builds.
-			slice.sort_by(params[:], proc(a, b: ToolParam) -> bool {
+			slice.cold_sort_by(params[:], proc(a, b: ToolParam) -> bool {
 				return a.name < b.name
 			})
 
@@ -250,7 +250,7 @@ generate :: proc(w: ^db.World) -> bool {
 		}
 	}
 
-	slice.sort_by(entries[:], proc(a, b: ToolEntry) -> bool {
+	slice.cold_sort_by(entries[:], proc(a, b: ToolEntry) -> bool {
 		if a.tool_name != b.tool_name do return a.tool_name < b.tool_name
 		return a.proc_name < b.proc_name
 	})
@@ -272,7 +272,7 @@ generate :: proc(w: ^db.World) -> bool {
 	for pkg in packages_used {
 		append(&import_pkgs, pkg)
 	}
-	slice.sort(import_pkgs[:])
+	slice.cold_sort(import_pkgs[:])
 
 	strings.write_string(&b, "package editor\n\n")
 	for pkg in import_pkgs {

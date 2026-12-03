@@ -83,7 +83,7 @@ plugin_dir_odin_files :: proc(dir: string) -> [dynamic]string {
 		if strings.has_suffix(entry.name, "_generated.odin") do continue
 		append(&files, strings.join({dir, entry.name}, "/", context.temp_allocator))
 	}
-	slice.sort(files[:])
+	slice.cold_sort(files[:])
 	return files
 }
 

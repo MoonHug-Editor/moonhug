@@ -92,7 +92,7 @@ value_generate :: proc(w: ^db.World) -> bool {
 		}
 	}
 	// After the built-in ones, by name, so the list reads the same on every build.
-	slice.sort_by(rows[:], proc(a, b: _Row) -> bool {
+	slice.cold_sort_by(rows[:], proc(a, b: _Row) -> bool {
 		if a.name != b.name do return a.name < b.name
 		return a.pkg_path < b.pkg_path
 	})

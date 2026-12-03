@@ -295,7 +295,7 @@ _collect_began :: proc(h: Node_Handle, out: ^[dynamic]_Began) {
 node_rewind :: proc(h: Node_Handle, ctx: TweenContext) {
 	began := make([dynamic]_Began, context.temp_allocator)
 	_collect_began(h, &began)
-	slice.sort_by(began[:], proc(a, b: _Began) -> bool { return a.began > b.began })
+	slice.cold_sort_by(began[:], proc(a, b: _Began) -> bool { return a.began > b.began })
 	for b in began do b.desc.apply_thunk(b.desc.apply_raw, b.ptr, 0, ctx)
 }
 
@@ -306,7 +306,7 @@ node_rewind :: proc(h: Node_Handle, ctx: TweenContext) {
 node_replay :: proc(h: Node_Handle, ctx: TweenContext) {
 	began := make([dynamic]_Began, context.temp_allocator)
 	_collect_began(h, &began)
-	slice.sort_by(began[:], proc(a, b: _Began) -> bool { return a.began < b.began })
+	slice.cold_sort_by(began[:], proc(a, b: _Began) -> bool { return a.began < b.began })
 	for b in began {
 		if !b.desc.begin_thunk(b.desc.begin_raw, b.ptr, ctx) do continue
 		anim := cast(^Tween_Anim)(uintptr(b.ptr) + uintptr(b.desc.anim_offset))

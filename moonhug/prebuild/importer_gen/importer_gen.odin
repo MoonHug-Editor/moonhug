@@ -63,7 +63,7 @@ generate :: proc(w: ^db.World) -> bool {
 	defer delete(entries)
 	importers := db.get_comps(w, Importer_GenComp)
 	for &c in importers.rows[:db.comps_len(importers)] do append(&entries, c.entry)
-	slice.sort_by(entries[:], proc(a, b: Importer_Entry) -> bool {
+	slice.cold_sort_by(entries[:], proc(a, b: Importer_Entry) -> bool {
 		if a.pkg_name != b.pkg_name do return a.pkg_name < b.pkg_name
 		return a.name < b.name
 	})

@@ -214,7 +214,7 @@ _animation_clip_bake_events :: proc(clip: ^AnimationClip, s: Animation_Clip_Sett
 		if e.name == "" || e.time < lo || e.time > hi do continue
 		append(&clip.events, Animation_Clip_Event{time = e.time - lo, name = strings.clone(e.name)})
 	}
-	slice.sort_by(clip.events[:], proc(a, b: Animation_Clip_Event) -> bool { return a.time < b.time })
+	slice.cold_sort_by(clip.events[:], proc(a, b: Animation_Clip_Event) -> bool { return a.time < b.time })
 }
 
 // Keep only `start..stop` and rebase to 0. A channel keeps an interpolated key

@@ -223,7 +223,7 @@ generate :: proc(w: ^db.World) -> bool {
 		}
 	}
 
-	slice.sort_by(entries[:], proc(a, b: Drawer_Entry) -> bool {
+	slice.cold_sort_by(entries[:], proc(a, b: Drawer_Entry) -> bool {
 		if a.type_expr != b.type_expr do return a.type_expr < b.type_expr
 		if a.order != b.order do return a.order < b.order
 		return a.proc_name < b.proc_name
@@ -233,7 +233,7 @@ generate :: proc(w: ^db.World) -> bool {
 	imports: [dynamic]Import
 	defer delete(imports)
 	for path, alias in alias_of do append(&imports, Import{alias, path})
-	slice.sort_by(imports[:], proc(a, b: Import) -> bool { return a.alias < b.alias })
+	slice.cold_sort_by(imports[:], proc(a, b: Import) -> bool { return a.alias < b.alias })
 
 	b := strings.builder_make()
 	defer strings.builder_destroy(&b)

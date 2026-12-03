@@ -295,7 +295,7 @@ generate :: proc(w: ^db.World) -> bool {
 	}
 
 	// Sorted by (package alias, type name) so the file is reproducible.
-	slice.sort_by(entries[:], proc(a, b: TypeDecorators) -> bool {
+	slice.cold_sort_by(entries[:], proc(a, b: TypeDecorators) -> bool {
 		if a.pkg_alias != b.pkg_alias do return a.pkg_alias < b.pkg_alias
 		return a.type_name < b.type_name
 	})
@@ -314,7 +314,7 @@ generate :: proc(w: ^db.World) -> bool {
 	for pkg in packages_used {
 		append(&import_pkgs, pkg)
 	}
-	slice.sort(import_pkgs[:])
+	slice.cold_sort(import_pkgs[:])
 	for pkg in import_pkgs {
 		// Every decorated type lives in a libs package or an installed package
 		// (the engine and app included) reached via the collection at its
@@ -354,8 +354,8 @@ generate :: proc(w: ^db.World) -> bool {
 					append(&others, c)
 				}
 			}
-			slice.stable_sort_by(above[:], proc(a, b: DecoratorCall) -> bool { return a.row > b.row })
-			slice.stable_sort_by(below[:], proc(a, b: DecoratorCall) -> bool { return a.row > b.row })
+			slice.cold_sort_by(above[:], proc(a, b: DecoratorCall) -> bool { return a.row > b.row })
+			slice.cold_sort_by(below[:], proc(a, b: DecoratorCall) -> bool { return a.row > b.row })
 
 			strings.write_string(&b, "\tif ctx.is_pre {\n")
 			insert_at := first_button < 0 ? len(others) : first_button

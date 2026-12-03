@@ -118,7 +118,7 @@ _picker_asset_rows :: proc(key: core.TypeKey, search: []string, picked: ^core.PP
             append(&candidates, Candidate{path = path, label = filepath_base(path), kind = _path_ext(path), entry = {guid = core.Asset_GUID(guid)}})
         }
     }
-    slice.sort_by(candidates[:], proc(a, b: Candidate) -> bool { return a.path < b.path })
+    slice.cold_sort_by(candidates[:], proc(a, b: Candidate) -> bool { return a.path < b.path })
 
     result := false
     shown := 0

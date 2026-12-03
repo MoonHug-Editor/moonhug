@@ -1357,7 +1357,7 @@ scene_serialize :: proc(s: ^Scene) -> ([]byte, bool) {
 	// breadcrumb_data is a map — iteration order varies with world history, so
 	// an unchanged scene would serialize its breadcrumbs in a different order
 	// from one editor session to the next. Sort for byte-stable output.
-	slice.sort_by(sf.breadcrumbs[:], proc(a, b: Breadcrumb) -> bool { return a.local_id < b.local_id })
+	slice.cold_sort_by(sf.breadcrumbs[:], proc(a, b: Breadcrumb) -> bool { return a.local_id < b.local_id })
 
 	if s.root.handle != {} {
 		t := pool_get(&w.transforms, s.root.handle)

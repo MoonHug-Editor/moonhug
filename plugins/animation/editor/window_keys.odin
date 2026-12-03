@@ -126,7 +126,7 @@ _pv_delete_key :: proc(doc: ^inspector.Asset_Doc, clip: ^anim.AnimationClip) {
 	// Highest key index first, so each removal cannot shift the next one.
 	refs := make([dynamic]_Key_Ref, 0, len(_av.sel), context.temp_allocator)
 	append(&refs, .._av.sel[:])
-	slice.sort_by(refs[:], proc(a, b: _Key_Ref) -> bool {
+	slice.cold_sort_by(refs[:], proc(a, b: _Key_Ref) -> bool {
 		return a.ch != b.ch ? a.ch > b.ch : a.key > b.key
 	})
 
