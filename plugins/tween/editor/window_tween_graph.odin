@@ -1147,32 +1147,32 @@ _collect_tween_roots :: proc(ptr: rawptr, ti: ^runtime.Type_Info, roots: ^[dynam
 
 	bti := runtime.type_info_base(ti)
 	#partial switch v in bti.variant {
-	case runtime.Type_Info_Struct:
+	case ^runtime.Type_Info_Struct:
 		for i in 0 ..< int(v.field_count) {
 			sub := ""
 			if paths != nil do sub = path == "" ? v.names[i] : fmt.tprintf("%s.%s", path, v.names[i])
 			_collect_tween_roots(rawptr(uintptr(ptr) + v.offsets[i]), v.types[i], roots, paths, sub, depth + 1)
 		}
-	case runtime.Type_Info_Array:
+	case ^runtime.Type_Info_Array:
 		for i in 0 ..< v.count {
 			sub := paths != nil ? fmt.tprintf("%s[%d]", path, i) : ""
 			_collect_tween_roots(rawptr(uintptr(ptr) + uintptr(i * v.elem_size)), v.elem, roots, paths, sub, depth + 1)
 		}
-	case runtime.Type_Info_Dynamic_Array:
+	case ^runtime.Type_Info_Dynamic_Array:
 		da := (^runtime.Raw_Dynamic_Array)(ptr)
 		if da.data == nil do return
 		for i in 0 ..< da.len {
 			sub := paths != nil ? fmt.tprintf("%s[%d]", path, i) : ""
 			_collect_tween_roots(rawptr(uintptr(da.data) + uintptr(i * v.elem_size)), v.elem, roots, paths, sub, depth + 1)
 		}
-	case runtime.Type_Info_Slice:
+	case ^runtime.Type_Info_Slice:
 		s := (^runtime.Raw_Slice)(ptr)
 		if s.data == nil do return
 		for i in 0 ..< s.len {
 			sub := paths != nil ? fmt.tprintf("%s[%d]", path, i) : ""
 			_collect_tween_roots(rawptr(uintptr(s.data) + uintptr(i * v.elem_size)), v.elem, roots, paths, sub, depth + 1)
 		}
-	case runtime.Type_Info_Union:
+	case ^runtime.Type_Info_Union:
 		if vtid := reflect.union_variant_typeid(any{ptr, ti.id}); vtid != nil {
 			_collect_tween_roots(ptr, type_info_of(vtid), roots, paths, path, depth + 1)
 		}
@@ -1227,15 +1227,15 @@ _holds_tweens :: proc(ti: ^runtime.Type_Info) -> (holds, pending: bool) {
 		pending^ ||= p
 	}
 	#partial switch v in runtime.type_info_base(ti).variant {
-	case runtime.Type_Info_Struct:
+	case ^runtime.Type_Info_Struct:
 		for i in 0 ..< int(v.field_count) do elem(v.types[i], &holds, &pending)
-	case runtime.Type_Info_Array:
+	case ^runtime.Type_Info_Array:
 		elem(v.elem, &holds, &pending)
-	case runtime.Type_Info_Dynamic_Array:
+	case ^runtime.Type_Info_Dynamic_Array:
 		elem(v.elem, &holds, &pending)
-	case runtime.Type_Info_Slice:
+	case ^runtime.Type_Info_Slice:
 		elem(v.elem, &holds, &pending)
-	case runtime.Type_Info_Union:
+	case ^runtime.Type_Info_Union:
 		for variant in v.variants do elem(variant, &holds, &pending)
 	}
 	if holds do pending = false

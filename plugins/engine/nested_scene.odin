@@ -3003,7 +3003,7 @@ _nested_bind_source_refs_in_value :: proc(ptr: rawptr, ti: ^runtime.Type_Info, s
     }
 
     #partial switch info in base.variant {
-    case runtime.Type_Info_Struct:
+    case ^runtime.Type_Info_Struct:
         tid := ti.id
         if tid == typeid_of(PPtr) do return
         if tid == typeid_of(Ref) {
@@ -3019,7 +3019,7 @@ _nested_bind_source_refs_in_value :: proc(ptr: rawptr, ti: ^runtime.Type_Info, s
         for i in 0..<int(info.field_count) {
             _nested_bind_source_refs_in_value(rawptr(uintptr(ptr) + info.offsets[i]), info.types[i], s, ns)
         }
-    case runtime.Type_Info_Union:
+    case ^runtime.Type_Info_Union:
         tag_ptr := rawptr(uintptr(ptr) + info.tag_offset)
         tag: i64
         switch info.tag_type.size {
@@ -3031,13 +3031,13 @@ _nested_bind_source_refs_in_value :: proc(ptr: rawptr, ti: ^runtime.Type_Info, s
         idx := tag if info.no_nil else tag - 1
         if idx < 0 || int(idx) >= len(info.variants) do return
         _nested_bind_source_refs_in_value(ptr, info.variants[idx], s, ns)
-    case runtime.Type_Info_Dynamic_Array:
+    case ^runtime.Type_Info_Dynamic_Array:
         dyn := cast(^runtime.Raw_Dynamic_Array)ptr
         if dyn.data == nil || dyn.len == 0 do return
         for i in 0..<dyn.len {
             _nested_bind_source_refs_in_value(rawptr(uintptr(dyn.data) + uintptr(i * info.elem_size)), info.elem, s, ns)
         }
-    case runtime.Type_Info_Array:
+    case ^runtime.Type_Info_Array:
         for i in 0..<info.count {
             _nested_bind_source_refs_in_value(rawptr(uintptr(ptr) + uintptr(i * info.elem_size)), info.elem, s, ns)
         }

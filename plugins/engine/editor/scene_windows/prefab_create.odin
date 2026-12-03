@@ -431,14 +431,14 @@ _ref_fields :: proc(ptr: rawptr, ti: ^runtime.Type_Info, path: string, inside: ^
 		return
 	}
 	#partial switch info in runtime.type_info_base(ti).variant {
-	case runtime.Type_Info_Struct:
+	case ^runtime.Type_Info_Struct:
 		for i in 0 ..< int(info.field_count) {
 			if tag, has := reflect.struct_tag_lookup(reflect.Struct_Tag(info.tags[i]), "json"); has && tag == "-" do continue
 			name := info.names[i]
 			sub := path == "" ? name : strings.concatenate({path, ".", name}, context.temp_allocator)
 			_ref_fields(rawptr(uintptr(ptr) + info.offsets[i]), info.types[i], sub, inside, into, out)
 		}
-	case runtime.Type_Info_Array, runtime.Type_Info_Dynamic_Array, runtime.Type_Info_Slice, runtime.Type_Info_Union:
+	case ^runtime.Type_Info_Array, ^runtime.Type_Info_Dynamic_Array, ^runtime.Type_Info_Slice, ^runtime.Type_Info_Union:
 		if _holds_wanted(ptr, ti, inside, into) do append(out, path)
 	}
 }
@@ -487,20 +487,20 @@ _each_ref :: proc(ptr: rawptr, ti: ^runtime.Type_Info, visit: proc(ref_ptr: rawp
 		return
 	}
 	#partial switch info in runtime.type_info_base(ti).variant {
-	case runtime.Type_Info_Struct:
+	case ^runtime.Type_Info_Struct:
 		for i in 0 ..< int(info.field_count) {
 			if tag, has := reflect.struct_tag_lookup(reflect.Struct_Tag(info.tags[i]), "json"); has && tag == "-" do continue
 			_each_ref(rawptr(uintptr(ptr) + info.offsets[i]), info.types[i], visit, user)
 		}
-	case runtime.Type_Info_Array:
+	case ^runtime.Type_Info_Array:
 		for i in 0 ..< info.count do _each_ref(rawptr(uintptr(ptr) + uintptr(i * info.elem_size)), info.elem, visit, user)
-	case runtime.Type_Info_Dynamic_Array:
+	case ^runtime.Type_Info_Dynamic_Array:
 		a := (^runtime.Raw_Dynamic_Array)(ptr)
 		for i in 0 ..< a.len do _each_ref(rawptr(uintptr(a.data) + uintptr(i * info.elem_size)), info.elem, visit, user)
-	case runtime.Type_Info_Slice:
+	case ^runtime.Type_Info_Slice:
 		a := (^runtime.Raw_Slice)(ptr)
 		for i in 0 ..< a.len do _each_ref(rawptr(uintptr(a.data) + uintptr(i * info.elem_size)), info.elem, visit, user)
-	case runtime.Type_Info_Union:
+	case ^runtime.Type_Info_Union:
 		tag: i64
 		tag_ptr := rawptr(uintptr(ptr) + info.tag_offset)
 		switch info.tag_type.size {

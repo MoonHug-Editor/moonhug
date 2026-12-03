@@ -157,9 +157,9 @@ _draw_end :: proc(ctx: ^Ctx) {
 is_row_kind :: proc(tid: typeid) -> bool {
 	ti := runtime.type_info_base(type_info_of(tid))
 	#partial switch _ in ti.variant {
-	case runtime.Type_Info_Integer, runtime.Type_Info_Float, runtime.Type_Info_Boolean,
-	     runtime.Type_Info_String, runtime.Type_Info_Rune, runtime.Type_Info_Enum,
-	     runtime.Type_Info_Bit_Set, runtime.Type_Info_Type_Id:
+	case ^runtime.Type_Info_Integer, ^runtime.Type_Info_Float, ^runtime.Type_Info_Boolean,
+	     ^runtime.Type_Info_String, ^runtime.Type_Info_Rune, ^runtime.Type_Info_Enum,
+	     ^runtime.Type_Info_Bit_Set, ^runtime.Type_Info_Type_Id:
 		return true
 	}
 	return false

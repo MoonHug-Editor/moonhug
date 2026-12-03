@@ -431,8 +431,8 @@ _blend_extent :: proc(a: ^anim.Animation, li: int, id: i32) -> (lo: f32, hi: f32
 @(private = "file")
 _entry_kind_info :: proc() -> runtime.Type_Info_Union {
 	ti := runtime.type_info_base(type_info_of(anim.Animation_Entry_Kind))
-	info, _ := ti.variant.(runtime.Type_Info_Union)
-	return info
+	info, _ := ti.variant.(^runtime.Type_Info_Union)
+	return info^
 }
 
 // "animation.Animation_Entry_Blend1D" -> "Blend1D". The menu names the kind,

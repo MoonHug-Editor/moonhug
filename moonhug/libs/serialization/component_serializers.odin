@@ -65,7 +65,7 @@ _register_variant :: proc($V: typeid, union_tid: typeid) {
 // Installs the union's marshalers, once every type has its guid.
 @(private)
 _install_union :: proc(T: typeid) {
-	info, _ := runtime.type_info_base(type_info_of(T)).variant.(runtime.Type_Info_Union)
+	info, _ := runtime.type_info_base(type_info_of(T)).variant.(^runtime.Type_Info_Union)
 	for v in info.variants {
 		_, tagged := core.get_guid_by_typeid_ok(v.id)
 		_, literal := literal_type_saved_text(v.id)

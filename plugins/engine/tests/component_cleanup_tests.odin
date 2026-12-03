@@ -31,18 +31,18 @@ _type_owns_heap :: proc(ti: ^runtime.Type_Info, depth := 0) -> bool {
 	base := runtime.type_info_base(ti)
 
 	#partial switch v in base.variant {
-	case runtime.Type_Info_Dynamic_Array:
+	case ^runtime.Type_Info_Dynamic_Array:
 		return true
-	case runtime.Type_Info_Map:
+	case ^runtime.Type_Info_Map:
 		return true
-	case runtime.Type_Info_String:
+	case ^runtime.Type_Info_String:
 		return true
-	case runtime.Type_Info_Slice:
+	case ^runtime.Type_Info_Slice:
 		// A slice may point at borrowed storage, so it is not owning by itself.
 		return false
-	case runtime.Type_Info_Array:
+	case ^runtime.Type_Info_Array:
 		return _type_owns_heap(v.elem, depth + 1)
-	case runtime.Type_Info_Struct:
+	case ^runtime.Type_Info_Struct:
 		for i in 0 ..< int(v.field_count) {
 			// Runtime-only fields are still owned, so they are NOT skipped here:
 			// json:"-" means "not serialized", not "not allocated".

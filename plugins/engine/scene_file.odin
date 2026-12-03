@@ -60,7 +60,7 @@ _resolve_refs_in_value :: proc(ptr: rawptr, ti: ^runtime.Type_Info, s: ^Scene, f
 	if base == nil do return
 
 	#partial switch info in base.variant {
-	case runtime.Type_Info_Struct:
+	case ^runtime.Type_Info_Struct:
 		tid := ti.id
 		if tid in _ref_remap_hooks {
 			// Hooked blob types hold no live handles — nothing to resolve,
@@ -108,7 +108,7 @@ _resolve_refs_in_value :: proc(ptr: rawptr, ti: ^runtime.Type_Info, s: ^Scene, f
 			_resolve_refs_in_value(field_ptr, info.types[i], s, file_local, only_unbound, authoritative)
 		}
 
-	case runtime.Type_Info_Union:
+	case ^runtime.Type_Info_Union:
 		tag_ptr := rawptr(uintptr(ptr) + info.tag_offset)
 		tag: i64
 		switch info.tag_type.size {
@@ -122,7 +122,7 @@ _resolve_refs_in_value :: proc(ptr: rawptr, ti: ^runtime.Type_Info, s: ^Scene, f
 		variant_ti := info.variants[idx]
 		_resolve_refs_in_value(ptr, variant_ti, s, file_local, only_unbound, authoritative)
 
-	case runtime.Type_Info_Dynamic_Array:
+	case ^runtime.Type_Info_Dynamic_Array:
 		dyn := cast(^runtime.Raw_Dynamic_Array)ptr
 		if dyn.data == nil || dyn.len == 0 do return
 		elem_size := info.elem_size
@@ -131,7 +131,7 @@ _resolve_refs_in_value :: proc(ptr: rawptr, ti: ^runtime.Type_Info, s: ^Scene, f
 			_resolve_refs_in_value(elem_ptr, info.elem, s, file_local, only_unbound, authoritative)
 		}
 
-	case runtime.Type_Info_Array:
+	case ^runtime.Type_Info_Array:
 		elem_size := info.elem_size
 		for i in 0..<info.count {
 			elem_ptr := rawptr(uintptr(ptr) + uintptr(i * elem_size))
@@ -150,7 +150,7 @@ _rewrite_handle_refs_in_value :: proc(ptr: rawptr, ti: ^runtime.Type_Info, old_h
 	if base == nil do return
 
 	#partial switch info in base.variant {
-	case runtime.Type_Info_Struct:
+	case ^runtime.Type_Info_Struct:
 		tid := ti.id
 		if tid in _ref_remap_hooks {
 			return // hooked blob types hold no live handles
@@ -175,7 +175,7 @@ _rewrite_handle_refs_in_value :: proc(ptr: rawptr, ti: ^runtime.Type_Info, old_h
 			_rewrite_handle_refs_in_value(field_ptr, info.types[i], old_h, new_h)
 		}
 
-	case runtime.Type_Info_Union:
+	case ^runtime.Type_Info_Union:
 		tag_ptr := rawptr(uintptr(ptr) + info.tag_offset)
 		tag: i64
 		switch info.tag_type.size {
@@ -189,7 +189,7 @@ _rewrite_handle_refs_in_value :: proc(ptr: rawptr, ti: ^runtime.Type_Info, old_h
 		variant_ti := info.variants[idx]
 		_rewrite_handle_refs_in_value(ptr, variant_ti, old_h, new_h)
 
-	case runtime.Type_Info_Dynamic_Array:
+	case ^runtime.Type_Info_Dynamic_Array:
 		dyn := cast(^runtime.Raw_Dynamic_Array)ptr
 		if dyn.data == nil || dyn.len == 0 do return
 		elem_size := info.elem_size
@@ -198,7 +198,7 @@ _rewrite_handle_refs_in_value :: proc(ptr: rawptr, ti: ^runtime.Type_Info, old_h
 			_rewrite_handle_refs_in_value(elem_ptr, info.elem, old_h, new_h)
 		}
 
-	case runtime.Type_Info_Array:
+	case ^runtime.Type_Info_Array:
 		elem_size := info.elem_size
 		for i in 0..<info.count {
 			elem_ptr := rawptr(uintptr(ptr) + uintptr(i * elem_size))
@@ -246,7 +246,7 @@ _remap_refs_in_value :: proc(ptr: rawptr, ti: ^runtime.Type_Info, remap: ^map[Lo
 	if base == nil do return
 
 	#partial switch info in base.variant {
-	case runtime.Type_Info_Struct:
+	case ^runtime.Type_Info_Struct:
 		tid := ti.id
 		if hook, hooked := _ref_remap_hooks[tid]; hooked {
 			hook(ptr, remap)
@@ -296,7 +296,7 @@ _remap_refs_in_value :: proc(ptr: rawptr, ti: ^runtime.Type_Info, remap: ^map[Lo
 			_remap_refs_in_value(field_ptr, info.types[i], remap, from_handles)
 		}
 
-	case runtime.Type_Info_Union:
+	case ^runtime.Type_Info_Union:
 		tag_ptr := rawptr(uintptr(ptr) + info.tag_offset)
 		tag: i64
 		switch info.tag_type.size {
@@ -310,7 +310,7 @@ _remap_refs_in_value :: proc(ptr: rawptr, ti: ^runtime.Type_Info, remap: ^map[Lo
 		variant_ti := info.variants[idx]
 		_remap_refs_in_value(ptr, variant_ti, remap, from_handles)
 
-	case runtime.Type_Info_Dynamic_Array:
+	case ^runtime.Type_Info_Dynamic_Array:
 		dyn := cast(^runtime.Raw_Dynamic_Array)ptr
 		if dyn.data == nil || dyn.len == 0 do return
 		elem_size := info.elem_size
@@ -319,7 +319,7 @@ _remap_refs_in_value :: proc(ptr: rawptr, ti: ^runtime.Type_Info, remap: ^map[Lo
 			_remap_refs_in_value(elem_ptr, info.elem, remap, from_handles)
 		}
 
-	case runtime.Type_Info_Array:
+	case ^runtime.Type_Info_Array:
 		elem_size := info.elem_size
 		for i in 0..<info.count {
 			elem_ptr := rawptr(uintptr(ptr) + uintptr(i * elem_size))

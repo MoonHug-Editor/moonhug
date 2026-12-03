@@ -338,14 +338,14 @@ _Peer_Edit :: struct {
 @(private)
 _scalar_array_shape :: proc(tid: typeid) -> (elem_size: int, elem_count: int) {
 	ti := runtime.type_info_base(type_info_of(tid))
-	arr, is_arr := ti.variant.(runtime.Type_Info_Array)
+	arr, is_arr := ti.variant.(^runtime.Type_Info_Array)
 	if !is_arr do return 0, 0
 	if arr.count < 2 || arr.count > 4 do return 0, 0
 	elem := runtime.type_info_base(arr.elem)
 	#partial switch _ in elem.variant {
-	case runtime.Type_Info_Float:
+	case ^runtime.Type_Info_Float:
 		return int(elem.size), arr.count
-	case runtime.Type_Info_Boolean:
+	case ^runtime.Type_Info_Boolean:
 		// Per-axis switches (a rigidbody's freeze axes), drawn as one row of
 		// checkboxes: an axis the user never clicked keeps each peer's own.
 		return int(elem.size), arr.count

@@ -109,10 +109,10 @@ draw_inspector_array :: proc(field_ptr: rawptr, field_tid: typeid, label: cstrin
 draw_inspector_array_multi :: proc(field_ptr: rawptr, field_tid: typeid, label: cstring, array_offset: uintptr, inline := false) {
 	ti := runtime.type_info_base(type_info_of(field_tid))
 
-	if info, ok := ti.variant.(runtime.Type_Info_Dynamic_Array); ok {
+	if info, ok := ti.variant.(^runtime.Type_Info_Dynamic_Array); ok {
 		da := (^runtime.Raw_Dynamic_Array)(field_ptr)
 		draw_dynamic_array(da, info.elem, field_ptr, field_tid, label, array_offset, inline)
-	} else if info, ok := ti.variant.(runtime.Type_Info_Array); ok {
+	} else if info, ok := ti.variant.(^runtime.Type_Info_Array); ok {
 		draw_fixed_array(field_ptr, info.count, info.elem, field_tid, label, array_offset, inline)
 	} else {
 		im.TextColored(im.Vec4{1, 0, 0, 1}, "Not an array type")
@@ -122,8 +122,8 @@ draw_inspector_array_multi :: proc(field_ptr: rawptr, field_tid: typeid, label: 
 // is_array_type returns true if the typeid is a dynamic or fixed array.
 is_array_type :: proc(tid: typeid) -> bool {
 	ti := runtime.type_info_base(type_info_of(tid))
-	_, is_dyn := ti.variant.(runtime.Type_Info_Dynamic_Array)
-	_, is_fixed := ti.variant.(runtime.Type_Info_Array)
+	_, is_dyn := ti.variant.(^runtime.Type_Info_Dynamic_Array)
+	_, is_fixed := ti.variant.(^runtime.Type_Info_Array)
 	return is_dyn || is_fixed
 }
 

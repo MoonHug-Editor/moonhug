@@ -61,7 +61,7 @@ test_asset_search_words_mean_the_same_in_the_project_search_and_the_palette :: p
 	// Hero's root has a component: any registered named type stands for it.
 	comp: string
 	for tid, key in core.typeid_to_type_key_map {
-		named, is_named := type_info_of(tid).variant.(runtime.Type_Info_Named)
+		named, is_named := type_info_of(tid).variant.(^runtime.Type_Info_Named)
 		if !is_named do continue
 		comp = strings.to_lower(named.name, a)
 		on_root := make([dynamic]core.PPtr, a)

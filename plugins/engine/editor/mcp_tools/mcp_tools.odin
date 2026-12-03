@@ -188,10 +188,10 @@ _describe_elem :: proc(tid: typeid) -> typeid {
 	for {
 		ti := runtime.type_info_base(type_info_of(cur))
 		#partial switch v in ti.variant {
-		case runtime.Type_Info_Array:         cur = v.elem.id
-		case runtime.Type_Info_Dynamic_Array: cur = v.elem.id
-		case runtime.Type_Info_Slice:         cur = v.elem.id
-		case runtime.Type_Info_Pointer:
+		case ^runtime.Type_Info_Array:         cur = v.elem.id
+		case ^runtime.Type_Info_Dynamic_Array: cur = v.elem.id
+		case ^runtime.Type_Info_Slice:         cur = v.elem.id
+		case ^runtime.Type_Info_Pointer:
 			if v.elem == nil do return cur
 			cur = v.elem.id
 		case:
@@ -207,7 +207,7 @@ _describe_fields_json :: proc(tid: typeid) -> string {
 	b := strings.builder_make(context.temp_allocator)
 	strings.write_string(&b, "[")
 	ti := runtime.type_info_base(type_info_of(tid))
-	if _, is_struct := ti.variant.(runtime.Type_Info_Struct); !is_struct {
+	if _, is_struct := ti.variant.(^runtime.Type_Info_Struct); !is_struct {
 		strings.write_string(&b, "]")
 		return strings.to_string(b)
 	}

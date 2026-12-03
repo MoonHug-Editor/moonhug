@@ -16,8 +16,8 @@ import "../undo"
 draw_inspector_union :: proc(field_ptr: rawptr, field_tid: typeid, label: cstring, record_undo := true) {
 	ti := runtime.type_info_base(type_info_of(field_tid))
 
-	if info, ok := ti.variant.(runtime.Type_Info_Union); ok {
-		draw_union_field(field_ptr, info, label, field_tid, record_undo)
+	if info, ok := ti.variant.(^runtime.Type_Info_Union); ok {
+		draw_union_field(field_ptr, info^, label, field_tid, record_undo)
 	} else {
 		im.TextColored(im.Vec4{1, 0, 0, 1}, "Not a union type")
 	}
@@ -25,7 +25,7 @@ draw_inspector_union :: proc(field_ptr: rawptr, field_tid: typeid, label: cstrin
 
 is_union_type :: proc(tid: typeid) -> bool {
 	ti := runtime.type_info_base(type_info_of(tid))
-	_, is_union := ti.variant.(runtime.Type_Info_Union)
+	_, is_union := ti.variant.(^runtime.Type_Info_Union)
 	return is_union
 }
 

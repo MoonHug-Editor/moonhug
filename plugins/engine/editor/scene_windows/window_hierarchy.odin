@@ -442,7 +442,7 @@ scene_object_has_components :: proc(t: ^engine.Transform, tagged: []string) -> b
 		for c in t.components {
 			tid := engine.get_typeid_by_type_key(c.handle.type_key)
 			if tid == nil do continue
-			named, is_named := type_info_of(tid).variant.(runtime.Type_Info_Named)
+			named, is_named := type_info_of(tid).variant.(^runtime.Type_Info_Named)
 			if is_named && widgets.search_tag_match(named.name, type, exact) {
 				has = true
 				break

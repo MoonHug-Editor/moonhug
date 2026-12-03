@@ -52,9 +52,9 @@ edit_session_keep_driven :: proc(sess: ^Edit_Session) {
 @(private = "file")
 _keep_lanes :: proc(ptr: rawptr, tid: typeid, old: []byte, m: Driven_Mask, scene: core.Scene_Ref) {
 	ti := runtime.type_info_base(type_info_of(tid))
-	if arr, is_arr := ti.variant.(runtime.Type_Info_Array); is_arr && arr.count <= 4 {
+	if arr, is_arr := ti.variant.(^runtime.Type_Info_Array); is_arr && arr.count <= 4 {
 		elem := runtime.type_info_base(arr.elem)
-		if _, is_f := elem.variant.(runtime.Type_Info_Float); is_f && arr.elem.size == size_of(f32) {
+		if _, is_f := elem.variant.(^runtime.Type_Info_Float); is_f && arr.elem.size == size_of(f32) {
 			before: [4]f32
 			if !write_json_value(&before, tid, old, scene, quiet = true) do return
 			live := cast(^[4]f32)ptr

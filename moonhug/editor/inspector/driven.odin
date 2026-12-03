@@ -80,7 +80,7 @@ _undo_driven_lanes :: proc(owner: core.Handle, offset: uintptr, tid: typeid) -> 
 	}
 	all: Driven_Lanes
 	n := 1
-	if ti, is_arr := runtime.type_info_base(type_info_of(tid)).variant.(runtime.Type_Info_Array); is_arr && ti.count <= 4 do n = ti.count
+	if ti, is_arr := runtime.type_info_base(type_info_of(tid)).variant.(^runtime.Type_Info_Array); is_arr && ti.count <= 4 do n = ti.count
 	for l in 0 ..< n do all += {l}
 	return {lanes = all - own}
 }
