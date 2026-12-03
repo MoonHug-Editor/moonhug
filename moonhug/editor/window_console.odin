@@ -1,16 +1,16 @@
 package editor
 
 import "core:fmt"
-import "core:strings"
 import "core:path/filepath"
+import "core:strings"
 import "core:time"
-import im "moonhug:external/odin-imgui"
-import "moonhug:editor/widgets"
-import "moonhug:libs/log"
 import "moonhug:editor/icons"
-import wnd "moonhug:editor/window"
-import core "moonhug:libs/core"
 import "moonhug:editor/keymap"
+import "moonhug:editor/widgets"
+import wnd "moonhug:editor/window"
+import im "moonhug:external/odin-imgui"
+import core "moonhug:libs/core"
+import "moonhug:libs/log"
 
 // Editor-wide: every Console copy shows and sets the same choice.
 _console_clear_on_play: bool = true
@@ -23,9 +23,9 @@ _Console_Window :: struct {
 	show_warning:  bool,
 	show_error:    bool,
 	filter:        [256]u8 `json:"-"`,
-	selected_id:   u64 `json:"-"`,  // log.Entry.id of the row shown in the detail pane
+	selected_id:   u64 `json:"-"`, // log.Entry.id of the row shown in the detail pane
 	scroll_to_sel: bool `json:"-"`, // scroll the selected row into view next frame
-	split_ratio:   f32,  // rows pane share of the rows/detail split
+	split_ratio:   f32, // rows pane share of the rows/detail split
 }
 
 // The copy being drawn.
@@ -43,9 +43,12 @@ _console_level_icon :: proc(level: log.Level) -> string {
 
 _console_message_kind :: proc(level: log.Level) -> widgets.Message_Kind {
 	switch level {
-	case .Info:    return .Info
-	case .Warning: return .Warning
-	case .Error:   return .Error
+	case .Info:
+		return .Info
+	case .Warning:
+		return .Warning
+	case .Error:
+		return .Error
 	}
 	return .Info
 }
@@ -74,7 +77,9 @@ _console_items_badge :: proc(entry: log.Entry, row_start: im.Vec2, row_w, row_h:
 	label := fmt.ctprintf("##items_%d", entry.id)
 	h := im.GetTextLineHeight() + style.FramePadding.y
 	w := h
-	im.SetCursorScreenPos(im.Vec2{row_start.x + row_w - w - style.ItemSpacing.x, row_start.y + (row_h - h) * 0.5})
+	im.SetCursorScreenPos(
+		im.Vec2{row_start.x + row_w - w - style.ItemSpacing.x, row_start.y + (row_h - h) * 0.5},
+	)
 	popup := fmt.ctprintf("console_items_%d", entry.id)
 	if im.Button(label, im.Vec2{w, h}) do im.OpenPopup(popup)
 	widgets.tooltip(fmt.ctprintf("%d items\nClick: ping\nShift+click: select", len(entry.items)))
@@ -116,13 +121,22 @@ _console_ping :: proc(it: log.Item) {
 
 // Local wall-clock "[hh:mm:ss]" prefix for a log entry.
 _console_time_str :: proc(t: time.Time) -> string {
-	h, m, s := time.clock_from_time(t)
+	h, m, s := log.local_clock_from_time(t)
 	return fmt.tprintf("[%02d:%02d:%02d]", h, m, s)
 }
 
-@(editor_window={id="Console", title="Console", icon="LIST_ALT"})
+@(editor_window = {id = "Console", title = "Console", icon = "LIST_ALT"})
 console_window_draw :: proc(w: ^wnd.Window) {
-	_cv = wnd.state(w, _Console_Window{show_info = true, show_warning = true, show_error = true, split_ratio = 0.72}, saved = true)
+	_cv = wnd.state(
+		w,
+		_Console_Window {
+			show_info = true,
+			show_warning = true,
+			show_error = true,
+			split_ratio = 0.72,
+		},
+		saved = true,
+	)
 	if im.Button("Clear") {
 		log.clear()
 		_cv.last_count = 0
@@ -135,7 +149,7 @@ console_window_draw :: proc(w: ^wnd.Window) {
 	// small and a running tally would have to follow clear() and intake too.
 	counts: [log.Level]int
 	for entry in log.entries do counts[entry.level] += 1
-	btn_labels := [3]cstring{
+	btn_labels := [3]cstring {
 		_console_count_label(icons.ICON_MD_INFO, counts[.Info]),
 		_console_count_label(icons.ICON_MD_WARNING, counts[.Warning]),
 		_console_count_label(icons.ICON_MD_ERROR, counts[.Error]),
@@ -233,15 +247,12 @@ console_window_draw :: proc(w: ^wnd.Window) {
 		// so the font's side-bearing doesn't skew it, and vertically centered
 		// against the two text rows.
 		ICON_PAD_L :: f32(10) // gap left of the icon
-		ICON_PAD_R :: f32(8)  // gap between icon and text
+		ICON_PAD_R :: f32(8) // gap between icon and text
 		icon_c := strings.clone_to_cstring(_console_level_icon(entry.level), context.temp_allocator)
 		im.PushFontFloat(editor_icon_font_lg, ICON_FONT_SIZE_LG) // explicit 26px base
 		g := im.FontBaked_FindGlyph(im.GetFontBaked(), im.Wchar(_console_level_codepoint(entry.level)))
 		icon_col_w := ICON_PAD_L + (g.X1 - g.X0) + ICON_PAD_R
-		icon_pos := im.Vec2{
-			row_start.x + ICON_PAD_L - g.X0,
-			row_start.y + (row_h - (g.Y0 + g.Y1)) * 0.5,
-		}
+		icon_pos := im.Vec2{row_start.x + ICON_PAD_L - g.X0, row_start.y + (row_h - (g.Y0 + g.Y1)) * 0.5}
 		im.DrawList_AddText(im.GetWindowDrawList(), icon_pos, im.GetColorU32ImVec4(_console_level_color(entry.level)), icon_c)
 		im.PopFont()
 
@@ -320,7 +331,8 @@ console_window_draw :: proc(w: ^wnd.Window) {
 
 // Gap between the pane edge and the detail text. The pane itself has no
 // padding, so this is set on whatever draws the text.
-@(private = "file") DETAIL_TEXT_PAD :: im.Vec2{8, 8}
+@(private = "file")
+DETAIL_TEXT_PAD :: im.Vec2{8, 8}
 
 _draw_console_detail :: proc() {
 	sel: ^log.Entry
@@ -347,9 +359,15 @@ _draw_console_detail :: proc() {
 			strings.write_byte(&b, '\n')
 		}
 	} else if sel.owns_loc {
-		strings.write_string(&b, "Call stack: available in debug app builds only (run app with -debug).")
+		strings.write_string(
+			&b,
+			"Call stack: available in debug app builds only (run app with -debug).",
+		)
 	} else if !ODIN_DEBUG {
-		strings.write_string(&b, "Call stack: available in debug editor builds only (build with -debug).")
+		strings.write_string(
+			&b,
+			"Call stack: available in debug editor builds only (build with -debug).",
+		)
 	} else {
 		strings.write_string(&b, "No call stack captured.")
 	}
@@ -361,7 +379,13 @@ _draw_console_detail :: proc() {
 	im.PushStyleVarImVec2(.FramePadding, DETAIL_TEXT_PAD)
 	im.PushStyleColorImVec4(.FrameBg, im.Vec4{0, 0, 0, 0})
 	im.PushStyleColorImVec4(.Text, _console_level_color(sel.level))
-	im.InputTextMultiline("##console_detail_text", buf, uint(len(text) + 1), im.Vec2{-1, -1}, {.ReadOnly, .WordWrap})
+	im.InputTextMultiline(
+		"##console_detail_text",
+		buf,
+		uint(len(text) + 1),
+		im.Vec2{-1, -1},
+		{.ReadOnly, .WordWrap},
+	)
 	im.PopStyleColor(2)
 	im.PopStyleVar()
 }
@@ -387,7 +411,12 @@ _console_count_label :: proc(icon: cstring, n: int) -> cstring {
 // `source` the line under it, "procedure (at file:line)". Temp.
 console_entry_text :: proc(entry: log.Entry, source: bool) -> cstring {
 	if !source do return fmt.ctprintf("%s  %s", _console_time_str(entry.time), entry.message)
-	return fmt.ctprintf("%s  %s\n%s", _console_time_str(entry.time), entry.message, _console_loc_line(entry))
+	return fmt.ctprintf(
+		"%s  %s\n%s",
+		_console_time_str(entry.time),
+		entry.message,
+		_console_loc_line(entry),
+	)
 }
 
 // Every entry the window's level toggles and filter show, one per line,
@@ -403,7 +432,11 @@ console_shown_text :: proc(cv: ^_Console_Window, filter_terms: []string) -> cstr
 
 // Whether the copy's level toggles and text filter show the entry.
 @(private = "file")
-_console_entry_shown :: proc(cv: ^_Console_Window, entry: log.Entry, filter_terms: []string) -> bool {
+_console_entry_shown :: proc(
+	cv: ^_Console_Window,
+	entry: log.Entry,
+	filter_terms: []string,
+) -> bool {
 	switch entry.level {
 	case .Info:
 		if !cv.show_info do return false
@@ -455,15 +488,19 @@ _console_nav_step :: proc(step: int) {
 	cv.scroll_to_sel = true
 }
 
-@(command={name="Console/Select Down", palette=false, help="Selects the next entry"})
-console_select_down :: proc() { _console_nav_step(1) }
+@(command = {name = "Console/Select Down", palette = false, help = "Selects the next entry"})
+console_select_down :: proc() {_console_nav_step(1)}
 
-@(command={name="Console/Select Up", palette=false, help="Selects the previous entry"})
-console_select_up :: proc() { _console_nav_step(-1) }
+@(command = {name = "Console/Select Up", palette = false, help = "Selects the previous entry"})
+console_select_up :: proc() {_console_nav_step(-1)}
 
 // Escape clears the selection, so the rows follow new entries again.
-@(command={name="Console/Clear Selection", enabled=console_can_clear_selection, help="Deselects the entry, so the list follows new entries again"})
-console_clear_selection :: proc() { _console_keys_window().selected_id = 0 }
+@(command = {
+	name = "Console/Clear Selection",
+	enabled = console_can_clear_selection,
+	help = "Deselects the entry, so the list follows new entries again",
+})
+console_clear_selection :: proc() {_console_keys_window().selected_id = 0}
 
 console_can_clear_selection :: proc() -> bool {
 	cv := _console_keys_window()
@@ -472,7 +509,7 @@ console_can_clear_selection :: proc() -> bool {
 	return true
 }
 
-@(keymap={name="Console", window="Console"})
+@(keymap = {name = "Console", window = "Console"})
 console_keymap :: proc(km: ^keymap.Keymap) {
 	keymap.bind(km, "Down", "Console/Select Down", repeat = true)
 	keymap.bind(km, "Up", "Console/Select Up", repeat = true)
