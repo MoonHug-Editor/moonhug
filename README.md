@@ -219,7 +219,7 @@ For more details see [Architecture](docs/core/Architecture.md)
 
 - content on demand, packs and data-only updates: a game frees assets at count 0, the rest is planned in [Content Roadmap](docs/core/ContentRoadmap.md) milestones 2 to 4
 
-- Windows project file operations: trash/reveal integration (macOS implementation only today; see `project_os_stub.odin`)
+- ~~Windows project file operations: trash/reveal integration (macOS implementation only today; see `project_os_stub.odin`)~~ Done.
 
 - physics2d follow-ups:
   - effectors
