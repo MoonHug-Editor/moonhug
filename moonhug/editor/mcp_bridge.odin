@@ -26,17 +26,17 @@ import "core:fmt"
 import "core:net"
 import "core:os"
 import "core:strings"
-import sdl "vendor:sdl3"
-import stbi "vendor:stb/image"
-import im "moonhug:external/odin-imgui"
+import "menu"
 import mcp "moonhug:editor/mcp"
+import "moonhug:editor/session"
+import "moonhug:editor/widgets"
+import im "moonhug:external/odin-imgui"
 import assets "moonhug:libs/assets"
 import core "moonhug:libs/core"
 import gfx "moonhug:libs/gfx"
 import "moonhug:libs/log"
-import "menu"
-import "moonhug:editor/session"
-import "moonhug:editor/widgets"
+import sdl "vendor:sdl3"
+import stbi "vendor:stb/image"
 
 _MCP_PORT_FIRST :: 6600
 _MCP_PORT_COUNT :: 100
@@ -61,16 +61,17 @@ _Mcp_Window_Shot :: struct {
 	crop:     [4]i32, // target=window: that window's rectangle, width 0 = the whole editor
 }
 
-@(private = "file") _mcp: struct {
-	active:       bool,
-	listener:     net.TCP_Socket,
-	client:       net.TCP_Socket,
-	has_client:   bool,
-	authed:       bool,
-	token:        string,
-	fb:           mcp.Frame_Buffer,
-	shots:        [dynamic]_Mcp_Shot,
-	shot_counter: int,
+@(private = "file")
+_mcp: struct {
+	active:              bool,
+	listener:            net.TCP_Socket,
+	client:              net.TCP_Socket,
+	has_client:          bool,
+	authed:              bool,
+	token:               string,
+	fb:                  mcp.Frame_Buffer,
+	shots:               [dynamic]_Mcp_Shot,
+	shot_counter:        int,
 	pending_window_shot: _Mcp_Window_Shot,
 	window_rt:           ^gfx.Render_Target, // the UI drawn again for a full-window capture
 }
@@ -87,7 +88,9 @@ mcp_bridge_init :: proc() {
 
 	port := 0
 	for candidate in _MCP_PORT_FIRST ..< _MCP_PORT_FIRST + _MCP_PORT_COUNT {
-		listener, lerr := net.listen_tcp(net.Endpoint{address = net.IP4_Loopback, port = candidate})
+		listener, lerr := net.listen_tcp(
+			net.Endpoint{address = net.IP4_Loopback, port = candidate},
+		)
 		if lerr != nil do continue
 		_mcp.listener = listener
 		port = candidate
@@ -107,7 +110,12 @@ mcp_bridge_init :: proc() {
 	crypto.rand_bytes(raw[:])
 	_mcp.token = fmt.aprintf("%032x", transmute(u128be)raw)
 
-	info := mcp.Bridge_Info{port = port, pid = os.get_pid(), token = _mcp.token, project = "moonhug"}
+	info := mcp.Bridge_Info {
+		port    = port,
+		pid     = os.get_pid(),
+		token   = _mcp.token,
+		project = "moonhug",
+	}
 	data, merr := json.marshal(info, {pretty = true}, context.temp_allocator)
 	if merr != nil {
 		log.error("[MCP] Bridge file marshal failed — bridge disabled")
@@ -177,7 +185,7 @@ mcp_bridge_tick :: proc() {
 			_mcp_drop_client()
 			return
 		}
-		if n == 0 { // orderly shutdown from the peer
+		if n == 0 { 	// orderly shutdown from the peer
 			_mcp_drop_client()
 			return
 		}
@@ -226,7 +234,11 @@ _mcp_respond :: proc(id: i64, result_json: string) {
 
 @(private)
 _mcp_respond_error :: proc(id: i64, code: string, message: string) {
-	e, _ := json.marshal(mcp.Wire_Error{code = code, message = message}, {}, context.temp_allocator)
+	e, _ := json.marshal(
+		mcp.Wire_Error{code = code, message = message},
+		{},
+		context.temp_allocator,
+	)
 	_mcp_send(fmt.tprintf(`{{"id":%d,"status":"error","error":%s}}`, id, string(e)))
 }
 
@@ -279,7 +291,7 @@ Mcp_Error :: mcp.Tool_Error
 // `description` is what the agent reads. Each `param_<name>` field declares one
 // parameter as "type:description". The proc takes the request id and the
 // params object and returns the result as JSON, or an Mcp_Error.
-@(extension_point={attribute="mcp_tool", target="proc", fields="description param_*"})
+@(extension_point = {attribute = "mcp_tool", target = "proc", fields = "description param_*"})
 Mcp_Tool_Def :: struct {
 	name:        string,
 	description: string,
@@ -333,8 +345,13 @@ _mcp_describe_json :: proc() -> string {
 		if i > 0 do strings.write_string(&b, ",")
 		name, _ := json.marshal(def.name, {}, context.temp_allocator)
 		desc, _ := json.marshal(def.description, {}, context.temp_allocator)
-		fmt.sbprintf(&b, `{{"name":%s,"description":%s,"inputSchema":%s}}`,
-			string(name), string(desc), def.schema)
+		fmt.sbprintf(
+			&b,
+			`{{"name":%s,"description":%s,"inputSchema":%s}}`,
+			string(name),
+			string(desc),
+			def.schema,
+		)
 	}
 	strings.write_string(&b, "]")
 	return strings.to_string(b)
@@ -343,9 +360,9 @@ _mcp_describe_json :: proc() -> string {
 // --- Tool helpers ----------------------------------------------------------------
 
 
-@(mcp_tool={
-	description="Recent editor console entries, newest last.",
-	param_max="integer:How many entries to return (default 30)",
+@(mcp_tool = {
+	description = "Recent editor console entries, newest last.",
+	param_max = "integer:How many entries to return (default 30)",
 })
 mcp_tool_read_log :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 	max_entries := int(mcp.json_int(params, "max", 30))
@@ -361,9 +378,9 @@ mcp_tool_read_log :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 	return mcp.tool_ok(out[:])
 }
 
-@(mcp_tool={
-	description="Render statistics of recent frames: draw calls, instances (objects drawn, several per instanced call), triangles, render passes, CPU milliseconds per frame without the GPU waits, and milliseconds waiting for the GPU. Averaged over the last frames, plus the last frame alone. Editor UI draws are not counted. With idle throttling on, an idle editor draws a few frames a second, so averages span longer.",
-	param_frames="integer:How many recent frames to average (default 60, at most 120)",
+@(mcp_tool = {
+	description = "Render statistics of recent frames: draw calls, instances (objects drawn, several per instanced call), triangles, render passes, CPU milliseconds per frame without the GPU waits, and milliseconds waiting for the GPU. Averaged over the last frames, plus the last frame alone. Editor UI draws are not counted. With idle throttling on, an idle editor draws a few frames a second, so averages span longer.",
+	param_frames = "integer:How many recent frames to average (default 60, at most 120)",
 })
 mcp_tool_render_stats :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 	avg, n := gfx.stats_average(int(mcp.json_int(params, "frames", 60)))
@@ -383,10 +400,10 @@ mcp_tool_render_stats :: proc(id: i64, params: json.Object) -> (string, Mcp_Erro
 // takes — so batching changes when a tool runs, never what it does. Each
 // command keeps its own undo step: a batch is a convenience, not a transaction,
 // and nothing here merges or rolls back across commands.
-@(mcp_tool={
-	description="Run several tools in one round trip. Strongly preferred for repetitive work — setting many properties, renaming several objects — since the bridge otherwise answers one call per frame. Each command is {\"tool\": name, \"params\": {...}} and keeps its own undo step, so this is a convenience, not a transaction: a later failure does not roll back an earlier success. Max 100 commands. Cannot nest, and cannot carry the tools that answer across frames (screenshot, window_place, window_resize).",
-	param_commands="object[]!:Commands to run in order, each {\"tool\": name, \"params\": {...}}",
-	param_fail_fast="boolean:Stop at the first failure (default true)",
+@(mcp_tool = {
+	description = "Run several tools in one round trip. Strongly preferred for repetitive work — setting many properties, renaming several objects — since the bridge otherwise answers one call per frame. Each command is {\"tool\": name, \"params\": {...}} and keeps its own undo step, so this is a convenience, not a transaction: a later failure does not roll back an earlier success. Max 100 commands. Cannot nest, and cannot carry the tools that answer across frames (screenshot, window_place, window_resize).",
+	param_commands = "object[]!:Commands to run in order, each {\"tool\": name, \"params\": {...}}",
+	param_fail_fast = "boolean:Stop at the first failure (default true)",
 })
 mcp_tool_batch :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 	raw, has := params["commands"].(json.Array)
@@ -425,7 +442,10 @@ mcp_tool_batch :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 			if err.code == "" && result == MCP_DEFERRED {
 				// The batch answers once, so a handler that replies across
 				// frames would strand its result.
-				err = {"bad_request", fmt.tprintf("%s answers across frames and cannot run in a batch", tool)}
+				err = {
+					"bad_request",
+					fmt.tprintf("%s answers across frames and cannot run in a batch", tool),
+				}
 				result = ""
 			}
 		}
@@ -434,8 +454,13 @@ mcp_tool_batch :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 			failed += 1
 			code, _ := json.marshal(err.code, {}, context.temp_allocator)
 			msg, _ := json.marshal(err.message, {}, context.temp_allocator)
-			fmt.sbprintf(&b, `{{"tool":%s,"status":"error","code":%s,"message":%s}}`,
-				string(name_json), string(code), string(msg))
+			fmt.sbprintf(
+				&b,
+				`{{"tool":%s,"status":"error","code":%s,"message":%s}}`,
+				string(name_json),
+				string(code),
+				string(msg),
+			)
 			if fail_fast {
 				ran += 1
 				break
@@ -446,11 +471,18 @@ mcp_tool_batch :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 		ran += 1
 	}
 	strings.write_string(&b, "]")
-	return fmt.tprintf(`{{"ran":%d,"failed":%d,"stopped_early":%t,"results":%s}}`,
-		ran, failed, ran < len(raw), strings.to_string(b)), {}
+	return fmt.tprintf(
+		`{{"ran":%d,"failed":%d,"stopped_early":%t,"results":%s}}`,
+		ran,
+		failed,
+		ran < len(raw),
+		strings.to_string(b),
+	), {}
 }
 
-@(mcp_tool={description="Every invokable editor menu path, actions and toggles alike, including per-window menus addressed Window Menu/<window>/<label>. invoke_menu fires any of them: an action runs, a toggle flips and the reply says which way it landed."})
+@(mcp_tool = {
+	description = "Every invokable editor menu path, actions and toggles alike, including per-window menus addressed Window Menu/<window>/<label>. invoke_menu fires any of them: an action runs, a toggle flips and the reply says which way it landed.",
+})
 mcp_tool_list_menus :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 	// The main menu and the per-window menus are separate registries, so a
 	// listing that showed only one would hide half the editor's commands.
@@ -460,9 +492,9 @@ mcp_tool_list_menus :: proc(id: i64, params: json.Object) -> (string, Mcp_Error)
 	return mcp.tool_ok(paths[:])
 }
 
-@(mcp_tool={
-	description="Open a scene file as the active scene — same flow as double-clicking it in the Project window (unloads every loaded scene first).",
-	param_path="string:Scene path relative to the project root, e.g. packages/app/assets/demo_prefabs/bullet.scene",
+@(mcp_tool = {
+	description = "Open a scene file as the active scene — same flow as double-clicking it in the Project window (unloads every loaded scene first).",
+	param_path = "string:Scene path relative to the project root, e.g. packages/app/assets/demo_prefabs/bullet.scene",
 })
 mcp_tool_open_scene :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 	path, ok := params["path"].(json.String)
@@ -476,14 +508,16 @@ mcp_tool_open_scene :: proc(id: i64, params: json.Object) -> (string, Mcp_Error)
 	_project_activate_file(string(path))
 	active, aok := session.document_active_path()
 	if !aok do return mcp.tool_fail("load_failed", "scene did not load")
-	return mcp.tool_ok(struct{ path: string }{path = active})
+	return mcp.tool_ok(struct {
+		path: string,
+	}{path = active})
 }
 
-@(mcp_tool={
-	description="Ping an asset in the Project window — reveal its folder and flash it, the same as clicking a scene title or a Ref field value. Navigating the Project window also renders thumbnails for the revealed folder. Pass select to also make it the active file, which is what Assets menu actions like Create Scene Variant act on.",
-	param_path="string:Asset path relative to the project root",
-	param_select="boolean:Also select it, so Assets menu actions target it",
-	param_sub_id="integer:With select: the sub-asset of the file to select, by its local id (a sprite slice, a material a scene file holds)",
+@(mcp_tool = {
+	description = "Ping an asset in the Project window — reveal its folder and flash it, the same as clicking a scene title or a Ref field value. Navigating the Project window also renders thumbnails for the revealed folder. Pass select to also make it the active file, which is what Assets menu actions like Create Scene Variant act on.",
+	param_path = "string:Asset path relative to the project root",
+	param_select = "boolean:Also select it, so Assets menu actions target it",
+	param_sub_id = "integer:With select: the sub-asset of the file to select, by its local id (a sprite slice, a material a scene file holds)",
 })
 mcp_tool_ping_asset :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 	path, ok := params["path"].(json.String)
@@ -497,20 +531,27 @@ mcp_tool_ping_asset :: proc(id: i64, params: json.Object) -> (string, Mcp_Error)
 		sel_proj_only(string(path), sub)
 		_project_set_active(string(path))
 		_project_unfold_sub_assets(string(path))
-		return mcp.tool_ok(struct{ pinged: string, selected: bool, sub_id: core.Local_ID }{pinged = string(path), selected = true, sub_id = sub})
+		return mcp.tool_ok(struct {
+			pinged:   string,
+			selected: bool,
+			sub_id:   core.Local_ID,
+		}{pinged = string(path), selected = true, sub_id = sub})
 	}
 	if select {
 		core.inspector_request_select_asset(core.Asset_GUID(guid))
 	} else {
 		core.inspector_request_ping_asset(core.Asset_GUID(guid))
 	}
-	return mcp.tool_ok(struct{ pinged: string, selected: bool }{pinged = string(path), selected = bool(select)})
+	return mcp.tool_ok(struct {
+		pinged:   string,
+		selected: bool,
+	}{pinged = string(path), selected = bool(select)})
 }
 
-@(mcp_tool={
-	description="Read editor settings (no args) or set ONE scalar field.",
-	param_name="string:Setting field name, e.g. project_zoom",
-	param_value="string:JSON-encoded scalar, e.g. 0.5 or true",
+@(mcp_tool = {
+	description = "Read editor settings (no args) or set ONE scalar field.",
+	param_name = "string:Setting field name, e.g. project_zoom",
+	param_value = "string:JSON-encoded scalar, e.g. 0.5 or true",
 })
 mcp_tool_editor_setting :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 	name, has_name := params["name"].(json.String)
@@ -522,12 +563,14 @@ mcp_tool_editor_setting :: proc(id: i64, params: json.Object) -> (string, Mcp_Er
 	if json.unmarshal(transmute([]u8)patch, &editor_settings) != nil {
 		return mcp.tool_fail("bad_value", "could not apply %s = %s", name, value)
 	}
-	return mcp.tool_ok(struct{ applied: bool }{true})
+	return mcp.tool_ok(struct {
+		applied: bool,
+	}{true})
 }
 
-@(mcp_tool={
-	description="Invoke an editor menu item by path, e.g. Edit/Undo (same as clicking it). An action runs. A TOGGLE FLIPS — it does not take a value — so the reply carries its resulting state, and asking twice puts it back.",
-	param_path="string!:Menu path from list_menus",
+@(mcp_tool = {
+	description = "Invoke an editor menu item by path, e.g. Edit/Undo (same as clicking it). An action runs. A TOGGLE FLIPS — it does not take a value — so the reply carries its resulting state, and asking twice puts it back.",
+	param_path = "string!:Menu path from list_menus",
 })
 mcp_tool_invoke_menu :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 	path, has := params["path"].(json.String)
@@ -535,7 +578,11 @@ mcp_tool_invoke_menu :: proc(id: i64, params: json.Object) -> (string, Mcp_Error
 	ok, state := menu.invoke_path(path)
 	if !ok do ok, state = window_menu_invoke(path)
 	if !ok {
-		return mcp.tool_fail("menu_unavailable", "%q not found, not invokable, or disabled — see list_menus", path)
+		return mcp.tool_fail(
+			"menu_unavailable",
+			"%q not found, not invokable, or disabled — see list_menus",
+			path,
+		)
 	}
 	// A toggle FLIPS, so the reply carries where it landed — an agent has no
 	// other way to read menu state, and asking twice would undo the first ask.
@@ -549,9 +596,9 @@ mcp_tool_invoke_menu :: proc(id: i64, params: json.Object) -> (string, Mcp_Error
 	}{invoked = true, state = state, dialog = d.title})
 }
 
-@(mcp_tool={
-	description="The open confirmation dialog (title, text, buttons), or none. Pass press=<button label> to answer it, same as clicking the button.",
-	param_press="string:Label of the button to press",
+@(mcp_tool = {
+	description = "The open confirmation dialog (title, text, buttons), or none. Pass press=<button label> to answer it, same as clicking the button.",
+	param_press = "string:Label of the button to press",
 })
 mcp_tool_dialog :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 	d, open := widgets.dialog_current()
@@ -570,7 +617,9 @@ mcp_tool_dialog :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 	for b, i in d.buttons {
 		if b.label == press {
 			widgets.dialog_choose(i)
-			return mcp.tool_ok(struct{ pressed: string }{press})
+			return mcp.tool_ok(struct {
+				pressed: string,
+			}{press})
 		}
 	}
 	return mcp.tool_fail("bad_request", "%q is not a button of %q", press, d.title)
@@ -578,11 +627,11 @@ mcp_tool_dialog :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 
 // --- Screenshot ------------------------------------------------------------------
 
-@(mcp_tool={
-	description="Capture a window's render target (previous frame). Full PNG saved to library/screenshots, downscaled copy returned inline as an image. Costs context — prefer text tools unless the question is visual.",
-	param_target="string:scene (default), game, editor for the whole editor window including the inspector and other panels, or window for one window of the editor (with window=)",
-	param_window="string:With target=window: the window's title or id (window_list)",
-	param_max_size="integer:Inline image longest edge in pixels (default 640)",
+@(mcp_tool = {
+	description = "Capture a window's render target (previous frame). Full PNG saved to library/screenshots, downscaled copy returned inline as an image. Costs context — prefer text tools unless the question is visual.",
+	param_target = "string:scene (default), game, editor for the whole editor window including the inspector and other panels, or window for one window of the editor (with window=)",
+	param_window = "string:With target=window: the window's title or id (window_list)",
+	param_max_size = "integer:Inline image longest edge in pixels (default 640)",
 })
 mcp_tool_screenshot :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 	// A call with the parameter's old name gets an error, not a Scene capture.
@@ -602,11 +651,16 @@ mcp_tool_screenshot :: proc(id: i64, params: json.Object) -> (string, Mcp_Error)
 	// One capture a frame: a second request would take the first one's place,
 	// and the first would never be answered.
 	if (target == "editor" || target == "window") && _mcp.pending_window_shot.wanted {
-		return mcp.tool_fail("busy", "a screenshot of the editor is already pending, ask again once it is answered")
+		return mcp.tool_fail(
+			"busy",
+			"a screenshot of the editor is already pending, ask again once it is answered",
+		)
 	}
 	if target == "editor" {
-		_mcp.pending_window_shot = _Mcp_Window_Shot{
-			id = id, max_size = max(max_size, 16), wanted = true,
+		_mcp.pending_window_shot = _Mcp_Window_Shot {
+			id       = id,
+			max_size = max(max_size, 16),
+			wanted   = true,
 		}
 		return MCP_DEFERRED, {} // answered once the frame's image is copied
 	}
@@ -615,8 +669,11 @@ mcp_tool_screenshot :: proc(id: i64, params: json.Object) -> (string, Mcp_Error)
 		query, _ := params["window"].(json.String)
 		rect, _, err := mcp_window_capture_rect(query)
 		if err.code != "" do return "", err
-		_mcp.pending_window_shot = _Mcp_Window_Shot{
-			id = id, max_size = max(max_size, 16), wanted = true, crop = rect,
+		_mcp.pending_window_shot = _Mcp_Window_Shot {
+			id       = id,
+			max_size = max(max_size, 16),
+			wanted   = true,
+			crop     = rect,
 		}
 		return MCP_DEFERRED, {}
 	}
@@ -654,7 +711,11 @@ mcp_bridge_capture_frame :: proc() {
 
 	w, h, ok := gfx.swapchain_size()
 	if !ok {
-		_mcp_respond_error(req.id, "capture_failed", "no window image this frame (window minimized?)")
+		_mcp_respond_error(
+			req.id,
+			"capture_failed",
+			"no window image this frame (window minimized?)",
+		)
 		return
 	}
 	if _mcp.window_rt == nil do _mcp.window_rt = gfx.rt_create(w, h)
@@ -668,7 +729,16 @@ mcp_bridge_capture_frame :: proc() {
 		_mcp_respond_error(req.id, "capture_failed", "could not read the window capture")
 		return
 	}
-	append(&_mcp.shots, _Mcp_Shot{id = req.id, dl = dl, target = req.crop.z > 0 ? "window" : "editor", max_size = req.max_size, crop = req.crop})
+	append(
+		&_mcp.shots,
+		_Mcp_Shot {
+			id = req.id,
+			dl = dl,
+			target = req.crop.z > 0 ? "window" : "editor",
+			max_size = req.max_size,
+			crop = req.crop,
+		},
+	)
 }
 
 @(private = "file")
@@ -719,7 +789,16 @@ _mcp_png_encode :: proc(pixels: []u8, w, h: int) -> []u8 {
 		bytes := ([^]u8)(data)[:size]
 		append(out, ..bytes)
 	}
-	if stbi.write_png_to_func(cb, &sink, c.int(w), c.int(h), 4, raw_data(pixels), c.int(w * 4)) == 0 {
+	if stbi.write_png_to_func(
+		   cb,
+		   &sink,
+		   c.int(w),
+		   c.int(h),
+		   4,
+		   raw_data(pixels),
+		   c.ptrdiff_t(w * 4),
+	   ) ==
+	   0 {
 		return nil
 	}
 	return sink[:]
@@ -750,8 +829,18 @@ _mcp_finish_shot :: proc(shot: _Mcp_Shot, pixels: []u8, w, h: int) {
 		iw = max(int(f32(w) * scale), 1)
 		ih = max(int(f32(h) * scale), 1)
 		scaled := make([]u8, iw * ih * 4, context.temp_allocator)
-		if stbi.resize_uint8_linear(raw_data(pixels), i64(w), i64(h), i64(w * 4),
-			raw_data(scaled), i64(iw), i64(ih), i64(iw * 4), .CHANNEL_4) == nil {
+		if stbi.resize_uint8_linear(
+			   raw_data(pixels),
+			   i64(w),
+			   i64(h),
+			   i64(w * 4),
+			   raw_data(scaled),
+			   i64(iw),
+			   i64(ih),
+			   i64(iw * 4),
+			   .CHANNEL_4,
+		   ) ==
+		   nil {
 			_mcp_respond_error(shot.id, "encode_failed", "downscale failed")
 			return
 		}
@@ -774,10 +863,7 @@ _mcp_finish_shot :: proc(shot: _Mcp_Shot, pixels: []u8, w, h: int) {
 		height:       int,
 		image_base64: string,
 		image_mime:   string,
-	}{
-		path = path, width = w, height = h,
-		image_base64 = b64, image_mime = "image/png",
-	})
+	}{path = path, width = w, height = h, image_base64 = b64, image_mime = "image/png"})
 	if err.code != "" {
 		_mcp_respond_error(shot.id, err.code, err.message)
 		return

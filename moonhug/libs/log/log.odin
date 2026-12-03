@@ -9,6 +9,8 @@ import "core:sync"
 import "core:time"
 import core "moonhug:libs/core"
 
+_ :: c
+
 Level :: enum {
 	Info,
 	Warning,
@@ -21,7 +23,7 @@ Entry :: struct {
 	message:  string,
 	loc:      runtime.Source_Code_Location,
 	time:     time.Time,
-	owns_loc: bool,     // remote (app-process) entries own their loc strings
+	owns_loc: bool, // remote (app-process) entries own their loc strings
 	stack:    []string, // call stack, captured in debug builds only; owned lines
 	// What the message is about, for the console to ping (owned).
 	items:    []Item,
@@ -65,31 +67,87 @@ _pending_mutex: sync.Mutex
 // after the format's arguments, which are variadic:
 // log.errorf("... %d", n, item = x) or items = xs. Labels are copied, so
 // temp strings are fine.
-info    :: proc{_info, _info_item, _info_items}
-warning :: proc{_warning, _warning_item, _warning_items}
-error   :: proc{_error, _error_item, _error_items}
+info :: proc {
+	_info,
+	_info_item,
+	_info_items,
+}
+warning :: proc {
+	_warning,
+	_warning_item,
+	_warning_items,
+}
+error :: proc {
+	_error,
+	_error_item,
+	_error_items,
+}
 
-_info    :: proc(msg: string, loc := #caller_location) { _log(.Info, msg, loc) }
-_warning :: proc(msg: string, loc := #caller_location) { _log(.Warning, msg, loc) }
-_error   :: proc(msg: string, loc := #caller_location) { _log(.Error, msg, loc) }
+_info :: proc(msg: string, loc := #caller_location) {_log(.Info, msg, loc)}
+_warning :: proc(msg: string, loc := #caller_location) {_log(.Warning, msg, loc)}
+_error :: proc(msg: string, loc := #caller_location) {_log(.Error, msg, loc)}
 
-_info_item    :: proc(msg: string, item: Item, loc := #caller_location) { one := [1]Item{item}; _log(.Info, msg, loc, one[:]) }
-_warning_item :: proc(msg: string, item: Item, loc := #caller_location) { one := [1]Item{item}; _log(.Warning, msg, loc, one[:]) }
-_error_item   :: proc(msg: string, item: Item, loc := #caller_location) { one := [1]Item{item}; _log(.Error, msg, loc, one[:]) }
+_info_item :: proc(msg: string, item: Item, loc := #caller_location) {one := [1]Item{item}; _log(
+		.Info,
+		msg,
+		loc,
+		one[:],
+	)}
+_warning_item :: proc(msg: string, item: Item, loc := #caller_location) {one := [1]Item{item}
+	_log(.Warning, msg, loc, one[:])}
+_error_item :: proc(msg: string, item: Item, loc := #caller_location) {one := [1]Item{item}; _log(
+		.Error,
+		msg,
+		loc,
+		one[:],
+	)}
 
-_info_items    :: proc(msg: string, items: []Item, loc := #caller_location) { _log(.Info, msg, loc, items) }
-_warning_items :: proc(msg: string, items: []Item, loc := #caller_location) { _log(.Warning, msg, loc, items) }
-_error_items   :: proc(msg: string, items: []Item, loc := #caller_location) { _log(.Error, msg, loc, items) }
+_info_items :: proc(msg: string, items: []Item, loc := #caller_location) {_log(
+		.Info,
+		msg,
+		loc,
+		items,
+	)}
+_warning_items :: proc(msg: string, items: []Item, loc := #caller_location) {_log(
+		.Warning,
+		msg,
+		loc,
+		items,
+	)}
+_error_items :: proc(msg: string, items: []Item, loc := #caller_location) {_log(
+		.Error,
+		msg,
+		loc,
+		items,
+	)}
 
-infof :: proc(fmt_str: string, args: ..any, item := Item{}, items: []Item = nil, loc := #caller_location) {
+infof :: proc(
+	fmt_str: string,
+	args: ..any,
+	item := Item{},
+	items: []Item = nil,
+	loc := #caller_location,
+) {
 	_log(.Info, fmt.tprintf(fmt_str, ..args), loc, _one_or_more(item, items))
 }
 
-warningf :: proc(fmt_str: string, args: ..any, item := Item{}, items: []Item = nil, loc := #caller_location) {
+warningf :: proc(
+	fmt_str: string,
+	args: ..any,
+	item := Item{},
+	items: []Item = nil,
+	loc := #caller_location,
+) {
 	_log(.Warning, fmt.tprintf(fmt_str, ..args), loc, _one_or_more(item, items))
 }
 
-errorf :: proc(fmt_str: string, args: ..any, item := Item{}, items: []Item = nil, loc := #caller_location) {
+errorf :: proc(
+	fmt_str: string,
+	args: ..any,
+	item := Item{},
+	items: []Item = nil,
+	loc := #caller_location,
+) {
 	_log(.Error, fmt.tprintf(fmt_str, ..args), loc, _one_or_more(item, items))
 }
 
@@ -112,10 +170,25 @@ _log :: proc(level: Level, msg: string, loc: runtime.Source_Code_Location, items
 	append_entry(level, msg, loc, stack, items)
 }
 
-_emit_stdout :: proc(level: Level, msg: string, loc: runtime.Source_Code_Location, stack: []string) {
+_emit_stdout :: proc(
+	level: Level,
+	msg: string,
+	loc: runtime.Source_Code_Location,
+	stack: []string,
+) {
 	if stdout_tagged {
 		joined := strings.join(stack, STACK_SEP, context.temp_allocator)
-		fmt.printfln("%s%d|%d|%s|%d|%s|%s|%s", STDOUT_TAG, int(level), time.now()._nsec, loc.file_path, loc.line, loc.procedure, joined, msg)
+		fmt.printfln(
+			"%s%d|%d|%s|%d|%s|%s|%s",
+			STDOUT_TAG,
+			int(level),
+			time.now()._nsec,
+			loc.file_path,
+			loc.line,
+			loc.procedure,
+			joined,
+			msg,
+		)
 	} else {
 		// Same "[hh:mm:ss]" prefix the editor console shows, so a terminal
 		// line and a console line for the same event read alike. The tagged
@@ -164,7 +237,13 @@ _ensure_init :: proc() {
 
 // `stack` (if given) must be allocated with _log_alloc(); the entry owns it.
 // nil = capture here. `items` are copied, labels included.
-append_entry :: proc(level: Level, msg: string, loc := #caller_location, stack: []string = nil, items: []Item = nil) {
+append_entry :: proc(
+	level: Level,
+	msg: string,
+	loc := #caller_location,
+	stack: []string = nil,
+	items: []Item = nil,
+) {
 	_ensure_init()
 	_make_room()
 	_next_id += 1
@@ -176,33 +255,48 @@ append_entry :: proc(level: Level, msg: string, loc := #caller_location, stack: 
 	owned_items: []Item
 	if len(items) > 0 {
 		owned_items = make([]Item, len(items), a)
-		for it, i in items do owned_items[i] = {label = strings.clone(it.label, a), object = it.object, asset = it.asset}
+		for it, i in items do owned_items[i] = {
+			label  = strings.clone(it.label, a),
+			object = it.object,
+			asset  = it.asset,
+		}
 	}
-	append(&entries, Entry{
-		id      = _next_id,
-		level   = level,
-		message = strings.clone(msg, a),
-		loc     = loc,
-		time    = time.now(),
-		stack   = s,
-		items   = owned_items,
-	})
+	append(
+		&entries,
+		Entry {
+			id = _next_id,
+			level = level,
+			message = strings.clone(msg, a),
+			loc = loc,
+			time = time.now(),
+			stack = s,
+			items = owned_items,
+		},
+	)
 }
 
 // Thread-safe entry point for log lines parsed off the running app's stdout.
 // Clones with the default allocator (never the caller thread's temp) and only
 // touches the pending queue; drain() publishes on the UI thread.
-intake_remote :: proc(level: Level, t: time.Time, file_path: string, line: int, procedure: string, msg: string, stack: []string = nil) {
+intake_remote :: proc(
+	level: Level,
+	t: time.Time,
+	file_path: string,
+	line: int,
+	procedure: string,
+	msg: string,
+	stack: []string = nil,
+) {
 	a := _log_alloc()
-	e := Entry{
-		level   = level,
+	e := Entry {
+		level = level,
 		message = strings.clone(msg, a),
-		loc     = {
+		loc = {
 			file_path = strings.clone(file_path, a),
 			procedure = strings.clone(procedure, a),
-			line      = i32(line),
+			line = i32(line),
 		},
-		time     = t if t._nsec != 0 else time.now(),
+		time = t if t._nsec != 0 else time.now(),
 		owns_loc = true,
 	}
 	if len(stack) > 0 {
@@ -276,8 +370,8 @@ when ODIN_OS == .Darwin {
 	@(default_calling_convention = "c")
 	foreign _libsystem {
 		_Unwind_Backtrace :: proc(fn: proc "c" (ctx: ^_Unwind_Context, user: rawptr) -> c.int, user: rawptr) -> c.int ---
-		_Unwind_GetIP     :: proc(ctx: ^_Unwind_Context) -> uintptr ---
-		dladdr            :: proc(addr: rawptr, info: ^_Dl_Info) -> c.int ---
+		_Unwind_GetIP :: proc(ctx: ^_Unwind_Context) -> uintptr ---
+		dladdr :: proc(addr: rawptr, info: ^_Dl_Info) -> c.int ---
 	}
 
 	_Unwind_Buf :: struct {

@@ -27,7 +27,7 @@ import "core:mem"
 import "core:reflect"
 import "core:strings"
 
-type_reset_procs:       [TypeKey]proc(rawptr)
+type_reset_procs: [TypeKey]proc(_: rawptr)
 // Registers the proc that frees one field type when the struct holding it is
 // destroyed.
 //
@@ -35,25 +35,25 @@ type_reset_procs:       [TypeKey]proc(rawptr)
 // the field. `priority` decides which of two procs for one type is used. This
 // is how heap-owning fields inside components are released without
 // per-component code.
-@(extension_point={attribute="cleanup", target="proc", fields="type priority"})
-type_cleanup_procs:     [TypeKey]proc(rawptr)
-type_on_validate_procs: [TypeKey]proc(rawptr)
+@(extension_point = {attribute = "cleanup", target = "proc", fields = "type priority"})
+type_cleanup_procs: [TypeKey]proc(_: rawptr)
+type_on_validate_procs: [TypeKey]proc(_: rawptr)
 
 // A string field owns its bytes.
-@(cleanup={type=string, priority=0})
+@(cleanup = {type = string, priority = 0})
 type_cleanup_string_field :: proc(s: ^string) {
 	delete(s^)
 }
 
-type_register_reset :: proc(key: TypeKey, fn: proc(rawptr)) {
+type_register_reset :: proc(key: TypeKey, fn: proc(_: rawptr)) {
 	type_reset_procs[key] = fn
 }
 
-type_register_cleanup :: proc(key: TypeKey, fn: proc(rawptr)) {
+type_register_cleanup :: proc(key: TypeKey, fn: proc(_: rawptr)) {
 	type_cleanup_procs[key] = fn
 }
 
-type_register_on_validate :: proc(key: TypeKey, fn: proc(rawptr)) {
+type_register_on_validate :: proc(key: TypeKey, fn: proc(_: rawptr)) {
 	type_on_validate_procs[key] = fn
 }
 
@@ -98,12 +98,14 @@ Serialization_Settings :: struct {
 	load_defaults_for_missing_fields: bool `decor:help(text="On: a field a file does not name loads as the type's reset default, not zero. Costs a reset and a cleanup on a scratch copy per loaded component or asset. Off: a missing field loads as zero.")`,
 }
 
-@(project_settings={name="Serialization"})
-serialization_settings := Serialization_Settings{load_defaults_for_missing_fields = true}
+@(project_settings = {name = "Serialization"})
+serialization_settings := Serialization_Settings {
+	load_defaults_for_missing_fields = true,
+}
 
 // Loads ProjectSettings/serialization.json before anything is loaded from
 // data. A missing file keeps the initializer above.
-@(phase={key=SerializationInit, order=-300})
+@(phase = {key = SerializationInit, order = -300})
 _serialization_settings_load :: proc() {
 	project_settings_load("Serialization", &serialization_settings)
 }
@@ -156,7 +158,7 @@ unmarshal_over_reset_object :: proc(
 ) -> json.Unmarshal_Error {
 	if !_needs_reset_defaults(tid) do return _unmarshal_plain(data, ptr, tid, spec, allocator)
 	key, _ := get_type_key_by_typeid(tid)
-	info := runtime.type_info_base(type_info_of(tid)).variant.(runtime.Type_Info_Struct)
+	info := runtime.type_info_base(type_info_of(tid)).variant.(^runtime.Type_Info_Struct)
 
 	context.allocator = allocator
 	ti := type_info_of(tid)
@@ -197,7 +199,7 @@ _needs_reset_defaults :: proc(tid: typeid) -> bool {
 	if !serialization_settings.load_defaults_for_missing_fields do return false
 	key, keyed := get_type_key_by_typeid(tid)
 	if !keyed || !type_has_reset(key) do return false
-	_, is_struct := runtime.type_info_base(type_info_of(tid)).variant.(runtime.Type_Info_Struct)
+	_, is_struct := runtime.type_info_base(type_info_of(tid)).variant.(^runtime.Type_Info_Struct)
 	return is_struct
 }
 
@@ -220,14 +222,19 @@ _unmarshal_plain :: proc(
 // field name, and the fields of a `using _:` field sit in the parent object.
 // A `json:"-"` field is never in the data, so it always takes `src`'s value.
 @(private = "file")
-_take_absent_fields :: proc(dst, src: rawptr, info: runtime.Type_Info_Struct, obj: json.Object) {
+_take_absent_fields :: proc(dst, src: rawptr, info: ^runtime.Type_Info_Struct, obj: json.Object) {
 	for i in 0 ..< int(info.field_count) {
 		off := info.offsets[i]
 		ftype := info.types[i]
 		name := info.names[i]
-		if info.usings[i] && name == "_" {
-			if sub, ok := runtime.type_info_base(ftype).variant.(runtime.Type_Info_Struct); ok {
-				_take_absent_fields(rawptr(uintptr(dst) + off), rawptr(uintptr(src) + off), sub, obj)
+		if .Using in info.field_flags[i] && name == "_" {
+			if sub, ok := runtime.type_info_base(ftype).variant.(^runtime.Type_Info_Struct); ok {
+				_take_absent_fields(
+					rawptr(uintptr(dst) + off),
+					rawptr(uintptr(src) + off),
+					sub,
+					obj,
+				)
 				continue
 			}
 		}
