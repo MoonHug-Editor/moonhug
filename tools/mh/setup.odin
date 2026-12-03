@@ -222,8 +222,21 @@ cmd_setup :: proc(args: []string) -> int {
 	fmt.println()
 	if !have("glslc") || !have("spirv-cross") {
 		fmt.println(
-			"mh: shader toolchain absent (glslc, spirv-cross) — optional, compiled shaders are committed. Needed only to CHANGE a shader: brew install shaderc spirv-cross",
+			"mh: optional shader toolchain incomplete — compiled shaders are committed; these tools are needed only to modify shaders.",
 		)
+
+		if !have("glslc") do fmt.println("  missing: glslc")
+		if !have("spirv-cross") do fmt.println("  missing: spirv-cross")
+
+		when ODIN_OS == .Darwin {
+			fmt.println("  install: brew install shaderc spirv-cross")
+		} else when ODIN_OS == .Windows {
+			fmt.println("  install: LunarG Vulkan SDK; ensure %VULKAN_SDK%\\Bin is on PATH")
+		} else when ODIN_OS == .Linux {
+			fmt.println(
+				"  install shaderc (glslc) and spirv-cross from your distribution, or use the LunarG Vulkan SDK",
+			)
+		}
 	}
 	if failed > 0 {
 		fmt.eprintfln(

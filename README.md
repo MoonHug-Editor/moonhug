@@ -1,18 +1,18 @@
 # MoonHug Editor & Engine
 
-!- [](readme_files/Logo1.png)
+![MoonHug logo](readme_files/Logo1.png)
 
 An extensible editor for Odin projects, inspired by Unity Editor.
 
 ## State
 
 > Frequent API changes, bugs, non-implemented features.
-Good moment to add contribution and influence how Editor shapes up.
+A good time to contribute and help shape the editor.
 
 ### Platform status
 
 - **macOS** — currently supported.
-- **Windows** — experimental. The editor builds and launches using `mh`. SDL3 runtime deployment, Physics3D convex decomposition through CoACD, and GLSL shader compilation/import have been tested. Further platform-specific testing and fixes remain.
+- **Windows** — experimental. The editor builds and launches using `mh`. SDL3 runtime deployment, Physics3D convex decomposition through CoACD, GLSL shader compilation/import, and project-file trash/reveal operations have been tested. Further platform-specific testing and fixes remain.
 - **Linux** — not yet supported.
 
 The project needs at least one active user per platform who is ready to contribute platform-specific fixes, so that others get the best user experience on each platform.
@@ -48,7 +48,7 @@ On Windows, creating package symlinks requires Developer Mode or an elevated she
 odin run tools/mh -- run
 ```
 
-This runs prebuild, shader compilation, builds the editor, stages its SDL runtime dependencies, and launches it.
+This runs prebuild, recompiles built-in shaders when the optional shader toolchain is available and tracked sources require it, builds the editor, stages its SDL runtime dependencies, and launches it.
 
 Other useful commands:
 
@@ -96,11 +96,11 @@ For more details see [Contribution](docs/general/Contribution.md)
 
 ## Introduction video
 
-[!- [](http://img.youtube.com/vi/TQLF-db3Jqs/0.jpg)](<https://www.youtube.com/watch?v=TQLF-db3Jqs>)
+[![Introduction video](https://img.youtube.com/vi/TQLF-db3Jqs/0.jpg)](https://www.youtube.com/watch?v=TQLF-db3Jqs)
 
 ## Updates video
 
-[!- [](http://img.youtube.com/vi/MEHnLMaGiEo/0.jpg)](<https://www.youtube.com/watch?v=MEHnLMaGiEo>)
+[![Updates video](https://img.youtube.com/vi/MEHnLMaGiEo/0.jpg)](https://www.youtube.com/watch?v=MEHnLMaGiEo)
 
 ## Community
 
@@ -127,7 +127,7 @@ Contributions are accepted under the same license.
 - **SDL3 + SDL_GPU** — window, input, and GPU rendering. On macOS: `brew install sdl3`. On Windows, `mh` automatically stages SDL3, SDL3_mixer, and their runtime DLL dependencies beside the binaries.
 - **Odin-vendored C libraries** — stb, cgltf, box2d, and box3d; built by `mh setup`.
 - **CoACD** — convex decomposition for the Physics3D plugin. Built and staged by `mh setup`. On Windows, this requires CMake and the MSVC C++ build tools. Its first build downloads third-party dependencies into `builds/coacd`.
-- **GLSL shader toolchain** — `glslc` and `spirv-cross` are required to import or reimport GLSL assets and to author or recompile shaders. On macOS: `brew install shaderc spirv-cross`. On Windows, install the [LunarG Vulkan SDK](https://vulkan.lunarg.com/sdk/home#windows), which provides both tools and adds its `Bin` directory to `PATH`. A fresh workspace needs these tools to generate its initial shader artifacts; existing cached artifacts can be reused until their source changes.
+- **GLSL shader toolchain** — `glslc` and `spirv-cross` are optional for normal builds because compiled shader artifacts are committed. They are required to import or reimport GLSL assets and to author or recompile shaders. On macOS: `brew install shaderc spirv-cross`. On Windows, install the [LunarG Vulkan SDK](https://vulkan.lunarg.com/sdk/home#windows), which provides both tools and adds its `Bin` directory to `PATH`.
 
 Full list and what needs them: [Install, Build and Run](docs/general/InstallBuildAndRun.md#dependencies).
 
@@ -220,7 +220,7 @@ For more details see [Architecture](docs/core/Architecture.md)
 
 - [ ] content on demand, packs and data-only updates: a game frees assets at count 0, the rest is planned in [Content Roadmap](docs/core/ContentRoadmap.md) milestones 2 to 4
 
-- [x] ~~Windows project file operations: trash/reveal integration (macOS implementation only today; see `project_os_stub.odin`)~~
+- [x] ~~Windows project file operations: trash/reveal integration~~
 
 - [ ] physics2d follow-ups:
 
