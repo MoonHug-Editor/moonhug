@@ -1,6 +1,6 @@
 # MoonHug Editor & Engine
 
-![](readme_files/Logo1.png)
+!- [](readme_files/Logo1.png)
 
 An extensible editor for Odin projects, inspired by Unity Editor.
 
@@ -96,11 +96,11 @@ For more details see [Contribution](docs/general/Contribution.md)
 
 ## Introduction video
 
-[![](http://img.youtube.com/vi/TQLF-db3Jqs/0.jpg)](https://www.youtube.com/watch?v=TQLF-db3Jqs)
+[!- [](http://img.youtube.com/vi/TQLF-db3Jqs/0.jpg)](<https://www.youtube.com/watch?v=TQLF-db3Jqs>)
 
 ## Updates video
 
-[![](http://img.youtube.com/vi/MEHnLMaGiEo/0.jpg)](https://www.youtube.com/watch?v=MEHnLMaGiEo)
+[!- [](http://img.youtube.com/vi/MEHnLMaGiEo/0.jpg)](<https://www.youtube.com/watch?v=MEHnLMaGiEo>)
 
 ## Community
 
@@ -209,58 +209,64 @@ For more details see [Architecture](docs/core/Architecture.md)
 
 ## TODO
 
-- sprite atlas (batching): a .spriteatlas asset packs slices from many textures into one atlas artifact, sprite_quad redirects texture + uvs through the atlas mapping — renderers and scenes untouched. PPtr sprite references are the mapping key
+- [ ] sprite atlas (batching): a .spriteatlas asset packs slices from many textures into one atlas artifact, sprite_quad redirects texture + uvs through the atlas mapping — renderers and scenes untouched. PPtr sprite references are the mapping key
 
-- spline package: a path through space, the spatial counterpart to the engine's scalar `Curve`
+- [ ] spline package: a path through space, the spatial counterpart to the engine's scalar `Curve`
+
   - a Spline component holding control points, edited in the Scene window through the handles layer
   - sampling by parameter and by arc length
   - consumers decide what a path means: move a transform along it, aim a camera, place objects at intervals
   - first consumer: a sequencer track that drives a transform along a spline
 
-- content on demand, packs and data-only updates: a game frees assets at count 0, the rest is planned in [Content Roadmap](docs/core/ContentRoadmap.md) milestones 2 to 4
+- [ ] content on demand, packs and data-only updates: a game frees assets at count 0, the rest is planned in [Content Roadmap](docs/core/ContentRoadmap.md) milestones 2 to 4
 
-- ~~Windows project file operations: trash/reveal integration (macOS implementation only today; see `project_os_stub.odin`)~~ Done.
+- [x] ~~Windows project file operations: trash/reveal integration (macOS implementation only today; see `project_os_stub.odin`)~~
 
-- physics2d follow-ups:
+- [ ] physics2d follow-ups:
+
   - effectors
 
-- physics3d follow-ups:
+- [ ] physics3d follow-ups:
+
   - effectors
   - MeshCollider
     - convex decompositions:
       - open meshes are slow (the helmet: about 2 minutes for 8 hulls, 5 for 44). Come up with settings to try for speed
       - a decimation setting for the original mesh, and a list of decimations in the hull set struct, for an extra set of models with fewer polygons
 
-- bulk entity tier for mass simulation (100k-scale sprite battles): SoA arrays + fixed-tick sim + GPU instancing, see [Components](plugins/engine/docs/Components.md) "Two data regimes"
+- [ ] bulk entity tier for mass simulation (100k-scale sprite battles): SoA arrays + fixed-tick sim + GPU instancing, see [Components](plugins/engine/docs/Components.md) "Two data regimes"
 
-- come up with more TODO and Considered features
+- [ ] come up with more TODO and Considered features
 
-- keep improving memory guide
-  - must be explained simply as if for someone new to memory handling
+- [ ] keep improving memory guide
 
-- Node graph editor for different use-cases
-  - VFX graph
+- must be explained simply as if for someone new to memory handling
 
-- lightweight App: the generated glue of a runnable package imports `serialization` and `gizmos` (so `gfx`) even when the package declares no component and installs no engine. Emit both only when needed, so a package importing `moonhug:libs/core` alone builds as a small headless App
+- [ ] Node graph editor for different use-cases
 
-- multiselection follow-ups: multi-path drag-drop
+- VFX graph
 
-- experiment: `using _:` blank embeds for fields shared by serialized structs. Odin's JSON flattens them into the parent object, so saved keys stay as they are. Check the inspector field walk, the prebuild generators and the prefab override paths before using it in a feature
+- [ ] lightweight App: the generated glue of a runnable package imports `serialization` and `gizmos` (so `gfx`) even when the package declares no component and installs no engine. Emit both only when needed, so a package importing `moonhug:libs/core` alone builds as a small headless App
+
+- [ ] multiselection follow-ups: multi-path drag-drop
+
+- [ ] experiment: `using _:` blank embeds for fields shared by serialized structs. Odin's JSON flattens them into the parent object, so saved keys stay as they are. Check the inspector field walk, the prebuild generators and the prefab override paths before using it in a feature
 
 ### Considered Features
 
-- preview section in hierarchy inspector (project inspector has one)
+- [ ] preview section in hierarchy inspector (project inspector has one)
 
-- Task tracking with backlog, todo, etc.
+- [ ] Task tracking with backlog, todo, etc.
 
-- popup manager
+- [ ] popup manager
+
   - show serialized or in-memory asset inspector as popup with custom title
     - override property drawer for custom popup look
 
-- ability to switch Value/Ref field in inspector where valid
+- [ ] ability to switch Value/Ref field in inspector where valid
 
-- consider making transform regular component (required or optional), node will hold all components
+- [ ] consider making transform regular component (required or optional), node will hold all components
 
-- Web build target with examples on editor's site
+- [ ] Web build target with examples on editor's site
 
-- bug:[WON'T FIX] terminal-launched editor doesn't gain keyboard focus on some startups (macOS cooperative activation denies non-Launch-Services processes; refocus app to repair). Real fix: .app bundle + `open` in run scripts, icon via Info.plist (drops set_dock_icon)
+- [ ] bug:[WON'T FIX] terminal-launched editor doesn't gain keyboard focus on some startups (macOS cooperative activation denies non-Launch-Services processes; refocus app to repair). Real fix: .app bundle + `open` in run scripts, icon via Info.plist (drops set_dock_icon)
