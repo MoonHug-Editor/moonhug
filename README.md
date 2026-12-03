@@ -1,4 +1,5 @@
 # MoonHug Editor & Engine
+
 ![](readme_files/Logo1.png)
 
 An extensible editor for Odin projects, inspired by Unity Editor.
@@ -8,23 +9,29 @@ An extensible editor for Odin projects, inspired by Unity Editor.
 > Frequent API changes, bugs, non-implemented features.
 Good moment to add contribution and influence how Editor shapes up.
 
-Currently supported platforms:
-- macOS
+- **macOS** — currently supported.
+- **Windows** — experimental. The editor builds and launches, SDL3 runtime DLLs are staged automatically, and Physics3D convex decomposition through CoACD has been tested. Further platform testing and OS-specific fixes remain.
+- **Linux** — not yet supported.
 
-> Project needs at least 1 active user per platform who is ready to contribute platform specific fixes, so that others get best user experience on each platform.
+The project needs at least one active user per platform who is ready to contribute platform-specific fixes, so that others get the best user experience on each platform.
 
-Seeking support:
-- Windows
-- Linux
+Seeking contributions:
+
+- Windows — additional testing and remaining platform-specific fixes.
+- Linux — initial platform bring-up.
 
 ## Installation
+
 To build and run the editor, see [Install, Build and Run](docs/general/InstallBuildAndRun.md).
 
 ## Goals
+
 ### MoonHug Editor Goals
+
 - extensible editor with minimal dependencies to help visualizing odin packages
 
 ### MoonHug Engine Goals
+
 - allow differently skilled people combine resources together into interactive elements
 - extend Editor with scene tree and components to give workflow experience similar to Unity
 
@@ -33,6 +40,7 @@ To build and run the editor, see [Install, Build and Run](docs/general/InstallBu
 > - Editor should provide convenient access to editing assets and/or redirect into external apps
 
 ## UX Features
+
 - Editor development happens through features
   - Each feature provides specific UX solution with optional extensibility
   - At high level, UX features are built around windows, assets and/or components
@@ -42,21 +50,26 @@ To build and run the editor, see [Install, Build and Run](docs/general/InstallBu
 For more details see [Contribution](docs/general/Contribution.md)
 
 ## Introduction video
+
 [![](http://img.youtube.com/vi/TQLF-db3Jqs/0.jpg)](https://www.youtube.com/watch?v=TQLF-db3Jqs)
 
 ## Updates video
+
 [![](http://img.youtube.com/vi/MEHnLMaGiEo/0.jpg)](https://www.youtube.com/watch?v=MEHnLMaGiEo)
 
 ## Community
+
 - [Discord](https://discord.gg/HTpBmhESwW)
 
 ## License
+
 zlib — see [LICENSE](LICENSE). Games built with MoonHug carry no notice
 obligation from MoonHug itself; bundled third-party components and what they
 require are listed in [THIRD_PARTY_NOTICES.md](docs/general/THIRD_PARTY_NOTICES.md).
 Contributions are accepted under the same license.
 
 ## Build/run/workflow stages
+
 - PrebuildStage - generates code for other stages
 - DevStage - modifying app and editor code
 - AuthoringStage - using running editor to configure assets
@@ -64,13 +77,17 @@ Contributions are accepted under the same license.
 - RuntimeStage - app running
 
 ## Dependencies
-- odin-imgui - for Editor's interface rendering
-- SDL3 + SDL_GPU (`brew install sdl3`) - window, input, GPU rendering (see [SDL3 Renderer](plugins/engine/docs/SDL3Renderer.md))
-- vendored C libraries Odin ships as source (stb, cgltf, box2d, box3d), all built by `mh setup`
+
+- **odin-imgui** — Editor interface rendering.
+- **SDL3 + SDL_GPU** — window, input, and GPU rendering. On macOS: `brew install sdl3`. On Windows, the required SDL3 runtime DLLs, including SDL3_mixer and its dependencies, are staged automatically beside the binaries by `mh` (see [SDL3 Renderer](plugins/engine/docs/SDL3Renderer.md)).
+- **Odin-vendored C libraries** — stb, cgltf, box2d, and box3d; built by `mh setup`.
+- **CoACD** — convex decomposition for the Physics3D plugin. Built and staged by `mh setup`. On Windows, this requires CMake and the MSVC C++ build tools. The first build downloads third-party dependencies into `builds/coacd` (approximately 1 GB).
+- **Optional shader authoring tools** — `glslc` (shaderc) and `spirv-cross` are needed when changing or compiling shaders. They are not required just to use the committed compiled shaders.
 
 Full list and what needs them: [Install, Build and Run](docs/general/InstallBuildAndRun.md#dependencies).
 
 ## Main parts
+
 - libs (moonhug/libs) — core packages that editor and engine plugin depend on
 - editor (moonhug/editor) — a generic editor that can be extended via attributes. Every feature, the engine included, hooks into the editor through attributes.
 - plugins (plugins/*) — packages that extend editor via attributes and can use other plugins
@@ -80,6 +97,7 @@ Full list and what needs them: [Install, Build and Run](docs/general/InstallBuil
 For more details see [Architecture](docs/core/Architecture.md)
 
 ## Features
+
 - menu bar - customizable via @(menu_item=...). Attribute on a proc it is an action, on a bool variable it is a toggle. `checked=<proc>` draws a tick from computed state, can be used for a radio group. `enabled=<proc>` greys an item out
 
 - dynamic menus - @(menu_dynamic={path="File/Recent Scenes"}) on a proc makes a submenu whose items the proc draws each frame it is open, for item sets that only exist at runtime. Recent Scenes uses it. Nothing inside one can be listed, invoked by path or bound to a key, so it is the escape hatch and @(menu_item) stays the form.
@@ -119,12 +137,13 @@ For more details see [Architecture](docs/core/Architecture.md)
 - [Simulate](docs/core/Simulate.md) - play the open scene inside the editor with everything still inspectable: Simulate/Pause/Step controls, snapshot+restore on stop, sim-host dropdown picking which game's update code runs. Separate from the Play button, which builds and launches the game as its own process
 
 ### Windows
-  - Inspector window - edit selected object in scene
-  - project inspector - preview and edit selected asset in project
-  - Hierarchy window - shows scene tree
-  - Project window - left pane is folder tree, right pane is selected folder contents. Unity-style zoom slider bottom right — minimum is the list, above it a thumbnail grid (image/material/scene previews rendered on demand, budgeted per frame, cached by guid + file stamp, persisted under library/thumbnails across sessions)
-  - Console window
-  - Scene window - view and edit scene contents. Perspective/orthographic toggle and axis views from the scene gizmo (top-right), a 2D button for a fixed front view with pan-only navigation, F frames the selection (UI rects and canvases included)
+
+- Inspector window - edit selected object in scene
+- project inspector - preview and edit selected asset in project
+- Hierarchy window - shows scene tree
+- Project window - left pane is folder tree, right pane is selected folder contents. Unity-style zoom slider bottom right — minimum is the list, above it a thumbnail grid (image/material/scene previews rendered on demand, budgeted per frame, cached by guid + file stamp, persisted under library/thumbnails across sessions)
+- Console window
+- Scene window - view and edit scene contents. Perspective/orthographic toggle and axis views from the scene gizmo (top-right), a 2D button for a fixed front view with pan-only navigation, F frames the selection (UI rects and canvases included)
 
 - custom drawers
   - custom property drawers - via @(property_drawer=...) on proc
@@ -138,11 +157,13 @@ For more details see [Architecture](docs/core/Architecture.md)
   - higher row renders higher on screen — rows >= 0 stack above the field/fields, rows < 0 below
 
 ### Components
+
 - Component menu - via @(component={menu="menu/path"}) on struct
   - adds to Component menu bar and Add Component button popup
   - if no menu path specified, type name is used
 
 ## TODO
+
 - sprite atlas (batching): a .spriteatlas asset packs slices from many textures into one atlas artifact, sprite_quad redirects texture + uvs through the atlas mapping — renderers and scenes untouched. PPtr sprite references are the mapping key
 
 - spline package: a path through space, the spatial counterpart to the engine's scalar `Curve`
@@ -153,7 +174,7 @@ For more details see [Architecture](docs/core/Architecture.md)
 
 - content on demand, packs and data-only updates: a game frees assets at count 0, the rest is planned in [Content Roadmap](docs/core/ContentRoadmap.md) milestones 2 to 4
 
-- project file ops: Windows trash/reveal (darwin-only today, see project_os_stub.odin)
+- Windows project file operations: trash/reveal integration (macOS implementation only today; see `project_os_stub.odin`)
 
 - physics2d follow-ups:
   - effectors
