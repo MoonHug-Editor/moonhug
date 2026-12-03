@@ -718,7 +718,7 @@ _cleanup_before_unmarshal :: proc(ptr: rawptr, tid: typeid) {
 	if ptr == nil do return
 	// A string, or a distinct type over one (a key name): the unmarshal
 	// allocates the new text, so the old one goes first.
-	if _, is_string := runtime.type_info_base(type_info_of(tid)).variant.(runtime.Type_Info_String); is_string {
+	if _, is_string := runtime.type_info_base(type_info_of(tid)).variant.(^runtime.Type_Info_String); is_string {
 		s := cast(^string)ptr
 		if len(s^) > 0 do delete(s^)
 		s^ = ""
@@ -727,7 +727,7 @@ _cleanup_before_unmarshal :: proc(ptr: rawptr, tid: typeid) {
 	// A dynamic array of plain values (a collider's points): the unmarshal
 	// allocates a new buffer, so the old one goes first. Elements that own
 	// memory are a registered type's cleanup to free.
-	if _, is_dynamic := runtime.type_info_base(type_info_of(tid)).variant.(runtime.Type_Info_Dynamic_Array); is_dynamic {
+	if _, is_dynamic := runtime.type_info_base(type_info_of(tid)).variant.(^runtime.Type_Info_Dynamic_Array); is_dynamic {
 		raw := cast(^runtime.Raw_Dynamic_Array)ptr
 		if raw.data != nil do runtime.mem_free(raw.data, raw.allocator)
 		raw^ = {}

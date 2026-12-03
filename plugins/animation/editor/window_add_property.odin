@@ -90,7 +90,7 @@ _pv_prop_leaves :: proc(tid: typeid, prefix: string, out: ^[dynamic]string, dept
 			continue
 		}
 		ti := runtime.type_info_base(type_info_of(ftid))
-		if _, is_struct := ti.variant.(runtime.Type_Info_Struct); is_struct {
+		if _, is_struct := ti.variant.(^runtime.Type_Info_Struct); is_struct {
 			_pv_prop_leaves(ftid, full, out, depth + 1)
 		}
 	}

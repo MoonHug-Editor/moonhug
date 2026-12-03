@@ -13,9 +13,7 @@
       "children": [
         {"pptr": {"local_id": 2278904649649046, "guid": "00000000-0000-0000-0000-000000000000"}}
       ],
-      "components": [
-
-      ]
+      "components": []
     },
     {
       "local_id": 2278904649649046,
@@ -26,12 +24,8 @@
       "scale": [1.0, 1.0, 1.0],
       "render_layer": 1,
       "parent": {"pptr": {"local_id": 854691273439860, "guid": "00000000-0000-0000-0000-000000000000"}},
-      "children": [
-
-      ],
-      "components": [
-
-      ]
+      "children": [],
+      "components": []
     }
   ],
   "nested_scenes": [
@@ -58,18 +52,10 @@
           ]
         }
       ],
-      "removed_components": [
-
-      ],
-      "added_components": [
-
-      ],
-      "removed_objects": [
-
-      ],
-      "added_objects": [
-
-      ]
+      "removed_components": [],
+      "added_components": [],
+      "removed_objects": [],
+      "added_objects": []
     }
   ],
   "breadcrumbs": [
@@ -79,7 +65,5 @@
       "scene_instance": 1604168266536747
     }
   ],
-  "components": [
-
-  ]
+  "components": []
 }

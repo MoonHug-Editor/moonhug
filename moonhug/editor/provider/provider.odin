@@ -46,10 +46,10 @@ register :: proc(name: string, p: ^$T) {
 // fields are not providers and are skipped.
 missing_fields :: proc(e: Entry, allocator := context.temp_allocator) -> (missing: []string, total: int) {
 	out := make([dynamic]string, allocator)
-	s, ok := runtime.type_info_base(e.ti).variant.(runtime.Type_Info_Struct)
+	s, ok := runtime.type_info_base(e.ti).variant.(^runtime.Type_Info_Struct)
 	if !ok do return out[:], 0
 	for i in 0 ..< s.field_count {
-		if _, is_proc := runtime.type_info_base(s.types[i]).variant.(runtime.Type_Info_Procedure); !is_proc do continue
+		if _, is_proc := runtime.type_info_base(s.types[i]).variant.(^runtime.Type_Info_Procedure); !is_proc do continue
 		total += 1
 		field := cast(^rawptr)(uintptr(e.ptr) + s.offsets[i])
 		if field^ == nil do append(&out, fmt.aprintf("%s.%s", e.name, s.names[i], allocator = allocator))

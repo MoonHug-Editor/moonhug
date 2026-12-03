@@ -34,7 +34,7 @@ literal_type_text :: proc(T: typeid) -> (string, bool) {
 @(private)
 _write_literal :: proc(b: ^strings.Builder, ti: ^runtime.Type_Info) -> bool {
 	#partial switch info in ti.variant {
-	case runtime.Type_Info_Integer:
+	case ^runtime.Type_Info_Integer:
 		switch ti.id {
 		case int:     strings.write_string(b, "int")
 		case uint:    strings.write_string(b, "uint")
@@ -44,19 +44,19 @@ _write_literal :: proc(b: ^strings.Builder, ti: ^runtime.Type_Info) -> bool {
 			strings.write_byte(b, 'i' if info.signed else 'u')
 			strings.write_int(b, 8 * ti.size)
 		}
-	case runtime.Type_Info_Float:
+	case ^runtime.Type_Info_Float:
 		if info.endianness != .Platform do return false
 		strings.write_byte(b, 'f')
 		strings.write_int(b, 8 * ti.size)
-	case runtime.Type_Info_Boolean:
+	case ^runtime.Type_Info_Boolean:
 		if ti.id != bool do return false
 		strings.write_string(b, "bool")
-	case runtime.Type_Info_Rune:
+	case ^runtime.Type_Info_Rune:
 		strings.write_string(b, "rune")
-	case runtime.Type_Info_String:
+	case ^runtime.Type_Info_String:
 		if ti.id != string do return false
 		strings.write_string(b, "string")
-	case runtime.Type_Info_Array:
+	case ^runtime.Type_Info_Array:
 		strings.write_byte(b, '[')
 		strings.write_int(b, info.count)
 		strings.write_byte(b, ']')

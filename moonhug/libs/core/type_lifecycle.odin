@@ -108,6 +108,16 @@ _serialization_settings_load :: proc() {
 	project_settings_load("Serialization", &serialization_settings)
 }
 
+// Frees what a failed unmarshal's error owns: the name of the field that did
+// not read. `allocator` is the one the unmarshal was given. Call it once the
+// error is logged or dropped.
+unmarshal_error_free :: proc(err: json.Unmarshal_Error, allocator := context.allocator) {
+	#partial switch e in err {
+	case json.Unsupported_Type_Error: delete(e.field, allocator)
+	case json.Unknown_Field_Error:    delete(e.field, allocator)
+	}
+}
+
 // Unmarshals `data`, one JSON object, over the zeroed T at `ptr` (`tid` is T).
 // A top-level field the object names comes from the data. Every other field
 // keeps T's reset default, so a field added to T after the data was saved
@@ -156,7 +166,7 @@ unmarshal_over_reset_object :: proc(
 ) -> json.Unmarshal_Error {
 	if !_needs_reset_defaults(tid) do return _unmarshal_plain(data, ptr, tid, spec, allocator)
 	key, _ := get_type_key_by_typeid(tid)
-	info := runtime.type_info_base(type_info_of(tid)).variant.(runtime.Type_Info_Struct)
+	info := runtime.type_info_base(type_info_of(tid)).variant.(^runtime.Type_Info_Struct)
 
 	context.allocator = allocator
 	ti := type_info_of(tid)
@@ -197,7 +207,7 @@ _needs_reset_defaults :: proc(tid: typeid) -> bool {
 	if !serialization_settings.load_defaults_for_missing_fields do return false
 	key, keyed := get_type_key_by_typeid(tid)
 	if !keyed || !type_has_reset(key) do return false
-	_, is_struct := runtime.type_info_base(type_info_of(tid)).variant.(runtime.Type_Info_Struct)
+	_, is_struct := runtime.type_info_base(type_info_of(tid)).variant.(^runtime.Type_Info_Struct)
 	return is_struct
 }
 
@@ -220,13 +230,13 @@ _unmarshal_plain :: proc(
 // field name, and the fields of a `using _:` field sit in the parent object.
 // A `json:"-"` field is never in the data, so it always takes `src`'s value.
 @(private = "file")
-_take_absent_fields :: proc(dst, src: rawptr, info: runtime.Type_Info_Struct, obj: json.Object) {
+_take_absent_fields :: proc(dst, src: rawptr, info: ^runtime.Type_Info_Struct, obj: json.Object) {
 	for i in 0 ..< int(info.field_count) {
 		off := info.offsets[i]
 		ftype := info.types[i]
 		name := info.names[i]
-		if info.usings[i] && name == "_" {
-			if sub, ok := runtime.type_info_base(ftype).variant.(runtime.Type_Info_Struct); ok {
+		if .Using in info.field_flags[i] && name == "_" {
+			if sub, ok := runtime.type_info_base(ftype).variant.(^runtime.Type_Info_Struct); ok {
 				_take_absent_fields(rawptr(uintptr(dst) + off), rawptr(uintptr(src) + off), sub, obj)
 				continue
 			}

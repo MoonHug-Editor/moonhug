@@ -39,7 +39,7 @@ register_layout_marshalers :: proc() {
 // A fixed array on one line. Each element goes through the writer, so an
 // element type with a marshaler of its own keeps it.
 array_one_line_marshal :: proc(w: io.Writer, v: any, opt: ^json.Marshal_Options) -> json.Marshal_Error {
-	info := runtime.type_info_base(type_info_of(v.id)).variant.(runtime.Type_Info_Array)
+	info := runtime.type_info_base(type_info_of(v.id)).variant.(^runtime.Type_Info_Array)
 	io.write_byte(w, '[') or_return
 	for i in 0 ..< info.count {
 		if i > 0 do _separator(w, opt) or_return
@@ -54,7 +54,7 @@ array_one_line_marshal :: proc(w: io.Writer, v: any, opt: ^json.Marshal_Options)
 // tag when there is one, and left out when the tag is "-". The values go
 // through the writer, so a nested reference stays on the line.
 struct_one_line_marshal :: proc(w: io.Writer, v: any, opt: ^json.Marshal_Options) -> json.Marshal_Error {
-	info := runtime.type_info_base(type_info_of(v.id)).variant.(runtime.Type_Info_Struct)
+	info := runtime.type_info_base(type_info_of(v.id)).variant.(^runtime.Type_Info_Struct)
 	io.write_byte(w, '{') or_return
 	written := 0
 	for i in 0 ..< info.field_count {

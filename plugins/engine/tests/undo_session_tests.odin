@@ -461,7 +461,7 @@ test_union_variant_switch_zeroes_payload :: proc(t: ^testing.T) {
 	engine.register_pointer_type(_Test_Union)
 
 	ti := runtime.type_info_base(type_info_of(_Test_Union))
-	info, ok := ti.variant.(runtime.Type_Info_Union)
+	info, ok := ti.variant.(^runtime.Type_Info_Union)
 	if !testing.expect(t, ok, "test type is a union") do return
 
 	val: _Test_Union = i64(0x7fff_ffff)

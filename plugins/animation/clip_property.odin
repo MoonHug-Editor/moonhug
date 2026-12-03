@@ -126,22 +126,22 @@ _prop_kind_of :: proc(tid: typeid) -> (Prop_Kind, bool) {
 	ti := runtime.type_info_base(type_info_of(tid))
 	if ti.id == typeid_of(string) do return .Text, true
 	#partial switch v in ti.variant {
-	case runtime.Type_Info_Float:
+	case ^runtime.Type_Info_Float:
 		if ti.size == 4 do return .F32, true
-	case runtime.Type_Info_Array:
+	case ^runtime.Type_Info_Array:
 		elem := runtime.type_info_base(v.elem)
-		if _, is_f := elem.variant.(runtime.Type_Info_Float); is_f && elem.size == 4 {
+		if _, is_f := elem.variant.(^runtime.Type_Info_Float); is_f && elem.size == 4 {
 			switch v.count {
 			case 2: return .Vec2, true
 			case 3: return .Vec3, true
 			case 4: return .Vec4, true
 			}
 		}
-	case runtime.Type_Info_Boolean:
+	case ^runtime.Type_Info_Boolean:
 		return .Bool, true
-	case runtime.Type_Info_Integer:
+	case ^runtime.Type_Info_Integer:
 		return .Int, true
-	case runtime.Type_Info_Enum:
+	case ^runtime.Type_Info_Enum:
 		return .Int, true
 	}
 	return .F32, false
@@ -195,7 +195,7 @@ _prop_path_of_offset :: proc(tid: typeid, offset: uintptr, want: typeid) -> (pat
 _prop_path_walk :: proc(tid: typeid, offset: uintptr, want: typeid, prefix: string, depth: int) -> (path: string, leaf: typeid) {
 	if depth > 8 do return "", nil
 	ti := runtime.type_info_base(type_info_of(tid))
-	if _, is_struct := ti.variant.(runtime.Type_Info_Struct); !is_struct do return "", nil
+	if _, is_struct := ti.variant.(^runtime.Type_Info_Struct); !is_struct do return "", nil
 	names := reflect.struct_field_names(tid)
 	types := reflect.struct_field_types(tid)
 	offsets := reflect.struct_field_offsets(tid)
@@ -273,13 +273,13 @@ _prop_locate :: proc(tH: engine.Transform_Handle, component: string, field: stri
 _int_spec :: proc(leaf: typeid) -> (size: int, signed: bool) {
 	ti := runtime.type_info_base(type_info_of(leaf))
 	#partial switch v in ti.variant {
-	case runtime.Type_Info_Boolean:
+	case ^runtime.Type_Info_Boolean:
 		return ti.size, false
-	case runtime.Type_Info_Integer:
+	case ^runtime.Type_Info_Integer:
 		return ti.size, v.signed
-	case runtime.Type_Info_Enum:
+	case ^runtime.Type_Info_Enum:
 		base := runtime.type_info_base(v.base)
-		if iv, iok := base.variant.(runtime.Type_Info_Integer); iok {
+		if iv, iok := base.variant.(^runtime.Type_Info_Integer); iok {
 			return base.size, iv.signed
 		}
 	}

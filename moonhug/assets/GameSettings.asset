@@ -12,15 +12,9 @@
     "b": 0,
     "c": ""
   },
-  "gameNames": [
-
-  ],
-  "dynamicInt": [
-
-  ],
-  "dynamicA": [
-
-  ],
+  "gameNames": [],
+  "dynamicInt": [],
+  "dynamicA": [],
   "a3": [
     {
       "b": 0,

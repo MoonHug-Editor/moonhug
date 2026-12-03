@@ -266,24 +266,24 @@ command_add_args :: proc(name: string, run: proc(args: ^$T), defaults: T, enable
 @(private = "file")
 _plain_value :: proc(ti: ^runtime.Type_Info) -> (why: string, plain: bool) {
 	#partial switch v in runtime.type_info_base(ti).variant {
-	case runtime.Type_Info_Integer, runtime.Type_Info_Float, runtime.Type_Info_Boolean, runtime.Type_Info_Enum, runtime.Type_Info_Bit_Set, runtime.Type_Info_Rune, runtime.Type_Info_Quaternion, runtime.Type_Info_Complex, runtime.Type_Info_Matrix:
+	case ^runtime.Type_Info_Integer, ^runtime.Type_Info_Float, ^runtime.Type_Info_Boolean, ^runtime.Type_Info_Enum, ^runtime.Type_Info_Bit_Set, ^runtime.Type_Info_Rune, ^runtime.Type_Info_Quaternion, ^runtime.Type_Info_Complex, ^runtime.Type_Info_Matrix:
 		return "", true
-	case runtime.Type_Info_Array:
+	case ^runtime.Type_Info_Array:
 		return _plain_value(v.elem)
-	case runtime.Type_Info_Enumerated_Array:
+	case ^runtime.Type_Info_Enumerated_Array:
 		return _plain_value(v.elem)
-	case runtime.Type_Info_Struct:
+	case ^runtime.Type_Info_Struct:
 		for i in 0 ..< v.field_count {
 			if why, plain := _plain_value(v.types[i]); !plain do return why, false
 		}
 		return "", true
-	case runtime.Type_Info_String:
+	case ^runtime.Type_Info_String:
 		return "a string", false
-	case runtime.Type_Info_Dynamic_Array, runtime.Type_Info_Slice:
+	case ^runtime.Type_Info_Dynamic_Array, ^runtime.Type_Info_Slice:
 		return "a dynamic array or a slice", false
-	case runtime.Type_Info_Map:
+	case ^runtime.Type_Info_Map:
 		return "a map", false
-	case runtime.Type_Info_Pointer, runtime.Type_Info_Multi_Pointer:
+	case ^runtime.Type_Info_Pointer, ^runtime.Type_Info_Multi_Pointer:
 		return "a pointer", false
 	}
 	return "a value of a kind that is not plain", false

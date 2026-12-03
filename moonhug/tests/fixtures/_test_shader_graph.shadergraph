@@ -34,9 +34,7 @@
       "kind": "Property",
       "position": [0.0, 0.0],
       "property": "rim_color",
-      "values": [
-
-      ],
+      "values": [],
       "collapsed": false
     },
     {
@@ -44,9 +42,7 @@
       "kind": "Property",
       "position": [0.0, 40.0],
       "property": "rim_power",
-      "values": [
-
-      ],
+      "values": [],
       "collapsed": false
     },
     {
@@ -54,9 +50,7 @@
       "kind": "World Normal",
       "position": [0.0, 80.0],
       "property": "",
-      "values": [
-
-      ],
+      "values": [],
       "collapsed": false
     },
     {
@@ -64,9 +58,7 @@
       "kind": "View Direction",
       "position": [0.0, 120.0],
       "property": "",
-      "values": [
-
-      ],
+      "values": [],
       "collapsed": false
     },
     {

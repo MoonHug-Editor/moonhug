@@ -16,7 +16,7 @@ import "../undo"
 draw_inspector_union :: proc(field_ptr: rawptr, field_tid: typeid, label: cstring, record_undo := true) {
 	ti := runtime.type_info_base(type_info_of(field_tid))
 
-	if info, ok := ti.variant.(runtime.Type_Info_Union); ok {
+	if info, ok := ti.variant.(^runtime.Type_Info_Union); ok {
 		draw_union_field(field_ptr, info, label, field_tid, record_undo)
 	} else {
 		im.TextColored(im.Vec4{1, 0, 0, 1}, "Not a union type")
@@ -25,7 +25,7 @@ draw_inspector_union :: proc(field_ptr: rawptr, field_tid: typeid, label: cstrin
 
 is_union_type :: proc(tid: typeid) -> bool {
 	ti := runtime.type_info_base(type_info_of(tid))
-	_, is_union := ti.variant.(runtime.Type_Info_Union)
+	_, is_union := ti.variant.(^runtime.Type_Info_Union)
 	return is_union
 }
 
@@ -37,7 +37,7 @@ is_union_type :: proc(tid: typeid) -> bool {
 //
 // `variant_index` is an index into info.variants, or -1 for nil.
 @(private)
-_union_tag_for_index :: proc(info: runtime.Type_Info_Union, variant_index: int) -> i64 {
+_union_tag_for_index :: proc(info: ^runtime.Type_Info_Union, variant_index: int) -> i64 {
 	if variant_index < 0 || variant_index >= len(info.variants) {
 		return 0 // nil; a #no_nil union has no such state, so callers never ask
 	}
@@ -45,7 +45,7 @@ _union_tag_for_index :: proc(info: runtime.Type_Info_Union, variant_index: int) 
 }
 
 @(private)
-_union_index_for_tag :: proc(info: runtime.Type_Info_Union, tag: i64) -> int {
+_union_index_for_tag :: proc(info: ^runtime.Type_Info_Union, tag: i64) -> int {
 	idx := int(tag) if info.no_nil else int(tag) - 1
 	if idx < 0 || idx >= len(info.variants) do return -1
 	return idx
@@ -60,7 +60,7 @@ _union_index_for_tag :: proc(info: runtime.Type_Info_Union, tag: i64) -> int {
 // The session covers the ACTIVE object only. Unions are not multi-edited (see
 // docs/core/Multiselection.md) — the same bytes mean different things when peers hold
 // different variants — so there is no peer write to record.
-union_set_variant :: proc(ptr: rawptr, tag_ptr: rawptr, info: runtime.Type_Info_Union, variant_index: int, record_undo := true) {
+union_set_variant :: proc(ptr: rawptr, tag_ptr: rawptr, info: ^runtime.Type_Info_Union, variant_index: int, record_undo := true) {
 	if ptr == nil || tag_ptr == nil do return
 
 	prev := multi_set_peers(nil)
@@ -77,7 +77,7 @@ union_set_variant :: proc(ptr: rawptr, tag_ptr: rawptr, info: runtime.Type_Info_
 	}
 }
 
-draw_union_field :: proc(ptr: rawptr, info: runtime.Type_Info_Union, label: cstring, field_tid: typeid, record_undo := true) {
+draw_union_field :: proc(ptr: rawptr, info: ^runtime.Type_Info_Union, label: cstring, field_tid: typeid, record_undo := true) {
 	tag_ptr := rawptr(uintptr(ptr) + uintptr(info.tag_offset))
 	current_tag := (^i64)(tag_ptr)^
 

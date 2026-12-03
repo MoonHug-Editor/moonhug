@@ -91,10 +91,10 @@ _index_root_components :: proc(sf: ^SceneFile, root_lids: map[Local_ID]bool, ent
     // Typed component arrays, found by reflecting over SceneFile (component
     // structs start with CompData, non-component record arrays are skipped
     // explicitly). Keeps working when the generator adds component types.
-    ti := runtime.type_info_base(type_info_of(SceneFile)).variant.(runtime.Type_Info_Struct)
+    ti := runtime.type_info_base(type_info_of(SceneFile)).variant.(^runtime.Type_Info_Struct)
     for i in 0 ..< ti.field_count {
         ftype := runtime.type_info_base(ti.types[i])
-        dyn, is_dyn := ftype.variant.(runtime.Type_Info_Dynamic_Array)
+        dyn, is_dyn := ftype.variant.(^runtime.Type_Info_Dynamic_Array)
         if !is_dyn do continue
         elem_id := dyn.elem.id
         if elem_id == typeid_of(Transform) || elem_id == typeid_of(NestedScene) || elem_id == typeid_of(Breadcrumb) do continue

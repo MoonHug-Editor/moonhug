@@ -44,10 +44,6 @@
     "occlusion_uv_set": 0,
     "emission_uv_set": 0
   },
-  "properties": [
-
-  ],
-  "textures": [
-
-  ]
+  "properties": [],
+  "textures": []
 }

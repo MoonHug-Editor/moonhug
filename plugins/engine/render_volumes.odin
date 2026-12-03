@@ -39,19 +39,19 @@ settings_blend :: proc(tid: typeid, dst, src: rawptr, t: f32) {
 @(private = "file")
 _blend_value :: proc(ti: ^runtime.Type_Info, dst, src: rawptr, t: f32) {
 	#partial switch v in ti.variant {
-	case runtime.Type_Info_Named:
+	case ^runtime.Type_Info_Named:
 		_blend_value(v.base, dst, src, t)
-	case runtime.Type_Info_Struct:
+	case ^runtime.Type_Info_Struct:
 		for i in 0 ..< v.field_count {
 			off := v.offsets[i]
 			_blend_value(v.types[i], rawptr(uintptr(dst) + off), rawptr(uintptr(src) + off), t)
 		}
-	case runtime.Type_Info_Array:
+	case ^runtime.Type_Info_Array:
 		for i in 0 ..< v.count {
 			off := uintptr(i * v.elem_size)
 			_blend_value(v.elem, rawptr(uintptr(dst) + off), rawptr(uintptr(src) + off), t)
 		}
-	case runtime.Type_Info_Float:
+	case ^runtime.Type_Info_Float:
 		switch ti.size {
 		case 4:
 			d := (^f32)(dst)

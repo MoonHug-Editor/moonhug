@@ -722,6 +722,9 @@ _write_type :: proc(r: ^Render, b: ^strings.Builder, ti: doc.Type_Index, depth: 
 	case .SOA_Struct_Dynamic:
 		strings.write_string(b, "#soa[dynamic]")
 		elem(r, b, elems, 0, depth)
+	case .SOA_Struct_Fixed_Capacity_Dynamic:
+		fmt.sbprintf(b, "#soa[dynamic; %d]", t.elem_counts[0])
+		elem(r, b, elems, 0, depth)
 	case .Relative_Pointer, .Relative_Multi_Pointer:
 		strings.write_string(b, "#relative(")
 		elem(r, b, elems, 1, depth)

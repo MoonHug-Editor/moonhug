@@ -78,7 +78,7 @@ _texture_scale_down :: proc(data: []u8, max_size: u16, srgb: bool, out: ^[dynami
 		resized = stbi.resize_uint8_linear(src, i64(w), i64(h), 0, raw_data(dst), i64(size.x), i64(size.y), 0, .CHANNEL_4)
 	}
 	if resized == nil do return false, false
-	if stbi.write_png_to_func(_append_bytes, out, size.x, size.y, 4, raw_data(dst), size.x * 4) == 0 do return false, false
+	if stbi.write_png_to_func(_append_bytes, out, size.x, size.y, 4, raw_data(dst), c.ptrdiff_t(size.x * 4)) == 0 do return false, false
 	return true, true
 }
 

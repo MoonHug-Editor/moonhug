@@ -353,23 +353,23 @@ _hash_plan :: proc(ops: ^[dynamic]_Hash_Op, ti: ^runtime.Type_Info, offset: uint
 		return
 	}
 	#partial switch v in ti.variant {
-	case runtime.Type_Info_Named:
+	case ^runtime.Type_Info_Named:
 		_hash_plan(ops, v.base, offset)
-	case runtime.Type_Info_Struct:
+	case ^runtime.Type_Info_Struct:
 		for i in 0 ..< int(v.field_count) do _hash_plan(ops, v.types[i], offset + v.offsets[i])
-	case runtime.Type_Info_String:
+	case ^runtime.Type_Info_String:
 		if v.is_cstring {
 			bytes(ops, offset, ti.size)
 		} else {
 			append(ops, _Hash_Op{kind = .String, offset = offset})
 		}
-	case runtime.Type_Info_Dynamic_Array:
+	case ^runtime.Type_Info_Dynamic_Array:
 		append(ops, _Hash_Op{kind = .List, offset = offset, elem = v.elem})
-	case runtime.Type_Info_Slice:
+	case ^runtime.Type_Info_Slice:
 		append(ops, _Hash_Op{kind = .List, offset = offset, elem = v.elem})
-	case runtime.Type_Info_Array:
+	case ^runtime.Type_Info_Array:
 		for i in 0 ..< v.count do _hash_plan(ops, v.elem, offset + uintptr(i * v.elem_size))
-	case runtime.Type_Info_Enumerated_Array:
+	case ^runtime.Type_Info_Enumerated_Array:
 		for i in 0 ..< v.count do _hash_plan(ops, v.elem, offset + uintptr(i * v.elem_size))
 	case:
 		bytes(ops, offset, ti.size)
@@ -392,23 +392,23 @@ _type_flat :: proc(ti: ^runtime.Type_Info) -> bool {
 	if known, has := _flat[ti.id]; has do return known
 	flat := false
 	#partial switch v in ti.variant {
-	case runtime.Type_Info_Named:
+	case ^runtime.Type_Info_Named:
 		flat = _type_flat(v.base)
-	case runtime.Type_Info_Integer, runtime.Type_Info_Rune, runtime.Type_Info_Float, runtime.Type_Info_Complex,
-	     runtime.Type_Info_Quaternion, runtime.Type_Info_Boolean, runtime.Type_Info_Enum, runtime.Type_Info_Bit_Set,
-	     runtime.Type_Info_Matrix, runtime.Type_Info_Bit_Field:
+	case ^runtime.Type_Info_Integer, ^runtime.Type_Info_Rune, ^runtime.Type_Info_Float, ^runtime.Type_Info_Complex,
+	     ^runtime.Type_Info_Quaternion, ^runtime.Type_Info_Boolean, ^runtime.Type_Info_Enum, ^runtime.Type_Info_Bit_Set,
+	     ^runtime.Type_Info_Matrix, ^runtime.Type_Info_Bit_Field:
 		flat = true
-	case runtime.Type_Info_Array:
+	case ^runtime.Type_Info_Array:
 		flat = _type_flat(v.elem)
-	case runtime.Type_Info_Enumerated_Array:
+	case ^runtime.Type_Info_Enumerated_Array:
 		flat = _type_flat(v.elem)
-	case runtime.Type_Info_Struct:
+	case ^runtime.Type_Info_Struct:
 		flat = true
 		for i in 0 ..< int(v.field_count) do if !_type_flat(v.types[i]) {
 			flat = false
 			break
 		}
-	case runtime.Type_Info_String, runtime.Type_Info_Dynamic_Array, runtime.Type_Info_Slice:
+	case ^runtime.Type_Info_String, ^runtime.Type_Info_Dynamic_Array, ^runtime.Type_Info_Slice:
 		flat = false
 	case:
 		// A pointer, a map, a proc, a union: hashed by its own bytes.
@@ -425,29 +425,29 @@ _hash_value :: proc(h: u64, ptr: rawptr, ti: ^runtime.Type_Info) -> u64 {
 	if _type_flat(ti) do return _hash_bytes(h, ptr, ti.size)
 	h := h
 	#partial switch v in ti.variant {
-	case runtime.Type_Info_Named:
+	case ^runtime.Type_Info_Named:
 		return _hash_value(h, ptr, v.base)
-	case runtime.Type_Info_Struct:
+	case ^runtime.Type_Info_Struct:
 		for i in 0 ..< int(v.field_count) {
 			h = _hash_value(h, rawptr(uintptr(ptr) + v.offsets[i]), v.types[i])
 		}
 		return h
-	case runtime.Type_Info_String:
+	case ^runtime.Type_Info_String:
 		if v.is_cstring do return _hash_bytes(h, ptr, ti.size)
 		s := (cast(^string)ptr)^
 		n := len(s)
 		h = _hash_bytes(h, &n, size_of(int))
 		return _hash_bytes(h, raw_data(s), n)
-	case runtime.Type_Info_Dynamic_Array:
+	case ^runtime.Type_Info_Dynamic_Array:
 		raw := cast(^runtime.Raw_Dynamic_Array)ptr
 		return _hash_list(h, raw.data, raw.len, v.elem)
-	case runtime.Type_Info_Slice:
+	case ^runtime.Type_Info_Slice:
 		raw := cast(^runtime.Raw_Slice)ptr
 		return _hash_list(h, raw.data, raw.len, v.elem)
-	case runtime.Type_Info_Array:
+	case ^runtime.Type_Info_Array:
 		for i in 0 ..< v.count do h = _hash_value(h, rawptr(uintptr(ptr) + uintptr(i * v.elem_size)), v.elem)
 		return h
-	case runtime.Type_Info_Enumerated_Array:
+	case ^runtime.Type_Info_Enumerated_Array:
 		for i in 0 ..< v.count do h = _hash_value(h, rawptr(uintptr(ptr) + uintptr(i * v.elem_size)), v.elem)
 		return h
 	}

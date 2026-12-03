@@ -20,7 +20,7 @@ test_registered_types_record_their_declaration :: proc(t: ^testing.T) {
 		path, line, ok := core.type_source(T)
 		if !testing.expectf(t, ok, "%v: unreadable source %q", T, meta.source) do continue
 		if !testing.expectf(t, os.exists(path), "%v: %s does not exist", T, path) do continue
-		named, is_named := type_info_of(T).variant.(runtime.Type_Info_Named)
+		named, is_named := type_info_of(T).variant.(^runtime.Type_Info_Named)
 		if !is_named do continue
 		// From line 0 the search finds the first declaration, which is the recorded one.
 		testing.expectf(t, script_editor.declaration_line(path, named.name, 0) == line, "%v: line %d of %s does not declare it", T, line, path)

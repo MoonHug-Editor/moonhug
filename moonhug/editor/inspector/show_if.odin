@@ -22,12 +22,12 @@ field_show_if :: proc(tag: reflect.Struct_Tag, owner: rawptr, tid: typeid) -> bo
 	// The other field's value as the tag spells it.
 	text: string
 	#partial switch info in reflect.type_info_base(other.type).variant {
-	case reflect.Type_Info_Enum:
+	case ^reflect.Type_Info_Enum:
 		text = reflect.enum_string(value)
-	case reflect.Type_Info_Boolean:
+	case ^reflect.Type_Info_Boolean:
 		b, _ := reflect.as_bool(value)
 		text = "true" if b else "false"
-	case reflect.Type_Info_Integer:
+	case ^reflect.Type_Info_Integer:
 		n, _ := reflect.as_i64(value)
 		text = fmt.tprintf("%d", n)
 	case:

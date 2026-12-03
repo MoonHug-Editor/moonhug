@@ -148,7 +148,7 @@ _resolve_field :: proc(p: ^Property, name: string) -> Resolve_Error {
     ptr := p.ptr
     for {
         ti := runtime.type_info_base(type_info_of(tid))
-        pi, is_ptr := ti.variant.(runtime.Type_Info_Pointer)
+        pi, is_ptr := ti.variant.(^runtime.Type_Info_Pointer)
         if !is_ptr do break
         if pi.elem == nil do return .Not_A_Struct
         ptr = (cast(^rawptr)ptr)^
@@ -156,7 +156,7 @@ _resolve_field :: proc(p: ^Property, name: string) -> Resolve_Error {
         tid = pi.elem.id
     }
     ti := runtime.type_info_base(type_info_of(tid))
-    if _, is_struct := ti.variant.(runtime.Type_Info_Struct); !is_struct do return .Not_A_Struct
+    if _, is_struct := ti.variant.(^runtime.Type_Info_Struct); !is_struct do return .Not_A_Struct
     f := reflect.struct_field_by_name(tid, name)
     if f.name == "" do return .No_Such_Field
     p.ptr = rawptr(uintptr(ptr) + f.offset)
@@ -173,11 +173,11 @@ _resolve_index :: proc(p: ^Property, idx: int) -> Resolve_Error {
     count: int
     elem: ^runtime.Type_Info
     #partial switch v in ti.variant {
-    case runtime.Type_Info_Array:
+    case ^runtime.Type_Info_Array:
         data = p.ptr
         count = v.count
         elem = v.elem
-    case runtime.Type_Info_Dynamic_Array:
+    case ^runtime.Type_Info_Dynamic_Array:
         da := cast(^runtime.Raw_Dynamic_Array)p.ptr
         data = da.data
         count = da.len

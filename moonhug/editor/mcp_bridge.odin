@@ -719,7 +719,7 @@ _mcp_png_encode :: proc(pixels: []u8, w, h: int) -> []u8 {
 		bytes := ([^]u8)(data)[:size]
 		append(out, ..bytes)
 	}
-	if stbi.write_png_to_func(cb, &sink, c.int(w), c.int(h), 4, raw_data(pixels), c.int(w * 4)) == 0 {
+	if stbi.write_png_to_func(cb, &sink, c.int(w), c.int(h), 4, raw_data(pixels), c.ptrdiff_t(w * 4)) == 0 {
 		return nil
 	}
 	return sink[:]

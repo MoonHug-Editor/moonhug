@@ -1,8 +1,6 @@
 {
   "root": 1,
-  "transforms": [
-
-  ],
+  "transforms": [],
   "nested_scenes": [
     {
       "local_id": 1010,
@@ -29,24 +27,12 @@
           "value": "CycleAHost"
         }
       ],
-      "removed_components": [
-
-      ],
-      "added_components": [
-
-      ],
-      "removed_objects": [
-
-      ],
-      "added_objects": [
-
-      ]
+      "removed_components": [],
+      "added_components": [],
+      "removed_objects": [],
+      "added_objects": []
     }
   ],
-  "breadcrumbs": [
-
-  ],
-  "components": [
-
-  ]
+  "breadcrumbs": [],
+  "components": []
 }

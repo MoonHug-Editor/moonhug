@@ -16,9 +16,7 @@
         {"pptr": {"local_id": 9008, "guid": "00000000-0000-0000-0000-000000000000"}},
         {"pptr": {"local_id": 2332030686379740, "guid": "00000000-0000-0000-0000-000000000000"}}
       ],
-      "components": [
-
-      ]
+      "components": []
     },
     {
       "local_id": 9004,
@@ -29,9 +27,7 @@
       "scale": [1.0, 1.0, 1.0],
       "render_layer": 1,
       "parent": {"pptr": {"local_id": 9001, "guid": "00000000-0000-0000-0000-000000000000"}},
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {"local_id": 9005}
       ]
@@ -45,9 +41,7 @@
       "scale": [1.0, 1.0, 1.0],
       "render_layer": 1,
       "parent": {"pptr": {"local_id": 9001, "guid": "00000000-0000-0000-0000-000000000000"}},
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {"local_id": 9007}
       ]
@@ -61,9 +55,7 @@
       "scale": [12.0, 0.1, 12.0],
       "render_layer": 1,
       "parent": {"pptr": {"local_id": 9001, "guid": "00000000-0000-0000-0000-000000000000"}},
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {"local_id": 9009},
         {"local_id": 9010}
@@ -98,9 +90,7 @@
       "scale": [1.0, 1.0, 1.0],
       "render_layer": 1,
       "parent": {"pptr": {"local_id": 2332030686379740, "guid": "00000000-0000-0000-0000-000000000000"}},
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {"local_id": 2949519733063158},
         {"local_id": 2468180527405234}
@@ -131,9 +121,7 @@
       "scale": [0.2, 0.20000006, 0.20000003],
       "render_layer": 1,
       "parent": {"pptr": {"local_id": 1242097446931598, "guid": "00000000-0000-0000-0000-000000000000"}},
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {"local_id": 451243696432948},
         {"local_id": 195056651812939}
@@ -164,21 +152,15 @@
       "scale": [0.2, 0.20000005, 0.20000002],
       "render_layer": 1,
       "parent": {"pptr": {"local_id": 3935119447661047, "guid": "00000000-0000-0000-0000-000000000000"}},
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {"local_id": 848678263131364},
         {"local_id": 3055283508197770}
       ]
     }
   ],
-  "nested_scenes": [
-
-  ],
-  "breadcrumbs": [
-
-  ],
+  "nested_scenes": [],
+  "breadcrumbs": [],
   "components": [
     {
       "__type": "7a3b9c1d-2e4f-5a6b-8c7d-9e0f1a2b3c4d",

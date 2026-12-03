@@ -58,7 +58,7 @@ asset_search :: proc(query: string, name_match: Asset_Name_Match, hits: ^[dynami
             for key, refs in assets.asset_db.assets_by_type {
                 tid := core.get_typeid_by_type_key(key)
                 if tid == nil do continue
-                named, is_named := type_info_of(tid).variant.(runtime.Type_Info_Named)
+                named, is_named := type_info_of(tid).variant.(^runtime.Type_Info_Named)
                 if !is_named || !widgets.search_tag_match(named.name, word, exact) do continue
                 for ref in refs do set[ref.guid] = true
             }

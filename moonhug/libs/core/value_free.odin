@@ -20,7 +20,7 @@ value_free :: proc(ptr: rawptr, tid: typeid, owned: proc(block: rawptr) -> bool)
 @(private = "file")
 _value_free :: proc(ptr: rawptr, ti: ^runtime.Type_Info, owned: proc(block: rawptr) -> bool) {
 	#partial switch v in runtime.type_info_base(ti).variant {
-	case runtime.Type_Info_String:
+	case ^runtime.Type_Info_String:
 		if v.is_cstring {
 			c := (^cstring)(ptr)^
 			if c != nil && owned(rawptr(c)) do free(rawptr(c))
@@ -29,25 +29,25 @@ _value_free :: proc(ptr: rawptr, ti: ^runtime.Type_Info, owned: proc(block: rawp
 		s := (^runtime.Raw_String)(ptr)
 		if s.data != nil && owned(s.data) do free(s.data)
 		s^ = {}
-	case runtime.Type_Info_Struct:
+	case ^runtime.Type_Info_Struct:
 		for i in 0 ..< int(v.field_count) {
 			_value_free(rawptr(uintptr(ptr) + v.offsets[i]), v.types[i], owned)
 		}
-	case runtime.Type_Info_Array:
+	case ^runtime.Type_Info_Array:
 		for i in 0 ..< v.count do _value_free(rawptr(uintptr(ptr) + uintptr(i * v.elem_size)), v.elem, owned)
-	case runtime.Type_Info_Enumerated_Array:
+	case ^runtime.Type_Info_Enumerated_Array:
 		for i in 0 ..< v.count do _value_free(rawptr(uintptr(ptr) + uintptr(i * v.elem_size)), v.elem, owned)
-	case runtime.Type_Info_Slice:
+	case ^runtime.Type_Info_Slice:
 		s := (^runtime.Raw_Slice)(ptr)
 		for i in 0 ..< s.len do _value_free(rawptr(uintptr(s.data) + uintptr(i * v.elem_size)), v.elem, owned)
 		if s.data != nil && owned(s.data) do free(s.data)
 		s^ = {}
-	case runtime.Type_Info_Dynamic_Array:
+	case ^runtime.Type_Info_Dynamic_Array:
 		d := (^runtime.Raw_Dynamic_Array)(ptr)
 		for i in 0 ..< d.len do _value_free(rawptr(uintptr(d.data) + uintptr(i * v.elem_size)), v.elem, owned)
 		if d.data != nil && owned(d.data) do runtime.mem_free(d.data, d.allocator)
 		d^ = {}
-	case runtime.Type_Info_Map:
+	case ^runtime.Type_Info_Map:
 		m := (^runtime.Raw_Map)(ptr)
 		if m.data == 0 do return
 		info := v.map_info
@@ -60,7 +60,7 @@ _value_free :: proc(ptr: rawptr, ti: ^runtime.Type_Info, owned: proc(block: rawp
 		}
 		if owned(rawptr(runtime.map_data(m^))) do _ = runtime.map_free_dynamic(m^, info)
 		m^ = {}
-	case runtime.Type_Info_Union:
+	case ^runtime.Type_Info_Union:
 		if len(v.variants) == 0 do return
 		tag_ptr := uintptr(ptr) + v.tag_offset
 		tag: i64

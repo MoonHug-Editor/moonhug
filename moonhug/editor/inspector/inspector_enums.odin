@@ -7,14 +7,14 @@ import im "moonhug:external/odin-imgui"
 
 is_enum_type :: proc(tid: typeid) -> bool {
 	ti := runtime.type_info_base(type_info_of(tid))
-	_, is_enum := ti.variant.(runtime.Type_Info_Enum)
+	_, is_enum := ti.variant.(^runtime.Type_Info_Enum)
 	return is_enum
 }
 
 draw_inspector_enum :: proc(field_ptr: rawptr, field_tid: typeid, label: cstring) {
 	ti := runtime.type_info_base(type_info_of(field_tid))
 
-	info, ok := ti.variant.(runtime.Type_Info_Enum)
+	info, ok := ti.variant.(^runtime.Type_Info_Enum)
 	if !ok {
 		im.TextColored(im.Vec4{1, 0, 0, 1}, "Not an enum type")
 		return

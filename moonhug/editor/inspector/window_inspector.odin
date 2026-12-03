@@ -996,7 +996,7 @@ _draw_field_context_menu_reset :: proc(field_ptr: rawptr, field_tid: typeid, rea
     full_ti := type_info_of(field_tid)
     check_ti := runtime.type_info_base(full_ti)
     check_tid := field_tid
-    if ptr_info, ok := check_ti.variant.(runtime.Type_Info_Pointer); ok {
+    if ptr_info, ok := check_ti.variant.(^runtime.Type_Info_Pointer); ok {
         check_tid = ptr_info.elem.id
         full_ti = type_info_of(check_tid)
         check_ti = runtime.type_info_base(full_ti)
@@ -1005,13 +1005,13 @@ _draw_field_context_menu_reset :: proc(field_ptr: rawptr, field_tid: typeid, rea
     elem_size := 0
     is_fixed_array := false
     is_dyn_array := false
-    if info, ok := check_ti.variant.(runtime.Type_Info_Array); ok {
+    if info, ok := check_ti.variant.(^runtime.Type_Info_Array); ok {
         check_ti = runtime.type_info_base(info.elem)
         check_tid = info.elem.id
         fixed_count = info.count
         elem_size = int(info.elem.size)
         is_fixed_array = true
-    } else if info, ok := check_ti.variant.(runtime.Type_Info_Dynamic_Array); ok {
+    } else if info, ok := check_ti.variant.(^runtime.Type_Info_Dynamic_Array); ok {
         check_ti = runtime.type_info_base(info.elem)
         check_tid = info.elem.id
         elem_size = int(info.elem.size)

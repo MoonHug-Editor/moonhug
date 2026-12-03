@@ -48,7 +48,7 @@ open_type_source :: proc(T: typeid) -> bool {
 		return false
 	}
 	abs := repo_path(path)
-	if named, is_named := type_info_of(T).variant.(runtime.Type_Info_Named); is_named {
+	if named, is_named := type_info_of(T).variant.(^runtime.Type_Info_Named); is_named {
 		if found := declaration_line(abs, named.name, line); found != line {
 			log.infof("[Edit Script] %s moved from line %d to %d since this build", named.name, line, found)
 			line = found
