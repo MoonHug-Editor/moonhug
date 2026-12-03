@@ -15,6 +15,47 @@ TESTS_ASAN_BIN :: "builds/tests_asan" + EXE
 TEST_SKIPS_FILE :: "builds/test_skips.txt"
 MCP_BIN :: "builds/mcp_shim" + EXE
 
+SDL3_RUNTIME_BIN :: "builds/SDL3.dll"
+
+// Stages the SDL3 runtime beside MoonHug's Windows executables.
+// On other platforms, runtime deployment is handled by the system.
+stage_sdl_runtime :: proc() -> bool {
+	when ODIN_OS == .Windows {
+		src := odin_vendor("sdl3", "SDL3.dll")
+		dst := SDL3_RUNTIME_BIN
+
+		if !os.exists(src) {
+			fmt.eprintfln("mh: SDL3 runtime not found: %s", src)
+			return false
+		}
+
+		os.make_directory_all("builds")
+
+		src_data, src_err := os.read_entire_file(src, context.temp_allocator)
+		if src_err != nil {
+			fmt.eprintfln("mh: cannot read SDL3 runtime: %v", src_err)
+			return false
+		}
+
+		// Avoid overwriting a DLL that may currently be loaded by Windows.
+		if dst_data, dst_err := os.read_entire_file(dst, context.temp_allocator); dst_err == nil {
+			if string(dst_data) == string(src_data) {
+				return true
+			}
+		}
+
+		if err := os.copy_file(dst, src); err != nil {
+			fmt.eprintfln("mh: cannot stage SDL3 runtime to %s: %v", dst, err)
+			fmt.eprintln("mh: close running MoonHug/game processes using SDL3.dll and retry")
+			return false
+		}
+
+		fmt.printfln("mh: staged SDL3 runtime -> %s", dst)
+	}
+
+	return true
+}
+
 // Code generation, always before a build. Two steps: prune imports of removed
 // package generators first — a stale one fails the prebuild compile before
 // prebuild can heal the file itself — then run the generators.
@@ -34,13 +75,20 @@ prebuild :: proc(docs := false, no_packages := false) -> bool {
 		if !gok do return false
 		code: int
 		switch {
-		case docs:        code = run(gen, "--docs", fmt.tprintf("--source-url=%s", docs_source_url()))
-		case no_packages: code = run(gen, "--no-packages")
-		case:             code = run(gen)
+		case docs:
+			code = run(gen, "--docs", fmt.tprintf("--source-url=%s", docs_source_url()))
+		case no_packages:
+			code = run(gen, "--no-packages")
+		case:
+			code = run(gen)
 		}
 		if code == 0 do return true
 		if code == 2 && attempt == 0 do continue
-		fmt.fprintfln(run_log if run_log != nil else os.stderr, "mh: prebuild failed (exit %d)", code)
+		fmt.fprintfln(
+			run_log if run_log != nil else os.stderr,
+			"mh: prebuild failed (exit %d)",
+			code,
+		)
 		return false
 	}
 	return false
@@ -89,7 +137,13 @@ build_editor :: proc(debug: bool, prof := "", opt := "") -> bool {
 	append(&cmd, fmt.tprintf("-out:%s", EDITOR_BIN))
 	if !step("editor build", ..cmd[:]) do return false
 	total := time.tick_since(start)
-	fmt.printfln("mh: built %s in %.1f s (prebuild and shaders %.1f s, compile %.1f s)", EDITOR_BIN, time.duration_seconds(total), time.duration_seconds(generated), time.duration_seconds(total - generated))
+	fmt.printfln(
+		"mh: built %s in %.1f s (prebuild and shaders %.1f s, compile %.1f s)",
+		EDITOR_BIN,
+		time.duration_seconds(total),
+		time.duration_seconds(generated),
+		time.duration_seconds(total - generated),
+	)
 	return true
 }
 
@@ -128,7 +182,8 @@ RELAUNCH_MARKER :: "builds/relaunch_ready"
 launch_editor :: proc(mode: string, prof := "", opt := "") -> int {
 	if !build_editor(mode == "debug", prof, opt) do return 1
 
-	if pid_str, relaunching := os.lookup_env("MH_RELAUNCH_PID", context.temp_allocator); relaunching {
+	if pid_str, relaunching := os.lookup_env("MH_RELAUNCH_PID", context.temp_allocator);
+	   relaunching {
 		if pid, ok := strconv.parse_int(pid_str); ok {
 			_ = os.write_entire_file(RELAUNCH_MARKER, "ready")
 			fmt.printfln("mh: built, waiting for editor %d to exit", pid)
@@ -148,6 +203,7 @@ launch_editor :: proc(mode: string, prof := "", opt := "") -> int {
 	}
 
 	env := make([dynamic]string, context.temp_allocator)
+	if !stage_sdl_runtime() do return 1
 	if cur, err := os.environ(context.temp_allocator); err == nil {
 		for kv in cur {
 			// Never inherit the handshake pid: the new editor is not relaunching.
@@ -162,7 +218,7 @@ launch_editor :: proc(mode: string, prof := "", opt := "") -> int {
 cmd_build :: proc(args: []string) -> int {
 	if has_flag(args, "--no-plugins") do return 0 if build_without_plugins() else 1
 	if !build_editor(has_flag(args, "--debug"), flag_value(args, "--prof"), flag_value(args, "--opt")) do return 1
-	return 0
+	return 0 if stage_sdl_runtime() else 1
 }
 
 cmd_prebuild :: proc(args: []string) -> int {
@@ -173,7 +229,12 @@ cmd_prebuild :: proc(args: []string) -> int {
 // "Plugin manifest"). The work lives beside prebuild, which reads the same
 // imports: this tool imports nothing from the moonhug collection.
 cmd_deps :: proc(args: []string) -> int {
-	bin, ok := tool_bin("gather_plugin_deps", "moonhug/prebuild/gather_plugin_deps", {"moonhug/prebuild/gen_facts"}, COLLECTION)
+	bin, ok := tool_bin(
+		"gather_plugin_deps",
+		"moonhug/prebuild/gather_plugin_deps",
+		{"moonhug/prebuild/gen_facts"},
+		COLLECTION,
+	)
 	if !ok do return 1
 	cmd := make([dynamic]string, context.temp_allocator)
 	append(&cmd, bin)
@@ -207,7 +268,12 @@ _report_skips :: proc() {
 	text := strings.trim_space(string(data))
 	if text == "" do return
 	lines := strings.split_lines(text, context.temp_allocator)
-	fmt.printfln("mh: %d test%s skipped, the summary above counts %s as passed:", len(lines), "" if len(lines) == 1 else "s", "it" if len(lines) == 1 else "them")
+	fmt.printfln(
+		"mh: %d test%s skipped, the summary above counts %s as passed:",
+		len(lines),
+		"" if len(lines) == 1 else "s",
+		"it" if len(lines) == 1 else "them",
+	)
 	for line in lines {
 		name, _, reason := strings.partition(line, "\t")
 		fmt.printfln("  %s: %s", name, reason)
@@ -225,7 +291,18 @@ cmd_test_asan :: proc(args: []string) -> int {
 	if !prebuild() do return 1
 	os.make_directory_all("builds")
 	cmd := make([dynamic]string, context.temp_allocator)
-	append(&cmd, "odin", "build", "moonhug/tests", "-build-mode:test", "-all-packages", "-define:ODIN_TEST_THREADS=1", "-debug", "-sanitize:address", fmt.tprintf("-out:%s", TESTS_ASAN_BIN))
+	append(
+		&cmd,
+		"odin",
+		"build",
+		"moonhug/tests",
+		"-build-mode:test",
+		"-all-packages",
+		"-define:ODIN_TEST_THREADS=1",
+		"-debug",
+		"-sanitize:address",
+		fmt.tprintf("-out:%s", TESTS_ASAN_BIN),
+	)
 	append_repo_flags(&cmd)
 	if name := flag_value(args, "--name"); name != "" {
 		append(&cmd, fmt.tprintf("-define:ODIN_TEST_NAMES=%s", name))
@@ -256,6 +333,7 @@ cmd_test_asan :: proc(args: []string) -> int {
 // it is left out), `--show` puts the editor's window on screen.
 cmd_scenarios :: proc(args: []string) -> int {
 	if !build_editor(true) do return 1
+	if !stage_sdl_runtime() do return 1
 	cmd := make([dynamic]string, context.temp_allocator)
 	append(&cmd, "odin", "test", "moonhug/scenarios", "-define:ODIN_TEST_THREADS=1")
 	append_repo_flags(&cmd)
@@ -271,7 +349,15 @@ cmd_scenarios :: proc(args: []string) -> int {
 // Build diagnostics go to stderr so stdout stays a clean JSON-RPC stream.
 cmd_mcp :: proc(args: []string) -> int {
 	os.make_directory_all("builds")
-	if code := run("odin", "build", "moonhug/mcp_shim", attributes_flag(), COLLECTION, fmt.tprintf("-out:%s", MCP_BIN), "-o:minimal"); code != 0 {
+	if code := run(
+		"odin",
+		"build",
+		"moonhug/mcp_shim",
+		attributes_flag(),
+		COLLECTION,
+		fmt.tprintf("-out:%s", MCP_BIN),
+		"-o:minimal",
+	); code != 0 {
 		return code
 	}
 	return run(MCP_BIN)

@@ -28,9 +28,9 @@ build_without_plugins :: proc() -> bool {
 // The stages of a no-plugins build, in order, and where it stopped.
 @(private = "file")
 No_Plugins_Stage :: enum {
-	Prebuild,   // the generators run on the bare shell
-	Build,      // the editor compiled with no plugin
-	Run,        // the editor launched for a few seconds and closed
+	Prebuild, // the generators run on the bare shell
+	Build, // the editor compiled with no plugin
+	Run, // the editor launched for a few seconds and closed
 	Regenerate, // the generators run again on the installed state
 }
 
@@ -44,8 +44,18 @@ No_Plugins_Result :: struct {
 // (mh check-noplugins prints a row per stage), otherwise mh prints its usual
 // progress lines.
 @(private = "file")
-_no_plugins :: proc(report: proc(stage: No_Plugins_Stage, ok: bool, detail: string)) -> (r: No_Plugins_Result) {
-	done := proc(r: ^No_Plugins_Result, report: proc(stage: No_Plugins_Stage, ok: bool, detail: string), stage: No_Plugins_Stage, ok: bool, detail := "") -> bool {
+_no_plugins :: proc(
+	report: proc(stage: No_Plugins_Stage, ok: bool, detail: string),
+) -> (
+	r: No_Plugins_Result,
+) {
+	done := proc(
+		r: ^No_Plugins_Result,
+		report: proc(stage: No_Plugins_Stage, ok: bool, detail: string),
+		stage: No_Plugins_Stage,
+		ok: bool,
+		detail := "",
+	) -> bool {
 		if !ok && r.failed == nil do r.failed = stage
 		if report != nil do report(stage, ok, detail)
 		return ok
@@ -63,7 +73,17 @@ _no_plugins :: proc(report: proc(stage: No_Plugins_Stage, ok: bool, detail: stri
 // The bare prebuild, the editor build and the run, stopping at the first
 // failure.
 @(private = "file")
-_build_bare :: proc(r: ^No_Plugins_Result, report: proc(stage: No_Plugins_Stage, ok: bool, detail: string), done: proc(r: ^No_Plugins_Result, report: proc(stage: No_Plugins_Stage, ok: bool, detail: string), stage: No_Plugins_Stage, ok: bool, detail := "") -> bool) -> bool {
+_build_bare :: proc(
+	r: ^No_Plugins_Result,
+	report: proc(stage: No_Plugins_Stage, ok: bool, detail: string),
+	done: proc(
+		r: ^No_Plugins_Result,
+		report: proc(stage: No_Plugins_Stage, ok: bool, detail: string),
+		stage: No_Plugins_Stage,
+		ok: bool,
+		detail := "",
+	) -> bool,
+) -> bool {
 	if report == nil do fmt.println("mh: building the bare shell, the packages folder ignored")
 	if !done(r, report, .Prebuild, prebuild(no_packages = true)) do return false
 	os.make_directory_all("builds")
@@ -71,6 +91,7 @@ _build_bare :: proc(r: ^No_Plugins_Result, report: proc(stage: No_Plugins_Stage,
 	append(&cmd, "odin", "build", "moonhug/editor", fmt.tprintf("-out:%s", NOPLUGINS_BIN))
 	append_repo_flags(&cmd)
 	built := step("editor build (no plugins)", ..cmd[:])
+	if built && !stage_sdl_runtime() do built = false
 	if !done(r, report, .Build, built, NOPLUGINS_BIN if built else "") do return false
 	if report == nil do fmt.printfln("mh: the shell builds with no plugins, %s", NOPLUGINS_BIN)
 	ran, detail := _smoke_run()
@@ -97,7 +118,9 @@ EDITOR_MCP_PORT :: 6600
 // before the time is up, with the exit code (a crash reports its signal).
 @(private = "file")
 _smoke_run :: proc() -> (ok: bool, detail: string) {
-	if sock, derr := net.dial_tcp(net.Endpoint{address = net.IP4_Address{127, 0, 0, 1}, port = EDITOR_MCP_PORT}); derr == nil {
+	if sock, derr := net.dial_tcp(
+		net.Endpoint{address = net.IP4_Address{127, 0, 0, 1}, port = EDITOR_MCP_PORT},
+	); derr == nil {
 		net.close(sock)
 		return true, "skipped, an editor is already running (its MCP port answers)"
 	}
@@ -116,11 +139,22 @@ _smoke_run :: proc() -> (ok: bool, detail: string) {
 	bin, _ := filepath.join({cwd, NOPLUGINS_BIN}, context.temp_allocator)
 	os.make_directory_all(fmt.tprintf("%s/assets", project))
 	os.make_directory_all(fmt.tprintf("%s/ProjectSettings", project))
-	p, err := os.process_start({command = {bin, fmt.tprintf("--project=%s", project)}, working_dir = project, stdout = out, stderr = errs})
+	p, err := os.process_start(
+		{
+			command = {bin, fmt.tprintf("--project=%s", project)},
+			working_dir = project,
+			stdout = out,
+			stderr = errs,
+		},
+	)
 	if err != nil do return false, fmt.tprintf("cannot start %s: %v", NOPLUGINS_BIN, err)
 	state, werr := os.process_wait(p, SMOKE_SECONDS * time.Second)
 	if werr == nil && state.exited {
-		return false, fmt.tprintf("exited on its own within %d s, code %d", SMOKE_SECONDS, state.exit_code)
+		return false, fmt.tprintf(
+			"exited on its own within %d s, code %d",
+			SMOKE_SECONDS,
+			state.exit_code,
+		)
 	}
 	if werr != nil && werr != .Timeout {
 		_ = os.process_kill(p)
@@ -152,36 +186,53 @@ cmd_check_noplugins :: proc(args: []string) -> int {
 	_last_mark = 0
 	_fail_segment = {}
 	start := time.now()
-	fmt.println("No-plugins build check: the editor shell must build and run with the packages folder ignored")
-	r := _no_plugins(proc(stage: No_Plugins_Stage, ok: bool, detail: string) {
-		// The log from the end of the stage before to here is this stage's.
-		size: i64
-		if fi, serr := os.stat(NOPLUGINS_LOG, context.temp_allocator); serr == nil do size = fi.size
-		if !ok && _fail_segment == {} do _fail_segment = {_last_mark, size}
-		_last_mark = size
-		mark := "ok" if ok else "FAILED"
-		dots := strings.repeat(".", max(2, 36 - len(_STAGE_NAMES[stage])), context.temp_allocator)
-		if detail != "" {
-			fmt.printfln("  %s %s %s  (%s)", _STAGE_NAMES[stage], dots, mark, detail)
-		} else {
-			fmt.printfln("  %s %s %s", _STAGE_NAMES[stage], dots, mark)
-		}
-	})
+	fmt.println(
+		"No-plugins build check: the editor shell must build and run with the packages folder ignored",
+	)
+	r := _no_plugins(
+		proc(stage: No_Plugins_Stage, ok: bool, detail: string) {
+			// The log from the end of the stage before to here is this stage's.
+			size: i64
+			if fi, serr := os.stat(NOPLUGINS_LOG, context.temp_allocator); serr == nil do size = fi.size
+			if !ok && _fail_segment == {} do _fail_segment = {_last_mark, size}
+			_last_mark = size
+			mark := "ok" if ok else "FAILED"
+			dots := strings.repeat(
+				".",
+				max(2, 36 - len(_STAGE_NAMES[stage])),
+				context.temp_allocator,
+			)
+			if detail != "" {
+				fmt.printfln("  %s %s %s  (%s)", _STAGE_NAMES[stage], dots, mark, detail)
+			} else {
+				fmt.printfln("  %s %s %s", _STAGE_NAMES[stage], dots, mark)
+			}
+		},
+	)
 	run_log = nil
 	os.close(log)
 	secs := time.duration_seconds(time.since(start))
 	if r.ok {
-		fmt.printfln("PASS: the editor builds and runs with no plugins (%.0f s, log %s)", secs, NOPLUGINS_LOG)
+		fmt.printfln(
+			"PASS: the editor builds and runs with no plugins (%.0f s, log %s)",
+			secs,
+			NOPLUGINS_LOG,
+		)
 		return 0
 	}
 	failed := r.failed.? or_else .Prebuild
-	fmt.printfln("FAIL: %s (%.0f s). Its output, from %s:", _STAGE_NAMES[failed], secs, NOPLUGINS_LOG)
+	fmt.printfln(
+		"FAIL: %s (%.0f s). Its output, from %s:",
+		_STAGE_NAMES[failed],
+		secs,
+		NOPLUGINS_LOG,
+	)
 	for line in _stage_output(NOPLUGINS_LOG, _fail_segment, 20) do fmt.printfln("    %s", line)
 	return 1
 }
 
 @(private = "file")
-_STAGE_NAMES := [No_Plugins_Stage]string{
+_STAGE_NAMES := [No_Plugins_Stage]string {
 	.Prebuild   = "prebuild with the packages folder ignored",
 	.Build      = "build the editor",
 	.Run        = "run the editor",
@@ -189,8 +240,10 @@ _STAGE_NAMES := [No_Plugins_Stage]string{
 }
 
 // Where each stage's output starts in the log, and the failed stage's span.
-@(private = "file") _last_mark: i64
-@(private = "file") _fail_segment: [2]i64
+@(private = "file")
+_last_mark: i64
+@(private = "file")
+_fail_segment: [2]i64
 
 // The first `n` lines of the log between the two offsets, without the
 // generators' timing and warning lines.
