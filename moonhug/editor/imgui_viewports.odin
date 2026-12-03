@@ -19,10 +19,11 @@ package editor
 // The replacement waits for the image, as gfx does for the main window.
 
 import "base:runtime"
-import sdl "vendor:sdl3"
+import "core:fmt"
 import im "moonhug:external/odin-imgui"
 import im_sdlgpu "moonhug:external/odin-imgui/imgui_impl_sdlgpu3"
 import gfx "moonhug:libs/gfx"
+import sdl "vendor:sdl3"
 
 when ODIN_OS == .Windows {
 	foreign import _imgui_viewports_lib {"../external/odin-imgui/" + im.IMGUI_LIB_NAME}
@@ -42,13 +43,46 @@ foreign _imgui_viewports_lib {
 // is initialized, which installs its own.
 imgui_viewports_init :: proc() {
 	if .ViewportsEnable not_in im.GetIO().ConfigFlags do return
-	im.GetPlatformIO().Renderer_RenderWindow = _render_floating_window
+
+	pio := im.GetPlatformIO()
+	pio.Renderer_CreateWindow = _claim_floating_window
+	pio.Renderer_RenderWindow = _render_floating_window
 }
+
+@(private = "file")
+_claim_floating_window :: proc "c" (vp: ^im.Viewport) {
+	context = runtime.default_context()
+	vp.RendererUserData = nil
+
+	id := sdl.WindowID(uintptr(vp.PlatformHandle))
+	window := sdl.GetWindowFromID(id)
+
+	if window == nil {
+		fmt.eprintfln("[ImGui] SDL viewport window %d not found", id)
+		return
+	}
+
+	if !sdl.ClaimWindowForGPUDevice(gfx.device(), window) {
+		fmt.eprintfln("[ImGui] GPU claim failed for window %d: %s", id, sdl.GetError())
+		return
+	}
+
+	if !sdl.SetGPUSwapchainParameters(gfx.device(), window, .SDR, .VSYNC) {
+		fmt.eprintfln("[ImGui] Swapchain setup failed for window %d: %s", id, sdl.GetError())
+		sdl.ReleaseWindowFromGPUDevice(gfx.device(), window)
+		return
+	}
+
+	vp.RendererUserData = vp.PlatformHandle
+}
+
 
 // Draws one floating window's frame into its swapchain image, waiting for the
 // image, and submits it.
 @(private = "file")
 _render_floating_window :: proc "c" (vp: ^im.Viewport, render_arg: rawptr) {
+	if vp.RendererUserData == nil do return
+
 	context = runtime.default_context()
 	window := sdl.GetWindowFromID(sdl.WindowID(uintptr(vp.PlatformHandle)))
 	cmd := sdl.AcquireGPUCommandBuffer(gfx.device())
@@ -56,7 +90,12 @@ _render_floating_window :: proc "c" (vp: ^im.Viewport, render_arg: rawptr) {
 	image: ^sdl.GPUTexture
 	if sdl.WaitAndAcquireGPUSwapchainTexture(cmd, window, &image, nil, nil) && image != nil {
 		im_sdlgpu.PrepareDrawData(vp.DrawData_, cmd)
-		target := sdl.GPUColorTargetInfo{texture = image, clear_color = {0, 0, 0, 1}, load_op = .CLEAR, store_op = .STORE}
+		target := sdl.GPUColorTargetInfo {
+			texture     = image,
+			clear_color = {0, 0, 0, 1},
+			load_op     = .CLEAR,
+			store_op    = .STORE,
+		}
 		pass := sdl.BeginGPURenderPass(cmd, &target, 1, nil)
 		imgui_render_draw_data(vp.DrawData_, cmd, pass)
 		sdl.EndGPURenderPass(pass)
@@ -82,7 +121,11 @@ imgui_platform_windows :: proc() {
 // Metal's validation stops the process on a draw with no indices. The SDL
 // GPU backend draws every command, so on Metal one such command would end
 // the editor.
-imgui_render_draw_data :: proc(dd: ^im.DrawData, cmd: ^sdl.GPUCommandBuffer, pass: ^sdl.GPURenderPass) {
+imgui_render_draw_data :: proc(
+	dd: ^im.DrawData,
+	cmd: ^sdl.GPUCommandBuffer,
+	pass: ^sdl.GPURenderPass,
+) {
 	if dd == nil do return
 	for list in ([^]^im.DrawList)(dd.CmdLists.Data)[:dd.CmdLists.Size] {
 		if list == nil do continue
@@ -97,4 +140,3 @@ imgui_render_draw_data :: proc(dd: ^im.DrawData, cmd: ^sdl.GPUCommandBuffer, pas
 	}
 	im_sdlgpu.RenderDrawData(dd, cmd, pass)
 }
-
