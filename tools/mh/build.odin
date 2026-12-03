@@ -19,42 +19,78 @@ SDL3_RUNTIME_BIN :: "builds/SDL3.dll"
 
 // Stages the SDL3 runtime beside MoonHug's Windows executables.
 // On other platforms, runtime deployment is handled by the system.
-stage_sdl_runtime :: proc() -> bool {
-	when ODIN_OS == .Windows {
-		src := odin_vendor("sdl3", "SDL3.dll")
-		dst := SDL3_RUNTIME_BIN
 
-		if !os.exists(src) {
-			fmt.eprintfln("mh: SDL3 runtime not found: %s", src)
-			return false
+@(private = "file")
+stage_runtime_dll :: proc(src: string) -> bool {
+	if !os.is_file(src) {
+		fmt.eprintfln("mh: runtime DLL not found: %s", src)
+		return false
+	}
+
+	dst := fmt.tprintf("builds/%s", os.base(src))
+
+	src_data, src_err := os.read_entire_file(src, context.temp_allocator)
+	if src_err != nil {
+		fmt.eprintfln("mh: cannot read runtime DLL %s: %v", src, src_err)
+		return false
+	}
+
+	// Avoid overwriting a DLL that may currently be loaded.
+	if dst_data, dst_err := os.read_entire_file(dst, context.temp_allocator); dst_err == nil {
+		if string(dst_data) == string(src_data) {
+			return true
 		}
+	}
 
+	if err := os.copy_file(dst, src); err != nil {
+		fmt.eprintfln("mh: cannot stage %s: %v", dst, err)
+		fmt.eprintln("mh: close running MoonHug/game processes and retry")
+		return false
+	}
+
+	fmt.printfln("mh: staged runtime DLL -> %s", dst)
+	return true
+}
+
+stage_sdl_runtime :: proc(include_mixer := true) -> bool {
+	when ODIN_OS == .Windows {
 		os.make_directory_all("builds")
 
-		src_data, src_err := os.read_entire_file(src, context.temp_allocator)
-		if src_err != nil {
-			fmt.eprintfln("mh: cannot read SDL3 runtime: %v", src_err)
+		if !stage_runtime_dll(odin_vendor("sdl3", "SDL3.dll")) {
 			return false
 		}
 
-		// Avoid overwriting a DLL that may currently be loaded by Windows.
-		if dst_data, dst_err := os.read_entire_file(dst, context.temp_allocator); dst_err == nil {
-			if string(dst_data) == string(src_data) {
-				return true
+		if include_mixer {
+			mixer_dir := odin_vendor("sdl3", "mixer")
+			files, err := os.read_all_directory_by_path(mixer_dir, context.temp_allocator)
+			if err != nil {
+				fmt.eprintfln("mh: cannot read SDL3_mixer directory: %v", err)
+				return false
+			}
+			defer os.file_info_slice_delete(files, context.temp_allocator)
+
+			count := 0
+			for file in files {
+				if file.type != .Regular || os.ext(file.name) != ".dll" {
+					continue
+				}
+
+				if !stage_runtime_dll(file.fullpath) {
+					return false
+				}
+				count += 1
+			}
+
+			if count == 0 {
+				fmt.eprintln("mh: no SDL3_mixer runtime DLLs found")
+				return false
 			}
 		}
-
-		if err := os.copy_file(dst, src); err != nil {
-			fmt.eprintfln("mh: cannot stage SDL3 runtime to %s: %v", dst, err)
-			fmt.eprintln("mh: close running MoonHug/game processes using SDL3.dll and retry")
-			return false
-		}
-
-		fmt.printfln("mh: staged SDL3 runtime -> %s", dst)
 	}
 
 	return true
 }
+
 
 // Code generation, always before a build. Two steps: prune imports of removed
 // package generators first — a stale one fails the prebuild compile before
