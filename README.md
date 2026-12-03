@@ -9,8 +9,10 @@ An extensible editor for Odin projects, inspired by Unity Editor.
 > Frequent API changes, bugs, non-implemented features.
 Good moment to add contribution and influence how Editor shapes up.
 
+### Platform status
+
 - **macOS** — currently supported.
-- **Windows** — experimental. The editor builds and launches, SDL3 runtime DLLs are staged automatically, and Physics3D convex decomposition through CoACD has been tested. Further platform testing and OS-specific fixes remain.
+- **Windows** — experimental. The editor builds and launches using `mh`. SDL3 runtime deployment, Physics3D convex decomposition through CoACD, and GLSL shader compilation/import have been tested. Further platform-specific testing and fixes remain.
 - **Linux** — not yet supported.
 
 The project needs at least one active user per platform who is ready to contribute platform-specific fixes, so that others get the best user experience on each platform.
@@ -23,6 +25,49 @@ Seeking contributions:
 ## Installation
 
 To build and run the editor, see [Install, Build and Run](docs/general/InstallBuildAndRun.md).
+
+## Building on Windows
+
+Windows builds use the Odin-based `mh` tool directly. The Makefile is only a convenience wrapper around these commands and is not required.
+
+Run commands from the repository root in PowerShell.
+
+### First-time setup
+
+```powershell
+odin run tools/mh -- setup
+```
+
+This builds the required vendored libraries, builds and stages CoACD, and repairs the tracked package links.
+
+On Windows, creating package symlinks requires Developer Mode or an elevated shell. If setup reports that it cannot create symlinks, enable Developer Mode and run setup again.
+
+### Build and run
+
+```powershell
+odin run tools/mh -- run
+```
+
+This runs prebuild, shader compilation, builds the editor, stages its SDL runtime dependencies, and launches it.
+
+Other useful commands:
+
+```powershell
+odin run tools/mh -- build
+odin run tools/mh -- debug
+odin run tools/mh -- play
+odin run tools/mh -- test
+odin run tools/mh -- scenarios
+odin run tools/mh -- help
+```
+
+For an optimized build:
+
+```powershell
+odin run tools/mh -- run --opt=speed
+```
+
+Use `odin run tools/mh -- help` for the complete command list and available options.
 
 ## Goals
 
@@ -79,10 +124,10 @@ Contributions are accepted under the same license.
 ## Dependencies
 
 - **odin-imgui** — Editor interface rendering.
-- **SDL3 + SDL_GPU** — window, input, and GPU rendering. On macOS: `brew install sdl3`. On Windows, the required SDL3 runtime DLLs, including SDL3_mixer and its dependencies, are staged automatically beside the binaries by `mh` (see [SDL3 Renderer](plugins/engine/docs/SDL3Renderer.md)).
+- **SDL3 + SDL_GPU** — window, input, and GPU rendering. On macOS: `brew install sdl3`. On Windows, `mh` automatically stages SDL3, SDL3_mixer, and their runtime DLL dependencies beside the binaries.
 - **Odin-vendored C libraries** — stb, cgltf, box2d, and box3d; built by `mh setup`.
-- **CoACD** — convex decomposition for the Physics3D plugin. Built and staged by `mh setup`. On Windows, this requires CMake and the MSVC C++ build tools. The first build downloads third-party dependencies into `builds/coacd` (approximately 1 GB).
-- **Optional shader authoring tools** — `glslc` (shaderc) and `spirv-cross` are needed when changing or compiling shaders. They are not required just to use the committed compiled shaders.
+- **CoACD** — convex decomposition for the Physics3D plugin. Built and staged by `mh setup`. On Windows, this requires CMake and the MSVC C++ build tools. Its first build downloads third-party dependencies into `builds/coacd`.
+- **GLSL shader toolchain** — `glslc` and `spirv-cross` are required to import or reimport GLSL assets and to author or recompile shaders. On macOS: `brew install shaderc spirv-cross`. On Windows, install the [LunarG Vulkan SDK](https://vulkan.lunarg.com/sdk/home#windows), which provides both tools and adds its `Bin` directory to `PATH`. A fresh workspace needs these tools to generate its initial shader artifacts; existing cached artifacts can be reused until their source changes.
 
 Full list and what needs them: [Install, Build and Run](docs/general/InstallBuildAndRun.md#dependencies).
 
