@@ -37,6 +37,67 @@ _cmd :: proc(parts: ..string) -> []string {
 	return slice.clone(parts, context.temp_allocator)
 }
 
+// separate builder for windows as coacd needs proper builds based on their instructions on windows
+build_coacd_windows :: proc(artifact: string) -> bool {
+	fmt.println("  coacd: configuring CMake")
+
+	if code := run(
+		"cmake",
+		"-S",
+		"plugins/physics3d/external/CoACD",
+		"-B",
+		"builds/coacd",
+		"-DCMAKE_POLICY_VERSION_MINIMUM:STRING=3.5",
+		"-DCMAKE_BUILD_TYPE=Release",
+		"-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded",
+		"-DOPENVDB_CORE_SHARED=OFF",
+		"-DTBB_TEST=OFF",
+		"-DCMAKE_CXX_FLAGS=/MT /EHsc",
+	); code != 0 {
+		fmt.eprintfln("  coacd FAILED during CMake configure (exit %d)", code)
+		return false
+	}
+
+	fmt.println("  coacd: building")
+
+	if code := run(
+		"cmake",
+		"--build",
+		"builds/coacd",
+		"--target",
+		"main",
+		"--config",
+		"Release",
+		"--parallel",
+		"8",
+	); code != 0 {
+		fmt.eprintfln("  coacd FAILED during compilation (exit %d)", code)
+		return false
+	}
+
+	source := "builds/coacd/Release/main.exe"
+	if !os.is_file(source) {
+		source = "builds/coacd/main.exe"
+	}
+
+	if !os.is_file(source) {
+		fmt.eprintln("  coacd FAILED — CMake succeeded but main.exe was not found")
+		return false
+	}
+
+	arch := "arm64" when ODIN_ARCH == .arm64 else "x86_64"
+	artifact_dir := fmt.tprintf("plugins/physics3d/external/bin/%s-%s", ODIN_OS_STRING, arch)
+	os.make_directory_all(artifact_dir)
+
+	if err := os.copy_file(artifact, source); err != nil {
+		fmt.eprintfln("  coacd FAILED — cannot stage executable: %v", err)
+		return false
+	}
+
+	fmt.printfln("  coacd: staged -> %s", artifact)
+	return true
+}
+
 vendor_libs :: proc() -> []Vendor_Lib {
 	lib_dir := "darwin" when ODIN_OS == .Darwin else "linux"
 	stb_artifact :=
@@ -83,9 +144,10 @@ vendor_libs :: proc() -> []Vendor_Lib {
 		Vendor_Lib {
 			name = "coacd",
 			artifact = fmt.tprintf(
-				"plugins/physics3d/external/bin/%s-%s/coacd",
-				lib_dir,
+				"plugins/physics3d/external/bin/%s-%s/coacd%s",
+				ODIN_OS_STRING,
 				"arm64" when ODIN_ARCH == .arm64 else "x86_64",
+				EXE,
 			),
 			in_repo = true,
 			dir = "plugins/physics3d/external",
@@ -121,6 +183,16 @@ cmd_setup :: proc(args: []string) -> int {
 			continue
 		}
 		fmt.printfln("  %-7s building (%s)", lib.name, lib.note)
+		when ODIN_OS == .Windows {
+			if lib.name == "coacd" {
+				if build_coacd_windows(artifact) {
+					built += 1
+				} else {
+					failed += 1
+				}
+				continue
+			}
+		}
 		cmd := lib.unix_cmd
 		when ODIN_OS == .Windows do cmd = lib.win_cmd
 		if len(cmd) == 0 {

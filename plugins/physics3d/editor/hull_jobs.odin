@@ -38,7 +38,7 @@ import assets "moonhug:libs/assets"
 import "moonhug:libs/log"
 import physics3d "moonhug:packages/physics3d"
 
-COACD_EXE :: #directory + "/../external/bin/" + ODIN_OS_STRING + "-" + ("arm64" when ODIN_ARCH == .arm64 else "x86_64") + "/coacd"
+COACD_EXE :: #directory + "/../external/bin/" + ODIN_OS_STRING + "-" + ("arm64" when ODIN_ARCH == .arm64 else "x86_64") + "/coacd" + (".exe" when ODIN_OS == .Windows else "")
 
 // The tool a decomposition runs: CoACD, or in tests of the job handling a
 // stand-in that writes fixed hulls at once (tests/fake_coacd.sh), so the
