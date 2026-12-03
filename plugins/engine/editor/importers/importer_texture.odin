@@ -20,7 +20,8 @@ _import_texture :: proc(source_path: string, artifact_path: string, settings: ra
 		return false
 	}
 
-	ts := settings != nil ? (cast(^engine.TextureSettings)settings)^ : engine.default_texture_settings()
+	ts :=
+		settings != nil ? (cast(^engine.TextureSettings)settings)^ : engine.default_texture_settings()
 	scaled_bytes: [dynamic]u8
 	defer delete(scaled_bytes)
 	scaled, scale_ok := _texture_scale_down(data, ts.max_size, ts.srgb, &scaled_bytes)
@@ -46,7 +47,15 @@ _import_texture :: proc(source_path: string, artifact_path: string, settings: ra
 // or as a Radiance file for an HDR image. `scaled` is false when the image
 // fits and the source bytes are the artifact as they are. An sRGB image is
 // filtered in linear light, so its scaled colours keep their brightness.
-_texture_scale_down :: proc(data: []u8, max_size: u16, srgb: bool, out: ^[dynamic]u8) -> (scaled: bool, ok: bool) {
+_texture_scale_down :: proc(
+	data: []u8,
+	max_size: u16,
+	srgb: bool,
+	out: ^[dynamic]u8,
+) -> (
+	scaled: bool,
+	ok: bool,
+) {
 	if max_size == 0 do return false, true
 	w, h, comp: i32
 	if stbi.info_from_memory(raw_data(data), i32(len(data)), &w, &h, &comp) == 0 do return false, false
@@ -73,12 +82,32 @@ _texture_scale_down :: proc(data: []u8, max_size: u16, srgb: bool, out: ^[dynami
 	// sRGB colour is resized with its alpha as a weight, data as four plain channels.
 	resized: [^]u8
 	if srgb {
-		resized = stbi.resize_uint8_srgb(src, i64(w), i64(h), 0, raw_data(dst), i64(size.x), i64(size.y), 0, .RGBA)
+		resized = stbi.resize_uint8_srgb(
+			src,
+			i64(w),
+			i64(h),
+			0,
+			raw_data(dst),
+			i64(size.x),
+			i64(size.y),
+			0,
+			.RGBA,
+		)
 	} else {
-		resized = stbi.resize_uint8_linear(src, i64(w), i64(h), 0, raw_data(dst), i64(size.x), i64(size.y), 0, .CHANNEL_4)
+		resized = stbi.resize_uint8_linear(
+			src,
+			i64(w),
+			i64(h),
+			0,
+			raw_data(dst),
+			i64(size.x),
+			i64(size.y),
+			0,
+			.CHANNEL_4,
+		)
 	}
 	if resized == nil do return false, false
-	if stbi.write_png_to_func(_append_bytes, out, size.x, size.y, 4, raw_data(dst), size.x * 4) == 0 do return false, false
+	if stbi.write_png_to_func(_append_bytes, out, size.x, size.y, 4, raw_data(dst), c.ptrdiff_t(size.x * 4)) == 0 do return false, false
 	return true, true
 }
 
