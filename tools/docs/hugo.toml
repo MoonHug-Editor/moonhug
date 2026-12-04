@@ -24,11 +24,11 @@ tag = 'tags'
 # left out, they have layouts of their own.
 [[cascade]]
 type = 'docs'
-[cascade._target]
+[cascade.target]
 kind = 'page'
 [[cascade]]
 type = 'docs'
-[cascade._target]
+[cascade.target]
 kind = 'section'
 
 [markup.goldmark.renderer]

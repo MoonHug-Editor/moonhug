@@ -41,8 +41,12 @@
   {{- $pagePath = replaceRE `^/+` "" $pagePath -}}
   {{- $pagePath = replaceRE `^(\.\./)+` "" $pagePath -}}
   {{- /* A page says where it sits (its `path:` front matter), and `mh docs`
-       writes the repo path -> site path table to data/pages.json. */ -}}
-  {{- with index site.Data.pages (printf "%s.md" $pagePath) -}}
+       writes the repo path -> site path table to data/pages.json. Read
+       through the theme's helper: Hugo 0.156 replaced site.Data with
+       hugo.Data and later removed it, and the helper picks the one the
+       running Hugo has. */ -}}
+  {{- $siteData := partial "utils/hugo-compat/site-data.html" . -}}
+  {{- with index $siteData.pages (printf "%s.md" $pagePath) -}}
     {{- $pagePath = . -}}
   {{- else -}}
     {{- $pagePath = replaceRE `^docs/` "" $pagePath -}}

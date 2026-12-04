@@ -208,6 +208,7 @@ _documented_packages :: proc() -> []Pkg_Page {
 
 @(private = "file")
 _collect_package_dirs :: proc(dir: string, out: ^[dynamic]string) {
+	if _integration_missing_plugin(dir) do return
 	handle, oerr := os.open(dir)
 	if oerr != nil do return
 	defer os.close(handle)
@@ -229,6 +230,58 @@ _collect_package_dirs :: proc(dir: string, out: ^[dynamic]string) {
 		if os.is_dir(sub) do _collect_package_dirs(sub, out)
 	}
 	if has_odin do append(out, strings.clone(dir, context.temp_allocator))
+}
+
+// Whether `dir` is an integration subpackage (a plugin subfolder importing
+// another plugin) whose plugin is not installed. It is documented only while
+// that plugin is, the rule the prebuild's _discover follows for builds:
+// odin doc cannot type-check it without the plugin. Its subfolders go with
+// it. A plugin's root, its own editor/ and the folders below editor/ are part
+// of the plugin and always documented.
+@(private = "file")
+_integration_missing_plugin :: proc(dir: string) -> bool {
+	rest := strings.trim_prefix(dir, PACKAGES_DIR + "/")
+	if rest == dir do return false
+	parts := strings.split(rest, "/", context.temp_allocator)
+	if len(parts) < 2 || parts[1] == "editor" do return false
+	handle, oerr := os.open(dir)
+	if oerr != nil do return false
+	defer os.close(handle)
+	entries, rerr := os.read_dir(handle, -1, context.temp_allocator)
+	if rerr != nil do return false
+	PREFIX :: "\"moonhug:packages/"
+	for e in entries {
+		if !strings.has_suffix(e.name, ".odin") do continue
+		data, ferr := os.read_entire_file(fmt.tprintf("%s/%s", dir, e.name), context.temp_allocator)
+		if ferr != nil do continue
+		text := string(data)
+		in_block := false
+		for line in strings.split_lines_iterator(&text) {
+			l := strings.trim_space(line)
+			if in_block {
+				if strings.has_prefix(l, ")") {
+					in_block = false
+					continue
+				}
+			} else if strings.has_prefix(l, "import") {
+				if strings.has_suffix(l, "(") {
+					in_block = true
+					continue
+				}
+			} else {
+				continue
+			}
+			at := strings.index(l, PREFIX)
+			if at < 0 do continue
+			name := l[at + len(PREFIX):]
+			if end := strings.index_any(name, "/\""); end >= 0 do name = name[:end]
+			if !os.is_dir(fmt.tprintf("%s/%s", PACKAGES_DIR, name)) {
+				fmt.printfln("mh: %s is not documented, it needs the %s plugin, which is not installed", dir, name)
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // The layer, its order and the page name of a package, from its repo path:
@@ -265,12 +318,18 @@ _layer_noun :: proc(layer: string, order: int) -> string {
 	return fmt.tprintf("the %s plugin", layer)
 }
 
-// The absolute directory with every symlink resolved, the form odin doc
-// reports a package's path in.
+// The directory in the form odin doc reports a package's path in: absolute
+// with every symlink resolved on macOS and Linux, absolute as imported (links
+// left as they are) with forward slashes on Windows
+// (C:/.../moonhug/packages/app).
 @(private = "file")
 _real_dir :: proc(dir: string) -> (string, bool) {
 	abs, err := os.get_absolute_path(dir, context.temp_allocator)
 	if err != nil do return "", false
+	when ODIN_OS == .Windows {
+		slashed, _ := strings.replace_all(abs, "\\", "/", context.temp_allocator)
+		return slashed, true
+	}
 	// Resolve one component at a time: plugin links point into plugins/, and a
 	// sample's link points through its plugin's link.
 	parts := strings.split(abs, "/", context.temp_allocator)
