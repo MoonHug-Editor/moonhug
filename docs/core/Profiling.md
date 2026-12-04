@@ -27,6 +27,7 @@ make build PROF=zones
 - A time from `all` is a hint, not a result. Confirm it with a zone in the `zones` mode before acting on it.
 - A profiling build records nothing until a viewer connects.
 - The client listens on this machine only, on port 8086.
+- The client stops at the end of an editor session and the next session starts its own on the same port. A viewer connects again after a reload.
 - The Relaunch button of the editor builds in the `none` mode.
 
 ## Setup

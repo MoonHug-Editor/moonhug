@@ -11,9 +11,7 @@
 # gathers one plugin's dependencies. make build DEBUG=1 builds with -debug,
 # make setup FORCE=1 rebuilds vendored libraries that are already built.
 # make build PROF=zones (or all) builds with the Tracy profiler, also for run
-# and debug (docs/core/Profiling.md). make run RELOAD=1 (also debug and build)
-# runs the editor as a library under a loader, where Relaunch reloads it inside
-# the running process (docs/general/InstallBuildAndRun.md, "Reload").
+# and debug (docs/core/Profiling.md).
 
 # mh itself is compiled once into builds/tools/ and rebuilt when its sources
 # change (Odin has no build cache, `odin run` recompiled it on every make), or
@@ -56,9 +54,9 @@ $(MH_BIN): $(wildcard tools/mh/*.odin) $(ODIN_STAMP)
 
 help:      $(MH_BIN) ; @$(MH) help
 setup:     $(MH_BIN) ; @$(MH) setup $(if $(FORCE),--force,)
-run:       $(MH_BIN) ; @$(MH) run $(if $(PROF),--prof=$(PROF),) $(if $(OPT),--opt=$(OPT),) $(if $(RELOAD),--reload,)
-debug:     $(MH_BIN) ; @$(MH) debug $(if $(PROF),--prof=$(PROF),) $(if $(OPT),--opt=$(OPT),) $(if $(RELOAD),--reload,)
-build:     $(MH_BIN) ; @$(MH) build $(if $(DEBUG),--debug,) $(if $(NOPLUGINS),--no-plugins,) $(if $(PROF),--prof=$(PROF),) $(if $(OPT),--opt=$(OPT),) $(if $(RELOAD),--reload,)
+run:       $(MH_BIN) ; @$(MH) run $(if $(PROF),--prof=$(PROF),) $(if $(OPT),--opt=$(OPT),)
+debug:     $(MH_BIN) ; @$(MH) debug $(if $(PROF),--prof=$(PROF),) $(if $(OPT),--opt=$(OPT),)
+build:     $(MH_BIN) ; @$(MH) build $(if $(DEBUG),--debug,) $(if $(NOPLUGINS),--no-plugins,) $(if $(PROF),--prof=$(PROF),) $(if $(OPT),--opt=$(OPT),)
 check-noplugins: $(MH_BIN) ; @$(MH) check-noplugins
 play:      $(MH_BIN) ; @$(MH) play $(PKG) $(FLAGS) $(if $(OPT),--opt=$(OPT),)
 prebuild:  $(MH_BIN) ; @$(MH) prebuild

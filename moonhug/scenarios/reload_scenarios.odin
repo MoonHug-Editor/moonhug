@@ -1,10 +1,10 @@
 package scenarios
 
-// The reloadable editor (moonhug/host, editor/reload.odin): File/Reload ends
-// the session and the loader starts the next one in the same process. What a
-// quit saves comes back, a reload with unsaved edits asks first, a reload
-// asked for in Play waits for Play to stop, the window and the GPU device pass
-// to the next session, and no session leaves an allocation behind.
+// Reload (moonhug/host, editor/reload.odin): File/Reload ends the session and
+// the loader starts the next one in the same process. What a quit saves comes
+// back, a reload with unsaved edits asks first, a reload asked for in Play
+// waits for Play to stop, the window and the GPU device pass to the next
+// session, and no session leaves an allocation behind.
 
 import "core:encoding/json"
 import "core:fmt"
@@ -45,7 +45,7 @@ reload_starts_the_next_session_in_the_same_process :: proc(t: ^testing.T) {
 	project_write(r, "assets/Reload.scene", fmt.tprintf(`{{"root": 1, "next_local_id": 3, "transforms": [%s, %s], "nested_scenes": [], "breadcrumbs": [], "components": []}}`,
 		_object(1, "Root", _ZERO, _ref(2)), _object(2, "Kid", _ref(1), "")))
 	project_write(r, "assets/Reload.scene.meta", `{"guid": "` + _GUID + `"}`)
-	if !editor_start_reloadable(r) do return
+	editor_start(r)
 	call(r, "open_scene", `{"path":"assets/Reload.scene"}`)
 	frames(r, 5)
 	call(r, "select", `{"name":"Kid"}`)

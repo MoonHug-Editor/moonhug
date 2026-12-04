@@ -2,7 +2,7 @@ package editor
 
 // Reload: the editor starts again inside the same process, with new code.
 //
-// Under the loader (moonhug/host) the editor is a library and one run of
+// The editor is a library, the loader (moonhug/host) runs it, and one run of
 // editor_main is a session. A session that ends for a reload goes through the
 // normal quit: unsaved files are asked about and the settings are saved. The
 // loader then loads the library from disk again and starts the next session.
@@ -10,8 +10,12 @@ package editor
 // the editor's state comes back from what the quit saved. The window and the
 // GPU device are the exception: the next session takes them over (gfx.Kept).
 //
-// Relaunch ends in a reload here (relaunch.odin): mh builds the library, and
-// the editor reloads where the program build quits for mh to start it again.
+// The process outlives a session, so a session leaves nothing behind in it.
+// What a quit would have taken with it is released at shutdown: threads are
+// joined, sockets closed, and what was made in a library the whole process
+// shares (SDL, the mixer, a physics world) is destroyed.
+//
+// Relaunch builds the library and ends in a reload (relaunch.odin).
 // File/Reload reloads the library on disk with no build.
 
 import "core:sync"
@@ -19,9 +23,6 @@ import im "moonhug:external/odin-imgui"
 import "moonhug:libs/log"
 import "moonhug:editor/simulate"
 import "menu"
-
-// Whether this build is the library the loader runs.
-RELOADABLE :: ODIN_BUILD_MODE == .Dynamic
 
 // What a session returns to the loader for a reload. moonhug/host names the
 // same value: the two programs share no package.
@@ -34,14 +35,9 @@ _reload: struct {
 	quitting: bool,   // the quit under way ends in a reload
 }
 
-reload_available :: proc() -> bool {
-	return RELOADABLE
-}
-
 // Asks for a reload. It starts at the first safe moment (reload_tick), and
 // the quit prompt may still cancel it.
 reload_request :: proc() {
-	if !RELOADABLE do return
 	_reload.wanted = true
 }
 
@@ -85,5 +81,5 @@ reload_quit_cancelled :: proc() {
 	_reload = {}
 }
 
-@(menu_item={path="File/Reload", order=10, shortcut="", enabled=reload_available, help="Starts the editor again in the same process from the library on disk, asking about unsaved edits first. In Play it waits for Play to stop. Needs an editor started with RELOAD=1"})
+@(menu_item={path="File/Reload", order=10, shortcut="", help="Starts the editor again in the same process from the library on disk, asking about unsaved edits first. In Play it waits for Play to stop"})
 file_reload_menu :: proc() { reload_request() }

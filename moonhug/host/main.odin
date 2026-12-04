@@ -1,19 +1,21 @@
 package host
 
-// The loader of the reloadable editor (docs/general/InstallBuildAndRun.md,
-// "Reload"). The editor is a library here, and this program runs it session
+// The program that runs the editor (docs/general/InstallBuildAndRun.md,
+// "Reload"). The editor itself is a library, and this loader runs it session
 // after session inside one process:
 //
-//     MoonHug <editor library> [editor arguments]
+//     MoonHug [editor arguments]
 //
-// For each session it copies the library to a new name, loads the copy and
-// calls its entry. A session that returns SESSION_RELOAD is followed by the
-// next one, from the library that is on disk by then. Any other value is the
-// program's exit code.
+// The library sits beside the loader and carries its name: builds/MoonHug
+// runs builds/libMoonHug.dylib. For each session the loader copies the
+// library to a new name, loads the copy and calls its entry. A session that
+// returns SESSION_RELOAD is followed by the next one, from the library that is
+// on disk by then. Any other value is the program's exit code.
 //
 // Each session runs in its own copy of the library, so its globals start from
 // zero. The window and the GPU device are the exception: a session that ends
-// for a reload hands them over, and the next one draws to the same window. A copy is never unloaded: text it gave away may still be read, and the
+// for a reload hands them over, and the next one draws to the same window.
+// A copy is never unloaded: text it gave away may still be read, and the
 // system keeps most libraries loaded anyway. Nothing calls into it again.
 
 import "core:c"
@@ -21,6 +23,7 @@ import "core:dynlib"
 import "core:fmt"
 import "core:os"
 import "core:path/filepath"
+import "core:strconv"
 import "core:strings"
 
 // The library's entry, one call per session (moonhug/editor/main.odin).
@@ -39,37 +42,43 @@ Kept :: struct {
 // same value: the two programs share no package.
 SESSION_RELOAD :: 1
 
-main :: proc() {
-	if len(os.args) < 2 {
-		fmt.eprintln("usage: MoonHug <editor library> [editor arguments]")
-		os.exit(2)
-	}
-	library, lerr := os.get_absolute_path(os.args[1], context.allocator)
-	if lerr != nil {
-		fmt.eprintfln("[host] no editor library at %s: %v", os.args[1], lerr)
-		os.exit(1)
-	}
-	// The copies live beside the library, under reload/. Made before its
-	// absolute path is asked for, which needs the folder to exist.
-	relative, _ := filepath.join({filepath.dir(library), "reload"})
-	if merr := os.make_directory_all(relative); merr != nil && merr != .Exist {
-		fmt.eprintfln("[host] cannot make %s: %v", relative, merr)
-		os.exit(1)
-	}
-	copies, _ := os.get_absolute_path(relative, context.allocator)
+LIBRARY_EXT :: ".dylib" when ODIN_OS == .Darwin else ".so"
 
-	// The session's arguments: this program's, without the library.
+// The folder beside the library that holds the copies, and what a copy's name
+// starts with. The loader's pid follows, so a later run can tell whose it is.
+COPIES_DIR :: "reload"
+COPY_PREFIX :: "session_"
+
+main :: proc() {
+	self, serr := os.get_executable_path(context.allocator)
+	if serr != nil {
+		fmt.eprintfln("[loader] cannot find its own path: %v", serr)
+		os.exit(1)
+	}
+	dir := filepath.dir(self)
+	name := filepath.stem(filepath.base(self))
+	library := fmt.aprintf("%s/lib%s%s", dir, name, LIBRARY_EXT)
+	if !os.is_file(library) {
+		fmt.eprintfln("[loader] no editor library at %s", library)
+		os.exit(1)
+	}
+	copies := fmt.aprintf("%s/%s", dir, COPIES_DIR)
+	if merr := os.make_directory_all(copies); merr != nil && merr != .Exist {
+		fmt.eprintfln("[loader] cannot make %s: %v", copies, merr)
+		os.exit(1)
+	}
+	remove_stale_copies(copies)
+
 	argv := make([dynamic]cstring)
-	append(&argv, strings.clone_to_cstring(os.args[0]))
-	for arg in os.args[2:] do append(&argv, strings.clone_to_cstring(arg))
+	for arg in os.args do append(&argv, strings.clone_to_cstring(arg))
 
 	made := make([dynamic]string)
 	kept: Kept
 	code: c.int
 	for session := 1; ; session += 1 {
-		copy := fmt.aprintf("%s/MoonHug_%d_%d%s", copies, os.get_pid(), session, filepath.ext(library))
+		copy := fmt.aprintf("%s/%s%d_%d%s", copies, COPY_PREFIX, os.get_pid(), session, LIBRARY_EXT)
 		if cerr := os.copy_file(copy, library); cerr != nil {
-			fmt.eprintfln("[host] cannot copy %s: %v", library, cerr)
+			fmt.eprintfln("[loader] cannot copy %s: %v", library, cerr)
 			code = 1
 			break
 		}
@@ -83,13 +92,13 @@ main :: proc() {
 		}
 		loaded, ok := dynlib.load_library(copy)
 		if !ok {
-			fmt.eprintfln("[host] cannot load %s: %s", copy, dynlib.last_error())
+			fmt.eprintfln("[loader] cannot load %s: %s", copy, dynlib.last_error())
 			code = 1
 			break
 		}
 		entry, found := dynlib.symbol_address(loaded, SESSION_ENTRY)
 		if !found {
-			fmt.eprintfln("[host] %s has no %s: it is not built as a library", library, SESSION_ENTRY)
+			fmt.eprintfln("[loader] %s has no %s", library, SESSION_ENTRY)
 			code = 1
 			break
 		}
@@ -98,4 +107,20 @@ main :: proc() {
 	}
 	for path in made do _ = os.remove_all(path)
 	os.exit(int(code))
+}
+
+// A loader that crashed left its copies behind, about 40 MB a session with
+// the symbols. Copies of a loader that still runs stay: two editors can run
+// from one builds folder.
+remove_stale_copies :: proc(copies: string) {
+	entries, err := os.read_all_directory_by_path(copies, context.temp_allocator)
+	if err != nil do return
+	for e in entries {
+		if !strings.has_prefix(e.name, COPY_PREFIX) do continue
+		rest := e.name[len(COPY_PREFIX):]
+		digits := rest[:max(strings.index_byte(rest, '_'), 0)]
+		pid, ok := strconv.parse_int(digits, 10)
+		if !ok || process_alive(pid) do continue
+		_ = os.remove_all(e.fullpath)
+	}
 }

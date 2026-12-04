@@ -18,6 +18,17 @@ package prof
 //
 // The client records nothing until a viewer connects, and listens on this
 // machine only (build_tracy.sh).
+//
+// The client runs from the program's start, with its own threads and a port.
+// A program that ends before its process does stops it with prof.shutdown:
+// the editor at the end of a session (docs/general/InstallBuildAndRun.md,
+// "Reload"), so the next session's client gets the same port and a viewer
+// connects to it again.
+
+import "base:runtime"
+
+// Used only when the client is linked.
+_ :: runtime
 
 MODE :: #config(PROF, "none")
 #assert(MODE == "none" || MODE == "zones" || MODE == "all", "PROF is none, zones or all")
@@ -25,6 +36,27 @@ MODE :: #config(PROF, "none")
 ENABLED :: MODE != "none"
 
 when ENABLED {
+
+	// The client runs. Every mark is a no-op outside of it: a proc that runs
+	// before this package's init or after shutdown must not reach a client
+	// that does not exist.
+	@(private)
+	_running: bool
+
+	@(init, private, no_instrumentation)
+	_startup :: proc "contextless" () {
+		___tracy_startup_profiler()
+		_running = true
+	}
+
+	// Stops the client: its threads end and its port is free. Call it when no
+	// other thread makes marks any more.
+	@(no_instrumentation)
+	shutdown :: proc "contextless" () {
+		if !_running do return
+		_running = false
+		___tracy_shutdown_profiler()
+	}
 
 	// A zone that began, for zone_end. Tracy's ___tracy_c_zone_context as
 	// built with TRACY_ON_DEMAND.
@@ -54,7 +86,7 @@ when ENABLED {
 
 	@(no_instrumentation)
 	zone_begin :: proc "contextless" (name := "", loc := #caller_location) -> Zone {
-		if ___tracy_connected() == 0 do return {}
+		if !_running || ___tracy_connected() == 0 do return {}
 		// In the all mode the calling proc is a zone already.
 		when MODE == "all" do if name == "" do return {}
 		id: u64
@@ -68,38 +100,38 @@ when ENABLED {
 
 	@(no_instrumentation)
 	zone_end :: proc "contextless" (z: Zone) {
-		if z.active != 0 do ___tracy_emit_zone_end(z)
+		if z.active != 0 && _running do ___tracy_emit_zone_end(z)
 	}
 
 	// The end of a frame. The viewer cuts its timeline here.
 	@(no_instrumentation)
 	frame_mark :: proc "contextless" () {
-		___tracy_emit_frame_mark(nil)
+		if _running do ___tracy_emit_frame_mark(nil)
 	}
 
 	// One point of a graph under the timeline. `name` is a literal: Tracy
 	// tells graphs apart by the pointer.
 	@(no_instrumentation)
 	plot :: proc "contextless" (name: cstring, value: f64) {
-		___tracy_emit_plot(name, value)
+		if _running do ___tracy_emit_plot(name, value)
 	}
 
 	// A line on the timeline.
 	@(no_instrumentation)
 	message :: proc "contextless" (text: string) {
-		___tracy_emit_logString(_SEVERITY_INFO, 0, 0, len(text), raw_data(text))
+		if _running do ___tracy_emit_logString(_SEVERITY_INFO, 0, 0, len(text), raw_data(text))
 	}
 
 	// Names the calling thread in the viewer. `name` is a literal.
 	@(no_instrumentation)
 	thread_name :: proc "contextless" (name: cstring) {
-		___tracy_set_thread_name(name)
+		if _running do ___tracy_set_thread_name(name)
 	}
 
 	// True while a viewer is connected.
 	@(no_instrumentation)
 	connected :: proc "contextless" () -> bool {
-		return ___tracy_connected() != 0
+		return _running && ___tracy_connected() != 0
 	}
 
 	@(private)
@@ -122,6 +154,8 @@ when ENABLED {
 
 	@(private, default_calling_convention = "c")
 	foreign tracy {
+		___tracy_startup_profiler :: proc() ---
+		___tracy_shutdown_profiler :: proc() ---
 		___tracy_connected :: proc() -> i32 ---
 		___tracy_set_thread_name :: proc(name: cstring) ---
 		___tracy_alloc_srcloc :: proc(line: u32, source: [^]u8, source_len: uint, function: [^]u8, function_len: uint, color: u32) -> u64 ---
@@ -149,5 +183,6 @@ when ENABLED {
 	message :: #force_inline proc "contextless" (text: string) {}
 	thread_name :: #force_inline proc "contextless" (name: cstring) {}
 	connected :: #force_inline proc "contextless" () -> bool { return false }
+	shutdown :: #force_inline proc "contextless" () {}
 
 }

@@ -36,10 +36,6 @@ import "core:time"
 import mcp "moonhug:editor/mcp"
 
 EDITOR_BIN :: "builds/MoonHug" + (".exe" when ODIN_OS == .Windows else "")
-// The reloadable editor: the loader and the editor library it runs
-// (moonhug/host). `mh scenarios` builds both where the loader is supported.
-HOST_BIN :: "builds/reload/MoonHug"
-EDITOR_LIB :: "builds/libMoonHug" + (".dylib" when ODIN_OS == .Darwin else ".so")
 PROJECTS_DIR :: "builds/scenarios"
 BRIDGE_FILE :: mcp.BRIDGE_FILE_FROM_EDITOR
 START_TIMEOUT :: 30 * time.Second
@@ -55,10 +51,6 @@ Run :: struct {
 	t:       ^testing.T,
 	project: string, // absolute, owned
 	bin:     string, // the editor binary, absolute, owned
-	// The loader and the editor library, absolute, owned, when the run uses
-	// the reloadable editor (editor_start_reloadable).
-	host:    string,
-	lib:     string,
 
 	process:   os.Process,
 	running:   bool,
@@ -98,8 +90,6 @@ _end :: proc(data: rawptr) {
 	mcp.frame_buffer_destroy(&r.fb)
 	delete(r.project)
 	delete(r.bin)
-	delete(r.host)
-	delete(r.lib)
 	free(r)
 }
 
@@ -162,12 +152,7 @@ editor_start :: proc(r: ^Run, loc := #caller_location) {
 	if lerr != nil do _lose(r, loc, "cannot open run.log: %v", lerr)
 	defer os.close(log)
 	command := make([dynamic]string, context.temp_allocator)
-	if r.host != "" {
-		append(&command, r.host, r.lib)
-	} else {
-		append(&command, r.bin)
-	}
-	append(&command, fmt.tprintf("--project=%s", r.project))
+	append(&command, r.bin, fmt.tprintf("--project=%s", r.project))
 	if !SHOW do append(&command, "--hidden")
 	p, err := os.process_start({command = command[:], working_dir = r.project, stdout = log, stderr = log})
 	if err != nil do _lose(r, loc, "cannot start %s: %v", EDITOR_BIN, err)
@@ -184,25 +169,6 @@ editor_start :: proc(r: ^Run, loc := #caller_location) {
 		if time.diff(time.now(), deadline) < 0 do _lose(r, loc, "the editor wrote no bridge file within %v", START_TIMEOUT)
 	}
 	if msg := _connect(r, bridge); msg != "" do _lose(r, loc, "%s", msg)
-}
-
-// Starts the reloadable editor on the project: the loader, running the editor
-// library. False where the loader is not built, and the scenario has nothing
-// to check there.
-editor_start_reloadable :: proc(r: ^Run, loc := #caller_location) -> bool {
-	if r.running do return r.host != ""
-	cwd, cerr := os.get_working_directory(context.temp_allocator)
-	if cerr != nil do _lose(r, loc, "cannot read the working directory: %v", cerr)
-	host, _ := filepath.join({cwd, HOST_BIN}, context.temp_allocator)
-	lib, _ := filepath.join({cwd, EDITOR_LIB}, context.temp_allocator)
-	if !os.exists(host) || !os.exists(lib) {
-		log.infof("%s or %s is not built: the scenario is skipped", HOST_BIN, EDITOR_LIB)
-		return false
-	}
-	r.host = strings.clone(host)
-	r.lib = strings.clone(lib)
-	editor_start(r, loc)
-	return true
 }
 
 // Reloads the editor through File/Reload and connects to the next session's

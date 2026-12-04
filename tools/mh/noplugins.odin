@@ -18,7 +18,9 @@ import "core:path/filepath"
 import "core:strings"
 import "core:time"
 
+// The loader of the no-plugins editor, and the library it runs.
 NOPLUGINS_BIN :: "builds/MoonHug-noplugins" + EXE
+NOPLUGINS_LIB :: "builds/libMoonHug-noplugins" + LIB_EXT
 
 build_without_plugins :: proc() -> bool {
 	r := _no_plugins(nil)
@@ -68,9 +70,8 @@ _build_bare :: proc(r: ^No_Plugins_Result, report: proc(stage: No_Plugins_Stage,
 	if !done(r, report, .Prebuild, prebuild(no_packages = true)) do return false
 	os.make_directory_all("builds")
 	cmd := make([dynamic]string, context.temp_allocator)
-	append(&cmd, "odin", "build", "moonhug/editor", fmt.tprintf("-out:%s", NOPLUGINS_BIN))
-	append_repo_flags(&cmd)
-	built := step("editor build (no plugins)", ..cmd[:])
+	append(&cmd, "odin", "build", "moonhug/editor")
+	built := build_editor_library(&cmd, NOPLUGINS_LIB) && build_loader(NOPLUGINS_BIN)
     if built && !stage_sdl_runtime(include_mixer = false) do built = false
 	if !done(r, report, .Build, built, NOPLUGINS_BIN if built else "") do return false
 	if report == nil do fmt.printfln("mh: the shell builds with no plugins, %s", NOPLUGINS_BIN)
