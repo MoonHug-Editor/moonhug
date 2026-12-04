@@ -57,13 +57,14 @@ moonhug_editor_run :: proc "c" (argc: c.int, argv: [^]cstring, kept: ^gfx.Kept) 
     assert(int(argc) <= len(_session_args), "more arguments than a session takes")
     for i in 0 ..< int(argc) do _session_args[i] = string(argv[i])
     os.args = _session_args[:argc]
-    return SESSION_RELOAD if editor_main(kept) else 0
+    editor_main(kept)
+    return c.int(reload_exit_code())
 }
 
-// One editor session, from start to shutdown. True when it ended for a reload
-// (reload.odin). `kept` holds the window and GPU device of the session
-// before, and gets this session's when it ends for a reload.
-editor_main :: proc(kept: ^gfx.Kept) -> (reload: bool) {
+// One editor session, from start to shutdown. `kept` holds the window and GPU
+// device of the session before, and gets this session's when it ends for a
+// reload in the same process (reload.odin).
+editor_main :: proc(kept: ^gfx.Kept) {
     when ODIN_DEBUG {
         // Every allocation of the run is tracked, and the exit report lists
         // what was not freed (leak_report.odin).
@@ -107,7 +108,7 @@ editor_main :: proc(kept: ^gfx.Kept) -> (reload: bool) {
     // before the first key press (dock_icon_darwin.odin).
     drop_window_close_key()
     defer {
-        kept^ = gfx.shutdown(keep = reload_quitting())
+        kept^ = gfx.shutdown(keep = reload_keeps_window())
     }
 
     // The saved place, when a display still has it: a monitor left of or
@@ -460,7 +461,6 @@ editor_main :: proc(kept: ^gfx.Kept) -> (reload: bool) {
 
     save_editor_settings()
     settings_save_all()
-    return reload_quitting()
 }
 
 @(phase={key=core.Phase.EditorInit, order=0, mode=Editor})

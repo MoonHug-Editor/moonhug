@@ -112,3 +112,40 @@ reload_starts_the_next_session_in_the_same_process :: proc(t: ^testing.T) {
 	// Ten reloads: each next session took over the window, none made its own.
 	testing.expectf(t, adopted == 10, "every session after the first keeps the window of the one before: %d of 10", adopted)
 }
+
+// The Reload user setting "restart process": a reload ends the session the
+// same way, and the loader starts itself again in a new process with the same
+// pid. Nothing passes to it, and what a quit saves comes back.
+@(test)
+reload_restarts_the_process_when_the_setting_says_so :: proc(t: ^testing.T) {
+	r := begin(t)
+	project_write(r, "assets/Reload.scene", fmt.tprintf(`{{"root": 1, "next_local_id": 3, "transforms": [%s, %s], "nested_scenes": [], "breadcrumbs": [], "components": []}}`,
+		_object(1, "Root", _ZERO, _ref(2)), _object(2, "Kid", _ref(1), "")))
+	project_write(r, "assets/Reload.scene.meta", `{"guid": "` + _GUID + `"}`)
+	project_write(r, "UserSettings/reload.json", `{"restart_process": true}`)
+	editor_start(r)
+	call(r, "open_scene", `{"path":"assets/Reload.scene"}`)
+	frames(r, 5)
+	call(r, "select", `{"name":"Kid"}`)
+	before := _state(r)
+
+	// editor_reload fails when the process exits: a restart keeps the pid.
+	for round in 1 ..= 2 {
+		editor_reload(r)
+		frames(r, 10)
+		after := _state(r)
+		testing.expectf(t, after == before, "restart %d keeps the scene, the selection and the windows:\n  before %s\n  after  %s", round, before, after)
+	}
+
+	editor_quit(r)
+	run_log, lerr := os.read_entire_file(project_path(r, "run.log"), context.temp_allocator)
+	if !testing.expectf(t, lerr == nil, "run.log reads: %v", lerr) do return
+	restarts, adopted := 0, 0
+	for line in strings.split_lines(string(run_log), context.temp_allocator) {
+		testing.expectf(t, !strings.has_prefix(line, "leak ") && !strings.has_prefix(line, "bad free "), "a session left memory behind: %s", line)
+		if strings.contains(line, "[loader] the editor starts again in a new process") do restarts += 1
+		if strings.contains(line, "[reload] the session draws to the window") do adopted += 1
+	}
+	testing.expectf(t, restarts == 2, "each reload started a new process: %d of 2", restarts)
+	testing.expectf(t, adopted == 0, "no session of a new process takes over a window: %d", adopted)
+}

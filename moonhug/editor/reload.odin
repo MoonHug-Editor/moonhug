@@ -17,16 +17,25 @@ package editor
 //
 // Relaunch builds the library and ends in a reload (relaunch.odin).
 // File/Reload reloads the library on disk with no build.
+//
+// The Reload user setting "restart process" makes a reload a restart: the
+// session ends the same way, and the loader then starts itself again in place
+// of the running process. Nothing passes to the new process, so nothing a
+// session forgot to release can reach it. The editor decides this in one
+// place, the value its entry returns (reload_exit_code).
 
 import "core:sync"
 import im "moonhug:external/odin-imgui"
 import "moonhug:libs/log"
 import "moonhug:editor/simulate"
+import "moonhug:editor/reload_settings"
 import "menu"
 
-// What a session returns to the loader for a reload. moonhug/host names the
-// same value: the two programs share no package.
+// What a session returns to the loader for a reload, and for one that starts
+// a new process. moonhug/host names the same values: the two programs share
+// no package.
 SESSION_RELOAD :: 1
+SESSION_RESTART :: 2
 
 @(private = "file")
 _reload: struct {
@@ -74,6 +83,18 @@ _reload_waits_for :: proc() -> string {
 // Whether the quit under way ends in a reload.
 reload_quitting :: proc() -> bool {
 	return _reload.quitting
+}
+
+// Whether the quit under way hands the window and the GPU device to the next
+// session: a reload in the same process.
+reload_keeps_window :: proc() -> bool {
+	return _reload.quitting && !reload_settings.settings.restart_process
+}
+
+// What the session returns to the loader.
+reload_exit_code :: proc() -> i32 {
+	if !_reload.quitting do return 0
+	return SESSION_RESTART if reload_settings.settings.restart_process else SESSION_RELOAD
 }
 
 // The quit prompt's Cancel: the session goes on.

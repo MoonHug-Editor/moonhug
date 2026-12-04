@@ -10,7 +10,9 @@ package host
 // runs builds/libMoonHug.dylib. For each session the loader copies the
 // library to a new name, loads the copy and calls its entry. A session that
 // returns SESSION_RELOAD is followed by the next one, from the library that is
-// on disk by then. Any other value is the program's exit code.
+// on disk by then. A session that returns SESSION_RESTART is followed by a new
+// process: the loader starts itself again in place of the running one, with
+// the same arguments. Any other value is the program's exit code.
 //
 // Each session runs in its own copy of the library, so its globals start from
 // zero. The window and the GPU device are the exception: a session that ends
@@ -38,9 +40,11 @@ Kept :: struct {
 	device: rawptr,
 }
 
-// What a session returns for a reload. moonhug/editor/reload.odin names the
-// same value: the two programs share no package.
+// What a session returns for a reload, and for one that starts a new process.
+// moonhug/editor/reload.odin names the same values: the two programs share no
+// package.
 SESSION_RELOAD :: 1
+SESSION_RESTART :: 2
 
 LIBRARY_EXT :: ".dylib" when ODIN_OS == .Darwin else ".so"
 
@@ -105,7 +109,16 @@ main :: proc() {
 		code = (Session_Run)(entry)(c.int(len(argv)), raw_data(argv), &kept)
 		if code != SESSION_RELOAD do break
 	}
+	// Before a restart too: the new process has this one's pid, and names its
+	// copies the same.
 	for path in made do _ = os.remove_all(path)
+	if code == SESSION_RESTART {
+		fmt.eprintln("[loader] the editor starts again in a new process")
+		// Returns only when it failed.
+		restart_process(self, argv[:])
+		fmt.eprintfln("[loader] cannot start %s again", self)
+		code = 1
+	}
 	os.exit(int(code))
 }
 
