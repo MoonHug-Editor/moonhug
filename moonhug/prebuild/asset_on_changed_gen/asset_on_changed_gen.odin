@@ -67,7 +67,7 @@ generate :: proc(w: ^db.World) -> bool {
 	for &c in hooks.rows[:db.comps_len(hooks)] do append(&entries, c.entry)
 	// Registration order is run order within one `order`, so the file lists
 	// them by order, then by package and name for a stable file.
-	slice.sort_by(entries[:], proc(a, b: Asset_Hook_Entry) -> bool {
+	slice.cold_sort_by(entries[:], proc(a, b: Asset_Hook_Entry) -> bool {
 		if a.order != b.order do return a.order < b.order
 		if a.pkg_name != b.pkg_name do return a.pkg_name < b.pkg_name
 		return a.name < b.name
@@ -85,7 +85,7 @@ generate :: proc(w: ^db.World) -> bool {
 		imported[e.pkg_name] = true
 		append(&names, e.pkg_name)
 	}
-	slice.sort(names[:])
+	slice.cold_sort(names[:])
 	for name in names {
 		for e in entries do if e.pkg_name == name {
 			fmt.sbprintf(&b, "import %s \"%s\"\n", name, gen_facts.pkg_import_path(e.pkg_path))

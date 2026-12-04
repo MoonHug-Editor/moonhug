@@ -44,7 +44,7 @@ _register :: proc "contextless" () {
 
 generate :: proc(w: ^db.World) -> bool {
 	convs := gen_facts.naming_conventions[:]
-	slice.sort_by(convs, proc(a, b: gen_facts.Naming_Convention) -> bool {
+	slice.cold_sort_by(convs, proc(a, b: gen_facts.Naming_Convention) -> bool {
 		oa, ob := _layer_order(a.layer), _layer_order(b.layer)
 		if oa != ob do return oa < ob
 		if a.layer != b.layer do return a.layer < b.layer
@@ -70,7 +70,7 @@ generate :: proc(w: ^db.World) -> bool {
 		if d.name == "" || strings.has_suffix(d.file_path, "_generated.odin") do continue
 		append(&proc_decls, d)
 	}
-	slice.sort_by(proc_decls[:], proc(a, b: ^db.DeclInfo) -> bool {
+	slice.cold_sort_by(proc_decls[:], proc(a, b: ^db.DeclInfo) -> bool {
 		if a.file_path != b.file_path do return a.file_path < b.file_path
 		return a.decl.pos.line < b.decl.pos.line
 	})
@@ -251,7 +251,7 @@ _emit_page :: proc(w: ^db.World, c: ^gen_facts.Naming_Convention, uses: []Use, w
 		strings.write_string(&b, "No proc follows it yet.\n")
 	} else {
 		sorted := slice.clone(uses, context.temp_allocator)
-		slice.sort_by(sorted, proc(a, b: Use) -> bool {
+		slice.cold_sort_by(sorted, proc(a, b: Use) -> bool {
 			if a.subject != b.subject do return a.subject < b.subject
 			return a.name < b.name
 		})

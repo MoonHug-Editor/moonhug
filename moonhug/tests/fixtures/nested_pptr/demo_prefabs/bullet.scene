@@ -84,12 +84,8 @@
           "guid": "00000000-0000-0000-0000-000000000000"
         }
       },
-      "children": [
-
-      ],
-      "components": [
-
-      ]
+      "children": [],
+      "components": []
     },
     {
       "local_id": 2,
@@ -118,9 +114,7 @@
           "guid": "00000000-0000-0000-0000-000000000000"
         }
       },
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {
           "local_id": 3
@@ -154,12 +148,8 @@
           "guid": "00000000-0000-0000-0000-000000000000"
         }
       },
-      "children": [
-
-      ],
-      "components": [
-
-      ]
+      "children": [],
+      "components": []
     }
   ],
   "nested_scenes": [
@@ -255,18 +245,10 @@
           ]
         }
       ],
-      "removed_components": [
-
-      ],
-      "added_components": [
-
-      ],
-      "removed_objects": [
-
-      ],
-      "added_objects": [
-
-      ]
+      "removed_components": [],
+      "added_components": [],
+      "removed_objects": [],
+      "added_objects": []
     },
     {
       "local_id": 30,
@@ -335,18 +317,10 @@
           ]
         }
       ],
-      "removed_components": [
-
-      ],
-      "added_components": [
-
-      ],
-      "removed_objects": [
-
-      ],
-      "added_objects": [
-
-      ]
+      "removed_components": [],
+      "added_components": [],
+      "removed_objects": [],
+      "added_objects": []
     }
   ],
   "breadcrumbs": [

@@ -193,7 +193,7 @@ generate :: proc(w: ^db.World) -> bool {
 
 	// (window, kind, order, label, name): stable regardless of which package
 	// registered first, which is what keeps a generated file from churning.
-	slice.sort_by(entries[:], proc(a, b: ChromeEntry) -> bool {
+	slice.cold_sort_by(entries[:], proc(a, b: ChromeEntry) -> bool {
 		if a.window != b.window do return a.window < b.window
 		if a.kind != b.kind do return a.kind < b.kind
 		if a.order != b.order do return a.order < b.order
@@ -254,7 +254,7 @@ generate :: proc(w: ^db.World) -> bool {
 	import_pkgs: [dynamic]string
 	defer delete(import_pkgs)
 	for pkg in packages_used do append(&import_pkgs, pkg)
-	slice.sort(import_pkgs[:])
+	slice.cold_sort(import_pkgs[:])
 
 	strings.write_string(&b, "package ")
 	strings.write_string(&b, _PKG_NAME)
@@ -319,7 +319,7 @@ _emit_test_documents :: proc(w: ^db.World, documents: []ChromeEntry) -> bool {
 	import_pkgs: [dynamic]string
 	defer delete(import_pkgs)
 	for pkg in packages_used do append(&import_pkgs, pkg)
-	slice.sort(import_pkgs[:])
+	slice.cold_sort(import_pkgs[:])
 
 	b := strings.builder_make()
 	defer strings.builder_destroy(&b)

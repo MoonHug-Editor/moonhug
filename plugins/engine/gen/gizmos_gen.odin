@@ -170,7 +170,7 @@ gizmos_generate :: proc(w: ^db.World) -> bool {
 		}
 		append(&rows, row)
 	}
-	slice.sort_by(rows[:], proc(a, b: _Row) -> bool {
+	slice.cold_sort_by(rows[:], proc(a, b: _Row) -> bool {
 		if a.component != b.component do return a.component < b.component
 		return a.proc_name < b.proc_name
 	})
@@ -196,7 +196,7 @@ gizmos_generate :: proc(w: ^db.World) -> bool {
 	import_names: [dynamic]string
 	defer delete(import_names)
 	for name in imports do append(&import_names, name)
-	slice.sort(import_names[:])
+	slice.cold_sort(import_names[:])
 	for name in import_names {
 		fmt.sbprintf(&b, "import %s %q\n", name, imports[name])
 	}

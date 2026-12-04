@@ -13,9 +13,7 @@
   "importer": "mesh",
   "settings": {
     "__type_guid": "fadd5659-ad40-4e00-95c7-908efc8e8631",
-    "clips": [
-
-    ],
+    "clips": [],
     "hull_sets": [
       {
         "concavity": 0.05,
@@ -48,8 +46,6 @@
     "scale": 1.0,
     "skeleton": 0,
     "strip_namespaces": 0,
-    "textures": [
-
-    ]
+    "textures": []
   }
 }

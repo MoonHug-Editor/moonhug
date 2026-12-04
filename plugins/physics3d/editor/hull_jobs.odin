@@ -252,7 +252,7 @@ _meta_hulls_write :: proc(source: string, entries: []_Meta_Hulls) {
 		return
 	}
 	sorted := slice.clone(entries, context.temp_allocator)
-	slice.sort_by(sorted, proc(a, b: _Meta_Hulls) -> bool { return a.set < b.set })
+	slice.cold_sort_by(sorted, proc(a, b: _Meta_Hulls) -> bool { return a.set < b.set })
 	arr := make(json.Array, 0, len(sorted), context.temp_allocator)
 	for e in sorted {
 		obj := make(json.Object, context.temp_allocator)

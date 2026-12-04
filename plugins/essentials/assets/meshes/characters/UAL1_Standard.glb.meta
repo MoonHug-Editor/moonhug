@@ -22,9 +22,7 @@
         "orphan": false,
         "settings": {
           "cycle_offset": 0.0,
-          "events": [
-
-          ],
+          "events": [],
           "frame_rate": 60.0,
           "keep_rest_rows": false,
           "position_error": 0.001,
@@ -78,9 +76,7 @@
         "orphan": false,
         "settings": {
           "cycle_offset": 0.0,
-          "events": [
-
-          ],
+          "events": [],
           "frame_rate": 60.0,
           "keep_rest_rows": false,
           "position_error": 0.001,
@@ -116,9 +112,7 @@
         "orphan": false,
         "settings": {
           "cycle_offset": 0.0,
-          "events": [
-
-          ],
+          "events": [],
           "frame_rate": 60.0,
           "keep_rest_rows": false,
           "position_error": 0.001,
@@ -280,9 +274,7 @@
         "orphan": false,
         "settings": {
           "cycle_offset": 0.0,
-          "events": [
-
-          ],
+          "events": [],
           "frame_rate": 60.0,
           "keep_rest_rows": false,
           "position_error": 0.001,
@@ -318,9 +310,7 @@
         "orphan": false,
         "settings": {
           "cycle_offset": 0.0,
-          "events": [
-
-          ],
+          "events": [],
           "frame_rate": 60.0,
           "keep_rest_rows": false,
           "position_error": 0.001,
@@ -333,9 +323,7 @@
         }
       }
     ],
-    "hull_sets": [
-
-    ],
+    "hull_sets": [],
     "materials": [
       {
         "id": 46,
@@ -356,8 +344,6 @@
     "scale": 1.0,
     "skeleton": 45,
     "strip_namespaces": 0,
-    "textures": [
-
-    ]
+    "textures": []
   }
 }

@@ -125,7 +125,7 @@ _package_dir_names :: proc(names: ^[dynamic]string) {
 		}
 		append(names, strings.clone(entry.name))
 	}
-	slice.sort(names^[:])
+	slice.cold_sort(names^[:])
 }
 
 _installed_packages :: proc(list: ^[dynamic]string) {
@@ -228,7 +228,7 @@ _check_plugin_deps :: proc() -> bool {
 
 	for e in errors do fmt.eprintfln("prebuild: %s", e)
 	if len(missing) > 0 {
-		slice.sort_by(missing[:], proc(a, b: gen_facts.Plugin_Dep_Use) -> bool {
+		slice.cold_sort_by(missing[:], proc(a, b: gen_facts.Plugin_Dep_Use) -> bool {
 			if a.plugin != b.plugin do return a.plugin < b.plugin
 			if a.needs != b.needs do return a.needs < b.needs
 			if a.file != b.file do return a.file < b.file
@@ -338,7 +338,7 @@ _discover :: proc(list: ^[dynamic]string, dir: string) {
 		}
 		append(&names, strings.clone(entry.name))
 	}
-	slice.sort(names[:]) // deterministic scan order regardless of readdir order
+	slice.cold_sort(names[:]) // deterministic scan order regardless of readdir order
 	for name in names {
 		full := _join({dir, name})
 		_discover(list, full)

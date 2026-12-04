@@ -100,7 +100,7 @@ _volumes_settings :: proc(lane: []Pipeline_Instance, cam_pos: [3]f32) -> []rawpt
 		append(&active, Active{v, w, v.priority})
 	}
 	if len(active) == 0 do return nil
-	slice.stable_sort_by(active[:], proc(a, b: Active) -> bool { return a.priority < b.priority })
+	slice.cold_sort_by(active[:], proc(a, b: Active) -> bool { return a.priority < b.priority })
 
 	out := make([]rawptr, len(lane), context.temp_allocator)
 	for inst, i in lane {

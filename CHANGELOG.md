@@ -1,3 +1,31 @@
+## [0.180.1](https://github.com/MoonHug-Editor/moonhug/compare/v0.180.0...v0.180.1) (2026-12-04)
+
+### Bug Fixes
+
+* a model with per-clip import settings no longer reimports after most editor rebuilds, the settings hash writes map keys sorted so it is the same on every build and machine ([8b96821](https://github.com/MoonHug-Editor/moonhug/commit/8b968213b5395b343eefde5de1ec818f902b63df))
+
+## [0.180.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.179.0...v0.180.0) (2026-12-04)
+
+### Features
+
+* a folded object row in the Animation window shows a glyph for each of Position, Rotation and Scale it animates ([2fba801](https://github.com/MoonHug-Editor/moonhug/commit/2fba8014d490556d1bcff5e88016e34119999a54))
+
+### Performance Improvements
+
+* an optimized build compiles a module per package and takes 10 s where it took 105 s, and the prebuild reads a folder's imports once and parses packages on threads, 0.8 s where it took 1.7 s ([7d78faf](https://github.com/MoonHug-Editor/moonhug/commit/7d78faf0ca3f57821cf5641e018319d8a76ad29d))
+* sorts that run rarely or over a few items use the small cold sort, so the editor binary is 3 MB smaller and compiles faster ([084c1b1](https://github.com/MoonHug-Editor/moonhug/commit/084c1b15c706558a15989c5b54a9405954e58b7d))
+* the prebuild scans the plugins' dependencies once for the manifest sync and the dependency table, so it takes 1.7 s where it took 2.6 s ([1b333db](https://github.com/MoonHug-Editor/moonhug/commit/1b333db09a1330405dab86b58f771c3c4230f464))
+
+## [0.179.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.178.0...v0.179.0) (2026-12-03)
+
+### Features
+
+* the editor builds on Odin dev-2026-12, saved assets write an empty array as [], a short lanes array keeps the other lanes on, and a failed asset load frees the error's field name ([d7bf22f](https://github.com/MoonHug-Editor/moonhug/commit/d7bf22f6550331697beb8c2cf65d78d9360a7187))
+
+### Bug Fixes
+
+* the Lazy override test removes the material it writes, so it leaves no folder behind ([52c1d07](https://github.com/MoonHug-Editor/moonhug/commit/52c1d07f31c35170c65f0668221f1ceaceb9a24a))
+
 ## [0.178.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.177.0...v0.178.0) (2026-12-01)
 
 ### Features

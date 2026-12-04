@@ -332,7 +332,7 @@ _variant_materialize_root :: proc(s: ^Scene, root_ns: ^NestedScene, file_root_li
             if at.parent.pptr.local_id != base_root_lid do continue
             append(&added, atH)
         }
-        slice.sort_by(added[:], proc(a, b: Transform_Handle) -> bool {
+        slice.cold_sort_by(added[:], proc(a, b: Transform_Handle) -> bool {
             w := ctx_world()
             ta := pool_get(&w.transforms, Handle(a))
             tb := pool_get(&w.transforms, Handle(b))

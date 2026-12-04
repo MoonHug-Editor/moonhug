@@ -529,7 +529,7 @@ AttrOrigin :: proc(args: Attr_Args, file_path: string, line: int, decl_name: str
 	keys: [dynamic]string
 	defer delete(keys)
 	for k in args.fields do append(&keys, k)
-	slice.sort(keys[:])
+	slice.cold_sort(keys[:])
 
 	b := strings.builder_make()
 	strings.write_string(&b, "@(")

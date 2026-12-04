@@ -36,7 +36,7 @@ plugin_folders :: proc(root := PLUGINS_DIR) -> [dynamic]Plugin_Folder {
 			append(&out, Plugin_Folder{name = sample, dir = strings.join({samples, sample}, "/", context.temp_allocator)})
 		}
 	}
-	slice.sort_by(out[:], proc(a, b: Plugin_Folder) -> bool { return a.name < b.name })
+	slice.cold_sort_by(out[:], proc(a, b: Plugin_Folder) -> bool { return a.name < b.name })
 	return out
 }
 
@@ -54,7 +54,7 @@ plugin_types_on_disk :: proc(root := PLUGINS_DIR) -> [dynamic]Plugin_Type_Decl {
 			plugin_scan_typ_guids(string(data), p.name, f[:strings.last_index_byte(f, '/')], &out)
 		}
 	}
-	slice.sort_by(out[:], proc(a, b: Plugin_Type_Decl) -> bool { return a.guid < b.guid })
+	slice.cold_sort_by(out[:], proc(a, b: Plugin_Type_Decl) -> bool { return a.guid < b.guid })
 	return out
 }
 
@@ -119,7 +119,7 @@ plugin_subdirs :: proc(dir: string) -> [dynamic]string {
 	for e in entries {
 		if e.type == .Directory && !strings.has_prefix(e.name, ".") do append(&out, strings.clone(e.name, context.temp_allocator))
 	}
-	slice.sort(out[:])
+	slice.cold_sort(out[:])
 	return out
 }
 

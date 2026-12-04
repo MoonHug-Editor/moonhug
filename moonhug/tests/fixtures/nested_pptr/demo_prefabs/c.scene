@@ -75,9 +75,7 @@
           "guid": "00000000-0000-0000-0000-000000000000"
         }
       },
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {
           "local_id": 3
@@ -85,12 +83,8 @@
       ]
     }
   ],
-  "nested_scenes": [
-
-  ],
-  "breadcrumbs": [
-
-  ],
+  "nested_scenes": [],
+  "breadcrumbs": [],
   "components": [
     {
       "__type": "b7e2a1c3-5d4f-4e8a-9f1b-3c6d8e0a2b4f",

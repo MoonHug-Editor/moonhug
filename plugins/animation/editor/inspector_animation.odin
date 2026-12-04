@@ -429,10 +429,10 @@ _blend_extent :: proc(a: ^anim.Animation, li: int, id: i32) -> (lo: f32, hi: f32
 // The kinds a state can be, read from the union itself — a new variant appears
 // in the Add menu without an edit here.
 @(private = "file")
-_entry_kind_info :: proc() -> runtime.Type_Info_Union {
+_entry_kind_info :: proc() -> ^runtime.Type_Info_Union {
 	ti := runtime.type_info_base(type_info_of(anim.Animation_Entry_Kind))
 	info, _ := ti.variant.(^runtime.Type_Info_Union)
-	return info^
+	return info
 }
 
 // "animation.Animation_Entry_Blend1D" -> "Blend1D". The menu names the kind,

@@ -325,10 +325,10 @@ _collect_data :: proc(w: ^db.World) -> _ComponentData {
 	}
 
 	// Preserve previous collect_finalize ordering.
-	slice.sort_by(data.entries[:], proc(a, b: ComponentEntry) -> bool {
+	slice.cold_sort_by(data.entries[:], proc(a, b: ComponentEntry) -> bool {
 		return a.type_name < b.type_name
 	})
-	slice.sort_by(data.poolable_entries[:], proc(a, b: PoolableEntry) -> bool {
+	slice.cold_sort_by(data.poolable_entries[:], proc(a, b: PoolableEntry) -> bool {
 		return a.type_name < b.type_name
 	})
 	return data
@@ -374,7 +374,7 @@ generate_component_menus :: proc(w: ^db.World) -> bool {
 	menu_entries := make([]ComponentEntry, len(data.entries))
 	defer delete(menu_entries)
 	copy(menu_entries, data.entries[:])
-	slice.sort_by(menu_entries, proc(a, b: ComponentEntry) -> bool {
+	slice.cold_sort_by(menu_entries, proc(a, b: ComponentEntry) -> bool {
 		return a.menu_path < b.menu_path
 	})
 

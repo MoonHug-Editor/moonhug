@@ -319,7 +319,7 @@ runnable_packages :: proc(w: ^db.World) -> [dynamic]Runnable_Pkg {
 		for r in out do if r.path == decl.pkg_path { dup = true; break }
 		if !dup do append(&out, Runnable_Pkg{name = decl.pkg.name, path = decl.pkg_path})
 	}
-	slice.sort_by(out[:], proc(a, b: Runnable_Pkg) -> bool { return a.name < b.name })
+	slice.cold_sort_by(out[:], proc(a, b: Runnable_Pkg) -> bool { return a.name < b.name })
 	return out
 }
 

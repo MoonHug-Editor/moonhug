@@ -266,7 +266,7 @@ pptr_picker_candidates :: proc() -> []Pptr_Candidate {
             })
         }
     }
-    slice.sort_by(candidates[:], proc(a, b: Pptr_Candidate) -> bool {
+    slice.cold_sort_by(candidates[:], proc(a, b: Pptr_Candidate) -> bool {
         if a.own != b.own do return a.own
         return a.path < b.path
     })

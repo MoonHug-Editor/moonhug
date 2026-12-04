@@ -126,7 +126,7 @@ gutter_end :: proc(g: Gutter_Scope) {
 // in the first slot free over its height.
 @(private = "file")
 _gutter_flush :: proc() {
-	slice.stable_sort_by(_gutter_pending[:], proc(a, b: _Gutter_Bar) -> bool { return a.kind < b.kind })
+	slice.cold_sort_by(_gutter_pending[:], proc(a, b: _Gutter_Bar) -> bool { return a.kind < b.kind })
 	for &b, i in _gutter_pending {
 		b.slot = _gutter_free_slot(_gutter_pending[:i], b)
 		_gutter_draw(b)

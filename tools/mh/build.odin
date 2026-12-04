@@ -139,8 +139,15 @@ shaders_if_available :: proc() -> bool {
 }
 
 // The optimization levels `--opt=` takes, Odin's -o: values. Empty is
-// Odin's default. An optimized editor build takes about a minute and a half.
+// Odin's default.
 OPT_LEVELS :: [?]string{"none", "minimal", "size", "speed", "aggressive"}
+
+// Whether Odin puts a build at `opt` in one module. One module takes ten times
+// longer to compile than a module per package, for a few percent of speed, so
+// an optimized editor build asks for separate modules.
+opt_single_module :: proc(opt: string) -> bool {
+	return opt == "size" || opt == "speed" || opt == "aggressive"
+}
 
 opt_valid :: proc(opt: string) -> bool {
 	if opt == "" do return true
@@ -166,6 +173,7 @@ build_editor :: proc(debug: bool, prof := "", opt := "") -> bool {
 	// 16 frames (editor/leak_report.odin).
 	if debug do append(&cmd, "-debug", "-define:ODIN_TRACE_SIZE=64")
 	if opt != "" do append(&cmd, fmt.tprintf("-o:%s", opt))
+	if opt_single_module(opt) do append(&cmd, "-use-separate-modules")
 	if prof != "" && prof != "none" {
 		if !tracy_client() do return false
 		append(&cmd, fmt.tprintf("-define:PROF=%s", prof))

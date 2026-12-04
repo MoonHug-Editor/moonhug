@@ -245,7 +245,7 @@ _collect_entries :: proc(w: ^db.World, phase_names: []string) -> [dynamic]PhaseE
 	// slice.sort_by is unstable, so entries equal under the comparator land in
 	// ARBITRARY order -- different across runs, and different from the scan
 	// order. pkg_path is the unique final tiebreak.
-	slice.sort_by(entries[:], proc(a, b: PhaseEntry) -> bool {
+	slice.cold_sort_by(entries[:], proc(a, b: PhaseEntry) -> bool {
 		if a.key_index != b.key_index do return a.key_index < b.key_index
 		if a.order != b.order do return a.order > b.order if _is_shutdown_phase(a.key_name) else a.order < b.order
 		if a.name != b.name do return a.name < b.name
@@ -367,7 +367,7 @@ _write_imports :: proc(
 		for p in imports do if p == e.pkg_name { found = true; break }
 		if !found do append(&imports, e.pkg_name)
 	}
-	slice.sort(imports[:])
+	slice.cold_sort(imports[:])
 	for name in imports {
 		path := ""
 		for e in entries {

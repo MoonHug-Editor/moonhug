@@ -248,7 +248,7 @@ mcp_tool_describe_type :: proc(id: i64, params: json.Object) -> (string, Mcp_Err
 			if desc.tid == nil do continue
 			append(&names, fmt.tprintf("%v", desc.tid))
 		}
-		slice.sort(names[:])
+		slice.cold_sort(names[:])
 		return mcp.tool_ok(struct {
 			components: []string,
 		}{components = names[:]})

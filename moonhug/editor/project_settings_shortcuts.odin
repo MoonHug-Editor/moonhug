@@ -234,7 +234,7 @@ _draw_plus :: proc(command: string) {
 		if im.BeginMenu("Windows") {
 			windows := make([dynamic]string, context.temp_allocator)
 			for km in keymap.keymaps() do if km.window != "" && !slice.contains(windows[:], km.window) do append(&windows, km.window)
-			slice.sort(windows[:])
+			slice.cold_sort(windows[:])
 			for window in windows {
 				// One keymap: the window's item is the keymap. Several: a
 				// submenu of them.
@@ -336,7 +336,7 @@ shortcuts_draw :: proc() {
 	// bindings refer to.
 	names := make([dynamic]string, context.temp_allocator)
 	for cmd in keymap.commands() do if _matches_filter(cmd.id, cmd.name, filter) do append(&names, cmd.name)
-	slice.sort(names[:])
+	slice.cold_sort(names[:])
 	bound := make(map[string]bool, context.temp_allocator)
 	for km in keymap.keymaps() do for &b in km.bindings do if c := keymap.command(b.command); c != nil do bound[c.name] = true
 
@@ -384,7 +384,7 @@ shortcuts_draw :: proc() {
 		if keymap.command(b.command) != nil do continue
 		if !slice.contains(missing[:], b.command) && _matches_filter(b.command, b.command, filter) do append(&missing, b.command)
 	}
-	slice.sort(missing[:])
+	slice.cold_sort(missing[:])
 	if len(missing) > 0 && im.CollapsingHeader("Not loaded", {.DefaultOpen}) && im.BeginTable("##missing", 2, im.TableFlags_SizingStretchProp | im.TableFlags_BordersInnerH | im.TableFlags_PadOuterX) {
 		im.TableSetupColumn("Command", {.WidthFixed}, 240)
 		im.TableSetupColumn("Bindings", {.WidthStretch})

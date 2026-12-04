@@ -182,7 +182,7 @@ track_desc :: proc(key: engine.TypeKey) -> (Track_Desc, bool) {
 track_kinds :: proc(allocator := context.temp_allocator) -> []Track_Desc {
 	out := make([dynamic]Track_Desc, 0, len(_track_registry), allocator)
 	for _, desc in _track_registry do append(&out, desc)
-	slice.sort_by(out[:], proc(a, b: Track_Desc) -> bool { return a.label < b.label })
+	slice.cold_sort_by(out[:], proc(a, b: Track_Desc) -> bool { return a.label < b.label })
 	return out[:]
 }
 

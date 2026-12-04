@@ -673,13 +673,18 @@ _channel_lanes_marshal :: proc(w: io.Writer, v: any, opt: ^json.Marshal_Options)
 	return json.marshal_to_writer(w, on, opt^)
 }
 
-// Reads up to four bools. A lane the array does not reach animates.
+// Reads up to four bools. A lane the array does not reach animates. The bools
+// are read as a slice: the reader zeroes a fixed array before it fills it, so
+// a short array would turn the lanes it does not name off.
 @(private = "file")
 _channel_lanes_unmarshal :: proc(p: ^json.Parser, v: any) -> json.Unmarshal_Error {
-	on := [4]bool{true, true, true, true}
-	if err := json.unmarshal_value(p, any{&on, typeid_of([4]bool)}); err != nil do return err
+	token := p.curr_token
+	on: []bool
+	defer delete(on, p.allocator)
+	if err := json.unmarshal_value(p, any{&on, typeid_of([]bool)}); err != nil do return err
+	if len(on) > 4 do return json.Unsupported_Type_Error{id = typeid_of(Channel_Lanes_Off), token = token}
 	off: Channel_Lanes_Off
-	for l in 0 ..< 4 do if !on[l] do off += {l}
+	for lane_on, l in on do if !lane_on do off += {l}
 	(cast(^Channel_Lanes_Off)v.data)^ = off
 	return nil
 }

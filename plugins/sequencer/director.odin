@@ -121,7 +121,7 @@ director_tracks :: proc(d: ^PlayableDirector, allocator := context.temp_allocato
 				node     = cH,
 			})
 		}
-		slice.sort_by(clips[:], proc(a, b: Clip_View) -> bool { return a.start < b.start })
+		slice.cold_sort_by(clips[:], proc(a, b: Clip_View) -> bool { return a.start < b.start })
 		tv.clips = clips[:]
 		append(&out, tv)
 	}

@@ -134,7 +134,7 @@ pointer_types :: proc(w: ^db.World, roots: []^db.DeclInfo) -> []Pointer_Type {
 		}
 	}
 
-	slice.sort_by(out[:], proc(a, b: Pointer_Type) -> bool { return a.expr < b.expr })
+	slice.cold_sort_by(out[:], proc(a, b: Pointer_Type) -> bool { return a.expr < b.expr })
 	return out[:]
 }
 

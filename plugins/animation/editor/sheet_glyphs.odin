@@ -9,10 +9,11 @@ package animation_editor
 //   its property: the move, rotate and scale tool glyphs for Position,
 //   Rotation (and Euler) and Scale, its component's glyph for a component
 //   field. A Lane row has none.
-// - A collapsed Object row's strip after its name lists what the target animates: one
-//   Transform glyph when it has a Position, Rotation, Scale or Euler row, and
-//   one glyph per component with an animated field, once per component type,
-//   all in the order the rows appear.
+// - A collapsed Object row's strip after its name lists what the target
+//   animates with the glyphs its property rows lead with: the Position,
+//   Rotation and Scale glyphs for the transform rows it has, and one glyph per
+//   component with an animated field. Each glyph shows once, all in the order
+//   the rows appear.
 // - A component's glyph is the one its inspector header shows
 //   (scene_windows.component_icon), found from the channel's component type
 //   guid through engine.component_registry.
@@ -28,7 +29,6 @@ Sheet_Glyph_Kind :: enum {
 	Object,    // a scene object target
 	Bone,      // a bone target
 	Missing,   // a target that does not resolve
-	Transform, // the strip's entry for every transform row of a target
 	Position,
 	Rotation,  // a Rotation or Euler row
 	Scale,
@@ -65,15 +65,15 @@ sheet_row_glyph :: proc(clip: ^anim.AnimationClip, r: Sheet_Row, target: Sheet_T
 	unreachable()
 }
 
-// The strip after the name of `target`'s Object row: a Transform glyph when
-// the target has a transform row, a glyph per component with an animated
-// field, once each, in row (channel) order.
+// The strip after the name of `target`'s Object row: the leading glyph of
+// each of its property rows, once each, in row (channel) order. So a Position,
+// a Rotation (or Euler) and a Scale glyph for the transform rows it has, and a
+// glyph per component with an animated field.
 sheet_target_glyphs :: proc(clip: ^anim.AnimationClip, target: string, allocator := context.allocator) -> []Sheet_Glyph {
 	out := make([dynamic]Sheet_Glyph, allocator)
 	outer: for &c in clip.channels {
 		if c.target != target do continue
-		g := Sheet_Glyph{kind = .Transform}
-		if anim.animation_channel_is_property(&c) do g = {kind = .Component, component = c.component}
+		g := _sheet_channel_glyph(&c)
 		for have in out {
 			if have.kind == g.kind && have.component == g.component do continue outer
 		}
@@ -89,7 +89,6 @@ sheet_glyph_icon :: proc(g: Sheet_Glyph) -> cstring {
 	case .Object:    return icons.ICON_MD_DEPLOYED_CODE
 	case .Missing:   return icons.ICON_MD_DEPLOYED_CODE
 	case .Bone:      return icons.ICON_MD_ACCESSIBILITY_NEW
-	case .Transform: return icons.ICON_MD_DRAG_PAN
 	case .Position:  return icons.ICON_MD_OPEN_WITH
 	case .Rotation:  return icons.ICON_MD_ROTATE_RIGHT
 	case .Scale:     return icons.ICON_MD_OPEN_IN_FULL

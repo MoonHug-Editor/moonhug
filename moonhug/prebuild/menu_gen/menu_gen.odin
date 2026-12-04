@@ -217,7 +217,7 @@ generate :: proc(w: ^db.World) -> bool {
 	// (same-order siblings, e.g. one submenu's items) would otherwise sort
 	// by entity iteration order under an unstable sort, and the emitted file
 	// would churn between builds.
-	slice.sort_by(entries[:], proc(a, b: MenuEntry) -> bool {
+	slice.cold_sort_by(entries[:], proc(a, b: MenuEntry) -> bool {
 		pa, oa, ka := _sort_key_order(a)
 		pb, ob, kb := _sort_key_order(b)
 		if pa != pb do return pa < pb
@@ -270,7 +270,7 @@ generate :: proc(w: ^db.World) -> bool {
 	for pkg in packages_used {
 		append(&import_pkgs, pkg)
 	}
-	slice.sort(import_pkgs[:])
+	slice.cold_sort(import_pkgs[:])
 
 	strings.write_string(&b, "package ")
 	strings.write_string(&b, _PKG_NAME)

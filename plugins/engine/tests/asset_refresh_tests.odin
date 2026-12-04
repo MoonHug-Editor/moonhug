@@ -6,6 +6,7 @@ package engine_tests
 // nothing changed imports nothing, and a new file is left to import when
 // first needed.
 
+import "core:encoding/json"
 import "core:os"
 import "core:strings"
 import "core:testing"
@@ -106,4 +107,32 @@ test_asset_db_knows_folders :: proc(t: ^testing.T) {
 	testing.expect(t, assets.asset_db_is_dir(dir + "/later"), "a folder made later")
 	testing.expect_value(t, asset_pipeline.asset_db_last_refresh.created, 1)
 	testing.expect_value(t, asset_pipeline.asset_db_last_refresh.modified, 0) // the unchanged folder and file
+}
+
+// Import settings may hold a raw JSON object (a model keeps each clip's
+// settings that way). An object is a map, and a map is written in an order
+// that depends on where its memory is. The settings hash is part of the
+// freshness stamp and of the artifact key, so it must not move with it.
+@(test)
+settings_hash_ignores_map_memory :: proc(t: ^testing.T) {
+	SRC :: `{"cycle_offset":0.0,"events":[],"frame_rate":60.0,"keep_rest_rows":false,"position_error":0.001,"reduce_keys":false,"rotation_error":0.5,"scale_error":0.001,"trim_start":0.0,"trim_stop":0.0,"wrap":1}`
+	Settings :: struct {
+		name:     string,
+		settings: json.Value,
+	}
+	orders := make(map[string]bool, context.temp_allocator)
+	hashes := make(map[string]bool, context.temp_allocator)
+	for i in 0 ..< 32 {
+		// An allocation of another size before each parse moves the map.
+		_ = make([]u8, 48 + i * 16, context.temp_allocator)
+		value, perr := json.parse(transmute([]u8)string(SRC), .JSON, true, context.temp_allocator)
+		testing.expect(t, perr == nil, "parse")
+		s := Settings{"clip", value}
+		plain, _ := json.marshal(s, {spec = .JSON}, context.temp_allocator)
+		orders[string(plain)] = true
+		hashes[strings.clone(asset_pipeline.settings_hash_hex(s), context.temp_allocator)] = true
+	}
+	// With one key order the loop proves nothing about the hash.
+	testing.expect(t, len(orders) > 1, "the maps came out in one key order")
+	testing.expect_value(t, len(hashes), 1)
 }

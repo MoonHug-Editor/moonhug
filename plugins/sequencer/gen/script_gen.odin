@@ -124,7 +124,7 @@ script_generate :: proc(w: ^db.World) -> bool {
 		})
 	}
 	// The zero variant sorts FIRST — see tween_gen.
-	slice.sort_by(rows[:], proc(a, b: _Script_Row) -> bool {
+	slice.cold_sort_by(rows[:], proc(a, b: _Script_Row) -> bool {
 		a_none := a.type_name == _SCRIPT_NONE
 		b_none := b.type_name == _SCRIPT_NONE
 		if a_none != b_none do return a_none

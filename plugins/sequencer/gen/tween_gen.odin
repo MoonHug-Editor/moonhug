@@ -99,7 +99,7 @@ tween_generate :: proc(w: ^db.World) -> bool {
 	// The zero variant sorts FIRST — #no_nil makes variant order semantic, and
 	// TweenNone must be the zero value so a freshly added element is inert.
 	// Alphabetical order alone does not do it (TweenFadeTo precedes it).
-	slice.sort_by(rows[:], proc(a, b: _Tween_Row) -> bool {
+	slice.cold_sort_by(rows[:], proc(a, b: _Tween_Row) -> bool {
 		a_none := a.type_name == _TWEEN_NONE
 		b_none := b.type_name == _TWEEN_NONE
 		if a_none != b_none do return a_none

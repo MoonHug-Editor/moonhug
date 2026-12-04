@@ -181,7 +181,7 @@ toolbar_shutdown :: proc() {
 _toolbar_items_for :: proc(zone: Toolbar_Zone) -> []Toolbar_Item {
     out := make([dynamic]Toolbar_Item, context.temp_allocator)
     for it in _toolbar_items do if it.zone == zone && it.draw != nil do append(&out, it)
-    slice.sort_by(out[:], proc(a, b: Toolbar_Item) -> bool { return a.order < b.order })
+    slice.cold_sort_by(out[:], proc(a, b: Toolbar_Item) -> bool { return a.order < b.order })
     return out[:]
 }
 

@@ -235,15 +235,15 @@ generate :: proc(w: ^db.World) -> bool {
 		for e in tb.modes do append(&modes, e)
 	}
 
-	slice.sort_by(commands[:], proc(a, b: CommandEntry) -> bool {
+	slice.cold_sort_by(commands[:], proc(a, b: CommandEntry) -> bool {
 		if a.name != b.name do return a.name < b.name
 		return a.proc_name < b.proc_name
 	})
-	slice.sort_by(keymaps[:], proc(a, b: KeymapEntry) -> bool {
+	slice.cold_sort_by(keymaps[:], proc(a, b: KeymapEntry) -> bool {
 		if a.name != b.name do return a.name < b.name
 		return a.proc_name < b.proc_name
 	})
-	slice.sort_by(modes[:], proc(a, b: ModeEntry) -> bool {
+	slice.cold_sort_by(modes[:], proc(a, b: ModeEntry) -> bool {
 		if a.name != b.name do return a.name < b.name
 		return a.proc_name < b.proc_name
 	})
@@ -266,7 +266,7 @@ generate :: proc(w: ^db.World) -> bool {
 	for pkg in packages_used {
 		append(&import_pkgs, pkg)
 	}
-	slice.sort(import_pkgs[:])
+	slice.cold_sort(import_pkgs[:])
 
 	updates_ok := true
 	for e in commands do if e.update != "" && !_check_update(w, e) do updates_ok = false
@@ -343,7 +343,7 @@ _warn_missing_help :: proc(w: ^db.World, commands: []CommandEntry, modes: []Mode
 			append(&missing, fmt.tprintf("%s: @(menu_item) \"%s\" has no help", _origin_place(e.origin), e.path))
 		}
 	}
-	slice.sort(missing[:])
+	slice.cold_sort(missing[:])
 	for msg in missing do fmt.eprintfln("prebuild: warning: %s", msg)
 }
 
@@ -438,7 +438,7 @@ _write_reference :: proc(w: ^db.World, commands: []CommandEntry, keymaps: []Keym
 			append(&rows, Row{menu_gen._command_id(e), e.path, e.source_pkg, _origin_place(e.origin), e.help})
 		}
 	}
-	slice.sort_by(rows[:], proc(a, b: Row) -> bool {
+	slice.cold_sort_by(rows[:], proc(a, b: Row) -> bool {
 		if a.pkg != b.pkg do return a.pkg < b.pkg
 		return a.name < b.name
 	})

@@ -120,7 +120,7 @@ generate :: proc(w: ^db.World) -> bool {
 		append(&rows, _Row{pkg_path = decl.pkg_path, pkg = decl.pkg.name, name = decl.name})
 	}
 	// Deterministic output: by package, then by type name.
-	slice.sort_by(rows[:], proc(a, b: _Row) -> bool {
+	slice.cold_sort_by(rows[:], proc(a, b: _Row) -> bool {
 		if a.pkg_path != b.pkg_path do return a.pkg_path < b.pkg_path
 		return a.name < b.name
 	})

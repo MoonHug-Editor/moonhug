@@ -83,9 +83,7 @@
           }
         }
       ],
-      "components": [
-
-      ]
+      "components": []
     },
     {
       "local_id": 5,
@@ -122,9 +120,7 @@
           }
         }
       ],
-      "components": [
-
-      ]
+      "components": []
     },
     {
       "local_id": 6,
@@ -153,9 +149,7 @@
           "guid": "00000000-0000-0000-0000-000000000000"
         }
       },
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {
           "local_id": 7
@@ -192,9 +186,7 @@
           "guid": "00000000-0000-0000-0000-000000000000"
         }
       },
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {
           "local_id": 10
@@ -205,12 +197,8 @@
       ]
     }
   ],
-  "nested_scenes": [
-
-  ],
-  "breadcrumbs": [
-
-  ],
+  "nested_scenes": [],
+  "breadcrumbs": [],
   "components": [
     {
       "__type": "5b8c2f4e-1d3a-4e6b-8f90-7a2c4d6e8b13",
@@ -222,9 +210,7 @@
         "guid": "14fec817-ce17-463f-a083-7616d69b8a5d",
         "local_id": 0
       },
-      "layers": [
-
-      ],
+      "layers": [],
       "play_automatically": true,
       "speed": 1.0
     },

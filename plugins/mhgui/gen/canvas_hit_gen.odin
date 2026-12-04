@@ -95,7 +95,7 @@ canvas_hit_generate :: proc(w: ^db.World) -> bool {
 		}
 		append(&rows, _Row{pkg_path = decl.pkg_path, pkg_name = decl.pkg.name, component = t.component, proc_name = decl.name})
 	}
-	slice.sort_by(rows[:], proc(a, b: _Row) -> bool {
+	slice.cold_sort_by(rows[:], proc(a, b: _Row) -> bool {
 		if a.pkg_path != b.pkg_path do return a.pkg_path < b.pkg_path
 		return a.proc_name < b.proc_name
 	})

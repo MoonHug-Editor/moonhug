@@ -5,6 +5,7 @@ package gen_facts
 // that another plugin owns. `mh deps` writes the result into the manifests,
 // plugin_types_gen turns it into the editor's dependency table.
 
+import "base:runtime"
 import "core:fmt"
 import "core:os"
 import "core:slice"
@@ -111,7 +112,7 @@ plugin_all_uses :: proc(p: Plugin_Folder, dirs: map[string]string, owners: map[s
 		if !strings.has_prefix(dir, p.dir) || strings.has_prefix(dir, tests_dir) do continue
 		append(&files, ..plugin_dir_odin_files(dir)[:])
 	}
-	slice.sort(files[:])
+	slice.cold_sort(files[:])
 	reached_by := make(map[string]map[string]bool, context.temp_allocator)
 	for f in files {
 		text, ok := plugin_read_text(f)
@@ -157,9 +158,46 @@ Plugin_Dep_Row :: struct {
 	content: bool,
 }
 
+// The rows of the last scan and the root they are of. One prebuild run asks
+// twice, for the manifest sync and for the editor's dependency table, and the
+// scan reads every source file and text asset of every plugin. Nothing it
+// reads changes in between: the sync writes only the manifests, and the
+// generators write their files after the last of them ran. The rows and their
+// strings live for the program.
+@(private = "file")
+_deps_rows: [dynamic]Plugin_Dep_Row
+@(private = "file")
+_deps_root: string
+@(private = "file")
+_deps_scanned: bool
+
 // Every dependency of every plugin and sample on disk, sorted by plugin then
-// dependency (temp).
+// dependency. Scans once for a root and returns the same rows after that, so
+// a caller does not change them.
 plugin_deps_on_disk :: proc(root := PLUGINS_DIR) -> [dynamic]Plugin_Dep_Row {
+	if _deps_scanned && _deps_root == root do return _deps_rows
+	rows := _plugin_deps_scan(root)
+	for r in _deps_rows {
+		delete(r.plugin, runtime.default_allocator())
+		delete(r.needs, runtime.default_allocator())
+	}
+	delete(_deps_rows)
+	delete(_deps_root, runtime.default_allocator())
+	_deps_rows = make([dynamic]Plugin_Dep_Row, 0, len(rows), runtime.default_allocator())
+	for r in rows {
+		kept := r
+		kept.plugin = strings.clone(r.plugin, runtime.default_allocator())
+		kept.needs = strings.clone(r.needs, runtime.default_allocator())
+		append(&_deps_rows, kept)
+	}
+	_deps_root = strings.clone(root, runtime.default_allocator())
+	_deps_scanned = true
+	return _deps_rows
+}
+
+// The scan behind plugin_deps_on_disk (temp).
+@(private = "file")
+_plugin_deps_scan :: proc(root: string) -> [dynamic]Plugin_Dep_Row {
 	pkgs := plugin_folders(root)
 	dirs := make(map[string]string, context.temp_allocator)
 	for p in pkgs do dirs[p.name] = p.dir
@@ -183,7 +221,7 @@ plugin_deps_on_disk :: proc(root := PLUGINS_DIR) -> [dynamic]Plugin_Dep_Row {
 			}
 		}
 	}
-	slice.sort_by(rows[:], proc(a, b: Plugin_Dep_Row) -> bool {
+	slice.cold_sort_by(rows[:], proc(a, b: Plugin_Dep_Row) -> bool {
 		if a.plugin != b.plugin do return a.plugin < b.plugin
 		return a.needs < b.needs
 	})

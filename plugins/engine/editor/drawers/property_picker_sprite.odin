@@ -114,7 +114,7 @@ _sprite_ref_rows :: proc(search: []string, current: engine.PPtr) -> (picked: eng
 	for path in assets.asset_db.path_to_guid {
 		if _sprite_ref_is_texture(path) do append(&paths, path)
 	}
-	slice.sort(paths[:])
+	slice.cold_sort(paths[:])
 
 	shown := 0
 	for path in paths {

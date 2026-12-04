@@ -337,7 +337,7 @@ _gltf_resample_top :: proc(data: ^cgltf.data, an: ^cgltf.animation, skel: ^engin
 	}
 	for i := 0; f32(i) / RATE < last; i += 1 do append(&times, f32(i) / RATE)
 	append(&times, last)
-	slice.sort(times[:])
+	slice.cold_sort(times[:])
 	unique := make([dynamic]f32, 0, len(times), context.temp_allocator)
 	for t in times do if len(unique) == 0 || t - unique[len(unique) - 1] > 1e-5 do append(&unique, t)
 

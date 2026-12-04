@@ -36,9 +36,7 @@
           }
         }
       ],
-      "components": [
-
-      ]
+      "components": []
     },
     {
       "local_id": 12,
@@ -67,12 +65,8 @@
           "guid": "00000000-0000-0000-0000-000000000000"
         }
       },
-      "children": [
-
-      ],
-      "components": [
-
-      ]
+      "children": [],
+      "components": []
     }
   ],
   "nested_scenes": [
@@ -130,18 +124,10 @@
           ]
         }
       ],
-      "removed_components": [
-
-      ],
-      "added_components": [
-
-      ],
-      "removed_objects": [
-
-      ],
-      "added_objects": [
-
-      ]
+      "removed_components": [],
+      "added_components": [],
+      "removed_objects": [],
+      "added_objects": []
     }
   ],
   "breadcrumbs": [
@@ -154,7 +140,5 @@
       "scene_instance": 13
     }
   ],
-  "components": [
-
-  ]
+  "components": []
 }

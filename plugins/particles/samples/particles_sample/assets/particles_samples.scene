@@ -66,9 +66,7 @@
           }
         }
       ],
-      "components": [
-
-      ]
+      "components": []
     },
     {
       "local_id": 1993955009981708,
@@ -97,9 +95,7 @@
           "guid": "00000000-0000-0000-0000-000000000000"
         }
       },
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {
           "local_id": 2642583701696284
@@ -133,9 +129,7 @@
           "guid": "00000000-0000-0000-0000-000000000000"
         }
       },
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {
           "local_id": 1675758931629893
@@ -169,9 +163,7 @@
           "guid": "00000000-0000-0000-0000-000000000000"
         }
       },
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {
           "local_id": 2727813416550033
@@ -205,9 +197,7 @@
           "guid": "00000000-0000-0000-0000-000000000000"
         }
       },
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {
           "local_id": 201221560467666
@@ -241,9 +231,7 @@
           "guid": "00000000-0000-0000-0000-000000000000"
         }
       },
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {
           "local_id": 1911725489712463
@@ -318,9 +306,7 @@
           "guid": "00000000-0000-0000-0000-000000000000"
         }
       },
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {
           "local_id": 771202508250012
@@ -328,12 +314,8 @@
       ]
     }
   ],
-  "nested_scenes": [
-
-  ],
-  "breadcrumbs": [
-
-  ],
+  "nested_scenes": [],
+  "breadcrumbs": [],
   "components": [
     {
       "__type": "7a3b9c1d-2e4f-5a6b-8c7d-9e0f1a2b3c4d",
@@ -361,9 +343,7 @@
         "enabled": true,
         "local_id": 1675758931629893
       },
-      "bursts": [
-
-      ],
+      "bursts": [],
       "color_a": [
         0.6,
         0.8,
@@ -377,9 +357,7 @@
         1.0
       ],
       "color_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "color_by_speed_max": 0.0,
       "color_by_speed_min": 0.0,
@@ -408,25 +386,17 @@
       "duration": 5.0,
       "flip_rotation": 0.0,
       "force_x": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "force_y": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "force_z": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "gravity_modifier": 1.0,
       "lifetime_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "lifetime_by_speed_max": 0.0,
       "lifetime_by_speed_min": 0.0,
@@ -440,19 +410,13 @@
       "noise_scroll_speed": 0.0,
       "noise_strength": 0.0,
       "orbital_x": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "orbital_y": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "orbital_z": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "order_in_layer": 0,
       "prewarm": false,
@@ -462,9 +426,7 @@
       "rate_over_distance": 0.0,
       "render_mode": 0,
       "rotation_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "rotation_by_speed_max": 0.0,
       "rotation_by_speed_min": 0.0,
@@ -479,16 +441,12 @@
       "sim_space": 0,
       "simulation_speed": 0.0,
       "size_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "size_by_speed_max": 0.0,
       "size_by_speed_min": 0.0,
       "size_over_life": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "sorting_layer": 0,
       "spherize_direction": 0.0,
@@ -499,14 +457,10 @@
       "start_delay": 0.0,
       "start_lifetime": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 2.2,
@@ -514,14 +468,10 @@
       },
       "start_rotation": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 0,
         "value_max": 0.0,
@@ -529,14 +479,10 @@
       },
       "start_size": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 0.4,
@@ -544,14 +490,10 @@
       },
       "start_speed": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 9.0,
@@ -559,9 +501,7 @@
       },
       "stretch_length_scale": 0.0,
       "stretch_speed_scale": 0.0,
-      "sub_emitters": [
-
-      ],
+      "sub_emitters": [],
       "trail_color_over": {
         "keys": [
           {
@@ -605,19 +545,13 @@
         ]
       },
       "velocity_x": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "velocity_y": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "velocity_z": {
-        "keys": [
-
-        ]
+        "keys": []
       }
     },
     {
@@ -651,9 +585,7 @@
         1.0
       ],
       "color_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "color_by_speed_max": 0.0,
       "color_by_speed_min": 0.0,
@@ -682,25 +614,17 @@
       "duration": 2.0,
       "flip_rotation": 0.0,
       "force_x": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "force_y": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "force_z": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "gravity_modifier": 0.0,
       "lifetime_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "lifetime_by_speed_max": 0.0,
       "lifetime_by_speed_min": 0.0,
@@ -714,19 +638,13 @@
       "noise_scroll_speed": 0.0,
       "noise_strength": 0.0,
       "orbital_x": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "orbital_y": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "orbital_z": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "order_in_layer": 0,
       "prewarm": false,
@@ -736,9 +654,7 @@
       "rate_over_distance": 0.0,
       "render_mode": 0,
       "rotation_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "rotation_by_speed_max": 0.0,
       "rotation_by_speed_min": 0.0,
@@ -753,9 +669,7 @@
       "sim_space": 0,
       "simulation_speed": 0.0,
       "size_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "size_by_speed_max": 0.0,
       "size_by_speed_min": 0.0,
@@ -780,14 +694,10 @@
       "start_delay": 0.0,
       "start_lifetime": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 0.9,
@@ -795,14 +705,10 @@
       },
       "start_rotation": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 360.0,
@@ -810,14 +716,10 @@
       },
       "start_size": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 0.5,
@@ -825,14 +727,10 @@
       },
       "start_speed": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 5.0,
@@ -840,13 +738,9 @@
       },
       "stretch_length_scale": 0.0,
       "stretch_speed_scale": 0.0,
-      "sub_emitters": [
-
-      ],
+      "sub_emitters": [],
       "trail_color_over": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "trail_lifetime": 0.0,
       "trail_material": "00000000-0000-0000-0000-000000000000",
@@ -857,24 +751,16 @@
         "local_id": 0
       },
       "trail_width_over": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "velocity_x": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "velocity_y": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "velocity_z": {
-        "keys": [
-
-        ]
+        "keys": []
       }
     },
     {
@@ -885,9 +771,7 @@
         "enabled": true,
         "local_id": 201221560467666
       },
-      "bursts": [
-
-      ],
+      "bursts": [],
       "color_a": [
         0.6,
         0.6,
@@ -901,9 +785,7 @@
         0.8
       ],
       "color_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "color_by_speed_max": 0.0,
       "color_by_speed_min": 0.0,
@@ -932,25 +814,17 @@
       "duration": 5.0,
       "flip_rotation": 0.0,
       "force_x": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "force_y": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "force_z": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "gravity_modifier": 0.0,
       "lifetime_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "lifetime_by_speed_max": 0.0,
       "lifetime_by_speed_min": 0.0,
@@ -964,19 +838,13 @@
       "noise_scroll_speed": 0.0,
       "noise_strength": 0.0,
       "orbital_x": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "orbital_y": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "orbital_z": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "order_in_layer": 0,
       "prewarm": false,
@@ -986,9 +854,7 @@
       "rate_over_distance": 0.0,
       "render_mode": 0,
       "rotation_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "rotation_by_speed_max": 0.0,
       "rotation_by_speed_min": 0.0,
@@ -1003,9 +869,7 @@
       "sim_space": 0,
       "simulation_speed": 0.0,
       "size_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "size_by_speed_max": 0.0,
       "size_by_speed_min": 0.0,
@@ -1030,14 +894,10 @@
       "start_delay": 0.0,
       "start_lifetime": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 3.5,
@@ -1045,14 +905,10 @@
       },
       "start_rotation": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 0,
         "value_max": 0.0,
@@ -1060,14 +916,10 @@
       },
       "start_size": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 0.6,
@@ -1075,14 +927,10 @@
       },
       "start_speed": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 1.4,
@@ -1090,13 +938,9 @@
       },
       "stretch_length_scale": 0.0,
       "stretch_speed_scale": 0.0,
-      "sub_emitters": [
-
-      ],
+      "sub_emitters": [],
       "trail_color_over": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "trail_lifetime": 0.0,
       "trail_material": "00000000-0000-0000-0000-000000000000",
@@ -1107,24 +951,16 @@
         "local_id": 0
       },
       "trail_width_over": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "velocity_x": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "velocity_y": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "velocity_z": {
-        "keys": [
-
-        ]
+        "keys": []
       }
     },
     {
@@ -1135,9 +971,7 @@
         "enabled": true,
         "local_id": 1911725489712463
       },
-      "bursts": [
-
-      ],
+      "bursts": [],
       "color_a": [
         1.0,
         1.0,
@@ -1151,39 +985,27 @@
         1.0
       ],
       "color_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "color_by_speed_max": 0.0,
       "color_by_speed_min": 0.0,
       "color_over_life": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "duration": 5.0,
       "flip_rotation": 0.0,
       "force_x": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "force_y": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "force_z": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "gravity_modifier": 0.05,
       "lifetime_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "lifetime_by_speed_max": 0.0,
       "lifetime_by_speed_min": 0.0,
@@ -1197,19 +1019,13 @@
       "noise_scroll_speed": 0.75,
       "noise_strength": 1.0,
       "orbital_x": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "orbital_y": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "orbital_z": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "order_in_layer": 0,
       "prewarm": false,
@@ -1219,9 +1035,7 @@
       "rate_over_distance": 0.0,
       "render_mode": 0,
       "rotation_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "rotation_by_speed_max": 0.0,
       "rotation_by_speed_min": 0.0,
@@ -1236,16 +1050,12 @@
       "sim_space": 1,
       "simulation_speed": 0.0,
       "size_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "size_by_speed_max": 0.0,
       "size_by_speed_min": 0.0,
       "size_over_life": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "sorting_layer": 0,
       "spherize_direction": 0.0,
@@ -1256,14 +1066,10 @@
       "start_delay": 0.0,
       "start_lifetime": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 7.0,
@@ -1271,14 +1077,10 @@
       },
       "start_rotation": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 0,
         "value_max": 0.0,
@@ -1286,14 +1088,10 @@
       },
       "start_size": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 0.15,
@@ -1301,14 +1099,10 @@
       },
       "start_speed": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 1.0,
@@ -1316,13 +1110,9 @@
       },
       "stretch_length_scale": 0.0,
       "stretch_speed_scale": 0.0,
-      "sub_emitters": [
-
-      ],
+      "sub_emitters": [],
       "trail_color_over": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "trail_lifetime": 0.0,
       "trail_material": "00000000-0000-0000-0000-000000000000",
@@ -1333,24 +1123,16 @@
         "local_id": 0
       },
       "trail_width_over": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "velocity_x": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "velocity_y": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "velocity_z": {
-        "keys": [
-
-        ]
+        "keys": []
       }
     },
     {
@@ -1361,9 +1143,7 @@
         "enabled": true,
         "local_id": 771202508250011
       },
-      "bursts": [
-
-      ],
+      "bursts": [],
       "color_a": [
         1.0,
         0.9,
@@ -1377,39 +1157,27 @@
         1.0
       ],
       "color_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "color_by_speed_max": 0.0,
       "color_by_speed_min": 0.0,
       "color_over_life": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "duration": 5.0,
       "flip_rotation": 0.0,
       "force_x": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "force_y": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "force_z": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "gravity_modifier": 0.4,
       "lifetime_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "lifetime_by_speed_max": 0.0,
       "lifetime_by_speed_min": 0.0,
@@ -1423,19 +1191,13 @@
       "noise_scroll_speed": 0.0,
       "noise_strength": 0.0,
       "orbital_x": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "orbital_y": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "orbital_z": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "order_in_layer": 0,
       "prewarm": false,
@@ -1445,9 +1207,7 @@
       "rate_over_distance": 0.0,
       "render_mode": 0,
       "rotation_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "rotation_by_speed_max": 0.0,
       "rotation_by_speed_min": 0.0,
@@ -1462,16 +1222,12 @@
       "sim_space": 1,
       "simulation_speed": 1.0,
       "size_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "size_by_speed_max": 0.0,
       "size_by_speed_min": 0.0,
       "size_over_life": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "sorting_layer": 0,
       "spherize_direction": 0.0,
@@ -1482,14 +1238,10 @@
       "start_delay": 0.0,
       "start_lifetime": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 1.6,
@@ -1497,14 +1249,10 @@
       },
       "start_rotation": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 0,
         "value_max": 0.0,
@@ -1512,14 +1260,10 @@
       },
       "start_size": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 0.2,
@@ -1527,14 +1271,10 @@
       },
       "start_speed": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 10.0,
@@ -1594,19 +1334,13 @@
         ]
       },
       "velocity_x": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "velocity_y": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "velocity_z": {
-        "keys": [
-
-        ]
+        "keys": []
       }
     },
     {
@@ -1640,9 +1374,7 @@
         1.0
       ],
       "color_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "color_by_speed_max": 0.0,
       "color_by_speed_min": 0.0,
@@ -1671,25 +1403,17 @@
       "duration": 5.0,
       "flip_rotation": 0.0,
       "force_x": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "force_y": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "force_z": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "gravity_modifier": 0.6,
       "lifetime_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "lifetime_by_speed_max": 0.0,
       "lifetime_by_speed_min": 0.0,
@@ -1703,19 +1427,13 @@
       "noise_scroll_speed": 0.0,
       "noise_strength": 0.0,
       "orbital_x": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "orbital_y": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "orbital_z": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "order_in_layer": 0,
       "prewarm": false,
@@ -1725,9 +1443,7 @@
       "rate_over_distance": 0.0,
       "render_mode": 0,
       "rotation_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "rotation_by_speed_max": 0.0,
       "rotation_by_speed_min": 0.0,
@@ -1742,9 +1458,7 @@
       "sim_space": 1,
       "simulation_speed": 1.0,
       "size_by_speed": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "size_by_speed_max": 0.0,
       "size_by_speed_min": 0.0,
@@ -1769,14 +1483,10 @@
       "start_delay": 0.0,
       "start_lifetime": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 1.0,
@@ -1784,14 +1494,10 @@
       },
       "start_rotation": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 360.0,
@@ -1799,14 +1505,10 @@
       },
       "start_size": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 0.14,
@@ -1814,14 +1516,10 @@
       },
       "start_speed": {
         "curve_max": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "curve_min": {
-          "keys": [
-
-          ]
+          "keys": []
         },
         "mode": 1,
         "value_max": 4.0,
@@ -1829,13 +1527,9 @@
       },
       "stretch_length_scale": 0.0,
       "stretch_speed_scale": 0.0,
-      "sub_emitters": [
-
-      ],
+      "sub_emitters": [],
       "trail_color_over": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "trail_lifetime": 0.0,
       "trail_material": "00000000-0000-0000-0000-000000000000",
@@ -1846,24 +1540,16 @@
         "local_id": 0
       },
       "trail_width_over": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "velocity_x": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "velocity_y": {
-        "keys": [
-
-        ]
+        "keys": []
       },
       "velocity_z": {
-        "keys": [
-
-        ]
+        "keys": []
       }
     }
   ]

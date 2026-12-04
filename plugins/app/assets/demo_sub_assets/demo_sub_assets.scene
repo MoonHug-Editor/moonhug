@@ -20,9 +20,7 @@
         {"pptr": {"local_id": 26, "guid": "00000000-0000-0000-0000-000000000000"}},
         {"pptr": {"local_id": 29, "guid": "00000000-0000-0000-0000-000000000000"}}
       ],
-      "components": [
-
-      ]
+      "components": []
     },
     {
       "local_id": 11,
@@ -33,9 +31,7 @@
       "scale": [1.0, 1.0, 1.0],
       "render_layer": 1,
       "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {"local_id": 12}
       ]
@@ -49,9 +45,7 @@
       "scale": [1.0, 1.0, 1.0],
       "render_layer": 1,
       "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {"local_id": 14}
       ]
@@ -65,9 +59,7 @@
       "scale": [1.0, 1.0, 1.0],
       "render_layer": 1,
       "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {"local_id": 16}
       ]
@@ -81,9 +73,7 @@
       "scale": [16.0, 0.1, 10.0],
       "render_layer": 1,
       "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {"local_id": 18},
         {"local_id": 19}
@@ -98,9 +88,7 @@
       "scale": [2.20000005, 2.20000005, 2.20000005],
       "render_layer": 1,
       "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {"local_id": 21},
         {"local_id": 22}
@@ -115,9 +103,7 @@
       "scale": [2.20000005, 2.20000005, 2.20000005],
       "render_layer": 1,
       "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {"local_id": 24},
         {"local_id": 25}
@@ -132,9 +118,7 @@
       "scale": [2.20000005, 2.20000005, 2.20000005],
       "render_layer": 1,
       "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {"local_id": 27},
         {"local_id": 28}
@@ -149,21 +133,15 @@
       "scale": [2.20000005, 2.20000005, 2.20000005],
       "render_layer": 1,
       "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
-      "children": [
-
-      ],
+      "children": [],
       "components": [
         {"local_id": 30},
         {"local_id": 31}
       ]
     }
   ],
-  "nested_scenes": [
-
-  ],
-  "breadcrumbs": [
-
-  ],
+  "nested_scenes": [],
+  "breadcrumbs": [],
   "components": [
     {
       "__type": "7a3b9c1d-2e4f-5a6b-8c7d-9e0f1a2b3c4d",

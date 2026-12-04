@@ -75,7 +75,7 @@ scene_window_pick_all :: proc(view: engine.Render_View, px, py: f32) -> []Scene_
 		if !ok || linalg.length(sp - [2]f32{px, py}) > ic.px * 0.5 do continue
 		append(&icons, Scene_Hit{ic.owner, linalg.dot(ic.pos - ray.origin, ray.direction)})
 	}
-	slice.sort_by(icons[:], _nearest_first)
+	slice.cold_sort_by(icons[:], _nearest_first)
 	geo := _pick_geometry(view, ray)
 	out := make([dynamic]Scene_Hit, 0, len(icons) + len(geo), context.temp_allocator)
 	for h in icons do _add_hit(&out, h)
@@ -176,7 +176,7 @@ _pick_geometry :: proc(view: engine.Render_View, ray: engine.Ray) -> []Scene_Hit
 		if tH, t, ok := provider.click(view, ray); ok do append(&geo, Scene_Hit{tH, t})
 	}
 
-	slice.sort_by(geo[:], _nearest_first)
+	slice.cold_sort_by(geo[:], _nearest_first)
 	return geo[:]
 }
 

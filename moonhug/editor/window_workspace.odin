@@ -465,7 +465,7 @@ _ws_toolbar :: proc(w: ^wnd.Window, v: ^_WS_Window) {
 @(private = "file")
 _ws_window_menu :: proc() -> (id: string, picked: bool) {
 	list := wnd.registered()
-	slice.sort_by(list, proc(a, b: wnd.Title_Id) -> bool { return a.title < b.title })
+	slice.cold_sort_by(list, proc(a, b: wnd.Title_Id) -> bool { return a.title < b.title })
 	for r in list {
 		if r.id == WORKSPACE_WINDOW do continue
 		if im.MenuItem(strings.clone_to_cstring(r.title, context.temp_allocator)) {

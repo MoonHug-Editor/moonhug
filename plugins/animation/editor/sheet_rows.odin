@@ -89,7 +89,7 @@ sheet_rows :: proc(clip: ^anim.AnimationClip, collapsed: map[string]bool, expand
 		append(&targets, Target{first = i, place = p, ok = ok})
 	}
 	if places != nil {
-		slice.sort_by(targets[:], proc(a, b: Target) -> bool {
+		slice.cold_sort_by(targets[:], proc(a, b: Target) -> bool {
 			if a.ok != b.ok do return a.ok
 			if a.ok {
 				if sheet_place_less(a.place, b.place) do return true
@@ -185,7 +185,7 @@ sheet_row_of_channel :: proc(clip: ^anim.AnimationClip, rows: []Sheet_Row, ch: i
 sheet_keys_times :: proc(clip: ^anim.AnimationClip, chans: []int, allocator := context.allocator) -> []f32 {
 	all := make([dynamic]f32, context.temp_allocator)
 	for idx in chans do append(&all, ..clip.channels[idx].times[:])
-	slice.sort(all[:])
+	slice.cold_sort(all[:])
 	half := 0.5 / anim.animation_clip_frame_rate(clip)
 	out := make([dynamic]f32, 0, len(all), allocator)
 	for t in all {

@@ -170,7 +170,7 @@ scene_sub_assets :: proc(owner: Asset_GUID, allocator := context.temp_allocator)
 	o := _owner(owner)
 	out := make([dynamic]Scene_Sub_Asset_Info, 0, len(o.records), allocator)
 	for id, rec in o.records do append(&out, Scene_Sub_Asset_Info{local_id = id, type = strings.clone(rec.type, allocator), name = strings.clone(rec.name, allocator)})
-	slice.sort_by(out[:], proc(a, b: Scene_Sub_Asset_Info) -> bool { return a.local_id < b.local_id })
+	slice.cold_sort_by(out[:], proc(a, b: Scene_Sub_Asset_Info) -> bool { return a.local_id < b.local_id })
 	return out[:]
 }
 
@@ -445,7 +445,7 @@ _scene_sub_assets_index_records :: proc(guid: Asset_GUID) {
 	if !o.loaded do _owner_read_file(guid, o)
 	list := make([dynamic]assets.Asset_Sub_Info, 0, len(o.records), context.temp_allocator)
 	for id, rec in o.records do append(&list, assets.Asset_Sub_Info{id = id, name = rec.name, kind = rec.type})
-	slice.sort_by(list[:], proc(a, b: assets.Asset_Sub_Info) -> bool { return a.id < b.id })
+	slice.cold_sort_by(list[:], proc(a, b: assets.Asset_Sub_Info) -> bool { return a.id < b.id })
 	assets.asset_db_sub_assets_set(guid, list[:])
 }
 

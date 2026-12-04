@@ -207,7 +207,7 @@ generate :: proc(w: ^db.World) -> bool {
 	}
 
 	if len(errors) > 0 {
-		slice.sort(errors[:])
+		slice.cold_sort(errors[:])
 		for e in errors do fmt.eprintfln("prebuild: %s", e)
 		fmt.eprintln("prebuild: field tag keys are declared as Field_Tag constants and read with tag_value / tag_has, see docs/general/Documentation.md")
 		return false
@@ -217,7 +217,7 @@ generate :: proc(w: ^db.World) -> bool {
 	list := make([dynamic]^Declaration, context.temp_allocator)
 	for _, d in declared {
 		if len(d.uses) == 0 && !d.reserved do fmt.eprintfln("prebuild: warning: field tag `%s` is declared at %s but no field uses it", d.key, d.where_)
-		slice.sort_by(d.uses[:], proc(a, b: Use) -> bool {
+		slice.cold_sort_by(d.uses[:], proc(a, b: Use) -> bool {
 			if a.pkg != b.pkg do return a.pkg < b.pkg
 			return a.field < b.field
 		})
@@ -225,7 +225,7 @@ generate :: proc(w: ^db.World) -> bool {
 	}
 	// Grouped by layer (libs, editor, then each plugin by name), by declaring
 	// package inside a layer, keys by name inside a package.
-	slice.sort_by(list[:], proc(a, b: ^Declaration) -> bool {
+	slice.cold_sort_by(list[:], proc(a, b: ^Declaration) -> bool {
 		la, oa := gen_facts.pkg_layer(a.pkg_path)
 		lb, ob := gen_facts.pkg_layer(b.pkg_path)
 		if oa != ob do return oa < ob
@@ -483,7 +483,7 @@ _decorators :: proc(w: ^db.World, uses: map[string]int) -> [dynamic]Decorator {
 			uses = uses[name],
 		})
 	}
-	slice.sort_by(out[:], proc(a, b: Decorator) -> bool { return a.name < b.name })
+	slice.cold_sort_by(out[:], proc(a, b: Decorator) -> bool { return a.name < b.name })
 	return out
 }
 

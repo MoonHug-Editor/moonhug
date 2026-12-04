@@ -40,9 +40,10 @@ test_sheet_target_glyphs :: proc(t: ^testing.T) {
 	defer free_all(context.temp_allocator)
 	clip := anim.AnimationClip{length = 1, frame_rate = 10}
 	clip.channels = make([dynamic]anim.Animation_Channel, context.temp_allocator)
-	// "a": transform rows only.
+	// "a": transform rows only, Position on two channels.
 	_sg_transform(&clip, "a", .Position)
 	_sg_transform(&clip, "a", .Rotation)
+	_sg_transform(&clip, "a", .Position)
 	// "b": two fields of one component.
 	_sg_field(&clip, "b", _SG_COMP_A, "speed")
 	_sg_field(&clip, "b", _SG_COMP_A, "weight")
@@ -53,12 +54,13 @@ test_sheet_target_glyphs :: proc(t: ^testing.T) {
 	_sg_transform(&clip, "c", .Euler)
 	_sg_field(&clip, "c", _SG_COMP_B, "y")
 
-	_sg_expect(t, animation_editor.sheet_target_glyphs(&clip, "a", context.temp_allocator), {{kind = .Transform}})
+	_sg_expect(t, animation_editor.sheet_target_glyphs(&clip, "a", context.temp_allocator), {{kind = .Position}, {kind = .Rotation}})
 	_sg_expect(t, animation_editor.sheet_target_glyphs(&clip, "b", context.temp_allocator), {{kind = .Component, component = _SG_COMP_A}})
 	_sg_expect(t, animation_editor.sheet_target_glyphs(&clip, "c", context.temp_allocator), {
 		{kind = .Component, component = _SG_COMP_B},
-		{kind = .Transform},
+		{kind = .Scale},
 		{kind = .Component, component = _SG_COMP_A},
+		{kind = .Rotation},
 	})
 	_sg_expect(t, animation_editor.sheet_target_glyphs(&clip, "none", context.temp_allocator), {})
 }

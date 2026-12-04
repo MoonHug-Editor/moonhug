@@ -180,7 +180,7 @@ mode_add :: proc(name: string, prefix: string, list: List_Proc, run: Run_Proc, s
 		if km == nil do km = keymap.add(KEYMAP, "", nil, origin = "moonhug/editor/command_palette/command_palette.odin")
 		for chord in keymap.split_chords(shortcut) do keymap.bind(km, chord, cmd.id)
 	}
-	slice.sort_by(_modes[:], proc(a, b: ^Mode) -> bool { return a.name < b.name })
+	slice.cold_sort_by(_modes[:], proc(a, b: ^Mode) -> bool { return a.name < b.name })
 	return m
 }
 
@@ -295,7 +295,7 @@ recent_load :: proc(list: []Recent) {
 recent_saved :: proc() -> []Recent {
 	out := make([dynamic]Recent, context.temp_allocator)
 	for mode, keys in _recent do append(&out, Recent{mode, keys[:]})
-	slice.sort_by(out[:], proc(a, b: Recent) -> bool { return a.mode < b.mode })
+	slice.cold_sort_by(out[:], proc(a, b: Recent) -> bool { return a.mode < b.mode })
 	return out[:]
 }
 
@@ -562,7 +562,7 @@ _rank :: proc(mode: ^Mode, query: string, rows: []Row) {
 		}
 		keys[i] = {score, at, i, r.disabled}
 	}
-	slice.sort_by(keys, proc(a, b: Key) -> bool {
+	slice.cold_sort_by(keys, proc(a, b: Key) -> bool {
 		if a.score != b.score do return a.score > b.score
 		if a.disabled != b.disabled do return !a.disabled
 		if a.recent != b.recent do return a.recent < b.recent
@@ -954,7 +954,7 @@ _commands_list :: proc(query: string, rows: ^[dynamic]Row) {
 		enabled, reason := keymap.command_state(cmd)
 		append(rows, Row{label = cmd.name, detail = _chords(cmd), help = cmd.help, disabled = !enabled, reason = reason, key = cmd.id, data = cmd})
 	}
-	slice.sort_by(rows[:], proc(a, b: Row) -> bool { return a.label < b.label })
+	slice.cold_sort_by(rows[:], proc(a, b: Row) -> bool { return a.label < b.label })
 }
 
 @(private = "file")

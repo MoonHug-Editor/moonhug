@@ -228,7 +228,7 @@ _mesh_picker_rows :: proc(search: []string, current: engine.PPtr) -> (picked: en
 	for path in assets.asset_db.path_to_guid {
 		if _is_model_path(path) do append(&paths, path)
 	}
-	slice.sort(paths[:])
+	slice.cold_sort(paths[:])
 
 	shown := 0
 	for path in paths {

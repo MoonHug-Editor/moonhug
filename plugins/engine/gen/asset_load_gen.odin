@@ -92,7 +92,7 @@ asset_load_generate :: proc(w: ^db.World) -> bool {
 		c := db.get(loads, entity)
 		append(&rows, _Load_Row{name = decl.name, ext = c.ext, pkg = decl.pkg.name, path = decl.pkg_path, unload = c.unload})
 	}
-	slice.sort_by(rows[:], proc(a, b: _Load_Row) -> bool {
+	slice.cold_sort_by(rows[:], proc(a, b: _Load_Row) -> bool {
 		if a.pkg != b.pkg do return a.pkg < b.pkg
 		return a.name < b.name
 	})
@@ -160,6 +160,6 @@ _write_load_imports :: proc(b: ^strings.Builder, rows: []_Load_Row, own_pkg: str
 		paths[r.pkg] = gen_facts.pkg_import_path(r.path)
 		append(&names, r.pkg)
 	}
-	slice.sort(names[:])
+	slice.cold_sort(names[:])
 	for name in names do fmt.sbprintf(b, "import %s %q\n", name, paths[name])
 }

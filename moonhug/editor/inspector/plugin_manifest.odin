@@ -101,7 +101,7 @@ plugin_manifest_load :: proc(name: string) -> (v: Plugin_Manifest_View) {
 			}
 		}
 	}
-	slice.sort_by(needed[:], proc(a, b: Plugin_Dependency) -> bool { return a.name < b.name })
+	slice.cold_sort_by(needed[:], proc(a, b: Plugin_Dependency) -> bool { return a.name < b.name })
 	v.used_by = needed[:]
 	return
 }
@@ -119,7 +119,7 @@ plugin_dependencies_sort :: proc(rows: []Plugin_Dependency, column: int, descend
 	}
 	ctx := struct{ column: int, descending: bool }{column, descending}
 	context.user_ptr = &ctx
-	slice.sort_by(rows, proc(a, b: Plugin_Dependency) -> bool {
+	slice.cold_sort_by(rows, proc(a, b: Plugin_Dependency) -> bool {
 		c := (cast(^struct{ column: int, descending: bool })context.user_ptr)^
 		return less(b, a, c.column) if c.descending else less(a, b, c.column)
 	})

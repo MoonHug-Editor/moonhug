@@ -32,7 +32,7 @@ command_palette_assets :: proc(query: string, rows: ^[dynamic]command_palette.Ro
 			append(rows, command_palette.Row{label = name, detail = dir, icon = _project_file_icon(h.path), key = h.path, data = &h})
 		}
 	}
-	slice.sort_by(rows[:], proc(a, b: command_palette.Row) -> bool {
+	slice.cold_sort_by(rows[:], proc(a, b: command_palette.Row) -> bool {
 		if a.label != b.label do return a.label < b.label
 		return a.key < b.key
 	})
@@ -68,7 +68,7 @@ command_palette_windows :: proc(query: string, rows: ^[dynamic]command_palette.R
 			if command_palette.matches(label, ts) do append(rows, command_palette.Row{label = label, detail = "Open", icon = r.icon, key = w.key})
 		}
 	}
-	slice.sort_by(rows[:], proc(a, b: command_palette.Row) -> bool {
+	slice.cold_sort_by(rows[:], proc(a, b: command_palette.Row) -> bool {
 		if a.label != b.label do return a.label < b.label
 		return a.key < b.key
 	})

@@ -40,7 +40,7 @@ plugin_manifest_sync :: proc(p: Plugin_Folder, found: []string) -> (r: Plugin_Ma
 	}
 
 	wanted := slice.clone(found, context.temp_allocator)
-	slice.sort(wanted)
+	slice.cold_sort(wanted)
 	added := make([dynamic]string, context.temp_allocator)
 	removed := make([dynamic]string, context.temp_allocator)
 	for d in wanted do if !slice.contains(m.dependencies, d) do append(&added, d)

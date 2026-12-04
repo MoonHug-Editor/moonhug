@@ -572,7 +572,7 @@ canvas_resolve_rects :: proc(canvas_tH: Transform_Handle, root: Rect, out: ^[dyn
 		}
 	}
 	// Stable: nodes of one z keep the hierarchy order.
-	if raised do slice.stable_sort_by(out[first:], proc(a, b: Node_Rect) -> bool { return a.z < b.z })
+	if raised do slice.cold_sort_by(out[first:], proc(a, b: Node_Rect) -> bool { return a.z < b.z })
 }
 
 // --- Position through the Transform API -----------------------------------------------------

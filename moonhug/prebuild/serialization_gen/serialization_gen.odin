@@ -140,7 +140,7 @@ generate :: proc(w: ^db.World) -> bool {
 	}
 
 	// A total order, so the files do not churn between builds.
-	slice.sort_by(entries[:], proc(a, b: _SerializationRow) -> bool {
+	slice.cold_sort_by(entries[:], proc(a, b: _SerializationRow) -> bool {
 		if a.source_path != b.source_path do return a.source_path < b.source_path
 		if a.kind != b.kind do return a.kind < b.kind
 		if a.priority != b.priority do return a.priority < b.priority
@@ -181,7 +181,7 @@ _emit_package_hooks :: proc(w: ^db.World, rows: []_SerializationRow) {
 		if qual == "" || qual == pkg_name || slice.contains(imports[:], qual) do continue
 		append(&imports, qual)
 	}
-	slice.sort(imports[:])
+	slice.cold_sort(imports[:])
 	strings.write_string(&b, "import \"base:runtime\"\n")
 	if pkg_name != "serialization" do strings.write_string(&b, "import serialization \"moonhug:libs/serialization\"\n")
 	for q in imports {

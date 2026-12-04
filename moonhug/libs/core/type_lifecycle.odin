@@ -27,7 +27,7 @@ import "core:mem"
 import "core:reflect"
 import "core:strings"
 
-type_reset_procs: [TypeKey]proc(_: rawptr)
+type_reset_procs:       [TypeKey]proc(rawptr)
 // Registers the proc that frees one field type when the struct holding it is
 // destroyed.
 //
@@ -35,25 +35,25 @@ type_reset_procs: [TypeKey]proc(_: rawptr)
 // the field. `priority` decides which of two procs for one type is used. This
 // is how heap-owning fields inside components are released without
 // per-component code.
-@(extension_point = {attribute = "cleanup", target = "proc", fields = "type priority"})
-type_cleanup_procs: [TypeKey]proc(_: rawptr)
-type_on_validate_procs: [TypeKey]proc(_: rawptr)
+@(extension_point={attribute="cleanup", target="proc", fields="type priority"})
+type_cleanup_procs:     [TypeKey]proc(rawptr)
+type_on_validate_procs: [TypeKey]proc(rawptr)
 
 // A string field owns its bytes.
-@(cleanup = {type = string, priority = 0})
+@(cleanup={type=string, priority=0})
 type_cleanup_string_field :: proc(s: ^string) {
 	delete(s^)
 }
 
-type_register_reset :: proc(key: TypeKey, fn: proc(_: rawptr)) {
+type_register_reset :: proc(key: TypeKey, fn: proc(rawptr)) {
 	type_reset_procs[key] = fn
 }
 
-type_register_cleanup :: proc(key: TypeKey, fn: proc(_: rawptr)) {
+type_register_cleanup :: proc(key: TypeKey, fn: proc(rawptr)) {
 	type_cleanup_procs[key] = fn
 }
 
-type_register_on_validate :: proc(key: TypeKey, fn: proc(_: rawptr)) {
+type_register_on_validate :: proc(key: TypeKey, fn: proc(rawptr)) {
 	type_on_validate_procs[key] = fn
 }
 
@@ -98,16 +98,24 @@ Serialization_Settings :: struct {
 	load_defaults_for_missing_fields: bool `decor:help(text="On: a field a file does not name loads as the type's reset default, not zero. Costs a reset and a cleanup on a scratch copy per loaded component or asset. Off: a missing field loads as zero.")`,
 }
 
-@(project_settings = {name = "Serialization"})
-serialization_settings := Serialization_Settings {
-	load_defaults_for_missing_fields = true,
-}
+@(project_settings={name="Serialization"})
+serialization_settings := Serialization_Settings{load_defaults_for_missing_fields = true}
 
 // Loads ProjectSettings/serialization.json before anything is loaded from
 // data. A missing file keeps the initializer above.
-@(phase = {key = SerializationInit, order = -300})
+@(phase={key=SerializationInit, order=-300})
 _serialization_settings_load :: proc() {
 	project_settings_load("Serialization", &serialization_settings)
+}
+
+// Frees what a failed unmarshal's error owns: the name of the field that did
+// not read. `allocator` is the one the unmarshal was given. Call it once the
+// error is logged or dropped.
+unmarshal_error_free :: proc(err: json.Unmarshal_Error, allocator := context.allocator) {
+	#partial switch e in err {
+	case json.Unsupported_Type_Error: delete(e.field, allocator)
+	case json.Unknown_Field_Error:    delete(e.field, allocator)
+	}
 }
 
 // Unmarshals `data`, one JSON object, over the zeroed T at `ptr` (`tid` is T).
@@ -229,12 +237,7 @@ _take_absent_fields :: proc(dst, src: rawptr, info: ^runtime.Type_Info_Struct, o
 		name := info.names[i]
 		if .Using in info.field_flags[i] && name == "_" {
 			if sub, ok := runtime.type_info_base(ftype).variant.(^runtime.Type_Info_Struct); ok {
-				_take_absent_fields(
-					rawptr(uintptr(dst) + off),
-					rawptr(uintptr(src) + off),
-					sub,
-					obj,
-				)
+				_take_absent_fields(rawptr(uintptr(dst) + off), rawptr(uintptr(src) + off), sub, obj)
 				continue
 			}
 		}

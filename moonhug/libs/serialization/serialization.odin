@@ -187,6 +187,7 @@ load_from_bytes :: proc(data: []byte) -> (file_data: any, ok: bool) {
     unmarshal_err := core.unmarshal_over_reset_object(data, root, instance.data, instance.id, json.DEFAULT_SPECIFICATION, context.allocator)
     if unmarshal_err != nil {
         log.error(fmt.tprintf("Failed to unmarshal JSON: %v", unmarshal_err))
+        core.unmarshal_error_free(unmarshal_err)
         // What the fields read so far own, then the instance itself.
         core.type_cleanup_by_typeid(instance.id, instance.data)
         free(instance.data)

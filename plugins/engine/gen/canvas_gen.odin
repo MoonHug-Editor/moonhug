@@ -145,7 +145,7 @@ canvas_generate :: proc(w: ^db.World) -> bool {
 		c := db.get(comps, entity)
 		append(&rows, _Canvas_Row{name = decl.name, pkg = decl.pkg.name, path = decl.pkg_path, type_name = c.type_name, rect = c.rect, measure = c.measure, effect = c.effect, editor = c.editor})
 	}
-	slice.sort_by(rows[:], proc(a, b: _Canvas_Row) -> bool {
+	slice.cold_sort_by(rows[:], proc(a, b: _Canvas_Row) -> bool {
 		if a.pkg != b.pkg do return a.pkg < b.pkg
 		return a.name < b.name
 	})
@@ -221,6 +221,6 @@ _write_canvas_imports :: proc(b: ^strings.Builder, rows: []_Canvas_Row, own_pkg:
 		paths[r.pkg] = gen_facts.pkg_import_path(r.path)
 		append(&names, r.pkg)
 	}
-	slice.sort(names[:])
+	slice.cold_sort(names[:])
 	for name in names do fmt.sbprintf(b, "import %s %q\n", name, paths[name])
 }

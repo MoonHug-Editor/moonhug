@@ -137,7 +137,7 @@ generate :: proc(w: ^db.World) -> bool {
 	}
 
 	if len(errors) > 0 {
-		slice.sort(errors[:])
+		slice.cold_sort(errors[:])
 		for e in errors do fmt.eprintfln("prebuild: %s", e)
 		fmt.eprintln("prebuild: attributes are declared by @(extension_point) on the declaration that receives them, see docs/general/Documentation.md")
 		return false
@@ -156,7 +156,7 @@ generate :: proc(w: ^db.World) -> bool {
 		if slice.contains(d.fields, "key") {
 			attribute := d.attribute
 			context.user_ptr = &attribute
-			slice.sort_by(d.uses[:], proc(a, b: Use) -> bool {
+			slice.cold_sort_by(d.uses[:], proc(a, b: Use) -> bool {
 				attribute := (cast(^string)context.user_ptr)^
 				ia, descending := gen_facts.attr_key_index(attribute, a.key)
 				ib, _ := gen_facts.attr_key_index(attribute, b.key)
@@ -167,13 +167,13 @@ generate :: proc(w: ^db.World) -> bool {
 				return a.name < b.name
 			})
 		} else if slice.contains(d.fields, "order") {
-			slice.sort_by(d.uses[:], proc(a, b: Use) -> bool {
+			slice.cold_sort_by(d.uses[:], proc(a, b: Use) -> bool {
 				if a.order != b.order do return a.order < b.order
 				if a.pkg != b.pkg do return a.pkg < b.pkg
 				return a.name < b.name
 			})
 		} else {
-			slice.sort_by(d.uses[:], proc(a, b: Use) -> bool {
+			slice.cold_sort_by(d.uses[:], proc(a, b: Use) -> bool {
 				if a.pkg != b.pkg do return a.pkg < b.pkg
 				return a.name < b.name
 			})
@@ -183,7 +183,7 @@ generate :: proc(w: ^db.World) -> bool {
 	// Grouped by layer (Libs, Editor, then each plugin by name), attributes
 	// by name inside a layer: the site's left pane lists the pages by weight
 	// and shows no grouping, so the order has to read on its own.
-	slice.sort_by(list[:], proc(a, b: ^Declaration) -> bool {
+	slice.cold_sort_by(list[:], proc(a, b: ^Declaration) -> bool {
 		la, oa := gen_facts.pkg_layer(a.pkg_path)
 		lb, ob := gen_facts.pkg_layer(b.pkg_path)
 		if oa != ob do return oa < ob
@@ -376,7 +376,7 @@ _write_custom_attributes :: proc(declared: map[string]^Declaration) {
 	names := make([dynamic]string, context.temp_allocator)
 	append(&names, "extension_point", "reserved")
 	for name in declared do append(&names, name)
-	slice.sort(names[:])
+	slice.cold_sort(names[:])
 	line := strings.join(names[:], ",", context.temp_allocator)
 	if old, err := os.read_entire_file(CUSTOM_ATTRIBUTES_FILE, context.temp_allocator); err == nil && string(old) == line do return
 	os.make_directory_all("builds")

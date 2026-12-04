@@ -11,9 +11,7 @@
         "settings": null
       }
     ],
-    "hull_sets": [
-
-    ],
+    "hull_sets": [],
     "materials": [
       {
         "id": 4,
@@ -38,8 +36,6 @@
     "scale": 1.0,
     "skeleton": 0,
     "strip_namespaces": 0,
-    "textures": [
-
-    ]
+    "textures": []
   }
 }

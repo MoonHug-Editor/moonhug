@@ -301,7 +301,7 @@ generate :: proc(w: ^db.World) -> bool {
 
 	// Old collect_finalize: ensure string key, then sort.
 	_ensure_string_type_key(&entries)
-	slice.sort_by(entries[:], proc(a, b: _TypeGuidRow) -> bool {
+	slice.cold_sort_by(entries[:], proc(a, b: _TypeGuidRow) -> bool {
 		return a.type_name < b.type_name
 	})
 
@@ -318,7 +318,7 @@ generate :: proc(w: ^db.World) -> bool {
 	}
 	clear(&entries)
 	append(&entries, ..dedup[:])
-	slice.sort_by(cleanup_bindings[:], proc(a, b: _CleanupRow) -> bool {
+	slice.cold_sort_by(cleanup_bindings[:], proc(a, b: _CleanupRow) -> bool {
 		if a.target_type != b.target_type do return a.target_type < b.target_type
 		if a.priority != b.priority do return a.priority < b.priority
 		return a.proc_name < b.proc_name
@@ -437,7 +437,7 @@ _write_registration :: proc(entries: []_TypeGuidRow, cleanup_bindings: []_Cleanu
 		for q in pkg_imports do if q.name == p.pkg_name { found = true; break }
 		if !found do append(&pkg_imports, _Pkg_Import{name = p.pkg_name, path = p.pkg_path})
 	}
-	slice.sort_by(pkg_imports[:], proc(a, b: _Pkg_Import) -> bool {
+	slice.cold_sort_by(pkg_imports[:], proc(a, b: _Pkg_Import) -> bool {
 		return a.name < b.name
 	})
 	for p in pkg_imports {

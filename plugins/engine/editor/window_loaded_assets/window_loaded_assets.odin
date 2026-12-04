@@ -164,7 +164,7 @@ _sort :: proc(rows: []_Row, col: _Col, desc: bool) {
 		return false
 	}
 	context.user_index = int(col) | (1 << 8 if desc else 0)
-	slice.sort_by(rows, proc(a, b: _Row) -> bool {
+	slice.cold_sort_by(rows, proc(a, b: _Row) -> bool {
 		col := _Col(context.user_index & 0xff)
 		if context.user_index & (1 << 8) != 0 do return less(b, a, col)
 		return less(a, b, col)
