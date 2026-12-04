@@ -1,3 +1,24 @@
+## [0.181.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.180.1...v0.181.0) (2026-12-04)
+
+### Features
+
+* **windows:** add Windows support across editor and tooling ([e84aecf](https://github.com/MoonHug-Editor/moonhug/commit/e84aecfd2342db169709757b00e497fca3210e3e))
+* **windows:** implement project file operations ([77d48ff](https://github.com/MoonHug-Editor/moonhug/commit/77d48ffc1820d15d5374308c0b887a7a0c226c71))
+
+### Bug Fixes
+
+* **build:** improve platform-aware initialization diagnostics ([c8ce8f1](https://github.com/MoonHug-Editor/moonhug/commit/c8ce8f1c9387e7cefd92fa9e6c8e9706b5977e93))
+* **build:** restore editor shell compilation with current Odin ([2c70edf](https://github.com/MoonHug-Editor/moonhug/commit/2c70edfb2e09fd55b21ff2b97a8b0f1ab4bf67ed))
+* **editor:** harden multi-viewport GPU resource initialization ([29c7db7](https://github.com/MoonHug-Editor/moonhug/commit/29c7db7109c9e63f82068e0143fc9ba0e3cb1d79))
+* **log:** format timestamps in the local timezone ([ef68996](https://github.com/MoonHug-Editor/moonhug/commit/ef689964eca9e0fb80e32963461f774dfcb7d991))
+* **mh:** detect prebuilt Windows Box2D library ([a0a78ec](https://github.com/MoonHug-Editor/moonhug/commit/a0a78ecc23f0545c1cba436d00c5da7bf5278e90))
+* **mh:** restore compatibility with current Odin compiler ([40ab83c](https://github.com/MoonHug-Editor/moonhug/commit/40ab83c2ff01d3b697efc898d7ed136e32235fb9))
+* **mh:** stage SDL3 runtime beside Windows binaries ([ca4e5a1](https://github.com/MoonHug-Editor/moonhug/commit/ca4e5a160e43ea247450d88c0bd0d08866fae732))
+* **mh:** stage SDL3_mixer runtime dependencies on Windows ([aa35f50](https://github.com/MoonHug-Editor/moonhug/commit/aa35f5035879374cef26460c28767badaee990cd))
+* **odin:** migrate Type_Info variants to pointer cases ([489db55](https://github.com/MoonHug-Editor/moonhug/commit/489db5581c9c1e927b0ddf1bd9d9814e98672ed3))
+* **physics3d:** add Windows CoACD build support ([a996165](https://github.com/MoonHug-Editor/moonhug/commit/a99616556c613dd7e1c18e891d9e729f6be8dded))
+* **plugins:** enable postfx package ([132a8cb](https://github.com/MoonHug-Editor/moonhug/commit/132a8cb87f3b417aafcd2f042123f68ce2fd5f69))
+
 ## [0.180.1](https://github.com/MoonHug-Editor/moonhug/compare/v0.180.0...v0.180.1) (2026-12-04)
 
 ### Bug Fixes
