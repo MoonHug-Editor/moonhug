@@ -21,8 +21,9 @@ package editor
 // The Reload user setting "restart process" makes a reload a restart: the
 // session ends the same way, and the loader then starts itself again in place
 // of the running process. Nothing passes to the new process, so nothing a
-// session forgot to release can reach it. The editor decides this in one
-// place, the value its entry returns (reload_exit_code).
+// session forgot to release can reach it. A Relaunch button clicked with Alt
+// held does the opposite of the setting, once. The choice is made when the
+// reload is asked for, and the session's entry returns it (reload_exit_code).
 
 import "core:sync"
 import im "moonhug:external/odin-imgui"
@@ -42,12 +43,27 @@ _reload: struct {
 	wanted:   bool,   // asked for, and waiting for a safe moment
 	waits:    string, // what it waits for, as last logged
 	quitting: bool,   // the quit under way ends in a reload
+	restart:  bool,   // it starts a new process (reload_restarts, when asked)
+}
+
+// Whether a reload asked for now starts a new process: the Reload user setting
+// "restart process", or its opposite with `flip` (a Relaunch button clicked
+// with Alt held).
+reload_restarts :: proc(flip := false) -> bool {
+	return reload_settings.settings.restart_process != flip
+}
+
+// What a reload does, for a tooltip.
+reload_result_text :: proc(restart: bool) -> string {
+	return "restarts the process, the window opens again" if restart else "reloads in this process, the window stays"
 }
 
 // Asks for a reload. It starts at the first safe moment (reload_tick), and
-// the quit prompt may still cancel it.
-reload_request :: proc() {
+// the quit prompt may still cancel it. `restart` is decided by the caller when
+// the reload is asked for (reload_restarts), not when it starts.
+reload_request :: proc(restart: bool) {
 	_reload.wanted = true
+	_reload.restart = restart
 }
 
 // Once per frame, between two frames. A reload that was asked for ends the
@@ -65,7 +81,7 @@ reload_tick :: proc() {
 		_reload.waits = waits
 		return
 	}
-	_reload = {quitting = true}
+	_reload = {quitting = true, restart = _reload.restart}
 	menu.quit_requested = true
 }
 
@@ -88,13 +104,13 @@ reload_quitting :: proc() -> bool {
 // Whether the quit under way hands the window and the GPU device to the next
 // session: a reload in the same process.
 reload_keeps_window :: proc() -> bool {
-	return _reload.quitting && !reload_settings.settings.restart_process
+	return _reload.quitting && !_reload.restart
 }
 
 // What the session returns to the loader.
 reload_exit_code :: proc() -> i32 {
 	if !_reload.quitting do return 0
-	return SESSION_RESTART if reload_settings.settings.restart_process else SESSION_RELOAD
+	return SESSION_RESTART if _reload.restart else SESSION_RELOAD
 }
 
 // The quit prompt's Cancel: the session goes on.
@@ -103,4 +119,4 @@ reload_quit_cancelled :: proc() {
 }
 
 @(menu_item={path="File/Reload", order=10, shortcut="", help="Starts the editor again in the same process from the library on disk, asking about unsaved edits first. In Play it waits for Play to stop"})
-file_reload_menu :: proc() { reload_request() }
+file_reload_menu :: proc() { reload_request(reload_restarts()) }

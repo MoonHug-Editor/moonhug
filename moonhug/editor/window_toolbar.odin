@@ -360,22 +360,17 @@ _toolbar_run_config :: proc() {
     widgets.tooltip("Run configuration")
 }
 
-// Relaunch: rebuild and restart the editor the way it was started
+// Relaunch: rebuild the editor the way it was built and reload it
 // (editor/relaunch.odin). The separator keeps it apart from the run configs,
 // which build and run the GAME. Last in the zone, so it is the far-right item.
 @(toolbar={zone="right", order=20})
 _toolbar_relaunch :: proc() {
     im.SeparatorEx({.Vertical})
     im.SameLine(0, im.GetStyle().ItemSpacing.x)
-    pending := relaunch_pending()
-    im.BeginDisabled(pending)
-    if im.Button(icons.ICON_MD_REFRESH, _toolbar_button_size(BUTTON_PLAY_TEXT)) do relaunch_request()
+    im.BeginDisabled(relaunch_pending())
+    relaunch_button_clicked(im.Button(icons.ICON_MD_REFRESH, _toolbar_button_size(BUTTON_PLAY_TEXT)))
     im.EndDisabled()
-    widgets.tooltip(
-        pending \
-            ? fmt.ctprintf("Relaunch Editor\nbuilding: %s", relaunch_command()) \
-            : fmt.ctprintf("Relaunch Editor\n%s", relaunch_command()),
-        im.HoveredFlags_AllowWhenDisabled)
+    relaunch_button_tooltip()
 }
 
 RunPlayData :: struct {
