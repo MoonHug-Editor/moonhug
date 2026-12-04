@@ -272,11 +272,13 @@ _gfx: struct {
 }
 
 // Window + GPU device + pipelines. show=false lets the caller apply saved
-// window geometry before show_window().
-init :: proc(title: cstring, width, height: i32, show := true) -> bool {
+// window geometry before show_window(). gpu_debug creates the device in SDL's
+// debug mode: the Vulkan validation layer when the Vulkan SDK installed it,
+// Metal's checks on macOS. The editor passes its GPU Debug setting.
+init :: proc(title: cstring, width, height: i32, show := true, gpu_debug := ODIN_DEBUG) -> bool {
 	if !_platform_init(title, width, height, show) do return false
 
-	_gfx.device = sdl.CreateGPUDevice({.SPIRV, .MSL}, ODIN_DEBUG, nil)
+	_gfx.device = sdl.CreateGPUDevice({.SPIRV, .MSL}, gpu_debug, nil)
 	if _gfx.device == nil do return false
 	if !sdl.ClaimWindowForGPUDevice(_gfx.device, _platform.window) do return false
 	_gfx.swapchain_format = sdl.GetGPUSwapchainTextureFormat(_gfx.device, _platform.window)
