@@ -1,3 +1,10 @@
+## [0.181.1](https://github.com/MoonHug-Editor/moonhug/compare/v0.181.0...v0.181.1) (2026-12-04)
+
+### Bug Fixes
+
+* **physics3d:** hull hashes match across platforms, CoACD progress shows on Windows ([a60e4cc](https://github.com/MoonHug-Editor/moonhug/commit/a60e4cc395cdf8d824fd9aeb936c6cec72522845))
+* **windows:** make runs on Windows and the editor links without icu.lib ([28f182a](https://github.com/MoonHug-Editor/moonhug/commit/28f182a4cd25e70c28834b1205cbd7d7e33c23f1))
+
 ## [0.181.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.180.1...v0.181.0) (2026-12-04)
 
 ### Features
