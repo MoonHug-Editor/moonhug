@@ -1,4 +1,6 @@
 #+build !darwin
+#+build !windows
+
 package editor
 
 // Non-macOS stubs; see project_os_darwin.odin. Windows would use

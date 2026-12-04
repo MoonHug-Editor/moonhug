@@ -10,10 +10,86 @@ import "core:time"
 
 EDITOR_BIN :: "builds/MoonHug" + EXE
 TESTS_ASAN_BIN :: "builds/tests_asan" + EXE
+TESTS_BIN :: "builds/tests" + EXE
+SDL3_RUNTIME_BIN :: "builds/SDL3.dll"
 // Where a test records that it skipped (moonhug/tests/common/skip.odin names
 // the same path).
 TEST_SKIPS_FILE :: "builds/test_skips.txt"
 MCP_BIN :: "builds/mcp_shim" + EXE
+
+// Stages the SDL3 runtime beside MoonHug's Windows executables.
+// On other platforms, runtime deployment is handled by the system.
+
+@(private = "file")
+stage_runtime_dll :: proc(src: string) -> bool {
+    if !os.is_file(src) {
+        fmt.eprintfln("mh: runtime DLL not found: %s", src)
+        return false
+    }
+
+    dst := fmt.tprintf("builds/%s", os.base(src))
+
+    src_data, src_err := os.read_entire_file(src, context.temp_allocator)
+    if src_err != nil {
+        fmt.eprintfln("mh: cannot read runtime DLL %s: %v", src, src_err)
+        return false
+    }
+
+    // Avoid overwriting a DLL that may currently be loaded.
+    if dst_data, dst_err := os.read_entire_file(dst, context.temp_allocator); dst_err == nil {
+        if string(dst_data) == string(src_data) {
+            return true
+        }
+    }
+
+    if err := os.copy_file(dst, src); err != nil {
+        fmt.eprintfln("mh: cannot stage %s: %v", dst, err)
+        fmt.eprintln("mh: close running MoonHug/game processes and retry")
+        return false
+    }
+
+    fmt.printfln("mh: staged runtime DLL -> %s", dst)
+    return true
+}
+
+stage_sdl_runtime :: proc(include_mixer := true) -> bool {
+    when ODIN_OS == .Windows {
+        os.make_directory_all("builds")
+
+        if !stage_runtime_dll(odin_vendor("sdl3", "SDL3.dll")) {
+            return false
+        }
+
+        if include_mixer {
+            mixer_dir := odin_vendor("sdl3", "mixer")
+            files, err := os.read_all_directory_by_path(mixer_dir, context.temp_allocator)
+            if err != nil {
+                fmt.eprintfln("mh: cannot read SDL3_mixer directory: %v", err)
+                return false
+            }
+            defer os.file_info_slice_delete(files, context.temp_allocator)
+
+            count := 0
+            for file in files {
+                if file.type != .Regular || os.ext(file.name) != ".dll" {
+                    continue
+                }
+
+                if !stage_runtime_dll(file.fullpath) {
+                    return false
+                }
+                count += 1
+            }
+
+            if count == 0 {
+                fmt.eprintln("mh: no SDL3_mixer runtime DLLs found")
+                return false
+            }
+        }
+    }
+
+    return true
+}
 
 // Code generation, always before a build. Two steps: prune imports of removed
 // package generators first — a stale one fails the prebuild compile before
@@ -156,6 +232,7 @@ launch_editor :: proc(mode: string, prof := "", opt := "") -> int {
 	}
 
 	env := make([dynamic]string, context.temp_allocator)
+    if !stage_sdl_runtime() do return 1
 	if cur, err := os.environ(context.temp_allocator); err == nil {
 		for kv in cur {
 			// Never inherit the handshake pid: the new editor is not relaunching.
@@ -170,7 +247,7 @@ launch_editor :: proc(mode: string, prof := "", opt := "") -> int {
 cmd_build :: proc(args: []string) -> int {
 	if has_flag(args, "--no-plugins") do return 0 if build_without_plugins() else 1
 	if !build_editor(has_flag(args, "--debug"), flag_value(args, "--prof"), flag_value(args, "--opt")) do return 1
-	return 0
+	return 0 if stage_sdl_runtime() else 1
 }
 
 cmd_prebuild :: proc(args: []string) -> int {
@@ -195,8 +272,15 @@ cmd_deps :: proc(args: []string) -> int {
 // types.
 cmd_test :: proc(args: []string) -> int {
 	if !prebuild() do return 1
+    when ODIN_OS == .Windows {
+        if !stage_sdl_runtime() do return 1
+    }
 	cmd := make([dynamic]string, context.temp_allocator)
 	append(&cmd, "odin", "test", "moonhug/tests", "-all-packages", "-define:ODIN_TEST_THREADS=1")
+    when ODIN_OS == .Windows {
+        // Keep the test executable beside SDL so Windows can locate its runtime DLLs.
+        append(&cmd, fmt.tprintf("-out:%s", TESTS_BIN), "-keep-executable")
+    }
 	append_repo_flags(&cmd)
 	if name := flag_value(args, "--name"); name != "" {
 		append(&cmd, fmt.tprintf("-define:ODIN_TEST_NAMES=%s", name))
@@ -264,6 +348,7 @@ cmd_test_asan :: proc(args: []string) -> int {
 // it is left out), `--show` puts the editor's window on screen.
 cmd_scenarios :: proc(args: []string) -> int {
 	if !build_editor(true) do return 1
+    if !stage_sdl_runtime() do return 1
 	cmd := make([dynamic]string, context.temp_allocator)
 	append(&cmd, "odin", "test", "moonhug/scenarios", "-define:ODIN_TEST_THREADS=1")
 	append_repo_flags(&cmd)

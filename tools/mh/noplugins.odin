@@ -71,6 +71,7 @@ _build_bare :: proc(r: ^No_Plugins_Result, report: proc(stage: No_Plugins_Stage,
 	append(&cmd, "odin", "build", "moonhug/editor", fmt.tprintf("-out:%s", NOPLUGINS_BIN))
 	append_repo_flags(&cmd)
 	built := step("editor build (no plugins)", ..cmd[:])
+    if built && !stage_sdl_runtime(include_mixer = false) do built = false
 	if !done(r, report, .Build, built, NOPLUGINS_BIN if built else "") do return false
 	if report == nil do fmt.printfln("mh: the shell builds with no plugins, %s", NOPLUGINS_BIN)
 	ran, detail := _smoke_run()

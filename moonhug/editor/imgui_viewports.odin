@@ -19,6 +19,7 @@ package editor
 // The replacement waits for the image, as gfx does for the main window.
 
 import "base:runtime"
+import "core:fmt"
 import sdl "vendor:sdl3"
 import im "moonhug:external/odin-imgui"
 import im_sdlgpu "moonhug:external/odin-imgui/imgui_impl_sdlgpu3"
@@ -42,13 +43,62 @@ foreign _imgui_viewports_lib {
 // is initialized, which installs its own.
 imgui_viewports_init :: proc() {
 	if .ViewportsEnable not_in im.GetIO().ConfigFlags do return
-	im.GetPlatformIO().Renderer_RenderWindow = _render_floating_window
+
+	pio := im.GetPlatformIO()
+    pio.Renderer_CreateWindow = _claim_floating_window
+    pio.Renderer_DestroyWindow = _release_floating_window
+    pio.Renderer_RenderWindow = _render_floating_window
+}
+
+@(private = "file")
+_claim_floating_window :: proc "c" (vp: ^im.Viewport) {
+	context = runtime.default_context()
+	vp.RendererUserData = nil
+
+	id := sdl.WindowID(uintptr(vp.PlatformHandle))
+	window := sdl.GetWindowFromID(id)
+
+	if window == nil {
+		fmt.eprintfln("[ImGui] SDL viewport window %d not found", id)
+		return
+	}
+
+	if !sdl.ClaimWindowForGPUDevice(gfx.device(), window) {
+		fmt.eprintfln("[ImGui] GPU claim failed for window %d: %s", id, sdl.GetError())
+		return
+	}
+
+	if !sdl.SetGPUSwapchainParameters(gfx.device(), window, .SDR, .VSYNC) {
+		fmt.eprintfln("[ImGui] Swapchain setup failed for window %d: %s", id, sdl.GetError())
+		sdl.ReleaseWindowFromGPUDevice(gfx.device(), window)
+		return
+	}
+
+	vp.RendererUserData = vp.PlatformHandle
+}
+
+@(private = "file")
+_release_floating_window :: proc "c" (vp: ^im.Viewport) {
+	context = runtime.default_context()
+
+	if vp.RendererUserData == nil do return
+
+	id := sdl.WindowID(uintptr(vp.PlatformHandle))
+	window := sdl.GetWindowFromID(id)
+
+	if window != nil {
+		sdl.ReleaseWindowFromGPUDevice(gfx.device(), window)
+	}
+
+	vp.RendererUserData = nil
 }
 
 // Draws one floating window's frame into its swapchain image, waiting for the
 // image, and submits it.
 @(private = "file")
 _render_floating_window :: proc "c" (vp: ^im.Viewport, render_arg: rawptr) {
+	if vp.RendererUserData == nil do return
+
 	context = runtime.default_context()
 	window := sdl.GetWindowFromID(sdl.WindowID(uintptr(vp.PlatformHandle)))
 	cmd := sdl.AcquireGPUCommandBuffer(gfx.device())
@@ -56,7 +106,7 @@ _render_floating_window :: proc "c" (vp: ^im.Viewport, render_arg: rawptr) {
 	image: ^sdl.GPUTexture
 	if sdl.WaitAndAcquireGPUSwapchainTexture(cmd, window, &image, nil, nil) && image != nil {
 		im_sdlgpu.PrepareDrawData(vp.DrawData_, cmd)
-		target := sdl.GPUColorTargetInfo{texture = image, clear_color = {0, 0, 0, 1}, load_op = .CLEAR, store_op = .STORE}
+        target := sdl.GPUColorTargetInfo{texture = image, clear_color = {0, 0, 0, 1}, load_op = .CLEAR, store_op = .STORE}
 		pass := sdl.BeginGPURenderPass(cmd, &target, 1, nil)
 		imgui_render_draw_data(vp.DrawData_, cmd, pass)
 		sdl.EndGPURenderPass(pass)
@@ -97,4 +147,3 @@ imgui_render_draw_data :: proc(dd: ^im.DrawData, cmd: ^sdl.GPUCommandBuffer, pas
 	}
 	im_sdlgpu.RenderDrawData(dd, cmd, pass)
 }
-

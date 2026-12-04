@@ -38,7 +38,7 @@ import assets "moonhug:libs/assets"
 import "moonhug:libs/log"
 import physics3d "moonhug:packages/physics3d"
 
-COACD_EXE :: #directory + "/../external/bin/" + ODIN_OS_STRING + "-" + ("arm64" when ODIN_ARCH == .arm64 else "x86_64") + "/coacd"
+COACD_EXE :: #directory + "/../external/bin/" + ODIN_OS_STRING + "-" + ("arm64" when ODIN_ARCH == .arm64 else "x86_64") + "/coacd" + (".exe" when ODIN_OS == .Windows else "")
 
 // The tool a decomposition runs: CoACD, or in tests of the job handling a
 // stand-in that writes fixed hulls at once (tests/fake_coacd.sh), so the
@@ -479,18 +479,38 @@ _job_start :: proc(j: ^_Job) -> bool {
 	}
 	defer os.close(log_file)
 	exe, _ := filepath.abs(coacd_exe, context.temp_allocator)
-	command := []string{
-		exe,
-		"-i", "in.obj",
-		"-o", "out.obj",
-		"-ro", "remesh.obj",
-		"-c", fmt.tprintf("%d", j.set.max_hulls),
-		"-t", fmt.tprintf("%v", j.set.concavity),
-		"-pr", fmt.tprintf("%d", j.set.remesh_resolution),
-		"-d", "--max-ch-vertex", fmt.tprintf("%d", physics3d.HULL_MAX_VERTICES),
-		"--seed", _SEED,
-	}
-	p, serr := os.process_start({command = command, working_dir = j.dir, stdout = log_file, stderr = log_file})
+    command := make([dynamic]string, context.temp_allocator)
+
+    if strings.has_suffix(coacd_exe, ".ps1") {
+        append(&command,
+            "powershell.exe",
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy", "Bypass",
+            "-File", exe,
+        )
+    } else {
+        append(&command, exe)
+    }
+
+    append(&command,
+        "-i", "in.obj",
+        "-o", "out.obj",
+        "-ro", "remesh.obj",
+        "-c", fmt.tprintf("%d", j.set.max_hulls),
+        "-t", fmt.tprintf("%v", j.set.concavity),
+        "-pr", fmt.tprintf("%d", j.set.remesh_resolution),
+        "-d", "--max-ch-vertex", fmt.tprintf("%d", physics3d.HULL_MAX_VERTICES),
+        "--seed", _SEED,
+    )
+
+    p, serr := os.process_start({
+        command = command[:],
+        working_dir = j.dir,
+        stdout = log_file,
+        stderr = log_file,
+    })
 	if serr != nil {
 		_outcome_set(j.key, j.source_hash, .Failed, fmt.tprintf("cannot start CoACD: %v", serr))
 		return false

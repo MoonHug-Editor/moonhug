@@ -68,7 +68,7 @@ main :: proc() {
     has_saved_settings := win_w > 0 && win_h > 0
     // Window starts hidden so saved geometry applies before first present.
     if !gfx.init(strings.clone_to_cstring(main_window_title(), context.temp_allocator), has_saved_settings ? win_w : 800, has_saved_settings ? win_h : 600, show = false) {
-        fmt.eprintln("gfx init failed (is SDL3 installed? brew install sdl3)")
+        fmt.eprintln("[editor] Graphics initialization failed; see preceding [gfx] diagnostics for details.")
         return
     }
     // SDL's macOS menu bar exists once the window does: its Cmd+W must go

@@ -133,6 +133,12 @@ _Db_Walk :: struct {
 	metas: [dynamic]string,                    // temp
 }
 
+_db_path_key :: proc(path: string) -> string {
+    clean_path, _ := filepath.clean(path, context.temp_allocator)
+    slash_path, _ := filepath.replace_separators(clean_path, '/', context.temp_allocator)
+    return slash_path
+}
+
 _db_walk :: proc(dir_path: string, walk: ^_Db_Walk) {
 	handle, err := os.open(dir_path)
 	if err != nil do return
@@ -150,10 +156,12 @@ _db_walk :: proc(dir_path: string, walk: ^_Db_Walk) {
 	for entry in entries {
 		if strings.has_prefix(entry.name, ".") do continue
 		full_path, _ := filepath.join({dir_path, entry.name}, context.temp_allocator)
-		if strings.has_suffix(entry.name, ".meta") {
-			append(&walk.metas, full_path)
-			continue
-		}
+        key_path := _db_path_key(full_path)
+
+        if strings.has_suffix(entry.name, ".meta") {
+            append(&walk.metas, key_path)
+            continue
+        }
 		// A folder keeps no file times, which churn with every child change,
 		// but carries its .meta's like a file: the stored stamp has them
 		// (_with_meta_stamp), so without them every folder reads as changed.
@@ -162,7 +170,7 @@ _db_walk :: proc(dir_path: string, walk: ^_Db_Walk) {
 		if meta, has := metas[strings.concatenate({entry.name, ".meta"}, context.temp_allocator)]; has {
 			stamp.meta_mtime, stamp.meta_size = meta.modification_time, meta.size
 		}
-		walk.files[full_path] = stamp
+		walk.files[key_path] = stamp
 		if entry.type == .Directory do _db_walk(full_path, walk)
 	}
 }

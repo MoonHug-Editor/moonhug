@@ -61,6 +61,7 @@ cmd_play :: proc(args: []string) -> int {
 			append(&cmd, "--")
 			append(&cmd, ..flags[:])
 		}
+        if !stage_sdl_runtime() do return 1
 		return run(..cmd[:])
 	}
 	fmt.eprintfln("mh: no run configuration %s:%s, installed ones:", pkg, config)

@@ -101,7 +101,7 @@ asset_pipeline_get_settings :: proc(source_path: string, allocator := context.al
     // Catalog pipeline: settings are baked into the catalog — no .meta exists
     // in an exported data dir.
     if asset_db.pipeline == .Catalog {
-        guid, gok := asset_db.path_to_guid[source_path]
+        guid, gok := asset_db_get_guid(source_path)
         if !gok do return {}, false
         blob, has := _catalog_settings[guid]
         if !has do return {}, false

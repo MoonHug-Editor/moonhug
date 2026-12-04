@@ -11,7 +11,7 @@ import "moonhug:editor/widgets"
 // display and matches the x-height of the old 13px ProggyClean rows.
 FONT_SIZE :: widgets.FONT_SIZE
 
-ROBOTO_FONT_DATA := #load("moonhug:external/odin-imgui/imgui/misc/fonts/Roboto-Medium.ttf")
+ROBOTO_FONT_DATA := #load("moonhug:external/fonts/roboto/Roboto-Medium.ttf")
 
 // Roboto Light (moonhug/external/fonts/roboto, Apache-2.0): the inspectors'
 // row text. Header names stay in the base Medium, which sets the headers

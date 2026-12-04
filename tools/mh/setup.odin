@@ -62,7 +62,7 @@ vendor_libs :: proc() -> []Vendor_Lib {
 		},
 		Vendor_Lib {
 			name = "box2d",
-			artifact = fmt.tprintf("box2d/lib/box2d_%s_%s.a", lib_dir, "arm64" when ODIN_ARCH == .arm64 else "amd64"),
+			artifact = fmt.tprintf("box2d/lib/box2d_%s_%s.a", lib_dir, "arm64" when ODIN_ARCH == .arm64 else "amd64") if ODIN_OS != .Windows else "box2d/lib/box2d_windows_amd64.lib",
 			dir = odin_vendor("box2d"),
 			unix_cmd = _cmd("sh", "build_box2d.sh"),
 			win_cmd = _cmd("cmd", "/C", "build_box2d.bat"),
@@ -79,7 +79,12 @@ vendor_libs :: proc() -> []Vendor_Lib {
 		},
 		Vendor_Lib {
 			name = "coacd",
-			artifact = fmt.tprintf("plugins/physics3d/external/bin/%s-%s/coacd", lib_dir, "arm64" when ODIN_ARCH == .arm64 else "x86_64"),
+			artifact = fmt.tprintf(
+                "plugins/physics3d/external/bin/%s-%s/coacd%s",
+                ODIN_OS_STRING,
+                "arm64" when ODIN_ARCH == .arm64 else "x86_64",
+                EXE,
+            ),
 			in_repo = true,
 			dir = "plugins/physics3d/external",
 			unix_cmd = _cmd("sh", "build_coacd.sh"),
@@ -110,6 +115,16 @@ cmd_setup :: proc(args: []string) -> int {
 			continue
 		}
 		fmt.printfln("  %-7s building (%s)", lib.name, lib.note)
+        when ODIN_OS == .Windows {
+            if lib.name == "coacd" {
+                if build_coacd_windows(artifact) {
+                    built += 1
+                } else {
+                    failed += 1
+                }
+                continue
+            }
+        }
 		cmd := lib.unix_cmd
 		when ODIN_OS == .Windows do cmd = lib.win_cmd
 		if len(cmd) == 0 {
@@ -134,8 +149,23 @@ cmd_setup :: proc(args: []string) -> int {
 
 	fmt.println()
 	if !have("glslc") || !have("spirv-cross") {
-		fmt.println("mh: shader toolchain absent (glslc, spirv-cross) — optional, compiled shaders are committed. Needed only to CHANGE a shader: brew install shaderc spirv-cross")
-	}
+        fmt.println(
+            "mh: optional shader toolchain incomplete — compiled shaders are committed; these tools are needed only to modify shaders.",
+        )
+
+        if !have("glslc") do fmt.println("  missing: glslc")
+        if !have("spirv-cross") do fmt.println("  missing: spirv-cross")
+
+        when ODIN_OS == .Darwin {
+            fmt.println("  install: brew install shaderc spirv-cross")
+        } else when ODIN_OS == .Windows {
+            fmt.println("  install: LunarG Vulkan SDK; ensure %VULKAN_SDK%\\Bin is on PATH")
+        } else when ODIN_OS == .Linux {
+            fmt.println(
+                "  install shaderc (glslc) and spirv-cross from your distribution, or use the LunarG Vulkan SDK",
+            )
+        }
+    }
 	if failed > 0 {
 		fmt.eprintfln("mh: %d vendored librar%s failed to build", failed, "y" if failed == 1 else "ies")
 		return 1
@@ -146,4 +176,65 @@ cmd_setup :: proc(args: []string) -> int {
 	}
 	fmt.printfln("mh: setup complete (%d built). Next: odin run tools/mh -- run", built)
 	return 0
+}
+
+// Separate builder for Windows as CoACD needs proper builds based on their instructions on Windows.
+build_coacd_windows :: proc(artifact: string) -> bool {
+	fmt.println("  coacd: configuring CMake")
+
+	if code := run(
+		"cmake",
+		"-S",
+		"plugins/physics3d/external/CoACD",
+		"-B",
+		"builds/coacd",
+		"-DCMAKE_POLICY_VERSION_MINIMUM:STRING=3.5",
+		"-DCMAKE_BUILD_TYPE=Release",
+		"-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded",
+		"-DOPENVDB_CORE_SHARED=OFF",
+		"-DTBB_TEST=OFF",
+		"-DCMAKE_CXX_FLAGS=/MT /EHsc",
+	); code != 0 {
+		fmt.eprintfln("  coacd FAILED during CMake configure (exit %d)", code)
+		return false
+	}
+
+	fmt.println("  coacd: building")
+
+	if code := run(
+		"cmake",
+		"--build",
+		"builds/coacd",
+		"--target",
+		"main",
+		"--config",
+		"Release",
+		"--parallel",
+		"8",
+	); code != 0 {
+		fmt.eprintfln("  coacd FAILED during compilation (exit %d)", code)
+		return false
+	}
+
+	source := "builds/coacd/Release/main.exe"
+	if !os.is_file(source) {
+		source = "builds/coacd/main.exe"
+	}
+
+	if !os.is_file(source) {
+		fmt.eprintln("  coacd FAILED — CMake succeeded but main.exe was not found")
+		return false
+	}
+
+	arch := "arm64" when ODIN_ARCH == .arm64 else "x86_64"
+	artifact_dir := fmt.tprintf("plugins/physics3d/external/bin/%s-%s", ODIN_OS_STRING, arch)
+	os.make_directory_all(artifact_dir)
+
+	if err := os.copy_file(artifact, source); err != nil {
+		fmt.eprintfln("  coacd FAILED — cannot stage executable: %v", err)
+		return false
+	}
+
+	fmt.printfln("  coacd: staged -> %s", artifact)
+	return true
 }

@@ -116,7 +116,7 @@ _console_ping :: proc(it: log.Item) {
 
 // Local wall-clock "[hh:mm:ss]" prefix for a log entry.
 _console_time_str :: proc(t: time.Time) -> string {
-	h, m, s := time.clock_from_time(t)
+	h, m, s := log.local_clock_from_time(t)
 	return fmt.tprintf("[%02d:%02d:%02d]", h, m, s)
 }
 
