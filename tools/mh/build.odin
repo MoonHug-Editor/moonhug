@@ -9,6 +9,18 @@ import "core:strings"
 import "core:time"
 
 EDITOR_BIN :: "builds/MoonHug" + EXE
+// The reloadable editor (moonhug/host): the editor as a library, and the
+// loader that runs it. The loader is named MoonHug too, which is what macOS
+// shows in the App Switcher, and lives where it keeps its copies of the library.
+EDITOR_LIB :: "builds/libMoonHug" + (".dylib" when ODIN_OS == .Darwin else ".so")
+// The library exports its session entry (moonhug/editor/main.odin) and nothing
+// else. macOS merges exported globals of one name across the loader and every
+// loaded copy of the library (Odin emits them as "weak" definitions), and the
+// loader has the Odin runtime's too: each session then adds to the loader's
+// 8-slot table of thread cleaners, and the eighth load stops with a panic.
+// With no other export a copy shares nothing with the loader or another copy.
+LIB_EXPORTS :: "-Wl,-exported_symbol,_moonhug_editor_run" when ODIN_OS == .Darwin else ""
+RELOAD_HOST_BIN :: "builds/reload/MoonHug"
 TESTS_ASAN_BIN :: "builds/tests_asan" + EXE
 TESTS_BIN :: "builds/tests" + EXE
 SDL3_RUNTIME_BIN :: "builds/SDL3.dll"
@@ -150,8 +162,10 @@ opt_valid :: proc(opt: string) -> bool {
 
 // build_editor: generate, shaders, compile. `out` is named MoonHug so macOS
 // shows that in the App Switcher and menu bar instead of the package name.
-build_editor :: proc(debug: bool, prof := "", opt := "") -> bool {
+// With `lib` the editor builds as the library the loader runs, EDITOR_LIB.
+build_editor :: proc(debug: bool, prof := "", opt := "", lib := false) -> bool {
 	if !opt_valid(opt) do return false
+	out := EDITOR_LIB if lib else EDITOR_BIN
 	start := time.tick_now()
 	if !prebuild() do return false
 	if !shaders_if_available() do return false
@@ -159,7 +173,7 @@ build_editor :: proc(debug: bool, prof := "", opt := "") -> bool {
 	os.make_directory_all("builds")
 	cmd := make([dynamic]string, context.temp_allocator)
 	append(&cmd, "odin", "build", "moonhug/editor")
-	append_repo_flags(&cmd)
+	append_repo_flags(&cmd, link = LIB_EXPORTS if lib else "")
 	// The debug editor's leak report walks each allocation's stack to the
 	// repo's own line, and json's nested readers are deeper than the default
 	// 16 frames (editor/leak_report.odin).
@@ -170,11 +184,24 @@ build_editor :: proc(debug: bool, prof := "", opt := "") -> bool {
 		if !tracy_client() do return false
 		append(&cmd, fmt.tprintf("-define:PROF=%s", prof))
 	}
-	append(&cmd, fmt.tprintf("-out:%s", EDITOR_BIN))
+	if lib do append(&cmd, "-build-mode:dll")
+	append(&cmd, fmt.tprintf("-out:%s", out))
 	if !step("editor build", ..cmd[:]) do return false
 	total := time.tick_since(start)
-	fmt.printfln("mh: built %s in %.1f s (prebuild and shaders %.1f s, compile %.1f s)", EDITOR_BIN, time.duration_seconds(total), time.duration_seconds(generated), time.duration_seconds(total - generated))
+	fmt.printfln("mh: built %s in %.1f s (prebuild and shaders %.1f s, compile %.1f s)", out, time.duration_seconds(total), time.duration_seconds(generated), time.duration_seconds(total - generated))
 	return true
+}
+
+// The loader of the reloadable editor. It imports nothing of the repo, so it
+// takes no repo flags.
+build_reload_host :: proc() -> bool {
+	when ODIN_OS == .Windows {
+		fmt.eprintln("mh: --reload is not supported on Windows yet")
+		return false
+	} else {
+		os.make_directory_all("builds/reload")
+		return step("loader build", "odin", "build", "moonhug/host", fmt.tprintf("-out:%s", RELOAD_HOST_BIN))
+	}
 }
 
 // The Tracy client library moonhug/libs/prof links in a profiling build
@@ -189,11 +216,11 @@ tracy_client :: proc() -> bool {
 // Build then run as a CHILD process, not `odin run`: `odin run` keeps the
 // ~1GB compiler resident for the whole life of the editor just to wait on it.
 cmd_run :: proc(args: []string) -> int {
-	return launch_editor("run", flag_value(args, "--prof"), flag_value(args, "--opt"))
+	return launch_editor("run", flag_value(args, "--prof"), flag_value(args, "--opt"), has_flag(args, "--reload"))
 }
 
 cmd_debug :: proc(args: []string) -> int {
-	return launch_editor("debug", flag_value(args, "--prof"), flag_value(args, "--opt"))
+	return launch_editor("debug", flag_value(args, "--prof"), flag_value(args, "--opt"), has_flag(args, "--reload"))
 }
 
 // The file that tells a running editor its replacement is built. Lives under
@@ -209,8 +236,19 @@ RELAUNCH_MARKER :: "builds/relaunch_ready"
 // editor to exit, removes the marker and launches the new one. A failed build
 // writes no marker, so the old editor stays up with the compiler output in
 // its terminal.
-launch_editor :: proc(mode: string, prof := "", opt := "") -> int {
-	if !build_editor(mode == "debug", prof, opt) do return 1
+//
+// With `reload` the editor is a library that a loader runs (moonhug/host), and
+// a Relaunch reloads it inside the running process: this builds the library,
+// writes the marker and is done. The editor removes the marker and reloads.
+launch_editor :: proc(mode: string, prof := "", opt := "", reload := false) -> int {
+	if !build_editor(mode == "debug", prof, opt, lib = reload) do return 1
+
+	if _, relaunching := os.lookup_env("MH_RELAUNCH_PID", context.temp_allocator); relaunching && reload {
+		_ = os.write_entire_file(RELAUNCH_MARKER, "ready")
+		fmt.println("mh: built, the editor reloads the library")
+		return 0
+	}
+	if reload && !build_reload_host() do return 1
 
 	if pid_str, relaunching := os.lookup_env("MH_RELAUNCH_PID", context.temp_allocator); relaunching {
 		if pid, ok := strconv.parse_int(pid_str); ok {
@@ -241,12 +279,15 @@ launch_editor :: proc(mode: string, prof := "", opt := "") -> int {
 		}
 	}
 	append(&env, fmt.tprintf("MH_LAUNCH=%s", mode))
+	if reload do return run_env(env[:], RELOAD_HOST_BIN, EDITOR_LIB)
 	return run_env(env[:], EDITOR_BIN)
 }
 
 cmd_build :: proc(args: []string) -> int {
 	if has_flag(args, "--no-plugins") do return 0 if build_without_plugins() else 1
-	if !build_editor(has_flag(args, "--debug"), flag_value(args, "--prof"), flag_value(args, "--opt")) do return 1
+	reload := has_flag(args, "--reload")
+	if !build_editor(has_flag(args, "--debug"), flag_value(args, "--prof"), flag_value(args, "--opt"), lib = reload) do return 1
+	if reload && !build_reload_host() do return 1
 	return 0 if stage_sdl_runtime() else 1
 }
 
@@ -348,6 +389,10 @@ cmd_test_asan :: proc(args: []string) -> int {
 // it is left out), `--show` puts the editor's window on screen.
 cmd_scenarios :: proc(args: []string) -> int {
 	if !build_editor(true) do return 1
+	// The reloadable editor too, for the scenarios that reload it.
+	when ODIN_OS != .Windows {
+		if !build_editor(true, lib = true) || !build_reload_host() do return 1
+	}
     if !stage_sdl_runtime() do return 1
 	cmd := make([dynamic]string, context.temp_allocator)
 	append(&cmd, "odin", "test", "moonhug/scenarios", "-define:ODIN_TEST_THREADS=1")

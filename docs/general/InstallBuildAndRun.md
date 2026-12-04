@@ -34,6 +34,20 @@ The editor keeps running while the build goes. On success `tools/mh` writes `bui
 
 An editor started as a bare binary has no `MH_LAUNCH`. Relaunch then picks the mode matching the binary's own build, `debug` for a `-debug` build and `run` otherwise, so it still rebuilds and runs the same way. The tooltip shows the exact command it runs. `odin` has to be on the editor's PATH.
 
+## Reload
+
+`make run RELOAD=1` and `make debug RELOAD=1` start the editor as a library under a small loader (`odin run tools/mh -- run --reload` runs the same). Relaunch then reloads the editor inside the running process, and the process never exits.
+
+- **What runs.** `tools/mh` builds the whole editor as `builds/libMoonHug.dylib` and the loader as `builds/reload/MoonHug` (`moonhug/host`). The loader copies the library, loads the copy and runs one editor session in it.
+- **Relaunch.** `tools/mh` builds the library again while the editor keeps running. On success the session ends through the normal quit, with unsaved files asked about and the settings saved, and the loader starts the next session from the new library.
+- **File/Reload.** Ends the session and starts the next one from the library on disk, with no build. Use it after `make build RELOAD=1` in a terminal. The item is disabled in an editor started without `RELOAD=1`.
+- **What may change between two sessions.** Any code of the editor, the engine and the plugins: components and their fields, windows, inspectors, menu items, importers. A session shares no memory with the one before it, so every global starts from zero, as in a new process.
+- **What stays.** The window and the GPU device pass from one session to the next, so the window stays on screen in its place and keeps the focus it has. A session releases everything else it made before the next one starts.
+- **What comes back.** What a quit saves and a start restores: the open scenes, the selection, the windows and their saved state.
+- **When it starts.** A reload starts between two frames, at the first moment the saved state is the whole state. It waits while Play runs or a run configuration compiles or runs, while the scenes of the last run load, and while a mouse button is held or a text field is typed in. The Console names what it waits for. Play does not survive a reload, so a reload asked for in Play starts when Play stops.
+- **Cost.** A reload takes about 1 s after the build. Each reload leaves the old copy of the library loaded, about 20 MB.
+- **Limits.** An editor window dragged out of the main window closes and opens again on a reload. A change in `moonhug/host` needs a new start. The loader is not supported on Windows and not tested on Linux.
+
 ## Commands
 
 `make <command>` runs the repo's build tool, `tools/mh`, with that command. It is the same as `odin run tools/mh -- <command>`, except that make compiles `tools/mh` once into `builds/tools/mh` (`mh.exe` on Windows) and reuses the binary, where `odin run` compiles it on every call (about 0.5 s). The Makefile only forwards, it holds no build knowledge of its own.

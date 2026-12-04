@@ -36,6 +36,10 @@ import "core:time"
 import mcp "moonhug:editor/mcp"
 
 EDITOR_BIN :: "builds/MoonHug" + (".exe" when ODIN_OS == .Windows else "")
+// The reloadable editor: the loader and the editor library it runs
+// (moonhug/host). `mh scenarios` builds both where the loader is supported.
+HOST_BIN :: "builds/reload/MoonHug"
+EDITOR_LIB :: "builds/libMoonHug" + (".dylib" when ODIN_OS == .Darwin else ".so")
 PROJECTS_DIR :: "builds/scenarios"
 BRIDGE_FILE :: mcp.BRIDGE_FILE_FROM_EDITOR
 START_TIMEOUT :: 30 * time.Second
@@ -51,6 +55,10 @@ Run :: struct {
 	t:       ^testing.T,
 	project: string, // absolute, owned
 	bin:     string, // the editor binary, absolute, owned
+	// The loader and the editor library, absolute, owned, when the run uses
+	// the reloadable editor (editor_start_reloadable).
+	host:    string,
+	lib:     string,
 
 	process:   os.Process,
 	running:   bool,
@@ -90,6 +98,8 @@ _end :: proc(data: rawptr) {
 	mcp.frame_buffer_destroy(&r.fb)
 	delete(r.project)
 	delete(r.bin)
+	delete(r.host)
+	delete(r.lib)
 	free(r)
 }
 
@@ -152,7 +162,12 @@ editor_start :: proc(r: ^Run, loc := #caller_location) {
 	if lerr != nil do _lose(r, loc, "cannot open run.log: %v", lerr)
 	defer os.close(log)
 	command := make([dynamic]string, context.temp_allocator)
-	append(&command, r.bin, fmt.tprintf("--project=%s", r.project))
+	if r.host != "" {
+		append(&command, r.host, r.lib)
+	} else {
+		append(&command, r.bin)
+	}
+	append(&command, fmt.tprintf("--project=%s", r.project))
 	if !SHOW do append(&command, "--hidden")
 	p, err := os.process_start({command = command[:], working_dir = r.project, stdout = log, stderr = log})
 	if err != nil do _lose(r, loc, "cannot start %s: %v", EDITOR_BIN, err)
@@ -167,6 +182,68 @@ editor_start :: proc(r: ^Run, loc := #caller_location) {
 			_lose(r, loc, "the editor exited while starting, code %d", state.exit_code)
 		}
 		if time.diff(time.now(), deadline) < 0 do _lose(r, loc, "the editor wrote no bridge file within %v", START_TIMEOUT)
+	}
+	if msg := _connect(r, bridge); msg != "" do _lose(r, loc, "%s", msg)
+}
+
+// Starts the reloadable editor on the project: the loader, running the editor
+// library. False where the loader is not built, and the scenario has nothing
+// to check there.
+editor_start_reloadable :: proc(r: ^Run, loc := #caller_location) -> bool {
+	if r.running do return r.host != ""
+	cwd, cerr := os.get_working_directory(context.temp_allocator)
+	if cerr != nil do _lose(r, loc, "cannot read the working directory: %v", cerr)
+	host, _ := filepath.join({cwd, HOST_BIN}, context.temp_allocator)
+	lib, _ := filepath.join({cwd, EDITOR_LIB}, context.temp_allocator)
+	if !os.exists(host) || !os.exists(lib) {
+		log.infof("%s or %s is not built: the scenario is skipped", HOST_BIN, EDITOR_LIB)
+		return false
+	}
+	r.host = strings.clone(host)
+	r.lib = strings.clone(lib)
+	editor_start(r, loc)
+	return true
+}
+
+// Reloads the editor through File/Reload and connects to the next session's
+// bridge. The process stays: a reload that exits is a failure.
+editor_reload :: proc(r: ^Run, loc := #caller_location) {
+	editor_reload_answering(r, "", loc)
+}
+
+// As editor_reload, pressing `button` in the prompt about unsaved files.
+editor_reload_answering :: proc(r: ^Run, button: string, loc := #caller_location) {
+	session := editor_session(r)
+	call(r, "invoke_menu", `{"path":"File/Reload"}`, loc = loc)
+	if button != "" {
+		frames(r, 3, loc)
+		call(r, "dialog", fmt.tprintf(`{{"press":%q}}`, button), loc = loc)
+	}
+	editor_next_session(r, session, loc)
+}
+
+// Names the running session, for editor_next_session: each session writes the
+// bridge file with a token of its own.
+editor_session :: proc(r: ^Run) -> string {
+	now, _ := os.read_entire_file(project_path(r, BRIDGE_FILE), context.temp_allocator)
+	return string(now)
+}
+
+// Waits for the session after `session` and connects to its bridge, for a
+// reload that starts later than the File/Reload asking for it.
+editor_next_session :: proc(r: ^Run, session: string, loc := #caller_location) {
+	bridge := project_path(r, BRIDGE_FILE)
+	before := session
+	_disconnect(r)
+	deadline := time.time_add(time.now(), START_TIMEOUT)
+	for {
+		if state, werr := os.process_wait(r.process, 50 * time.Millisecond); werr == nil && state.exited {
+			r.running = false
+			_lose(r, loc, "the editor exited on a reload, code %d", state.exit_code)
+		}
+		now, rerr := os.read_entire_file(bridge, context.temp_allocator)
+		if rerr == nil && len(now) > 0 && string(now) != string(before) do break
+		if time.diff(time.now(), deadline) < 0 do _lose(r, loc, "no new session wrote a bridge file within %v", START_TIMEOUT)
 	}
 	if msg := _connect(r, bridge); msg != "" do _lose(r, loc, "%s", msg)
 }

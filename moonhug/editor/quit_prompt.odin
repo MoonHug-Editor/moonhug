@@ -37,7 +37,7 @@ quit_gate :: proc() -> bool {
 
 @(private = "file")
 _quit_ask :: proc(dirty: []session.Document) {
-	verb := "relaunching" if relaunch_quitting() else "quitting"
+	verb := "reloading" if reload_quitting() else "relaunching" if relaunch_quitting() else "quitting"
 	b := strings.builder_make(context.temp_allocator)
 	fmt.sbprintf(&b, "%d file%s with unsaved changes:", len(dirty), "" if len(dirty) == 1 else "s")
 	for d, i in dirty {
@@ -63,6 +63,7 @@ _quit_save_all :: proc() {
 	if failed > 0 {
 		log.errorf("[Quit] %d file%s could not be saved, the editor stays open", failed, "" if failed == 1 else "s")
 		relaunch_quit_cancelled()
+		reload_quit_cancelled()
 		return
 	}
 	_quit_confirmed = true
@@ -78,4 +79,5 @@ _quit_without_saving :: proc() {
 @(private = "file")
 _quit_cancel :: proc() {
 	relaunch_quit_cancelled()
+	reload_quit_cancelled()
 }

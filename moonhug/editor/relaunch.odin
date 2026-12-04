@@ -49,9 +49,10 @@ relaunch_mode :: proc() -> string {
 	return "debug" when ODIN_DEBUG else "run"
 }
 
-// The exact command Relaunch runs, for the tooltip.
+// The exact command Relaunch runs, for the tooltip. Under the loader it builds
+// the library, and the editor reloads it (reload.odin).
 relaunch_command :: proc() -> string {
-	return fmt.tprintf("odin run tools/mh -- %s", relaunch_mode())
+	return fmt.tprintf("odin run tools/mh -- %s%s", relaunch_mode(), " --reload" when RELOADABLE else "")
 }
 
 relaunch_pending :: proc() -> bool {
@@ -84,9 +85,12 @@ relaunch_request :: proc() {
 	}
 	append(&env, fmt.tprintf("MH_RELAUNCH_PID=%d", os.get_pid()))
 
+	command := make([dynamic]string, context.temp_allocator)
+	append(&command, "odin", "run", "tools/mh", "--", mode)
+	when RELOADABLE do append(&command, "--reload")
 	process, err := os.process_start({
 		working_dir = root,
-		command     = {"odin", "run", "tools/mh", "--", mode},
+		command     = command[:],
 		env         = env[:],
 		stdout      = os.stdout,
 		stderr      = os.stderr,
@@ -96,7 +100,7 @@ relaunch_request :: proc() {
 		return
 	}
 	_relaunch = {pending = true, process = process, marker = strings.clone(marker), repo_root = strings.clone(root)}
-	log.infof("[relaunch] building with `%s`, the editor restarts when it succeeds", relaunch_command())
+	log.infof("[relaunch] building with `%s`, the editor %s when it succeeds", relaunch_command(), "reloads" when RELOADABLE else "restarts")
 }
 
 // Once per frame. Quits when the replacement is built, or drops the request
@@ -105,11 +109,20 @@ relaunch_tick :: proc() {
 	if !_relaunch.pending do return
 
 	if os.exists(_relaunch.marker) {
-		log.infof("[relaunch] build ready, restarting")
-		delete(_relaunch_quit_marker)
-		_relaunch_quit_marker = strings.clone(_relaunch.marker)
-		_relaunch_clear()
-		menu.quit_requested = true
+		if RELOADABLE {
+			// mh has built the library and is gone: nothing waits on the
+			// marker, and the loader starts the next session.
+			log.infof("[relaunch] build ready, reloading")
+			_ = os.remove(_relaunch.marker)
+			_relaunch_clear()
+			reload_request()
+		} else {
+			log.infof("[relaunch] build ready, restarting")
+			delete(_relaunch_quit_marker)
+			_relaunch_quit_marker = strings.clone(_relaunch.marker)
+			_relaunch_clear()
+			menu.quit_requested = true
+		}
 		return
 	}
 

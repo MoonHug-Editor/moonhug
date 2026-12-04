@@ -88,6 +88,22 @@ audio_entered_play_mode :: proc() {
 	_mixer_ensure()
 }
 
+// After the world is gone (order 0), so every component's track is destroyed
+// first. Quit destroys the mixer with what is left on it and closes the
+// playback device: under the editor's loader the process and SDL outlive the
+// session (docs/general/InstallBuildAndRun.md, "Reload"), and an open mixer
+// would keep playing into the next one.
+@(phase={key=EngineShutdown, order=-5})
+engine_shutdown_audio :: proc() {
+	clip_cache_shutdown()
+	if _audio_state.lib_ready do mix.Quit()
+	// The mixer took its tracks with it.
+	_preview_track = nil
+	clear(&_one_shots)
+	clear(&_free_one_shot_tracks)
+	_audio_state = {}
+}
+
 // Start (or restart) the source's clip on its track.
 audio_play :: proc(src: ^AudioSource, fade_in_ms: i64 = 0) -> bool {
 	clip, ok := clip_load(engine.asset_key(src.clip))

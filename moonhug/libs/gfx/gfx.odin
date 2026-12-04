@@ -273,12 +273,28 @@ _gfx: struct {
 
 // Window + GPU device + pipelines. show=false lets the caller apply saved
 // window geometry before show_window().
-init :: proc(title: cstring, width, height: i32, show := true) -> bool {
-	if !_platform_init(title, width, height, show) do return false
+// What one session of the reloadable editor leaves to the next one in the
+// same process: the window and the GPU device that draws to it (moonhug/host,
+// editor/reload.odin). The window stays on screen through a reload, and
+// everything else gfx owns is released and made again.
+Kept :: struct {
+	window: ^sdl.Window,
+	device: ^sdl.GPUDevice,
+}
 
-	_gfx.device = sdl.CreateGPUDevice({.SPIRV, .MSL}, ODIN_DEBUG, nil)
-	if _gfx.device == nil do return false
-	if !sdl.ClaimWindowForGPUDevice(_gfx.device, _platform.window) do return false
+// With `kept` from the session before, init takes over its window and device
+// where it would make them.
+init :: proc(title: cstring, width, height: i32, show := true, kept: Kept = {}) -> bool {
+	if !_platform_init(title, width, height, show, kept.window) do return false
+
+	if kept.device != nil {
+		// The window is still claimed for it.
+		_gfx.device = kept.device
+	} else {
+		_gfx.device = sdl.CreateGPUDevice({.SPIRV, .MSL}, ODIN_DEBUG, nil)
+		if _gfx.device == nil do return false
+		if !sdl.ClaimWindowForGPUDevice(_gfx.device, _platform.window) do return false
+	}
 	_gfx.swapchain_format = sdl.GetGPUSwapchainTextureFormat(_gfx.device, _platform.window)
 	_ = sdl.SetGPUSwapchainParameters(_gfx.device, _platform.window, .SDR, .VSYNC)
 	// One frame in flight: the CPU starts a frame once the GPU has finished
@@ -331,7 +347,10 @@ init :: proc(title: cstring, width, height: i32, show := true) -> bool {
 	return _gfx.white_tex != nil && _gfx.black_tex != nil && _gfx.clear_tex != nil
 }
 
-shutdown :: proc() {
+// With `keep` the window and the device stay, for the next session to take
+// over through init, and SDL stays initialized. Everything gfx made on the
+// device is released either way.
+shutdown :: proc(keep := false) -> (kept: Kept) {
 	if _gfx.device != nil {
 		_ = sdl.WaitForGPUIdle(_gfx.device)
 		_pass_shutdown()
@@ -349,11 +368,18 @@ shutdown :: proc() {
 		sdl.ReleaseGPUSampler(_gfx.device, _gfx.sampler_shadow)
 		_samplers_shutdown()
 		if _gfx.depth_one != nil do sdl.ReleaseGPUTexture(_gfx.device, _gfx.depth_one)
-		sdl.ReleaseWindowFromGPUDevice(_gfx.device, _platform.window)
-		sdl.DestroyGPUDevice(_gfx.device)
+		if keep {
+			// Nothing of this session is still in flight when the next one starts.
+			_ = sdl.WaitForGPUIdle(_gfx.device)
+			kept = {window = _platform.window, device = _gfx.device}
+		} else {
+			sdl.ReleaseWindowFromGPUDevice(_gfx.device, _platform.window)
+			sdl.DestroyGPUDevice(_gfx.device)
+		}
 	}
 	_gfx = {}
-	_platform_shutdown()
+	_platform_shutdown(keep = kept.window != nil)
+	return
 }
 
 // The 1x1 depth texture of 1 a pass without a shadow map binds in its place:

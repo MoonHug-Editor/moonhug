@@ -25,6 +25,8 @@ import "moonhug:editor/preview"
 import "moonhug:editor/thumbnails"
 import "moonhug:registration"
 import "core:os"
+@(require) import "core:c"
+@(require) import "base:runtime"
 import core "moonhug:libs/core"
 import asset_pipeline "moonhug:editor/assets"
 import assets "moonhug:libs/assets"
@@ -35,7 +37,34 @@ import "moonhug:libs/prof"
 import "core:encoding/uuid"
 import "moonhug:editor/session"
 
-main :: proc() {
+// The program build runs one session and exits. The library build, which the
+// loader runs (reload.odin), has an empty main: a library's main runs while
+// the library loads, and the loader starts each session through the entry.
+when RELOADABLE {
+    main :: proc() {}
+
+    // os.args is empty in a library: the loader's arguments fill it.
+    @(private = "file")
+    _session_args: [32]string
+
+    @(export)
+    // `kept` is the loader's, zero before the first session: the window and
+    // the GPU device a session leaves for the next one.
+    moonhug_editor_run :: proc "c" (argc: c.int, argv: [^]cstring, kept: ^gfx.Kept) -> c.int {
+        context = runtime.default_context()
+        assert(int(argc) <= len(_session_args), "more arguments than a session takes")
+        for i in 0 ..< int(argc) do _session_args[i] = string(argv[i])
+        os.args = _session_args[:argc]
+        return SESSION_RELOAD if editor_main(kept) else 0
+    }
+} else {
+    main :: proc() { editor_main(nil) }
+}
+
+// One editor session, from start to shutdown. True when it ended for a reload
+// (reload.odin). `kept`, under the loader, holds the window and GPU device of
+// the session before, and gets this session's when it ends for a reload.
+editor_main :: proc(kept: ^gfx.Kept) -> (reload: bool) {
     when ODIN_DEBUG {
         // Every allocation of the run is tracked, and the exit report lists
         // what was not freed (leak_report.odin).
@@ -67,19 +96,25 @@ main :: proc() {
     win_w, win_h, win_x, win_y := load_editor_settings()
     has_saved_settings := win_w > 0 && win_h > 0
     // Window starts hidden so saved geometry applies before first present.
-    if !gfx.init(strings.clone_to_cstring(main_window_title(), context.temp_allocator), has_saved_settings ? win_w : 800, has_saved_settings ? win_h : 600, show = false) {
+    if !gfx.init(strings.clone_to_cstring(main_window_title(), context.temp_allocator), has_saved_settings ? win_w : 800, has_saved_settings ? win_h : 600, show = false, kept = kept^ if kept != nil else {}) {
         fmt.eprintln("[editor] Graphics initialization failed; see preceding [gfx] diagnostics for details.")
         return
     }
+    if gfx.window_adopted() do log.infof("[reload] the session draws to the window and GPU device of the one before")
     // SDL's macOS menu bar exists once the window does: its Cmd+W must go
     // before the first key press (dock_icon_darwin.odin).
     drop_window_close_key()
-    defer gfx.shutdown()
+    defer {
+        left := gfx.shutdown(keep = kept != nil && reload_quitting())
+        if kept != nil do kept^ = left
+    }
 
     // The saved place, when a display still has it: a monitor left of or
     // above the main one gives negative coordinates, and one that is gone
-    // would leave the window out of reach.
-    if has_saved_settings && window_rect_reachable({win_x, win_y, win_w, win_h}, gfx.displays_usable_bounds()) {
+    // would leave the window out of reach. A window kept through a reload is
+    // in its place already.
+    if gfx.window_adopted() {
+    } else if has_saved_settings && window_rect_reachable({win_x, win_y, win_w, win_h}, gfx.displays_usable_bounds()) {
         gfx.set_window_geometry(win_x, win_y, win_w, win_h)
     } else if has_saved_settings {
         center_window_on_display(win_w, win_h)
@@ -217,6 +252,7 @@ main :: proc() {
     // Quitting with unsaved files asks first (quit_prompt.odin).
     for !quit_gate() {
         relaunch_tick()
+        reload_tick()
         // Startup scenes load here, one per frame, once the dock layout has
         // settled (imgui sizes docked windows over the first few frames) —
         // the user sees the full layout, then scenes appear, instead of a
@@ -423,6 +459,7 @@ main :: proc() {
 
     save_editor_settings()
     settings_save_all()
+    return reload_quitting()
 }
 
 @(phase={key=core.Phase.EditorInit, order=0, mode=Editor})

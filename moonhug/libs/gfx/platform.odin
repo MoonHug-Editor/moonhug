@@ -13,6 +13,7 @@ import "moonhug:libs/input"
 
 _platform: struct {
 	window:         ^sdl.Window,
+	adopted:        bool, // the window is the session's before (gfx.Kept)
 	quit_requested: bool,
 	perf_freq:      f64,
 	last_counter:   u64,
@@ -23,27 +24,42 @@ _platform: struct {
 // Creates the SDL window (hidden when show=false so the caller can apply
 // saved geometry first, then show_window). GPU device setup lives in
 // init() in gfx.odin, which calls this.
-_platform_init :: proc(title: cstring, width, height: i32, show := true) -> bool {
-	if !sdl.Init({.VIDEO, .GAMEPAD}) {
-		return false
+//
+// With `adopt`, the window the session before left (gfx.Kept), SDL is already
+// initialized and the window keeps its place, size and visibility.
+_platform_init :: proc(title: cstring, width, height: i32, show := true, adopt: ^sdl.Window = nil) -> bool {
+	if adopt != nil {
+		_platform.window = adopt
+		_platform.adopted = true
+		_ = sdl.SetWindowTitle(adopt, title)
+	} else {
+		if !sdl.Init({.VIDEO, .GAMEPAD}) {
+			return false
+		}
+		// The click that gives the window focus is delivered as a click too, as
+		// a game expects (macOS swallows it by default).
+		_ = sdl.SetHint(sdl.HINT_MOUSE_FOCUS_CLICKTHROUGH, "1")
+		flags := sdl.WindowFlags{.RESIZABLE, .HIGH_PIXEL_DENSITY}
+		if !show do flags += {.HIDDEN}
+		_platform.window = sdl.CreateWindow(title, width, height, flags)
+		if _platform.window == nil {
+			sdl.Quit()
+			return false
+		}
 	}
-	// The click that gives the window focus is delivered as a click too, as
-	// a game expects (macOS swallows it by default).
-	_ = sdl.SetHint(sdl.HINT_MOUSE_FOCUS_CLICKTHROUGH, "1")
-	flags := sdl.WindowFlags{.RESIZABLE, .HIGH_PIXEL_DENSITY}
-	if !show do flags += {.HIDDEN}
-	_platform.window = sdl.CreateWindow(title, width, height, flags)
-	if _platform.window == nil {
-		sdl.Quit()
-		return false
-	}
-	input.attach_window(_platform.window)
+	input.attach_window(_platform.window, adopted = adopt != nil)
 	_platform.perf_freq = f64(sdl.GetPerformanceFrequency())
 	_platform.last_counter = sdl.GetPerformanceCounter()
 	return true
 }
 
-_platform_shutdown :: proc() {
+// With `keep` the window and SDL stay for the next session (gfx.Kept).
+_platform_shutdown :: proc(keep := false) {
+	input.detach_window()
+	if keep {
+		_platform = {}
+		return
+	}
 	if _platform.window != nil {
 		sdl.DestroyWindow(_platform.window)
 		_platform.window = nil
@@ -56,7 +72,16 @@ window :: proc() -> ^sdl.Window {
 	return _platform.window
 }
 
+// Whether the window is the one the session before left (gfx.Kept): it is
+// already placed, sized and shown.
+window_adopted :: proc() -> bool {
+	return _platform.adopted
+}
+
 show_window :: proc() {
+	// A window that is on screen already stays where it is in the window
+	// order: a reload must not take the focus from another program.
+	if _platform.adopted && .HIDDEN not_in sdl.GetWindowFlags(_platform.window) do return
 	sdl.ShowWindow(_platform.window)
 	// ShowWindow maps the window but doesn't activate the app (macOS): a
 	// window created HIDDEN (editor: saved geometry applies before first
