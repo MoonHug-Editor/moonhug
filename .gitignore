@@ -22,7 +22,10 @@ builds/
 /logs/
 moonhug/logs/
 
+# `odin run tools/mh` (.mcp.json, the editor's Relaunch) builds mh into the
+# repository root.
 /mh
+/mh.exe
 
 moonhug/UserSettings/
 moonhug/ProjectSettings/editor_settings.json
