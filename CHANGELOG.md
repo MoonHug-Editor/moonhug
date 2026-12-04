@@ -1,3 +1,9 @@
+## [0.180.1](https://github.com/MoonHug-Editor/moonhug/compare/v0.180.0...v0.180.1) (2026-12-04)
+
+### Bug Fixes
+
+* a model with per-clip import settings no longer reimports after most editor rebuilds, the settings hash writes map keys sorted so it is the same on every build and machine ([8b96821](https://github.com/MoonHug-Editor/moonhug/commit/8b968213b5395b343eefde5de1ec818f902b63df))
+
 ## [0.180.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.179.0...v0.180.0) (2026-12-04)
 
 ### Features
