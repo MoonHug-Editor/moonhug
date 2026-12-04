@@ -48,6 +48,8 @@ import "core:os"
 import "core:time"
 import "core:slice"
 import "core:strings"
+import "core:sync"
+import "core:thread"
 import "core:odin/ast"
 import "../gen_core"
 
@@ -458,17 +460,66 @@ _has_odin :: proc(dir: string) -> bool {
 	return false
 }
 
-// _scan parses every package once and creates one DeclInfo entity per top-level
-// declaration. Files are walked in sorted path order so entity creation order -
-// and thus every generator's tie-breaking - is reproducible.
-@(private)
-_scan :: proc(w: ^World) -> bool {
-	for pkg_path in _packages {
+// The packages of one scan and what the parse of each gave. The workers take
+// the next index from `next` until none is left.
+@(private = "file")
+_Parse_Job :: struct {
+	paths:  []string,
+	pkgs:   []^ast.Package,
+	parsed: []bool, // false: a folder with no .odin file
+	failed: []bool,
+	next:   int,
+}
+
+@(private = "file")
+_parse_worker :: proc(job: ^_Parse_Job) {
+	for {
+		i := sync.atomic_add(&job.next, 1) // the value before the add
+		if i >= len(job.paths) do return
 		// A pre-processor may have removed the last file of a folder, a stale
 		// generated copy, so a folder with no .odin file left is no package.
-		if !_has_odin(pkg_path) do continue
-		pkg, ok := gen_core.ParsePackage(pkg_path)
-		if !ok do return false
+		if !_has_odin(job.paths[i]) do continue
+		pkg, ok := gen_core.ParsePackage(job.paths[i])
+		job.pkgs[i], job.parsed[i], job.failed[i] = pkg, ok, !ok
+	}
+}
+
+// Parses every package of `paths`, each on the next free thread: a package's
+// parse shares nothing with another's. ok=false when one did not parse.
+@(private = "file")
+_parse_packages :: proc(paths: []string) -> (job: _Parse_Job, ok: bool) {
+	job = _Parse_Job{
+		paths  = paths,
+		pkgs   = make([]^ast.Package, len(paths)),
+		parsed = make([]bool, len(paths)),
+		failed = make([]bool, len(paths)),
+	}
+	threads := make([]^thread.Thread, clamp(os.get_processor_core_count() - 1, 0, len(paths)), context.temp_allocator)
+	for &t in threads do t = thread.create_and_start_with_poly_data(&job, _parse_worker)
+	_parse_worker(&job)
+	for t in threads {
+		thread.join(t)
+		thread.destroy(t)
+	}
+	return job, !slice.contains(job.failed, true)
+}
+
+// _scan parses every package once and creates one DeclInfo entity per top-level
+// declaration. Packages and their files are walked in sorted path order so
+// entity creation order - and thus every generator's tie-breaking - is
+// reproducible, whatever order the parses finish in.
+@(private)
+_scan :: proc(w: ^World) -> bool {
+	job, parsed_all := _parse_packages(_packages)
+	defer {
+		delete(job.pkgs)
+		delete(job.parsed)
+		delete(job.failed)
+	}
+	if !parsed_all do return false
+	for pkg_path, pkg_index in _packages {
+		if !job.parsed[pkg_index] do continue
+		pkg := job.pkgs[pkg_index]
 
 		file_paths: [dynamic]string
 		defer delete(file_paths)

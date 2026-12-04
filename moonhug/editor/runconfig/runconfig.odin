@@ -23,6 +23,7 @@ package runconfig
 import "core:fmt"
 import "core:os"
 import "core:path/filepath"
+import "core:slice"
 import "core:strings"
 import "moonhug:libs/catalog"
 
@@ -81,7 +82,11 @@ chdir_repo_root :: proc() -> bool {
 //   --build-only  build (and stage, without --dev), skip every run step. No
 //                 toolbar input sends it, `mh play --build-only` does
 //   --opt=<level> compile with Odin's -o:<level> (speed for a shipping
-//                 build). No toolbar input sends it, `mh play --opt=speed` does
+//                 build). No toolbar input sends it, `mh play --opt=speed` does.
+//                 An optimized build compiles a module per package, which is
+//                 ten times faster than Odin's one module for a few percent
+//                 of speed. A config whose flags name -use-single-module
+//                 keeps the one module.
 FLAGS :: [?]string{"--dev", "--run-only", "--build-only"}
 
 build_only :: proc() -> bool { return _flag("--build-only") }
@@ -265,7 +270,11 @@ build :: proc(cfg: Config) -> (exe: string, ok: bool) {
 	// Every package in this repo needs these two, so no config repeats them.
 	append(&cmd, attributes_flag(), "-collection:moonhug=moonhug")
 	append(&cmd, ..cfg.flags)
-	if opt := opt_level(); opt != "" do append(&cmd, fmt.tprintf("-o:%s", opt))
+	if opt := opt_level(); opt != "" {
+		append(&cmd, fmt.tprintf("-o:%s", opt))
+		optimized := opt == "size" || opt == "speed" || opt == "aggressive"
+		if optimized && !slice.contains(cfg.flags, "-use-single-module") do append(&cmd, "-use-separate-modules")
+	}
 	append(&cmd, fmt.tprintf("-out:%s", rel))
 
 	if spawn(cmd[:]) != 0 do return "", false

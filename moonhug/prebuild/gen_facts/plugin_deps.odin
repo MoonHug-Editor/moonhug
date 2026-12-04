@@ -13,6 +13,7 @@ package gen_facts
 //   anything compiles, so a missing plugin is named instead of failing the
 //   Odin build on a path.
 
+import "base:runtime"
 import "core:encoding/json"
 import "core:os"
 import "core:slice"
@@ -87,13 +88,23 @@ plugin_dir_odin_files :: proc(dir: string) -> [dynamic]string {
 	return files
 }
 
-// Every plugin import in `dir`'s own .odin files, in file order (temp).
+// The imports of every folder read so far. The walk of each plugin reaches
+// the folders the others reach too, and a tool's run changes no source file.
+@(private = "file")
+_dir_imports: map[string][dynamic]Plugin_Import
+
+// Every plugin import in `dir`'s own .odin files, in file order. Reads the
+// folder once and returns the same rows after that, so a caller does not
+// change them. They live for the program.
 plugin_dir_imports :: proc(dir: string) -> [dynamic]Plugin_Import {
-	out := make([dynamic]Plugin_Import, context.temp_allocator)
+	if kept, has := _dir_imports[dir]; has do return kept
+	keep := runtime.default_allocator()
+	out := make([dynamic]Plugin_Import, keep)
 	PREFIX :: "\"moonhug:packages/"
 	for path in plugin_dir_odin_files(dir) {
 		data, ferr := os.read_entire_file(path, context.temp_allocator)
 		if ferr != nil do continue
+		file := ""
 		for line, i in strings.split_lines(string(data), context.temp_allocator) {
 			l := strings.trim_space(line)
 			if !strings.has_prefix(l, "import") do continue
@@ -102,9 +113,12 @@ plugin_dir_imports :: proc(dir: string) -> [dynamic]Plugin_Import {
 			rest := l[at + len(PREFIX):]
 			end := strings.index_byte(rest, '"')
 			if end <= 0 do continue
-			append(&out, Plugin_Import{file = path, line = i + 1, path = rest[:end]})
+			if file == "" do file = strings.clone(path, keep)
+			append(&out, Plugin_Import{file = file, line = i + 1, path = strings.clone(rest[:end], keep)})
 		}
 	}
+	if _dir_imports == nil do _dir_imports = make(map[string][dynamic]Plugin_Import, keep)
+	_dir_imports[strings.clone(dir, keep)] = out
 	return out
 }
 
