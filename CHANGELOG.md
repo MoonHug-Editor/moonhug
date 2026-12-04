@@ -1,3 +1,9 @@
+## [0.181.2](https://github.com/MoonHug-Editor/moonhug/compare/v0.181.1...v0.181.2) (2026-12-04)
+
+### Bug Fixes
+
+* meta ([3cfface](https://github.com/MoonHug-Editor/moonhug/commit/3cffacee00c8ddd61cafb8ac0b08f2c56c35f58b))
+
 ## [0.181.1](https://github.com/MoonHug-Editor/moonhug/compare/v0.181.0...v0.181.1) (2026-12-04)
 
 ### Bug Fixes
