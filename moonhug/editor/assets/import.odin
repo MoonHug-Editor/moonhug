@@ -408,10 +408,12 @@ asset_meta_set_value :: proc(source_path, key: string, value: json.Value) -> boo
 
 // --- Content keys -------------------------------------------------------------
 
-@(private = "file")
-_settings_hash_hex :: proc(settings: any) -> string {
+// The hash of an asset's import settings, part of its freshness stamp and of
+// its artifact key. Map keys are written sorted: a map's own order depends on
+// where its memory is, and settings may hold a raw JSON object, which is a map.
+settings_hash_hex :: proc(settings: any) -> string {
 	if settings.data == nil do return "0000000000000000"
-	data, merr := json.marshal(settings, {spec = .JSON}, context.temp_allocator)
+	data, merr := json.marshal(settings, {spec = .JSON, sort_maps_by_key = true}, context.temp_allocator)
 	if merr != nil do return "0000000000000000"
 	return fmt.tprintf("%016x", xxh.XXH3_64(data))
 }
@@ -421,7 +423,7 @@ _settings_hash_hex :: proc(settings: any) -> string {
 // artifact format they were imported under.
 @(private = "file")
 _freshness_hex :: proc(settings: any, importer: string) -> string {
-	return fmt.tprintf("%s|v%d|f%d", _settings_hash_hex(settings), _importer_version(importer), _ARTIFACT_FORMAT_VERSION)
+	return fmt.tprintf("%s|v%d|f%d", settings_hash_hex(settings), _importer_version(importer), _ARTIFACT_FORMAT_VERSION)
 }
 
 // The artifact key: 128-bit hash of the source bytes, seeded by everything
@@ -431,7 +433,7 @@ _freshness_hex :: proc(settings: any, importer: string) -> string {
 _artifact_key :: proc(content: []byte, settings: any, importer: string) -> string {
 	header := fmt.tprintf("moonhug-artifact|%s|v%d|f%d|s%s",
 		importer, _importer_version(importer), _ARTIFACT_FORMAT_VERSION,
-		_settings_hash_hex(settings))
+		settings_hash_hex(settings))
 	seed := xxh.XXH3_64(transmute([]u8)header)
 	return fmt.tprintf("%032x", xxh.XXH3_128_with_seed(content, seed))
 }
