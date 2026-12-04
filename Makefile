@@ -18,20 +18,36 @@
 # when the Odin installation changes: ODIN_STAMP holds `odin root` and is
 # rewritten only when that differs, so an upgrade rebuilds mh and mh rebuilds
 # its tools (tools/mh/tools_cache.odin).
+ODIN_STAMP := builds/tools/.odin-root
+
+# The few shell commands this file runs, per platform. On Windows make picks
+# sh.exe when one is on PATH and cmd.exe otherwise, so cmd.exe is set here to
+# get the same shell on every machine.
+ifeq ($(OS),Windows_NT)
+SHELL := cmd.exe
+MH_BIN := builds/tools/mh.exe
+MH := $(subst /,\,$(MH_BIN))
+TOOLS_DIR := (if not exist builds\tools mkdir builds\tools)
+READ_STAMP := type $(subst /,\,$(ODIN_STAMP)) 2>nul
+WRITE_STAMP := odin root > $(subst /,\,$(ODIN_STAMP))
+else
 MH_BIN := builds/tools/mh
 MH := $(MH_BIN)
-ODIN_STAMP := builds/tools/.odin-root
+TOOLS_DIR := mkdir -p builds/tools
+READ_STAMP := cat $(ODIN_STAMP) 2>/dev/null
+WRITE_STAMP := odin root > $(ODIN_STAMP)
+endif
 
 # Checked when make reads this file, not as a target: make 3.81, the one macOS
 # ships, takes a target with a FORCE prerequisite as changed even when its
 # file was not rewritten, which rebuilt mh on every make.
 ODIN_ROOT := $(shell odin root)
-ifneq ($(ODIN_ROOT),$(shell cat $(ODIN_STAMP) 2>/dev/null))
-$(shell mkdir -p builds/tools && odin root > $(ODIN_STAMP))
+ifneq ($(ODIN_ROOT),$(shell $(READ_STAMP)))
+$(shell $(TOOLS_DIR) && $(WRITE_STAMP))
 endif
 
 $(MH_BIN): $(wildcard tools/mh/*.odin) $(ODIN_STAMP)
-	@mkdir -p builds/tools && odin build tools/mh -out:$@
+	@$(TOOLS_DIR) && odin build tools/mh -out:$@
 
 
 .PHONY: help setup run debug build check-noplugins play test scenarios prebuild deps shaders docs mcp clean distclean

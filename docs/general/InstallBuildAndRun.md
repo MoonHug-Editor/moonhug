@@ -7,7 +7,7 @@ tags: ["build", "testing", "contributing"]
 path: general
 ---
 
-The `tools/mh` CLI is the canonical build interface. On macOS, use the Makefile as a convenience wrapper. On Windows, invoke `tools/mh` directly through Odin from PowerShell.
+The `tools/mh` CLI is the canonical build interface. The Makefile is a convenience wrapper around it on macOS and Windows. Without make, invoke `tools/mh` directly through Odin: `odin run tools/mh -- <command>`.
 
 ## First run
 
@@ -19,14 +19,12 @@ Install [Odin](https://odin-lang.org/docs/install/) and prepare the platform dep
 
 Native dependency builds also require CMake and Clang. On Windows, the CoACD build additionally requires the Visual Studio C++ Build Tools (MSVC).
 
-### macOS
-
 ```sh
 make setup
 make run
 ```
 
-### Windows (PowerShell)
+On Windows, GNU make 4 or newer works from PowerShell or cmd (`winget install ezwinports.make`). Without make, run the same commands through Odin:
 
 ```powershell
 odin run tools/mh -- setup
@@ -39,7 +37,7 @@ On Windows, creating package symlinks requires Developer Mode (Settings, For dev
 
 ## Relaunch
 
-The toolbar's rightmost button, past the separator after the run configs, rebuilds and restarts the editor the way it was started. On macOS, `make run` and `make debug` launch the editor with `MH_LAUNCH=<mode>`. On Windows, the equivalent commands are `odin run tools/mh -- run` and `odin run tools/mh -- debug`. Relaunch runs the same mode through `tools/mh` again, so a `debug` editor comes back as a `debug` editor. `File/Relaunch` is the same action.
+The toolbar's rightmost button, past the separator after the run configs, rebuilds and restarts the editor the way it was started. `make run` and `make debug` (or `odin run tools/mh -- run` and `odin run tools/mh -- debug`) launch the editor with `MH_LAUNCH=<mode>`. Relaunch runs the same mode through `tools/mh` again, so a `debug` editor comes back as a `debug` editor. `File/Relaunch` is the same action.
 
 The editor keeps running while the build goes. On success, `tools/mh` writes `builds/relaunch_ready`; the editor sees it, quits through the normal path with its settings saved, and `tools/mh` launches the new binary once the old one is gone. A failed build writes no marker: the editor stays up and the compiler output is in the terminal the build runs in.
 
@@ -47,15 +45,15 @@ An editor started as a bare binary has no `MH_LAUNCH`. Relaunch then picks the m
 
 ## Commands
 
-Run `tools/mh` directly from the repository root on Windows:
+`make <command>` is a convenience wrapper around `tools/mh`. Without make, run the tool directly from the repository root:
 
 ```powershell
 odin run tools/mh -- <command>
 ```
 
-On macOS, `make <command>` is a convenience wrapper around the same tool. The Makefile compiles `tools/mh` once into `builds/tools/mh` and reuses the binary; direct `odin run` recompiles it on each invocation (about 0.5 s). The Makefile only forwards commands and options; all build logic lives in `tools/mh`.
+The Makefile compiles `tools/mh` once into `builds/tools/mh` (`mh.exe` on Windows) and reuses the binary; direct `odin run` recompiles it on each invocation (about 0.5 s). The Makefile only forwards commands and options; all build logic lives in `tools/mh`.
 
-The command table below lists Makefile targets for macOS. On Windows, invoke the corresponding `tools/mh` command directly. The `distclean` target corresponds to `clean --all`.
+The command table below lists Makefile targets. Without make, invoke the corresponding `tools/mh` command directly. The `distclean` target corresponds to `clean --all`.
 
 | Command | What it does |
 | --- | --- |
@@ -79,20 +77,20 @@ The command table below lists Makefile targets for macOS. On Windows, invoke the
 
 Options:
 
-- `odin run tools/mh -- test --name=pkg.test_name` runs a single test. On macOS, the equivalent is `make test NAME=pkg.test_name`. `test-asan` accepts the same option.
-- `odin run tools/mh -- scenarios --name=<test> --show` runs one scenario and displays the editor window. On macOS: `make scenarios NAME=<test> SHOW=1`.
-- `odin run tools/mh -- build --debug` builds with `-debug`; `odin run tools/mh -- build --no-plugins` builds without installed plugins. On macOS: `make build DEBUG=1` and `make build NOPLUGINS=1`.
+- `odin run tools/mh -- test --name=pkg.test_name` runs a single test. With make: `make test NAME=pkg.test_name`. `test-asan` accepts the same option.
+- `odin run tools/mh -- scenarios --name=<test> --show` runs one scenario and displays the editor window. With make: `make scenarios NAME=<test> SHOW=1`.
+- `odin run tools/mh -- build --debug` builds with `-debug`; `odin run tools/mh -- build --no-plugins` builds without installed plugins. With make: `make build DEBUG=1` and `make build NOPLUGINS=1`.
 - A debug editor tracks allocations and reports anything not freed on exit. `MH_LEAK_TRACE=1` adds repository call-site information for allocations originating inside libraries, at the cost of slower runtime performance.
 - The Play button's modifier modes can be passed individually:
   - `odin run tools/mh -- play app:run --dev`
   - `odin run tools/mh -- play app:run --run-only`
   - `odin run tools/mh -- play app:run --build-only`
 
-  On macOS, use `make play PKG=app:run FLAGS=--dev` (or `--run-only` or `--build-only`).
-- `odin run tools/mh -- run --opt=speed` builds with Odin's speed optimization. The same `--opt=speed` option works with `build`, `debug` and `play`. On macOS, use `OPT=speed` with the corresponding Make target. Optimization levels: `none`, `minimal`, `size`, `speed`, `aggressive`. The editor's Relaunch rebuilds without this option.
-- `odin run tools/mh -- setup --force` rebuilds vendored libraries that are already built. On macOS: `make setup FORCE=1`.
-- `odin run tools/mh -- deps <plugin>` gathers one plugin's dependencies. On macOS: `make deps NAME=<plugin>`.
-- `odin run tools/mh -- docs --open` serves the documentation site and opens the browser. On macOS: `make docs OPEN=1`.
+  With make: `make play PKG=app:run FLAGS=--dev` (or `--run-only` or `--build-only`).
+- `odin run tools/mh -- run --opt=speed` builds with Odin's speed optimization. The same `--opt=speed` option works with `build`, `debug` and `play`. With make, pass `OPT=speed` to the corresponding target. Optimization levels: `none`, `minimal`, `size`, `speed`, `aggressive`. The editor's Relaunch rebuilds without this option.
+- `odin run tools/mh -- setup --force` rebuilds vendored libraries that are already built. With make: `make setup FORCE=1`.
+- `odin run tools/mh -- deps <plugin>` gathers one plugin's dependencies. With make: `make deps NAME=<plugin>`.
+- `odin run tools/mh -- docs --open` serves the documentation site and opens the browser. With make: `make docs OPEN=1`.
 - `odin run tools/mh -- clean --all` removes both `builds/` and the library cache. This is the direct equivalent of `make distclean`.
 
 ### Tool binaries are cached in `builds/tools/`
@@ -103,7 +101,7 @@ Options:
 
 ## What a build does
 
-The `run`, `debug` and `build` commands execute the same build chain. On macOS, invoke them through `make`; on Windows, use `odin run tools/mh -- <command>`.
+The `run`, `debug` and `build` commands execute the same build chain, through `make` or `odin run tools/mh -- <command>`.
 
 1. **Prune:** Drop imports of removed package generators. A stale one fails the prebuild compile before prebuild can heal the file itself, so it runs as its own program first.
 2. **Prebuild:** Run the code generators ([Prebuild Generator](../core/PrebuildGenerator.md)). Skipping this does not error; it silently produces a stale binary.
@@ -136,7 +134,7 @@ The editor is built and then run as a child process rather than with `odin run`,
 
 ## Shaders
 
-`odin run tools/mh -- shaders` recompiles the built-in GLSL shaders. On macOS, `make shaders` is the equivalent convenience command.
+`odin run tools/mh -- shaders` recompiles the built-in GLSL shaders. `make shaders` is the equivalent convenience command.
 
 The shader pipeline currently produces:
 
@@ -155,7 +153,7 @@ The `.glsl` asset importer uses the same tools with different flags (`plugins/en
 
 ## Derived data
 
-`builds/` is build output and `moonhug/library/` is the derived-data cache (README "library"). Both are gitignored and rebuild on the next run. `make clean` empties the first; `make distclean` empties both. On Windows, use `odin run tools/mh -- clean` and `odin run tools/mh -- clean --all`, respectively.
+`builds/` is build output and `moonhug/library/` is the derived-data cache (README "library"). Both are gitignored and rebuild on the next run. `make clean` empties the first; `make distclean` empties both. Without make, use `odin run tools/mh -- clean` and `odin run tools/mh -- clean --all`, respectively.
 
 ## MCP
 
@@ -163,4 +161,4 @@ The `.glsl` asset importer uses the same tools with different flags (`plugins/en
 
 ## Adding a command
 
-A command is one entry in `COMMANDS` in `tools/mh/mh.odin` and one procedure. Set `in_repo` when it touches repo files. Add the matching one-line target to the Makefile for the macOS wrapper, with a variable for each option: Make has no usable catch-all rule (`make test foo` would invoke the tool twice with reversed arguments), so the two lists are explicit.
+A command is one entry in `COMMANDS` in `tools/mh/mh.odin` and one procedure. Set `in_repo` when it touches repo files. Add the matching one-line target to the Makefile, with a variable for each option: Make has no usable catch-all rule (`make test foo` would invoke the tool twice with reversed arguments), so the two lists are explicit.

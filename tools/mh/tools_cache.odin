@@ -24,8 +24,10 @@ ODIN_STAMP :: TOOLS_DIR + "/.odin-root"
 // own ODIN_ROOT is the current one.
 refresh_odin_stamp :: proc() {
 	current, err := os.read_entire_file(ODIN_STAMP, context.temp_allocator)
+	// The Makefile's `odin root >` writes no newline. Rewriting its stamp
+	// would make it newer than mh and rebuild mh on the next make.
+	if err == nil && strings.trim_right(string(current), "\r\n") == ODIN_ROOT do return
 	want := fmt.tprintf("%s\n", ODIN_ROOT)
-	if err == nil && string(current) == want do return
 	os.make_directory_all(TOOLS_DIR)
 	_ = os.write_entire_file(ODIN_STAMP, transmute([]byte)want)
 }

@@ -3,12 +3,11 @@ package mh_log
 import "base:builtin"
 import "base:runtime"
 import "core:c"
+import "core:c/libc"
 import "core:fmt"
 import "core:strings"
 import "core:sync"
 import "core:time"
-import "core:time/datetime"
-import "core:time/timezone"
 
 import core "moonhug:libs/core"
 
@@ -64,9 +63,8 @@ _next_id: u64
 // from another thread.
 _pending: [dynamic]Entry
 _pending_mutex: sync.Mutex
-_local_tz: ^datetime.TZ_Region
-_local_tz_loaded: bool
-_local_tz_mutex: sync.Mutex
+// libc localtime returns a buffer shared by every caller on macOS and Linux.
+_localtime_mutex: sync.Mutex
 
 // Each level takes a message, then what it is about: nothing, one item, or
 // the items: log.error("...", item). The formatted forms take them by name
@@ -121,32 +119,19 @@ _log :: proc(level: Level, msg: string, loc: runtime.Source_Code_Location, items
 }
 
 // Converts an absolute timestamp into the machine's local wall-clock time.
+// Uses the C library's localtime, not core:time/timezone: on Windows that
+// package links icu.lib, which Windows SDKs before 10.0.18362 lack.
 local_clock_from_time :: proc(t: time.Time) -> (hour, min, sec: int) {
-    utc, ok := time.time_to_datetime(t)
-    if !ok {
-        return time.clock_from_time(t)
-    }
+	secs := libc.time_t(time.to_unix_seconds(t))
 
-    sync.mutex_lock(&_local_tz_mutex)
-    defer sync.mutex_unlock(&_local_tz_mutex)
+	sync.mutex_lock(&_localtime_mutex)
+	defer sync.mutex_unlock(&_localtime_mutex)
 
-    if !_local_tz_loaded {
-        region, region_ok := timezone.region_load("local", _log_alloc())
-        if region_ok {
-            _local_tz = region
-        }
-        _local_tz_loaded = true
-    }
-
-    if _local_tz != nil {
-        local_dt, local_ok := timezone.datetime_to_tz(utc, _local_tz)
-        if local_ok {
-            return int(local_dt.hour), int(local_dt.minute), int(local_dt.second)
-        }
-    }
-
-    // Fall back to UTC if local timezone conversion is unavailable.
-    return time.clock_from_time(t)
+	if lt := libc.localtime(&secs); lt != nil {
+		return int(lt.tm_hour), int(lt.tm_min), int(lt.tm_sec)
+	}
+	// Fall back to UTC if the C library cannot convert the time.
+	return time.clock_from_time(t)
 }
 
 _emit_stdout :: proc(level: Level, msg: string, loc: runtime.Source_Code_Location, stack: []string) {
@@ -176,13 +161,6 @@ shutdown :: proc() {
 	}
 	builtin.clear(&_pending)
 	sync.mutex_unlock(&_pending_mutex)
-    sync.mutex_lock(&_local_tz_mutex)
-    if _local_tz != nil {
-        timezone.region_destroy(_local_tz, _log_alloc())
-        _local_tz = nil
-    }
-    _local_tz_loaded = false
-    sync.mutex_unlock(&_local_tz_mutex)
 
 	clear()
 	delete(entries)
