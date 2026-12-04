@@ -7,7 +7,8 @@ package physics3d
 // artifact as the set's sub-asset file (engine.artifact_sub_path with the
 // set id), and in the model's .meta, which is committed: a fresh clone or a
 // reimport restores every set whose mesh and settings did not change from
-// the meta, and computes only the rest. A MeshCollider names its set as
+// the meta, and computes only the rest (mesh_hulls_source_hash says what
+// counts as a change). A MeshCollider names its set as
 // PPtr{model guid, set id}, so the catalog export ships the file of each set
 // a scene uses. A game only reads the files.
 
@@ -111,20 +112,36 @@ mesh_hulls_path_of :: proc(artifact: string, set: engine.Local_ID) -> string {
 	return engine.artifact_sub_path(artifact, set, context.temp_allocator)
 }
 
-// What a set's hulls are computed from: the mesh's positions and triangles,
-// the set's settings (not its id or part) and MESH_HULLS_VERSION. Equal hashes mean equal hulls.
-mesh_hulls_source_hash :: proc(positions: [][3]f32, indices: []u32, set: engine.Mesh_Hull_Set) -> u64 {
-	state, _ := xxhash.XXH3_create_state(context.temp_allocator)
-	settings := struct {
+// What a set's hulls are computed from: the mesh (`mesh_hash`, which the
+// editor takes from the model's file), the import scale, the set's part and
+// settings (not its id) and MESH_HULLS_VERSION. A change to any of them
+// computes the set again, and equal hashes mean equal hulls.
+//
+// The mesh as the file stores it, not the import's positions: the import
+// bakes node transforms with float math whose last bits differ between
+// platforms (the vendored cgltf is built by MSVC on Windows and by clang,
+// which fuses multiply-adds, on Apple Silicon), so a hash of its positions
+// never matched the .meta another platform wrote.
+mesh_hulls_source_hash :: proc(mesh_hash: u64, scale: f32, set: engine.Mesh_Hull_Set) -> u64 {
+	inputs := struct {
+		mesh:              u64,
+		part:              i64,
 		version:           i32,
 		max_hulls:         i32,
 		concavity:         f32,
 		remesh_resolution: i32,
-	}{MESH_HULLS_VERSION, set.max_hulls, set.concavity, set.remesh_resolution}
-	xxhash.XXH3_64_update(state, ([^]byte)(&settings)[:size_of(settings)])
-	xxhash.XXH3_64_update(state, ([^]byte)(raw_data(positions))[:len(positions) * size_of([3]f32)])
-	xxhash.XXH3_64_update(state, ([^]byte)(raw_data(indices))[:len(indices) * size_of(u32)])
-	return u64(xxhash.XXH3_64_digest(state))
+		scale:             f32,
+		pad:               i32, // zero, so no stray padding byte is hashed
+	}{
+		mesh              = mesh_hash,
+		part              = i64(set.part),
+		version           = MESH_HULLS_VERSION,
+		max_hulls         = set.max_hulls,
+		concavity         = set.concavity,
+		remesh_resolution = set.remesh_resolution,
+		scale             = scale,
+	}
+	return u64(xxhash.XXH3_64_default(([^]byte)(&inputs)[:size_of(inputs)]))
 }
 
 // Frees a hull list allocated on `allocator`.

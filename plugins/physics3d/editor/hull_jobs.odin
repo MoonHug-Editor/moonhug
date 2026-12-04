@@ -8,9 +8,10 @@ package physics3d_editor
 // - Only what changed is computed. Each set's hulls are kept twice: in the
 //   library beside the model's artifact, for the game, and in the model's
 //   .meta (key "hulls", base64 of the same bytes), which is committed. Both
-//   record a hash of the mesh and settings they came from, so a fresh clone
-//   or a reimport restores every set whose hash matches from the meta, and
-//   only the others queue.
+//   record a hash of the mesh and settings they came from
+//   (physics3d.mesh_hulls_source_hash, _mesh_hash), so a fresh clone on any
+//   platform or a reimport restores every set whose hash matches from the
+//   meta, and only the others queue.
 // - CoACD runs as child processes, which `mh setup` builds into
 //   plugins/physics3d/external/bin, at most the Physics 3D settings'
 //   Decompositions At Once at a time. The editor never waits for them: the
@@ -25,6 +26,7 @@ import "core:encoding/base64"
 import "core:encoding/json"
 import "core:encoding/uuid"
 import "core:fmt"
+import "core:hash/xxhash"
 import "core:os"
 import "core:path/filepath"
 import "core:slice"
@@ -37,6 +39,7 @@ import asset_pipeline "moonhug:editor/assets"
 import assets "moonhug:libs/assets"
 import "moonhug:libs/log"
 import physics3d "moonhug:packages/physics3d"
+import cgltf "vendor:cgltf"
 
 COACD_EXE :: #directory + "/../external/bin/" + ODIN_OS_STRING + "-" + ("arm64" when ODIN_ARCH == .arm64 else "x86_64") + "/coacd" + (".exe" when ODIN_OS == .Windows else "")
 
@@ -182,6 +185,12 @@ hull_sets_reconcile :: proc(guid: engine.Asset_GUID) {
 
 	clear(&model.sets)
 	clear(&model.hashes)
+	gltf: ^cgltf.data
+	if len(ms.hull_sets) > 0 {
+		gltf = _gltf_load(source)
+		if gltf == nil do log.errorf("[Physics3D] %s: cannot read the model or a buffer it names, so its convex decompositions are not computed", source)
+	}
+	defer if gltf != nil do cgltf.free(gltf)
 	for s in ms.hull_sets {
 		append(&model.sets, s)
 		// A set shares the model's sub-asset ids with its parts and clips, so
@@ -193,9 +202,11 @@ hull_sets_reconcile :: proc(guid: engine.Asset_GUID) {
 			log.errorf("[Physics3D] %s: convex decomposition %d has the id of a part or clip, remove it and add it again", source, s.id)
 			continue
 		}
-		geom, ok := engine.mesh_geometry_of(engine.PPtr{guid = guid, local_id = s.part})
-		if !ok do continue
-		h := physics3d.mesh_hulls_source_hash(geom.positions, geom.indices, s)
+		if gltf == nil do continue
+		if _, ok := engine.mesh_geometry_of(engine.PPtr{guid = guid, local_id = s.part}); !ok do continue
+		mesh_hash, mok := _mesh_hash(gltf, ms, s.part)
+		if !mok do continue
+		h := physics3d.mesh_hulls_source_hash(mesh_hash, _import_scale(ms), s)
 		model.hashes[s.id] = h
 		key := _Key{guid, s.id}
 		target, _ := physics3d.mesh_hulls_path(guid, s.id)
@@ -272,6 +283,121 @@ _meta_hulls_put :: proc(source: string, set: engine.Local_ID, data: []byte) {
 	for m in _meta_hulls_read(source) do if m.set != set do append(&entries, m)
 	append(&entries, _Meta_Hulls{set, base64.encode(data, allocator = context.temp_allocator)})
 	_meta_hulls_write(source, entries[:])
+}
+
+// --- The mesh a set is computed from ----------------------------------------------
+
+// The model's glTF with its buffers loaded, for _mesh_hash. nil when it
+// cannot be read. Free with cgltf.free.
+@(private = "file")
+_gltf_load :: proc(source: string) -> ^cgltf.data {
+	opts := cgltf.options{}
+	path := strings.clone_to_cstring(source, context.temp_allocator)
+	data, res := cgltf.parse_file(opts, path)
+	if res != .success do return nil
+	if cgltf.load_buffers(opts, data, path) != .success {
+		cgltf.free(data)
+		return nil
+	}
+	return data
+}
+
+// A node's transform as the file stores it.
+@(private = "file")
+_Node_Transform :: struct {
+	has_translation, has_rotation, has_scale, has_matrix: b32,
+	translation: [3]f32,
+	rotation:    [4]f32,
+	scale:       [3]f32,
+	matrix_:     [16]f32,
+}
+
+// A hash of a part's mesh as the model's file stores it: the positions and
+// indices of its triangle primitives, and for part 0 (the whole model, every
+// mesh node baked through its world transform) the transform of each mesh
+// node and its parents. These are the file's values, read without float math,
+// so every platform hashes the same numbers (physics3d.mesh_hulls_source_hash
+// says why the import's positions do not). Nothing else in the file counts:
+// a material or a name changing keeps the hulls.
+@(private = "file")
+_mesh_hash :: proc(data: ^cgltf.data, ms: ^engine.MeshSettings, part: engine.Local_ID) -> (u64, bool) {
+	state, _ := xxhash.XXH3_create_state(context.temp_allocator)
+	if part == 0 {
+		for &node in data.nodes {
+			if node.mesh == nil do continue
+			depth: u32
+			for n := &node; n != nil; n = n.parent {
+				t := _Node_Transform{n.has_translation, n.has_rotation, n.has_scale, n.has_matrix, n.translation, n.rotation, n.scale, n.matrix_}
+				_hash_value(state, &t)
+				depth += 1
+			}
+			_hash_value(state, &depth)
+			_hash_mesh(state, node.mesh)
+		}
+		return u64(xxhash.XXH3_64_digest(state)), true
+	}
+	// Part i is glTF mesh i (engine.MeshSettings.parts).
+	for p, mi in ms.parts {
+		if p.id != part || mi >= len(data.meshes) do continue
+		_hash_mesh(state, &data.meshes[mi])
+		return u64(xxhash.XXH3_64_digest(state)), true
+	}
+	return 0, false
+}
+
+// The positions and indices of a mesh's triangle primitives, the ones the
+// import reads (importer_mesh.odin, _mesh_append_mesh). accessor_read_float
+// copies float components and converts a normalized integer with one
+// division, which rounds the same on every platform.
+@(private = "file")
+_hash_mesh :: proc(state: ^xxhash.XXH3_state, mesh: ^cgltf.mesh) {
+	positions := make([dynamic][3]f32, context.temp_allocator)
+	indices := make([dynamic]u32, context.temp_allocator)
+	for &prim in mesh.primitives {
+		if prim.type != .triangles do continue
+		pos: ^cgltf.accessor
+		for &attr in prim.attributes do if attr.type == .position && pos == nil do pos = attr.data
+		if pos == nil do continue
+		clear(&positions)
+		clear(&indices)
+		for i in 0 ..< pos.count {
+			p: [3]f32
+			_ = cgltf.accessor_read_float(pos, i, &p[0], 3)
+			append(&positions, p)
+		}
+		if prim.indices != nil {
+			for i in 0 ..< prim.indices.count do append(&indices, u32(cgltf.accessor_read_index(prim.indices, i)))
+		}
+		counts := [2]u64{u64(len(positions)), u64(len(indices))}
+		_hash_value(state, &counts)
+		xxhash.XXH3_64_update(state, slice.to_bytes(positions[:]))
+		xxhash.XXH3_64_update(state, slice.to_bytes(indices[:]))
+	}
+}
+
+@(private = "file")
+_hash_value :: proc(state: ^xxhash.XXH3_state, v: ^$T) {
+	xxhash.XXH3_64_update(state, ([^]byte)(v)[:size_of(T)])
+}
+
+// The scale the import applies: zero or less is 1 (importer_mesh.odin).
+@(private = "file")
+_import_scale :: proc(ms: ^engine.MeshSettings) -> f32 {
+	return ms.scale if ms.scale > 0 else 1
+}
+
+// A set's source hash from the model as it is now, for a job about to start.
+@(private = "file")
+_source_hash_now :: proc(guid: engine.Asset_GUID, set: engine.Mesh_Hull_Set) -> (hash: u64, ok: bool) {
+	source := engine.asset_db_get_path(uuid.Identifier(guid)) or_return
+	settings := engine.asset_pipeline_get_settings(source, context.temp_allocator) or_return
+	if settings.id != typeid_of(engine.MeshSettings) do return 0, false
+	ms := cast(^engine.MeshSettings)settings.data
+	gltf := _gltf_load(source)
+	if gltf == nil do return 0, false
+	defer cgltf.free(gltf)
+	mesh := _mesh_hash(gltf, ms, set.part) or_return
+	return physics3d.mesh_hulls_source_hash(mesh, _import_scale(ms), set), true
 }
 
 // A set's state for the inspector, with a line saying more (temp-allocated).
@@ -450,9 +576,9 @@ _job_start :: proc(j: ^_Job) -> bool {
 		_outcome_set(j.key, j.source_hash, .Failed, "the mesh cannot be loaded")
 		return false
 	}
-	// The mesh changed since the job queued: the reimport's reconcile queues
-	// the current one.
-	if physics3d.mesh_hulls_source_hash(geom.positions, geom.indices, j.set) != j.source_hash do return false
+	// The model or its settings changed since the job queued: the reimport's
+	// reconcile queues the current one.
+	if h, hok := _source_hash_now(j.key.guid, j.set); !hok || h != j.source_hash do return false
 	if !os.exists(coacd_exe) {
 		_outcome_set(j.key, j.source_hash, .Failed, "CoACD is not built, run mh setup")
 		log.errorf("[Physics3D] the convex decomposition needs CoACD, which mh setup builds: %s is missing", coacd_exe)
@@ -472,7 +598,10 @@ _job_start :: proc(j: ^_Job) -> bool {
 		_outcome_set(j.key, j.source_hash, .Failed, "cannot write the mesh for CoACD")
 		return false
 	}
-	log_file, lerr := os.open(strings.concatenate({j.dir, "/log.txt"}, context.temp_allocator), {.Write, .Create, .Trunc})
+	// Inheritable: CoACD writes its stdout and stderr to this handle. Windows
+	// gives a child only inheritable handles, and without it CoACD's log stays
+	// empty and the status bar shows no stage.
+	log_file, lerr := os.open(strings.concatenate({j.dir, "/log.txt"}, context.temp_allocator), {.Write, .Create, .Trunc, .Inheritable})
 	if lerr != nil {
 		_outcome_set(j.key, j.source_hash, .Failed, "cannot write CoACD's log")
 		return false
