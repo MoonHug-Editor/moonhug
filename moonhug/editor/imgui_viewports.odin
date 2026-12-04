@@ -20,10 +20,10 @@ package editor
 
 import "base:runtime"
 import "core:fmt"
+import sdl "vendor:sdl3"
 import im "moonhug:external/odin-imgui"
 import im_sdlgpu "moonhug:external/odin-imgui/imgui_impl_sdlgpu3"
 import gfx "moonhug:libs/gfx"
-import sdl "vendor:sdl3"
 
 when ODIN_OS == .Windows {
 	foreign import _imgui_viewports_lib {"../external/odin-imgui/" + im.IMGUI_LIB_NAME}
@@ -45,8 +45,9 @@ imgui_viewports_init :: proc() {
 	if .ViewportsEnable not_in im.GetIO().ConfigFlags do return
 
 	pio := im.GetPlatformIO()
-	pio.Renderer_CreateWindow = _claim_floating_window
-	pio.Renderer_RenderWindow = _render_floating_window
+    pio.Renderer_CreateWindow = _claim_floating_window
+    pio.Renderer_DestroyWindow = _release_floating_window
+    pio.Renderer_RenderWindow = _render_floating_window
 }
 
 @(private = "file")
@@ -76,6 +77,21 @@ _claim_floating_window :: proc "c" (vp: ^im.Viewport) {
 	vp.RendererUserData = vp.PlatformHandle
 }
 
+@(private = "file")
+_release_floating_window :: proc "c" (vp: ^im.Viewport) {
+	context = runtime.default_context()
+
+	if vp.RendererUserData == nil do return
+
+	id := sdl.WindowID(uintptr(vp.PlatformHandle))
+	window := sdl.GetWindowFromID(id)
+
+	if window != nil {
+		sdl.ReleaseWindowFromGPUDevice(gfx.device(), window)
+	}
+
+	vp.RendererUserData = nil
+}
 
 // Draws one floating window's frame into its swapchain image, waiting for the
 // image, and submits it.
@@ -90,12 +106,7 @@ _render_floating_window :: proc "c" (vp: ^im.Viewport, render_arg: rawptr) {
 	image: ^sdl.GPUTexture
 	if sdl.WaitAndAcquireGPUSwapchainTexture(cmd, window, &image, nil, nil) && image != nil {
 		im_sdlgpu.PrepareDrawData(vp.DrawData_, cmd)
-		target := sdl.GPUColorTargetInfo {
-			texture     = image,
-			clear_color = {0, 0, 0, 1},
-			load_op     = .CLEAR,
-			store_op    = .STORE,
-		}
+        target := sdl.GPUColorTargetInfo{texture = image, clear_color = {0, 0, 0, 1}, load_op = .CLEAR, store_op = .STORE}
 		pass := sdl.BeginGPURenderPass(cmd, &target, 1, nil)
 		imgui_render_draw_data(vp.DrawData_, cmd, pass)
 		sdl.EndGPURenderPass(pass)
@@ -121,11 +132,7 @@ imgui_platform_windows :: proc() {
 // Metal's validation stops the process on a draw with no indices. The SDL
 // GPU backend draws every command, so on Metal one such command would end
 // the editor.
-imgui_render_draw_data :: proc(
-	dd: ^im.DrawData,
-	cmd: ^sdl.GPUCommandBuffer,
-	pass: ^sdl.GPURenderPass,
-) {
+imgui_render_draw_data :: proc(dd: ^im.DrawData, cmd: ^sdl.GPUCommandBuffer, pass: ^sdl.GPURenderPass) {
 	if dd == nil do return
 	for list in ([^]^im.DrawList)(dd.CmdLists.Data)[:dd.CmdLists.Size] {
 		if list == nil do continue

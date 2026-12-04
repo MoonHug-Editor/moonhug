@@ -10,87 +10,86 @@ import "core:time"
 
 EDITOR_BIN :: "builds/MoonHug" + EXE
 TESTS_ASAN_BIN :: "builds/tests_asan" + EXE
+TESTS_BIN :: "builds/tests" + EXE
+SDL3_RUNTIME_BIN :: "builds/SDL3.dll"
 // Where a test records that it skipped (moonhug/tests/common/skip.odin names
 // the same path).
 TEST_SKIPS_FILE :: "builds/test_skips.txt"
 MCP_BIN :: "builds/mcp_shim" + EXE
-
-SDL3_RUNTIME_BIN :: "builds/SDL3.dll"
 
 // Stages the SDL3 runtime beside MoonHug's Windows executables.
 // On other platforms, runtime deployment is handled by the system.
 
 @(private = "file")
 stage_runtime_dll :: proc(src: string) -> bool {
-	if !os.is_file(src) {
-		fmt.eprintfln("mh: runtime DLL not found: %s", src)
-		return false
-	}
+    if !os.is_file(src) {
+        fmt.eprintfln("mh: runtime DLL not found: %s", src)
+        return false
+    }
 
-	dst := fmt.tprintf("builds/%s", os.base(src))
+    dst := fmt.tprintf("builds/%s", os.base(src))
 
-	src_data, src_err := os.read_entire_file(src, context.temp_allocator)
-	if src_err != nil {
-		fmt.eprintfln("mh: cannot read runtime DLL %s: %v", src, src_err)
-		return false
-	}
+    src_data, src_err := os.read_entire_file(src, context.temp_allocator)
+    if src_err != nil {
+        fmt.eprintfln("mh: cannot read runtime DLL %s: %v", src, src_err)
+        return false
+    }
 
-	// Avoid overwriting a DLL that may currently be loaded.
-	if dst_data, dst_err := os.read_entire_file(dst, context.temp_allocator); dst_err == nil {
-		if string(dst_data) == string(src_data) {
-			return true
-		}
-	}
+    // Avoid overwriting a DLL that may currently be loaded.
+    if dst_data, dst_err := os.read_entire_file(dst, context.temp_allocator); dst_err == nil {
+        if string(dst_data) == string(src_data) {
+            return true
+        }
+    }
 
-	if err := os.copy_file(dst, src); err != nil {
-		fmt.eprintfln("mh: cannot stage %s: %v", dst, err)
-		fmt.eprintln("mh: close running MoonHug/game processes and retry")
-		return false
-	}
+    if err := os.copy_file(dst, src); err != nil {
+        fmt.eprintfln("mh: cannot stage %s: %v", dst, err)
+        fmt.eprintln("mh: close running MoonHug/game processes and retry")
+        return false
+    }
 
-	fmt.printfln("mh: staged runtime DLL -> %s", dst)
-	return true
+    fmt.printfln("mh: staged runtime DLL -> %s", dst)
+    return true
 }
 
 stage_sdl_runtime :: proc(include_mixer := true) -> bool {
-	when ODIN_OS == .Windows {
-		os.make_directory_all("builds")
+    when ODIN_OS == .Windows {
+        os.make_directory_all("builds")
 
-		if !stage_runtime_dll(odin_vendor("sdl3", "SDL3.dll")) {
-			return false
-		}
+        if !stage_runtime_dll(odin_vendor("sdl3", "SDL3.dll")) {
+            return false
+        }
 
-		if include_mixer {
-			mixer_dir := odin_vendor("sdl3", "mixer")
-			files, err := os.read_all_directory_by_path(mixer_dir, context.temp_allocator)
-			if err != nil {
-				fmt.eprintfln("mh: cannot read SDL3_mixer directory: %v", err)
-				return false
-			}
-			defer os.file_info_slice_delete(files, context.temp_allocator)
+        if include_mixer {
+            mixer_dir := odin_vendor("sdl3", "mixer")
+            files, err := os.read_all_directory_by_path(mixer_dir, context.temp_allocator)
+            if err != nil {
+                fmt.eprintfln("mh: cannot read SDL3_mixer directory: %v", err)
+                return false
+            }
+            defer os.file_info_slice_delete(files, context.temp_allocator)
 
-			count := 0
-			for file in files {
-				if file.type != .Regular || os.ext(file.name) != ".dll" {
-					continue
-				}
+            count := 0
+            for file in files {
+                if file.type != .Regular || os.ext(file.name) != ".dll" {
+                    continue
+                }
 
-				if !stage_runtime_dll(file.fullpath) {
-					return false
-				}
-				count += 1
-			}
+                if !stage_runtime_dll(file.fullpath) {
+                    return false
+                }
+                count += 1
+            }
 
-			if count == 0 {
-				fmt.eprintln("mh: no SDL3_mixer runtime DLLs found")
-				return false
-			}
-		}
-	}
+            if count == 0 {
+                fmt.eprintln("mh: no SDL3_mixer runtime DLLs found")
+                return false
+            }
+        }
+    }
 
-	return true
+    return true
 }
-
 
 // Code generation, always before a build. Two steps: prune imports of removed
 // package generators first — a stale one fails the prebuild compile before
@@ -111,20 +110,13 @@ prebuild :: proc(docs := false, no_packages := false) -> bool {
 		if !gok do return false
 		code: int
 		switch {
-		case docs:
-			code = run(gen, "--docs", fmt.tprintf("--source-url=%s", docs_source_url()))
-		case no_packages:
-			code = run(gen, "--no-packages")
-		case:
-			code = run(gen)
+		case docs:        code = run(gen, "--docs", fmt.tprintf("--source-url=%s", docs_source_url()))
+		case no_packages: code = run(gen, "--no-packages")
+		case:             code = run(gen)
 		}
 		if code == 0 do return true
 		if code == 2 && attempt == 0 do continue
-		fmt.fprintfln(
-			run_log if run_log != nil else os.stderr,
-			"mh: prebuild failed (exit %d)",
-			code,
-		)
+		fmt.fprintfln(run_log if run_log != nil else os.stderr, "mh: prebuild failed (exit %d)", code)
 		return false
 	}
 	return false
@@ -181,13 +173,7 @@ build_editor :: proc(debug: bool, prof := "", opt := "") -> bool {
 	append(&cmd, fmt.tprintf("-out:%s", EDITOR_BIN))
 	if !step("editor build", ..cmd[:]) do return false
 	total := time.tick_since(start)
-	fmt.printfln(
-		"mh: built %s in %.1f s (prebuild and shaders %.1f s, compile %.1f s)",
-		EDITOR_BIN,
-		time.duration_seconds(total),
-		time.duration_seconds(generated),
-		time.duration_seconds(total - generated),
-	)
+	fmt.printfln("mh: built %s in %.1f s (prebuild and shaders %.1f s, compile %.1f s)", EDITOR_BIN, time.duration_seconds(total), time.duration_seconds(generated), time.duration_seconds(total - generated))
 	return true
 }
 
@@ -226,8 +212,7 @@ RELAUNCH_MARKER :: "builds/relaunch_ready"
 launch_editor :: proc(mode: string, prof := "", opt := "") -> int {
 	if !build_editor(mode == "debug", prof, opt) do return 1
 
-	if pid_str, relaunching := os.lookup_env("MH_RELAUNCH_PID", context.temp_allocator);
-	   relaunching {
+	if pid_str, relaunching := os.lookup_env("MH_RELAUNCH_PID", context.temp_allocator); relaunching {
 		if pid, ok := strconv.parse_int(pid_str); ok {
 			_ = os.write_entire_file(RELAUNCH_MARKER, "ready")
 			fmt.printfln("mh: built, waiting for editor %d to exit", pid)
@@ -247,7 +232,7 @@ launch_editor :: proc(mode: string, prof := "", opt := "") -> int {
 	}
 
 	env := make([dynamic]string, context.temp_allocator)
-	if !stage_sdl_runtime() do return 1
+    if !stage_sdl_runtime() do return 1
 	if cur, err := os.environ(context.temp_allocator); err == nil {
 		for kv in cur {
 			// Never inherit the handshake pid: the new editor is not relaunching.
@@ -273,12 +258,7 @@ cmd_prebuild :: proc(args: []string) -> int {
 // "Plugin manifest"). The work lives beside prebuild, which reads the same
 // imports: this tool imports nothing from the moonhug collection.
 cmd_deps :: proc(args: []string) -> int {
-	bin, ok := tool_bin(
-		"gather_plugin_deps",
-		"moonhug/prebuild/gather_plugin_deps",
-		{"moonhug/prebuild/gen_facts"},
-		COLLECTION,
-	)
+	bin, ok := tool_bin("gather_plugin_deps", "moonhug/prebuild/gather_plugin_deps", {"moonhug/prebuild/gen_facts"}, COLLECTION)
 	if !ok do return 1
 	cmd := make([dynamic]string, context.temp_allocator)
 	append(&cmd, bin)
@@ -292,8 +272,15 @@ cmd_deps :: proc(args: []string) -> int {
 // types.
 cmd_test :: proc(args: []string) -> int {
 	if !prebuild() do return 1
+    when ODIN_OS == .Windows {
+        if !stage_sdl_runtime() do return 1
+    }
 	cmd := make([dynamic]string, context.temp_allocator)
 	append(&cmd, "odin", "test", "moonhug/tests", "-all-packages", "-define:ODIN_TEST_THREADS=1")
+    when ODIN_OS == .Windows {
+        // Keep the test executable beside SDL so Windows can locate its runtime DLLs.
+        append(&cmd, fmt.tprintf("-out:%s", TESTS_BIN), "-keep-executable")
+    }
 	append_repo_flags(&cmd)
 	if name := flag_value(args, "--name"); name != "" {
 		append(&cmd, fmt.tprintf("-define:ODIN_TEST_NAMES=%s", name))
@@ -312,12 +299,7 @@ _report_skips :: proc() {
 	text := strings.trim_space(string(data))
 	if text == "" do return
 	lines := strings.split_lines(text, context.temp_allocator)
-	fmt.printfln(
-		"mh: %d test%s skipped, the summary above counts %s as passed:",
-		len(lines),
-		"" if len(lines) == 1 else "s",
-		"it" if len(lines) == 1 else "them",
-	)
+	fmt.printfln("mh: %d test%s skipped, the summary above counts %s as passed:", len(lines), "" if len(lines) == 1 else "s", "it" if len(lines) == 1 else "them")
 	for line in lines {
 		name, _, reason := strings.partition(line, "\t")
 		fmt.printfln("  %s: %s", name, reason)
@@ -335,18 +317,7 @@ cmd_test_asan :: proc(args: []string) -> int {
 	if !prebuild() do return 1
 	os.make_directory_all("builds")
 	cmd := make([dynamic]string, context.temp_allocator)
-	append(
-		&cmd,
-		"odin",
-		"build",
-		"moonhug/tests",
-		"-build-mode:test",
-		"-all-packages",
-		"-define:ODIN_TEST_THREADS=1",
-		"-debug",
-		"-sanitize:address",
-		fmt.tprintf("-out:%s", TESTS_ASAN_BIN),
-	)
+	append(&cmd, "odin", "build", "moonhug/tests", "-build-mode:test", "-all-packages", "-define:ODIN_TEST_THREADS=1", "-debug", "-sanitize:address", fmt.tprintf("-out:%s", TESTS_ASAN_BIN))
 	append_repo_flags(&cmd)
 	if name := flag_value(args, "--name"); name != "" {
 		append(&cmd, fmt.tprintf("-define:ODIN_TEST_NAMES=%s", name))
@@ -377,7 +348,7 @@ cmd_test_asan :: proc(args: []string) -> int {
 // it is left out), `--show` puts the editor's window on screen.
 cmd_scenarios :: proc(args: []string) -> int {
 	if !build_editor(true) do return 1
-	if !stage_sdl_runtime() do return 1
+    if !stage_sdl_runtime() do return 1
 	cmd := make([dynamic]string, context.temp_allocator)
 	append(&cmd, "odin", "test", "moonhug/scenarios", "-define:ODIN_TEST_THREADS=1")
 	append_repo_flags(&cmd)
@@ -393,15 +364,7 @@ cmd_scenarios :: proc(args: []string) -> int {
 // Build diagnostics go to stderr so stdout stays a clean JSON-RPC stream.
 cmd_mcp :: proc(args: []string) -> int {
 	os.make_directory_all("builds")
-	if code := run(
-		"odin",
-		"build",
-		"moonhug/mcp_shim",
-		attributes_flag(),
-		COLLECTION,
-		fmt.tprintf("-out:%s", MCP_BIN),
-		"-o:minimal",
-	); code != 0 {
+	if code := run("odin", "build", "moonhug/mcp_shim", attributes_flag(), COLLECTION, fmt.tprintf("-out:%s", MCP_BIN), "-o:minimal"); code != 0 {
 		return code
 	}
 	return run(MCP_BIN)

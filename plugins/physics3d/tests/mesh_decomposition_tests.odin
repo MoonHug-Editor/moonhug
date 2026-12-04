@@ -33,7 +33,7 @@ _GUID :: "6b1f3c52-2d0e-4c55-9a43-7b9e8d2f4a10"
 // Set ids are random, as engine.mesh_new_sub_id mints them.
 @(private = "file") _SET_A :: engine.Local_ID(0x3f1d8a2b7c4e5f61)
 @(private = "file") _SET_B :: engine.Local_ID(0x12c0ffee4d5a6b77)
-@(private = "file") _FAKE_COACD :: "plugins/physics3d/tests/fake_coacd.sh"
+@(private = "file") _FAKE_COACD :: ("plugins/physics3d/tests/fake_coacd.ps1" when ODIN_OS == .Windows else "plugins/physics3d/tests/fake_coacd.sh")
 
 // The U's meta with these sets, written before the asset db reads it.
 @(private = "file")

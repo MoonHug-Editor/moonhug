@@ -165,6 +165,12 @@ asset_db_shutdown :: proc() {
     asset_db = {}
 }
 
+asset_db_clean_path :: proc(path: string) -> string {
+    clean_path, _ := filepath.clean(path, context.temp_allocator)
+    slash_path, _ := filepath.replace_separators(clean_path, '/', context.temp_allocator)
+    return slash_path
+}
+
 _free_maps :: proc() {
     for _, v in asset_db.guid_to_path {
         delete(v)
@@ -247,6 +253,8 @@ asset_db_request_refresh :: proc() {
 // Forgets the asset at `path`. The scan tells the asset hooks afterwards,
 // once it knows whether the asset left the project or moved (asset_hooks.odin).
 _asset_removed :: proc(path: string) {
+    path := path
+    path = asset_db_clean_path(path)
     guid, ok := asset_db.path_to_guid[path]
     if !ok do return
     stored := asset_db.guid_to_path[guid] // the one owned clone (used as key AND value)
@@ -290,6 +298,8 @@ asset_db_add_indexer :: proc(ext: string, indexer: Asset_Indexer, reads_file := 
 // Clears the asset's index entries and runs the indexers registered for its
 // extension. Called by the refresh for every created or modified path.
 asset_db_reindex :: proc(path: string) {
+    path := path
+    path = asset_db_clean_path(path)
     ext := filepath.ext(path)
     matched, reads := false, false
     for e in _indexers do if e.ext == ext {
@@ -343,14 +353,16 @@ asset_db_get_root_info :: proc(guid: core.Asset_GUID) -> (Asset_Root_Info, bool)
 // The refresh-tracked file stamp (mtime + size) — a cheap freshness key for
 // caches derived from asset contents (the editor's thumbnails).
 asset_db_get_stamp :: proc(path: string) -> (Asset_File_Stamp, bool) {
-    stamp, ok := asset_db.file_state[path]
+    clean_path := asset_db_clean_path(path)
+    stamp, ok := asset_db.file_state[clean_path]
     return stamp, ok
 }
 
 // Whether the last refresh saw a folder at `path`, with no file system call:
 // a search tells folders from files for every hit.
 asset_db_is_dir :: proc(path: string) -> bool {
-    stamp, ok := asset_db.file_state[path]
+    clean_path := asset_db_clean_path(path)
+    stamp, ok := asset_db.file_state[clean_path]
     return ok && stamp.is_dir
 }
 
@@ -392,13 +404,17 @@ asset_db_get_path :: proc(guid: uuid.Identifier) -> (string, bool) {
 }
 
 asset_db_get_guid :: proc(path: string) -> (uuid.Identifier, bool) {
-    if guid, ok := asset_db.path_to_guid[path]; ok {
+    clean_path := asset_db_clean_path(path)
+    if guid, ok := asset_db.path_to_guid[clean_path]; ok {
         return guid, true
     }
     return {}, false
 }
 
 _register_asset :: proc(path: string, guid: uuid.Identifier) {
+    path := path
+    path = asset_db_clean_path(path)
+
     // Idempotent: modified assets re-register on every refresh; blindly
     // re-cloning would desync the single owned clone shared by both maps.
     if existing, ok := asset_db.path_to_guid[path]; ok {

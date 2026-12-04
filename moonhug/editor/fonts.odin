@@ -1,10 +1,10 @@
 package editor
 
-import "core:math"
-import "moonhug:editor/handles"
-import "moonhug:editor/icons"
-import "moonhug:editor/widgets"
 import im "moonhug:external/odin-imgui"
+import "core:math"
+import "moonhug:editor/icons"
+import "moonhug:editor/handles"
+import "moonhug:editor/widgets"
 
 // Roboto Medium (shipped with imgui under misc/fonts, Apache-2.0) is the base
 // UI font. 15px is the size imgui's own font notes recommend for it on a 1x
@@ -48,9 +48,9 @@ _font_config :: proc(size_px: f32 = FONT_SIZE) -> im.FontConfig {
 	cfg.OversampleV = 0
 	cfg.RasterizerMultiply = 1.0
 	cfg.RasterizerDensity = 1.0
-	cfg.ExtraSizeScale = 1.0 // 0 => invisible glyphs
+	cfg.ExtraSizeScale = 1.0            // 0 => invisible glyphs
 	cfg.GlyphMaxAdvanceX = math.F32_MAX // ctor default (FLT_MAX)
-	cfg.SizePixels = size_px // explicit ref size
+	cfg.SizePixels = size_px            // explicit ref size
 	return cfg
 }
 
@@ -66,32 +66,19 @@ _add_text_font :: proc(data: []byte, ink: f32 = 1) -> ^im.Font {
 	base_cfg := _font_config()
 	base_cfg.FontDataOwnedByAtlas = false // static (#load) data; imgui must not free
 	base_cfg.RasterizerMultiply = ink
-	font := im.FontAtlas_AddFontFromMemoryTTF(
-		fonts,
-		raw_data(data),
-		i32(len(data)),
-		FONT_SIZE,
-		&base_cfg,
-	)
+	font := im.FontAtlas_AddFontFromMemoryTTF(fonts, raw_data(data), i32(len(data)), FONT_SIZE, &base_cfg)
 
 	// Merge Material icons into it at the same explicit size. GlyphOffset
 	// nudges the icons down onto the text baseline (Material's em box is
 	// taller than Roboto's).
-	@(static) icon_ranges := [?]im.Wchar{icons.ICON_MD_MIN, icons.ICON_MD_MAX, 0}
+	@(static) icon_ranges := [?]im.Wchar{ icons.ICON_MD_MIN, icons.ICON_MD_MAX, 0 }
 	icon_cfg := _font_config()
 	icon_cfg.MergeMode = true
 	icon_cfg.PixelSnapH = true
 	icon_cfg.GlyphMinAdvanceX = FONT_SIZE
 	icon_cfg.GlyphOffset = im.Vec2{0, 2}
 	icon_cfg.FontDataOwnedByAtlas = false // static (#load) data; imgui must not free
-	im.FontAtlas_AddFontFromMemoryTTF(
-		fonts,
-		raw_data(MATERIAL_FONT_DATA),
-		i32(len(MATERIAL_FONT_DATA)),
-		FONT_SIZE,
-		&icon_cfg,
-		&icon_ranges[0],
-	)
+	im.FontAtlas_AddFontFromMemoryTTF(fonts, raw_data(MATERIAL_FONT_DATA), i32(len(MATERIAL_FONT_DATA)), FONT_SIZE, &icon_cfg, &icon_ranges[0])
 	return font
 }
 
@@ -105,7 +92,7 @@ editor_fonts_init :: proc() {
 	// The base UI font first: imgui's default font is the first one added.
 	widgets.font_headers = _add_text_font(ROBOTO_FONT_DATA)
 	widgets.font_rows = _add_text_font(ROBOTO_LIGHT_FONT_DATA, ROBOTO_LIGHT_INK)
-	icon_ranges := [?]im.Wchar{icons.ICON_MD_MIN, icons.ICON_MD_MAX, 0}
+	icon_ranges := [?]im.Wchar{ icons.ICON_MD_MIN, icons.ICON_MD_MAX, 0 }
 	// Scene icons draw Material Symbols glyphs from the same static data
 	// (editor/handles/icons.odin).
 	handles.icon_font_set(MATERIAL_FONT_DATA)

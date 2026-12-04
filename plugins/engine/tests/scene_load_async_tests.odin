@@ -429,7 +429,7 @@ _slow_done: int
 
 @(private = "file")
 _slow_work :: proc(job: ^engine.Asset_Job) {
-	time.sleep(40 * time.Millisecond)
+	time.sleep(250 * time.Millisecond)
 }
 
 @(private = "file")
@@ -469,13 +469,15 @@ test_scene_load_async_waits_for_asset_jobs :: proc(t: ^testing.T) {
 	h := engine.scene_load_async(f.host, additive = true)
 	// Steps until the slow job starts: the file parses on a worker first.
 	p: f32
-	for _ in 0 ..< 200 {
-		engine.scene_loads_step(0)
-		p = engine.scene_load_progress(h)
-		if p > 0.5 do break
-		time.sleep(100 * time.Microsecond)
-	}
-	// The job's 40 ms are not over: the load is not done.
+    start := time.tick_now()
+
+    for time.duration_seconds(time.tick_since(start)) < 2 {
+        engine.scene_loads_step(0)
+        p = engine.scene_load_progress(h)
+        if p > 0.5 do break
+        time.sleep(1 * time.Millisecond)
+    }
+	// The job's 250 ms are not over: the load is not done.
 	testing.expect(t, !engine.scene_load_done(h) && _slow_done == 0, "the load waits for the job")
 	testing.expectf(t, p > 0 && p < 1, "progress is part way, got %v", p)
 

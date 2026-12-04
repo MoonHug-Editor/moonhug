@@ -24,9 +24,7 @@ Run_Config :: struct {
 cmd_play :: proc(args: []string) -> int {
 	configs := run_configs()
 	if len(configs) == 0 {
-		fmt.eprintln(
-			"mh: no run configurations installed (packages/<pkg>/run_configs/<config>.odin)",
-		)
+		fmt.eprintln("mh: no run configurations installed (packages/<pkg>/run_configs/<config>.odin)")
 		return 1
 	}
 	target := ""
@@ -58,20 +56,12 @@ cmd_play :: proc(args: []string) -> int {
 		cmd := make([dynamic]string, context.temp_allocator)
 		// -out keeps the executable out of the repo root, where `odin run` on
 		// run.odin would otherwise leave a `run` binary.
-		append(
-			&cmd,
-			"odin",
-			"run",
-			c.path,
-			"-file",
-			COLLECTION,
-			fmt.tprintf("-out:builds/%s_%s", pkg, config),
-		)
+		append(&cmd, "odin", "run", c.path, "-file", COLLECTION, fmt.tprintf("-out:builds/%s_%s", pkg, config))
 		if len(flags) > 0 {
 			append(&cmd, "--")
 			append(&cmd, ..flags[:])
 		}
-		if !stage_sdl_runtime() do return 1
+        if !stage_sdl_runtime() do return 1
 		return run(..cmd[:])
 	}
 	fmt.eprintfln("mh: no run configuration %s:%s, installed ones:", pkg, config)

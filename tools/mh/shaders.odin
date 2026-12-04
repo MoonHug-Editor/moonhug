@@ -8,6 +8,11 @@ package mh
 // toolchain unless they change a shader — builds skip the step when it is
 // missing. See docs/general/InstallBuildAndRun.md for platform-specific
 // installation instructions.
+//
+// The .glsl ASSET importer runs the same two tools with different flags
+// (plugins/engine/editor/importers/importer_shader.odin adds --reflect
+// for binding indices). They stay separate: same tools, different output
+// contracts.
 
 import "core:fmt"
 import "core:os"
@@ -17,29 +22,7 @@ import "core:strings"
 SHADER_DIR :: "moonhug/libs/gfx/shaders"
 
 // Stage comes from the second extension: "world.vert" -> vert.
-SHADERS := []string {
-	"world.vert",
-	"world.frag",
-	"lit.frag",
-	"skin.comp",
-	"fullscreen.vert",
-	"blit.frag",
-	"encode.frag",
-	"normals.frag",
-	"env_capture.frag",
-	"env_prefilter.frag",
-	"env_irradiance.frag",
-	"skybox.frag",
-	"depth.frag",
-	"caster.frag",
-	"depth_view.frag",
-	"texture_view.frag",
-	"taa.frag",
-	"motion.frag",
-	"ssao.frag",
-	"ssao_blur.frag",
-	"ssr.frag",
-}
+SHADERS := []string{"world.vert", "world.frag", "lit.frag", "skin.comp", "fullscreen.vert", "blit.frag", "encode.frag", "normals.frag", "env_capture.frag", "env_prefilter.frag", "env_irradiance.frag", "skybox.frag", "depth.frag", "caster.frag", "depth_view.frag", "texture_view.frag", "taa.frag", "motion.frag", "ssao.frag", "ssao_blur.frag", "ssr.frag"}
 
 cmd_shaders :: proc(args: []string) -> int {
 	missing := false
@@ -50,12 +33,12 @@ cmd_shaders :: proc(args: []string) -> int {
 		}
 	}
 	if missing {
-		fmt.eprintln("mh: shader compilation requires glslc and spirv-cross.")
-		fmt.eprintln(
-			"mh: see docs/general/InstallBuildAndRun.md for platform-specific installation instructions.",
-		)
-		return 1
-	}
+        fmt.eprintln("mh: shader compilation requires glslc and spirv-cross.")
+        fmt.eprintln(
+            "mh: see docs/general/InstallBuildAndRun.md for platform-specific installation instructions.",
+        )
+        return 1
+    }
 	return 0 if shaders_compile(force = true) else 1
 }
 
@@ -80,16 +63,7 @@ shaders_compile :: proc(force := false) -> bool {
 		if !force && newer_than(spv, src) && newer_than(msl, src) && newer_than(spv, surface) && newer_than(spv, surface_main) && newer_than(spv, env_common) do continue
 
 		// -I: `#include "surface.glsl"` resolves against the shader folder.
-		if !step(
-			fmt.tprintf("glslc %s", name),
-			"glslc",
-			fmt.tprintf("-fshader-stage=%s", stage),
-			"-I",
-			SHADER_DIR,
-			src,
-			"-o",
-			spv,
-		) {
+		if !step(fmt.tprintf("glslc %s", name), "glslc", fmt.tprintf("-fshader-stage=%s", stage), "-I", SHADER_DIR, src, "-o", spv) {
 			return false
 		}
 		// MSL entry point becomes main0 (spirv-cross convention, matches shadercross).

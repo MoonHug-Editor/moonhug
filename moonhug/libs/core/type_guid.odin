@@ -2,6 +2,7 @@ package core
 
 import "core:fmt"
 import "core:mem"
+import "core:path/filepath"
 import "base:runtime"
 import "core:reflect"
 import "core:encoding/uuid"
@@ -177,7 +178,13 @@ type_source :: proc(T: typeid) -> (path: string, line: int, ok: bool) {
     if colon <= 0 do return
     n, n_ok := strconv.parse_int(meta.source[colon + 1:])
     if !n_ok do return
-    return meta.source[:colon], n, true
+
+    normalized, _ := filepath.replace_separators(
+        meta.source[:colon],
+        '/',
+        context.temp_allocator,
+    )
+    return normalized, n, true
 }
 
 get_type_key_by_typeid :: proc(T: typeid) -> (TypeKey, bool) {
@@ -261,4 +268,3 @@ get_pointer_typeid_by_typeid :: proc(T: typeid) -> (result: typeid, ok: bool) {
     }
     return nil, false
 }
-

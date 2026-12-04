@@ -3,10 +3,9 @@
 // per pass (see pass.odin).
 package gfx
 
-import "base:runtime"
-import "core:fmt"
 import "core:math"
 import "core:time"
+import "base:runtime"
 import sdl "vendor:sdl3"
 
 // One vertex format for the CPU batch AND meshes. Normals are unused by the
@@ -30,8 +29,8 @@ Texture :: struct {
 	gpu:           ^sdl.GPUTexture,
 	width, height: i32,
 	format:        sdl.GPUTextureFormat, // readback needs the channel order
-	mips:          i32, // mip levels, 1 = none below the full size
-	filter:        Texture_Filter, // how mesh and quad draws sample it (texture_sampling.odin)
+	mips:          i32,                  // mip levels, 1 = none below the full size
+	filter:        Texture_Filter,       // how mesh and quad draws sample it (texture_sampling.odin)
 	wrap:          Texture_Wrap,
 }
 
@@ -42,13 +41,13 @@ Mesh :: struct {
 }
 
 _Pipeline_Kind :: enum u8 {
-	Tris, // alpha-blended, depth test, NO depth write (sprites)
-	Tris_Depth, // opaque, depth test + write (meshes)
-	Tris_Overlay, // alpha-blended, no depth test (gizmo solids, e.g. arrow cones)
-	Tris_Wire, // triangles rasterized as lines, depth test, no write (wireframe view)
-	Lines, // depth-tested lines (selection outline)
-	Lines_Depth, // depth test + WRITE (editor grid — occludes and is occluded
-	// by meshes regardless of draw order; sprites still cover it)
+	Tris,          // alpha-blended, depth test, NO depth write (sprites)
+	Tris_Depth,    // opaque, depth test + write (meshes)
+	Tris_Overlay,  // alpha-blended, no depth test (gizmo solids, e.g. arrow cones)
+	Tris_Wire,     // triangles rasterized as lines, depth test, no write (wireframe view)
+	Lines,         // depth-tested lines (selection outline)
+	Lines_Depth,   // depth test + WRITE (editor grid — occludes and is occluded
+	               // by meshes regardless of draw order; sprites still cover it)
 	Lines_Overlay, // no depth test (gizmos)
 }
 
@@ -56,8 +55,8 @@ _Pipeline_Kind :: enum u8 {
 // clockwise on screen, as glTF and the built-in meshes author them, or
 // clockwise for a mirrored draw.
 Cull :: enum u8 {
-	None, // both faces drawn
-	Back, // the usual: the inside of a closed mesh is never seen
+	None,  // both faces drawn
+	Back,  // the usual: the inside of a closed mesh is never seen
 	Front, // only the back faces drawn (the inside of a room or a sky dome)
 }
 
@@ -124,13 +123,13 @@ Taa_Params :: struct {
 // Ssao_Params. SSAO_BLUR_SHADER blurs that along one axis, keeping edges,
 // and writes blue, the factor for direct light (Ssao_Blur_Params): what
 // set_ambient_occlusion takes.
-SSAO_SHADER :: "ssao"
+SSAO_SHADER      :: "ssao"
 SSAO_BLUR_SHADER :: "ssao_blur"
 
 Ssao_Params :: struct {
 	proj:     matrix[4, 4]f32, // the camera's projection, as the depth was drawn
 	inv_proj: matrix[4, 4]f32,
-	params:   [4]f32, // x = radius (view units), y = intensity, z = sample count
+	params:   [4]f32,          // x = radius (view units), y = intensity, z = sample count
 }
 
 Ssao_Blur_Params :: struct {
@@ -151,8 +150,8 @@ Ssr_Params :: struct {
 	inv_proj:  matrix[4, 4]f32,
 	view:      matrix[4, 4]f32, // world to view
 	reproject: matrix[4, 4]f32, // this frame's view space to last frame's clip space
-	params:    [4]f32, // x = max distance (view units), y = thickness, z = steps, w = edge fade (fraction of the screen)
-	params2:   [4]f32, // x = 1 when last frame's image is this view's, consecutive and the same size, y = 1 when the back faces' depth is bound
+	params:    [4]f32,          // x = max distance (view units), y = thickness, z = steps, w = edge fade (fraction of the screen)
+	params2:   [4]f32,          // x = 1 when last frame's image is this view's, consecutive and the same size, y = 1 when the back faces' depth is bound
 }
 
 // The sky's block (shaders/skybox.frag.glsl, draw_sky): the view's inverse
@@ -188,10 +187,7 @@ Lit_Material :: struct {
 	flags:    [4]f32, // x = 1 reads the maps clamped to their edges, y = the maps read from the second uv set, as bits (1 base, 2 metallic roughness, 4 normal, 8 occlusion, 16 emission)
 }
 
-LIT_MATERIAL_DEFAULT :: Lit_Material {
-	params = {0, 0.5, 0, 1},
-	uv     = {1, 1, 0, 0},
-}
+LIT_MATERIAL_DEFAULT :: Lit_Material{params = {0, 0.5, 0, 1}, uv = {1, 1, 0, 0}}
 
 // The built-in lit shader's name.
 LIT_SHADER :: "lit"
@@ -204,10 +200,10 @@ white_texture :: proc() -> Texture {
 // The image-based light's fullscreen shaders (shaders/env_*.frag): the sky
 // into a cube face, a face's GGX prefilter at a roughness, a face's diffuse
 // irradiance, and the sky behind a view (draw_sky).
-ENV_CAPTURE_SHADER :: "env_capture"
-ENV_PREFILTER_SHADER :: "env_prefilter"
+ENV_CAPTURE_SHADER    :: "env_capture"
+ENV_PREFILTER_SHADER  :: "env_prefilter"
 ENV_IRRADIANCE_SHADER :: "env_irradiance"
-SKYBOX_SHADER :: "skybox"
+SKYBOX_SHADER         :: "skybox"
 
 // The fullscreen shader that encodes a linear image to sRGB: what a Display
 // target receives (display_blit, and pass_end for a pass on one).
@@ -218,12 +214,7 @@ ENCODE_SHADER :: "encode"
 // color times a linear intensity: its brightest channel is the intensity.
 srgb_to_linear :: proc(c: [4]f32) -> [4]f32 {
 	m := max(c.r, c.g, c.b, 1)
-	return {
-		srgb_to_linear1(c.r / m) * m,
-		srgb_to_linear1(c.g / m) * m,
-		srgb_to_linear1(c.b / m) * m,
-		c.a,
-	}
+	return {srgb_to_linear1(c.r / m) * m, srgb_to_linear1(c.g / m) * m, srgb_to_linear1(c.b / m) * m, c.a}
 }
 
 // Linear light to sRGB, the inverse of srgb_to_linear (a color above 1 keeps
@@ -231,12 +222,7 @@ srgb_to_linear :: proc(c: [4]f32) -> [4]f32 {
 // files, such as a glTF material's factors, stored as authored colors.
 linear_to_srgb :: proc(c: [4]f32) -> [4]f32 {
 	m := max(c.r, c.g, c.b, 1)
-	return {
-		linear_to_srgb1(c.r / m) * m,
-		linear_to_srgb1(c.g / m) * m,
-		linear_to_srgb1(c.b / m) * m,
-		c.a,
-	}
+	return {linear_to_srgb1(c.r / m) * m, linear_to_srgb1(c.g / m) * m, linear_to_srgb1(c.b / m) * m, c.a}
 }
 
 linear_to_srgb1 :: proc(v: f32) -> f32 {
@@ -255,24 +241,24 @@ NORMALS_SHADER :: "normals"
 _DEPTH_FORMAT :: sdl.GPUTextureFormat.D32_FLOAT
 
 _gfx: struct {
-	device:               ^sdl.GPUDevice,
-	swapchain_format:     sdl.GPUTextureFormat,
-	cmd:                  ^sdl.GPUCommandBuffer, // valid between frame_begin/frame_end
-	shaders:              map[string]_Shader_Entry, // pipelines.odin, built-ins registered in init
-	fullscreen:           map[string]_Fullscreen_Entry, // pipelines.odin
-	fullscreen_vert:      ^sdl.GPUShader, // the fullscreen-triangle vertex stage
-	depth_frag:           ^sdl.GPUShader, // depth.frag: a depth pass's fragment stage for shaders with no caster
-	caster_frag:          ^sdl.GPUShader, // caster.frag: the Lit and Unlit shaders' caster
-	skin_pipeline:        ^sdl.GPUComputePipeline, // skinning.odin
-	sampler_linear:       ^sdl.GPUSampler, // linear, clamped: full-screen draws and the renderer's own images. Draws of textures use texture_sampling.odin
-	sampler_shadow:       ^sdl.GPUSampler, // linear depth comparison (LESS_OR_EQUAL: 1 lit), for the shadow maps
-	depth_one:            ^sdl.GPUTexture, // 1x1 depth of 1: a shadow map with nothing in it
-	white_tex:            ^Texture,
-	black_tex:            ^Texture, // the scene colour's stand-in: nothing behind
-	clear_tex:            ^Texture, // the screen reflections' stand-in: none (0 confidence)
-	window_depth:         ^sdl.GPUTexture, // lazily sized to the swapchain
-	window_depth_w:       u32,
-	window_depth_h:       u32,
+	device:           ^sdl.GPUDevice,
+	swapchain_format: sdl.GPUTextureFormat,
+	cmd:              ^sdl.GPUCommandBuffer, // valid between frame_begin/frame_end
+	shaders:          map[string]_Shader_Entry,     // pipelines.odin, built-ins registered in init
+	fullscreen:       map[string]_Fullscreen_Entry, // pipelines.odin
+	fullscreen_vert:  ^sdl.GPUShader,              // the fullscreen-triangle vertex stage
+	depth_frag:       ^sdl.GPUShader,              // depth.frag: a depth pass's fragment stage for shaders with no caster
+	caster_frag:      ^sdl.GPUShader,              // caster.frag: the Lit and Unlit shaders' caster
+	skin_pipeline:    ^sdl.GPUComputePipeline, // skinning.odin
+	sampler_linear:   ^sdl.GPUSampler, // linear, clamped: full-screen draws and the renderer's own images. Draws of textures use texture_sampling.odin
+	sampler_shadow:   ^sdl.GPUSampler, // linear depth comparison (LESS_OR_EQUAL: 1 lit), for the shadow maps
+	depth_one:        ^sdl.GPUTexture, // 1x1 depth of 1: a shadow map with nothing in it
+	white_tex:        ^Texture,
+	black_tex:        ^Texture, // the scene colour's stand-in: nothing behind
+	clear_tex:        ^Texture, // the screen reflections' stand-in: none (0 confidence)
+	window_depth:     ^sdl.GPUTexture, // lazily sized to the swapchain
+	window_depth_w:   u32,
+	window_depth_h:   u32,
 	// SDL 3.4.14's Metal backend answers QueryGPUFence with the fence's BUSY
 	// state (3.4.16 answers signaled). Probed once at init, see _fence_probe.
 	fence_query_inverted: bool,
@@ -282,49 +268,30 @@ _gfx: struct {
 	// between (an asset reimported from a dialog after the views drew, a
 	// shared preview target resized by a second inspector) crashes the GPU
 	// backend.
-	retired:              [dynamic]^sdl.GPUTexture,
+	retired: [dynamic]^sdl.GPUTexture,
 }
 
 // Window + GPU device + pipelines. show=false lets the caller apply saved
 // window geometry before show_window().
 init :: proc(title: cstring, width, height: i32, show := true) -> bool {
-	if !_platform_init(title, width, height, show) {
-		fmt.eprintln("[gfx] SDL platform initialization failed")
-		return false
-	}
+	if !_platform_init(title, width, height, show) do return false
 
 	_gfx.device = sdl.CreateGPUDevice({.SPIRV, .MSL}, ODIN_DEBUG, nil)
-	if _gfx.device == nil {
-		fmt.eprintfln("[gfx] GPU device creation failed: %s", sdl.GetError())
-		return false
-	}
-
-	if !sdl.ClaimWindowForGPUDevice(_gfx.device, _platform.window) {
-		fmt.eprintfln("[gfx] Main window GPU claim failed: %s", sdl.GetError())
-		return false
-	}
-
+	if _gfx.device == nil do return false
+	if !sdl.ClaimWindowForGPUDevice(_gfx.device, _platform.window) do return false
 	_gfx.swapchain_format = sdl.GetGPUSwapchainTextureFormat(_gfx.device, _platform.window)
-
-	if !sdl.SetGPUSwapchainParameters(_gfx.device, _platform.window, .SDR, .VSYNC) {
-		fmt.eprintfln("[gfx] Main window swapchain configuration failed: %s", sdl.GetError())
-		return false
-	}
-
+	_ = sdl.SetGPUSwapchainParameters(_gfx.device, _platform.window, .SDR, .VSYNC)
 	// One frame in flight: the CPU starts a frame once the GPU has finished
 	// the last one, so the screen shows input a frame sooner (hover
 	// highlights, drags). SDL's default of 2 overlaps CPU and GPU work for
 	// throughput, which a light renderer does not need. The swapchain acquire
 	// (pass.odin) waits for the GPU instead of dropping the frame.
-	if !sdl.SetGPUAllowedFramesInFlight(_gfx.device, 1) {
-		fmt.eprintfln("[gfx] GPU frames-in-flight configuration failed: %s", sdl.GetError())
-		return false
-	}
+	if !sdl.SetGPUAllowedFramesInFlight(_gfx.device, 1) do return false
 	_fence_probe()
 
 	// max_lod opens every mip level: SDL's zero default clamps each lookup
 	// to mip 0, which hides a cubemap's prefiltered mips (textureLod).
-	sampler_info := sdl.GPUSamplerCreateInfo {
+	sampler_info := sdl.GPUSamplerCreateInfo{
 		min_filter     = .LINEAR,
 		mag_filter     = .LINEAR,
 		mipmap_mode    = .LINEAR,
@@ -334,51 +301,26 @@ init :: proc(title: cstring, width, height: i32, show := true) -> bool {
 		max_lod        = 1000,
 	}
 	_gfx.sampler_linear = sdl.CreateGPUSampler(_gfx.device, sampler_info)
-	if _gfx.sampler_linear == nil {
-		fmt.eprintfln("[gfx] Linear sampler creation failed: %s", sdl.GetError())
-		return false
-	}
-
 	// Shadow maps: each lookup compares a reference depth with the map's
 	// texels and filters the results, so one tap is a 2x2 percentage-closer
 	// filter. Clamped: the shaders keep taps inside their tile.
-	_gfx.sampler_shadow = sdl.CreateGPUSampler(
-		_gfx.device,
-		sdl.GPUSamplerCreateInfo {
-			min_filter = .LINEAR,
-			mag_filter = .LINEAR,
-			mipmap_mode = .NEAREST,
-			address_mode_u = .CLAMP_TO_EDGE,
-			address_mode_v = .CLAMP_TO_EDGE,
-			address_mode_w = .CLAMP_TO_EDGE,
-			compare_op = .LESS_OR_EQUAL,
-			enable_compare = true,
-		},
-	)
-	if _gfx.sampler_shadow == nil {
-		fmt.eprintfln("[gfx] Shadow sampler creation failed: %s", sdl.GetError())
-		return false
-	}
-	if !_samplers_init() {
-		fmt.eprintln("[gfx] Sampler initialization failed")
-		return false
-	}
-	if !_depth_one_init() {
-		fmt.eprintln("[gfx] Depth texture initialization failed")
-		return false
-	}
-	if !_create_pipelines() {
-		fmt.eprintln("[gfx] Pipeline initialization failed")
-		return false
-	}
-	if !_cubemap_init() {
-		fmt.eprintln("[gfx] Cubemap initialization failed")
-		return false
-	}
-	if !_skinning_init() {
-		fmt.eprintln("[gfx] Skinning initialization failed")
-		return false
-	}
+	_gfx.sampler_shadow = sdl.CreateGPUSampler(_gfx.device, sdl.GPUSamplerCreateInfo{
+		min_filter     = .LINEAR,
+		mag_filter     = .LINEAR,
+		mipmap_mode    = .NEAREST,
+		address_mode_u = .CLAMP_TO_EDGE,
+		address_mode_v = .CLAMP_TO_EDGE,
+		address_mode_w = .CLAMP_TO_EDGE,
+		compare_op     = .LESS_OR_EQUAL,
+		enable_compare = true,
+	})
+	if _gfx.sampler_shadow == nil do return false
+	if !_samplers_init() do return false
+	if !_depth_one_init() do return false
+
+	if !_create_pipelines() do return false
+	if !_cubemap_init() do return false
+	if !_skinning_init() do return false
 
 	white := [4]u8{255, 255, 255, 255}
 	_gfx.white_tex = texture_create(white[:], 1, 1)
@@ -386,13 +328,7 @@ init :: proc(title: cstring, width, height: i32, show := true) -> bool {
 	_gfx.black_tex = texture_create(black[:], 1, 1)
 	clear := [4]u8{0, 0, 0, 0}
 	_gfx.clear_tex = texture_create(clear[:], 1, 1)
-
-	if _gfx.white_tex == nil || _gfx.black_tex == nil || _gfx.clear_tex == nil {
-		fmt.eprintln("[gfx] Default texture creation failed")
-		return false
-	}
-
-	return true
+	return _gfx.white_tex != nil && _gfx.black_tex != nil && _gfx.clear_tex != nil
 }
 
 shutdown :: proc() {
@@ -408,7 +344,7 @@ shutdown :: proc() {
 		delete(_gfx.retired)
 		if _gfx.window_depth != nil do sdl.ReleaseGPUTexture(_gfx.device, _gfx.window_depth)
 		_cubemap_shutdown()
-		_pipelines_shutdown()
+	_pipelines_shutdown()
 		sdl.ReleaseGPUSampler(_gfx.device, _gfx.sampler_linear)
 		sdl.ReleaseGPUSampler(_gfx.device, _gfx.sampler_shadow)
 		_samplers_shutdown()
@@ -425,22 +361,19 @@ shutdown :: proc() {
 // nothing reads as shadowed. Cleared once by an empty render pass.
 @(private = "file")
 _depth_one_init :: proc() -> bool {
-	_gfx.depth_one = sdl.CreateGPUTexture(
-		_gfx.device,
-		sdl.GPUTextureCreateInfo {
-			type = .D2,
-			format = _DEPTH_FORMAT,
-			usage = {.DEPTH_STENCIL_TARGET, .SAMPLER},
-			width = 1,
-			height = 1,
-			layer_count_or_depth = 1,
-			num_levels = 1,
-		},
-	)
+	_gfx.depth_one = sdl.CreateGPUTexture(_gfx.device, sdl.GPUTextureCreateInfo{
+		type                 = .D2,
+		format               = _DEPTH_FORMAT,
+		usage                = {.DEPTH_STENCIL_TARGET, .SAMPLER},
+		width                = 1,
+		height               = 1,
+		layer_count_or_depth = 1,
+		num_levels           = 1,
+	})
 	if _gfx.depth_one == nil do return false
 	cmd := sdl.AcquireGPUCommandBuffer(_gfx.device)
 	if cmd == nil do return false
-	depth_info := sdl.GPUDepthStencilTargetInfo {
+	depth_info := sdl.GPUDepthStencilTargetInfo{
 		texture          = _gfx.depth_one,
 		clear_depth      = 1,
 		load_op          = .CLEAR,
@@ -517,12 +450,7 @@ texture_create :: proc(pixels: []u8, width, height: i32, mipmaps := false) -> ^T
 // Shaders sample it as linear light, it is never sRGB-decoded.
 texture_create_hdr :: proc(pixels: [][4]f16, width, height: i32) -> ^Texture {
 	assert(len(pixels) == int(width * height))
-	return _texture_upload(
-		([^]u8)(raw_data(pixels))[:len(pixels) * size_of([4]f16)],
-		width,
-		height,
-		.R16G16B16A16_FLOAT,
-	)
+	return _texture_upload(([^]u8)(raw_data(pixels))[:len(pixels) * size_of([4]f16)], width, height, .R16G16B16A16_FLOAT)
 }
 
 // Whether a texture holds linear float data (an HDR image) rather than sRGB
@@ -532,35 +460,27 @@ texture_is_hdr :: proc(tex: ^Texture) -> bool {
 }
 
 @(private = "file")
-_texture_upload :: proc(
-	bytes: []u8,
-	width, height: i32,
-	format: sdl.GPUTextureFormat,
-	mipmaps := false,
-) -> ^Texture {
+_texture_upload :: proc(bytes: []u8, width, height: i32, format: sdl.GPUTextureFormat, mipmaps := false) -> ^Texture {
 	// The GPU fills the levels by rendering into them, so a mipmapped texture
 	// is a color target too.
 	levels := mipmaps ? mip_count(width, height) : 1
 	usage: sdl.GPUTextureUsageFlags = {.SAMPLER}
 	if levels > 1 do usage += {.COLOR_TARGET}
-	gpu_tex := sdl.CreateGPUTexture(
-		_gfx.device,
-		sdl.GPUTextureCreateInfo {
-			type = .D2,
-			format = format,
-			usage = usage,
-			width = u32(width),
-			height = u32(height),
-			layer_count_or_depth = 1,
-			num_levels = u32(levels),
-		},
-	)
+	gpu_tex := sdl.CreateGPUTexture(_gfx.device, sdl.GPUTextureCreateInfo{
+		type                 = .D2,
+		format               = format,
+		usage                = usage,
+		width                = u32(width),
+		height               = u32(height),
+		layer_count_or_depth = 1,
+		num_levels           = u32(levels),
+	})
 	if gpu_tex == nil do return nil
 
-	transfer := sdl.CreateGPUTransferBuffer(
-		_gfx.device,
-		sdl.GPUTransferBufferCreateInfo{usage = .UPLOAD, size = u32(len(bytes))},
-	)
+	transfer := sdl.CreateGPUTransferBuffer(_gfx.device, sdl.GPUTransferBufferCreateInfo{
+		usage = .UPLOAD,
+		size  = u32(len(bytes)),
+	})
 	if transfer == nil {
 		sdl.ReleaseGPUTexture(_gfx.device, gpu_tex)
 		return nil
@@ -573,12 +493,10 @@ _texture_upload :: proc(
 
 	cmd := sdl.AcquireGPUCommandBuffer(_gfx.device)
 	copy_pass := sdl.BeginGPUCopyPass(cmd)
-	sdl.UploadToGPUTexture(
-		copy_pass,
+	sdl.UploadToGPUTexture(copy_pass,
 		{transfer_buffer = transfer, pixels_per_row = u32(width), rows_per_layer = u32(height)},
 		{texture = gpu_tex, w = u32(width), h = u32(height), d = 1},
-		false,
-	)
+		false)
 	sdl.EndGPUCopyPass(copy_pass)
 	if levels > 1 do sdl.GenerateMipmapsForGPUTexture(cmd, gpu_tex)
 	_ = sdl.SubmitGPUCommandBuffer(cmd)
@@ -604,10 +522,7 @@ mip_count :: proc(width, height: i32) -> i32 {
 texture_upload_region :: proc(tex: ^Texture, x, y, width, height: i32, pixels: []u8) -> bool {
 	if tex == nil || tex.gpu == nil do return false
 	assert(len(pixels) == int(width * height * 4))
-	transfer := sdl.CreateGPUTransferBuffer(
-		_gfx.device,
-		sdl.GPUTransferBufferCreateInfo{usage = .UPLOAD, size = u32(len(pixels))},
-	)
+	transfer := sdl.CreateGPUTransferBuffer(_gfx.device, sdl.GPUTransferBufferCreateInfo{usage = .UPLOAD, size = u32(len(pixels))})
 	if transfer == nil do return false
 	defer sdl.ReleaseGPUTransferBuffer(_gfx.device, transfer)
 	mapped := sdl.MapGPUTransferBuffer(_gfx.device, transfer, false)
@@ -616,12 +531,10 @@ texture_upload_region :: proc(tex: ^Texture, x, y, width, height: i32, pixels: [
 	cmd := sdl.AcquireGPUCommandBuffer(_gfx.device)
 	if cmd == nil do return false
 	copy_pass := sdl.BeginGPUCopyPass(cmd)
-	sdl.UploadToGPUTexture(
-		copy_pass,
+	sdl.UploadToGPUTexture(copy_pass,
 		{transfer_buffer = transfer, pixels_per_row = u32(width), rows_per_layer = u32(height)},
 		{texture = tex.gpu, x = u32(x), y = u32(y), w = u32(width), h = u32(height), d = 1},
-		false,
-	)
+		false)
 	sdl.EndGPUCopyPass(copy_pass)
 	// The levels below follow the new pixels.
 	if tex.mips > 1 do sdl.GenerateMipmapsForGPUTexture(cmd, tex.gpu)
@@ -633,10 +546,10 @@ texture_upload_region :: proc(tex: ^Texture, x, y, width, height: i32, pixels: [
 // buffer, queued after everything already submitted — poll readiness each
 // frame instead of blocking on the fence.
 Texture_Download :: struct {
-	transfer:        ^sdl.GPUTransferBuffer,
-	fence:           ^sdl.GPUFence,
-	width, height:   i32,
-	bgra:            bool,
+	transfer:      ^sdl.GPUTransferBuffer,
+	fence:         ^sdl.GPUFence,
+	width, height: i32,
+	bgra:          bool,
 	// Intermediate texture a swapchain capture copies through, freed with the
 	// download. nil for the ordinary render-target path, which reads the RT
 	// texture directly.
@@ -657,15 +570,9 @@ texture_download_begin :: proc(tex: ^Texture) -> ^Texture_Download {
 		return nil
 	}
 	copy_pass := sdl.BeginGPUCopyPass(cmd)
-	sdl.DownloadFromGPUTexture(
-		copy_pass,
+	sdl.DownloadFromGPUTexture(copy_pass,
 		{texture = tex.gpu, w = u32(tex.width), h = u32(tex.height), d = 1},
-		{
-			transfer_buffer = transfer,
-			pixels_per_row = u32(tex.width),
-			rows_per_layer = u32(tex.height),
-		},
-	)
+		{transfer_buffer = transfer, pixels_per_row = u32(tex.width), rows_per_layer = u32(tex.height)})
 	sdl.EndGPUCopyPass(copy_pass)
 	fence := sdl.SubmitGPUCommandBufferAndAcquireFence(cmd)
 	if fence == nil {
@@ -787,36 +694,17 @@ mesh_create :: proc(vertices: []Vertex, indices: []u32) -> Mesh {
 
 	mapped := sdl.MapGPUTransferBuffer(_gfx.device, transfer, false)
 	runtime.mem_copy_non_overlapping(mapped, raw_data(vertices), int(vsize))
-	runtime.mem_copy_non_overlapping(
-		rawptr(uintptr(mapped) + uintptr(vsize)),
-		raw_data(indices),
-		int(isize),
-	)
+	runtime.mem_copy_non_overlapping(rawptr(uintptr(mapped) + uintptr(vsize)), raw_data(indices), int(isize))
 	sdl.UnmapGPUTransferBuffer(_gfx.device, transfer)
 
 	cmd := sdl.AcquireGPUCommandBuffer(_gfx.device)
 	copy_pass := sdl.BeginGPUCopyPass(cmd)
-	sdl.UploadToGPUBuffer(
-		copy_pass,
-		{transfer_buffer = transfer},
-		{buffer = vbuf, size = vsize},
-		false,
-	)
-	sdl.UploadToGPUBuffer(
-		copy_pass,
-		{transfer_buffer = transfer, offset = vsize},
-		{buffer = ibuf, size = isize},
-		false,
-	)
+	sdl.UploadToGPUBuffer(copy_pass, {transfer_buffer = transfer}, {buffer = vbuf, size = vsize}, false)
+	sdl.UploadToGPUBuffer(copy_pass, {transfer_buffer = transfer, offset = vsize}, {buffer = ibuf, size = isize}, false)
 	sdl.EndGPUCopyPass(copy_pass)
 	_ = sdl.SubmitGPUCommandBuffer(cmd)
 
-	return Mesh {
-		vbuf = vbuf,
-		ibuf = ibuf,
-		index_count = u32(len(indices)),
-		vertex_count = u32(len(vertices)),
-	}
+	return Mesh{vbuf = vbuf, ibuf = ibuf, index_count = u32(len(indices)), vertex_count = u32(len(vertices))}
 }
 
 mesh_destroy :: proc(mesh: ^Mesh) {

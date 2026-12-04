@@ -77,9 +77,12 @@ asset_db_init_from_catalog :: proc(catalog_path := "") -> bool {
 			log.errorf("[Catalog] bad guid %q — skipped", guid_str)
 			continue
 		}
-		p := base == "" ? strings.clone(entry.path) : strings.concatenate({base, "/", entry.path})
-		asset_db.guid_to_path[guid] = p
-		asset_db.path_to_guid[p] = guid
+		raw_path := base == "" ? entry.path : strings.concatenate({base, "/", entry.path}, context.temp_allocator)
+        clean_path := asset_db_clean_path(raw_path)
+        p := strings.clone(clean_path)
+
+        asset_db.guid_to_path[guid] = p
+        asset_db.path_to_guid[p] = guid
 		if entry.artifact != "" {
 			_artifact_index_seed(guid, entry.artifact)
 		}

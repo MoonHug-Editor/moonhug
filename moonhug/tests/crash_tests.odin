@@ -1,3 +1,4 @@
+#+build darwin, linux
 package tests
 
 // Crash journal (docs/general/CrashJournal.md). The signal path itself can't be

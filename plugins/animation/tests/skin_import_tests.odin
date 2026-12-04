@@ -172,19 +172,37 @@ _part_read :: proc(t: ^testing.T, path: string) -> (part: _Part, ok: bool) {
 // Where the engine puts a vertex of a part posed by `s`.
 @(private = "file")
 _engine_skinned :: proc(s: ^engine.Skeleton, part: ^_Part, bone_of_joint: []i32, vi: int) -> (p: [3]f32) {
-	rw := engine.transform_world(s.owner)
-	root := engine.trs_matrix(rw.position, rw.rotation, rw.scale)
-	model := engine.skeleton_model(s)
-	v := part.vertices[vi].position
-	for k in 0 ..< 4 {
-		w := part.skin[vi].weights[k]
-		if w == 0 do continue
-		j := part.skin[vi].joints[k]
-		m := model[bone_of_joint[j]]
-		at := root * engine.trs_matrix(m.position, m.rotation, m.scale) * part.binds[j] * [4]f32{v.x, v.y, v.z, 1}
-		p += at.xyz * w
-	}
-	return
+    rw := engine.transform_world(s.owner)
+    root := engine.trs_matrix(rw.position, rw.rotation, rw.scale)
+
+    model := engine.skeleton_model(s)
+
+    v := part.vertices[vi].position
+
+    for k in 0 ..< 4 {
+        w := part.skin[vi].weights[k]
+        if w == 0 do continue
+
+        j := part.skin[vi].joints[k]
+        bone_index := bone_of_joint[j]
+
+        m := model[bone_index]
+        bone_matrix := engine.trs_matrix(m.position, m.rotation, m.scale)
+
+        bind_matrix := part.binds[j]
+
+        vertex := [4]f32{v.x, v.y, v.z, 1}
+
+        bound_vertex := bind_matrix * vertex
+
+        bone_vertex := bone_matrix * bound_vertex
+
+        at := root * bone_vertex
+
+        p += at.xyz * w
+    }
+
+    return
 }
 
 // Imports `file` at import scale `scale` and checks every skinned vertex at
@@ -192,17 +210,19 @@ _engine_skinned :: proc(s: ^engine.Skeleton, part: ^_Part, bone_of_joint: []i32,
 // file's units times the scale.
 @(private = "file")
 _check_model :: proc(t: ^testing.T, file: string, scale: f32, slack: f32) {
-	path := fmt.tprintf("%s%s", _FIXTURES, file)
+    path := fmt.tprintf("%s%s", _FIXTURES, file)
 	artifact := fmt.tprintf("%s/model.bin", _TMP)
 	defer common.remove_tree(_TMP)
 
 	ms := engine.MeshSettings{scale = scale}
+
+	c_path := fmt.ctprintf("%s", path)
 	if !testing.expectf(t, importers._import_mesh(path, artifact, &ms), "%s imports", file) do return
 
-	data, res := cgltf.parse_file({}, fmt.ctprintf("%s", path))
+	data, res := cgltf.parse_file({}, c_path)
 	if !testing.expect(t, res == .success) do return
 	defer cgltf.free(data)
-	if !testing.expect(t, cgltf.load_buffers({}, data, fmt.ctprintf("%s", path)) == .success) do return
+	if !testing.expect(t, cgltf.load_buffers({}, data, c_path) == .success) do return
 
 	skel, message, skel_ok := engine.gltf_skeleton(data, scale)
 	if !testing.expectf(t, skel_ok, "%s: %s", file, message) do return
@@ -243,7 +263,7 @@ _check_model :: proc(t: ^testing.T, file: string, scale: f32, slack: f32) {
 			break
 		}
 		if skin == nil do continue
-		part, ok := _part_read(t, engine.artifact_sub_path(artifact, ms.parts[mi].id, context.temp_allocator))
+        part, ok := _part_read(t, engine.artifact_sub_path(artifact, ms.parts[mi].id, context.temp_allocator))
 		if !ok do return
 		entry := Skinned{part = part, skin = skin, file_vertices = _file_vertices(&mesh)}
 		if !testing.expectf(t, len(part.vertices) == len(entry.file_vertices) && len(part.binds) == len(skin.joints), "%s mesh %d: the part has the file's vertices and joints", file, mi) do return
@@ -260,17 +280,20 @@ _check_model :: proc(t: ^testing.T, file: string, scale: f32, slack: f32) {
 	compare :: proc(t: ^testing.T, file: string, what: string, time: f32, an: ^cgltf.animation, meshes: []Skinned, s: ^engine.Skeleton, root_matrix: matrix[4, 4]f32, scale, slack: f32) {
 		worst: f32
 		for &m in meshes {
-			for fv, vi in m.file_vertices {
-				f := _file_skinned(t, an, m.skin, fv, time) * scale
-				want := (root_matrix * [4]f32{f.x, f.y, f.z, 1}).xyz
-				got := _engine_skinned(s, &m.part, m.bone_of_joint, vi)
-				worst = max(worst, linalg.length(want - got))
-			}
-		}
+            for fv, vi in m.file_vertices {
+                f := _file_skinned(t, an, m.skin, fv, time) * scale
+
+                want := (root_matrix * [4]f32{f.x, f.y, f.z, 1}).xyz
+
+                got := _engine_skinned(s, &m.part, m.bone_of_joint, vi)
+
+                worst = max(worst, linalg.length(want - got))
+            }
+        }
 		testing.expectf(t, worst <= slack * scale, "%s, %s at %.3f s, scale %v: a vertex is %v from where the file puts it", file, what, time, scale, worst)
 	}
 
-	compare(t, file, "rest", 0, nil, meshes[:], s, root_matrix, scale, slack)
+    compare(t, file, "rest", 0, nil, meshes[:], s, root_matrix, scale, slack)
 
 	for &an in data.animations {
 		clip, ok := anim.animation_clip_from_gltf(data, &an, &skel)
