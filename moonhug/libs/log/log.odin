@@ -4,6 +4,7 @@ import "base:builtin"
 import "base:runtime"
 import "core:c"
 import "core:c/libc"
+import trace "core:debug/trace"
 import "core:fmt"
 import "core:strings"
 import "core:sync"
@@ -26,7 +27,10 @@ Entry :: struct {
 	loc:      runtime.Source_Code_Location,
 	time:     time.Time,
 	owns_loc: bool,     // remote (app-process) entries own their loc strings
-	stack:    []string, // call stack, captured in debug builds only; owned lines
+	stack:    []string, // call stack, debug builds only, named by entry_stack; owned lines
+	// The call's return addresses, debug builds only, until entry_stack names
+	// them into `stack`. Owned.
+	frames:   []uintptr,
 	// What the message is about, for the console to ping (owned).
 	items:    []Item,
 }
@@ -110,12 +114,13 @@ _one_or_more :: proc(item: Item, items: []Item) -> []Item {
 	return one
 }
 
-// One capture serves both sinks: stdout (read-only, joined into the tagged
-// line) and the entry (takes ownership).
+// One capture serves both sinks: stdout and the entry, which takes ownership
+// of the addresses. A tagged line carries the stack as text for the editor
+// reading it off the app's stdout, so for it the stack is named at once.
 _log :: proc(level: Level, msg: string, loc: runtime.Source_Code_Location, items: []Item = nil) {
-	stack := _capture_stack(_log_alloc())
-	_emit_stdout(level, msg, loc, stack)
-	append_entry(level, msg, loc, stack, items)
+	frames := _capture_frames(_log_alloc())
+	_emit_stdout(level, msg, loc, _frames_name(frames, context.temp_allocator) if stdout_tagged else nil)
+	append_entry(level, msg, loc, items = items, frames = frames)
 }
 
 // Converts an absolute timestamp into the machine's local wall-clock time.
@@ -184,17 +189,16 @@ _ensure_init :: proc() {
 	_pending = make([dynamic]Entry, 0, 8, _log_alloc())
 }
 
-// `stack` (if given) must be allocated with _log_alloc(); the entry owns it.
-// nil = capture here. `items` are copied, labels included.
-append_entry :: proc(level: Level, msg: string, loc := #caller_location, stack: []string = nil, items: []Item = nil) {
+// `stack` and `frames` (if given) must be allocated with _log_alloc(); the
+// entry owns them. Neither = capture here. `items` are copied, labels
+// included.
+append_entry :: proc(level: Level, msg: string, loc := #caller_location, stack: []string = nil, items: []Item = nil, frames: []uintptr = nil) {
 	_ensure_init()
 	_make_room()
 	_next_id += 1
 	a := _log_alloc()
-	s := stack
-	if s == nil {
-		s = _capture_stack(a)
-	}
+	f := frames
+	if stack == nil && f == nil do f = _capture_frames(a)
 	owned_items: []Item
 	if len(items) > 0 {
 		owned_items = make([]Item, len(items), a)
@@ -206,9 +210,22 @@ append_entry :: proc(level: Level, msg: string, loc := #caller_location, stack: 
 		message = strings.clone(msg, a),
 		loc     = loc,
 		time    = time.now(),
-		stack   = s,
+		stack   = stack,
+		frames  = f,
 		items   = owned_items,
 	})
+}
+
+// The entry's call stack, named from its addresses the first time it is
+// asked for (the console's detail pane) and kept. Empty in a release build.
+entry_stack :: proc(e: ^Entry) -> []string {
+	if len(e.stack) == 0 && len(e.frames) > 0 {
+		a := _log_alloc()
+		e.stack = _frames_name(e.frames, a)
+		delete(e.frames, a)
+		e.frames = nil
+	}
+	return e.stack
 }
 
 // Thread-safe entry point for log lines parsed off the running app's stdout.
@@ -272,79 +289,48 @@ _entry_destroy :: proc(e: Entry) {
 		delete(s, a)
 	}
 	delete(e.stack, a)
+	delete(e.frames, a)
 	for it in e.items do delete(it.label, a)
 	delete(e.items, a)
 }
 
-// Call-stack capture via the EH-ABI unwinder + dladdr (both in libSystem).
-// NOT libc backtrace(): that walks frame pointers, which Odin's codegen omits
-// (it sees exactly one frame). NOT core:debug/trace either: its unix backend
-// links libstdc++exp, which macOS clang doesn't ship. _Unwind_Backtrace uses
-// the binary's unwind info, so it walks the full chain regardless.
-// Gated on ODIN_DEBUG: only debug builds have symbols worth showing; the
-// console's detail pane explains that in release builds.
-when ODIN_OS == .Darwin {
-	foreign import _libsystem "system:c"
+// Call stacks through core:debug/trace, the same calls on every platform:
+// RtlCaptureStackBackTrace and DbgHelp on Windows, libunwind and
+// CoreSymbolication on macOS. Debug builds only: a release build has no
+// symbols worth showing, and the console's detail pane says so.
+//
+// Capturing the addresses takes microseconds, so every entry does it.
+// Naming them takes milliseconds (DbgHelp loads the symbol tables on each
+// call), so it waits for entry_stack, when the console shows the entry.
+@(private = "file") _STACK_MAX :: 24
 
-	_Unwind_Context :: struct {}
-
-	_Dl_Info :: struct {
-		dli_fname: cstring,
-		dli_fbase: rawptr,
-		dli_sname: cstring,
-		dli_saddr: rawptr,
-	}
-
-	@(default_calling_convention = "c")
-	foreign _libsystem {
-		_Unwind_Backtrace :: proc(fn: proc "c" (ctx: ^_Unwind_Context, user: rawptr) -> c.int, user: rawptr) -> c.int ---
-		_Unwind_GetIP     :: proc(ctx: ^_Unwind_Context) -> uintptr ---
-		dladdr            :: proc(addr: rawptr, info: ^_Dl_Info) -> c.int ---
-	}
-
-	_Unwind_Buf :: struct {
-		pcs: [24]uintptr,
-		n:   int,
-	}
-
-	_unwind_collect :: proc "c" (ctx: ^_Unwind_Context, user: rawptr) -> c.int {
-		b := cast(^_Unwind_Buf)user
-		if b.n >= len(b.pcs) do return 5 // _URC_END_OF_STACK
-		b.pcs[b.n] = _Unwind_GetIP(ctx)
-		b.n += 1
-		return 0 // _URC_NO_REASON
-	}
-}
-
-_capture_stack :: proc(a: runtime.Allocator) -> []string {
+// The caller's return addresses, on `a`. nil in a release build.
+_capture_frames :: proc(a: runtime.Allocator) -> []uintptr {
 	if !ODIN_DEBUG do return nil
-	when ODIN_OS == .Darwin {
-		b: _Unwind_Buf
-		_Unwind_Backtrace(_unwind_collect, &b)
-		if b.n == 0 do return nil
-
-		out := make([dynamic]string, 0, b.n, a)
-		for i in 0 ..< b.n {
-			info: _Dl_Info
-			// -1: the captured pc is the return address, one past the call.
-			if dladdr(rawptr(b.pcs[i] - 1), &info) == 0 || info.dli_sname == nil {
-				append(&out, fmt.aprintf("0x%x", b.pcs[i], allocator = a))
-				continue
-			}
-			name := string(info.dli_sname)
-			// Skip this package's own frames (capture/append/level wrapper) so
-			// the stack starts at the actual call site; stop at the C runtime
-			// entry (everything below pkg::main is startup noise).
-			if strings.contains(name, "mh_log") do continue
-			if name == "main" || name == "start" do break
-			append(&out, strings.clone(name, a))
-		}
-		return out[:]
-	} else {
-		return nil
-	}
+	bt := trace.capture_n(_STACK_MAX, 0, a)
+	return transmute([]uintptr)bt
 }
 
+// The frames as "procedure  file:line" lines, on `a`. Starts at the call
+// site, the log package's own frames left out, and ends at the program's
+// entry: what lies below main is the runtime's startup.
+_frames_name :: proc(frames: []uintptr, a: runtime.Allocator) -> []string {
+	if len(frames) == 0 do return nil
+	locations, err := trace.resolve_n(transmute(trace.Capture)frames, context.temp_allocator, context.temp_allocator)
+	if err != nil do return nil
+	out := make([dynamic]string, 0, len(locations), a)
+	for l in locations {
+		name := l.procedure
+		if strings.contains(name, "mh_log") || strings.contains(name, "debug_trace") do continue
+		if name == "main" || name == "start" || name == "wmain" || name == "mainCRTStartup" || name == "__scrt_common_main_seh" do break
+		if l.file_path == "" || l.file_path == "??" {
+			append(&out, strings.clone(name, a))
+		} else {
+			append(&out, fmt.aprintf("%s  %s:%d", name, l.file_path, l.line, allocator = a))
+		}
+	}
+	return out[:]
+}
 ordered_remove :: proc(s: ^[dynamic]Entry, index: int) {
 	if index < 0 || index >= len(s) do return
 	for i in index ..< len(s) - 1 {

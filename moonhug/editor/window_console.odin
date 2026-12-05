@@ -344,8 +344,8 @@ _draw_console_detail :: proc() {
 	b := strings.builder_make(context.temp_allocator)
 	strings.write_string(&b, fmt.tprintf("%s  %s\n", _console_time_str(sel.time), sel.message))
 	strings.write_string(&b, fmt.tprintf("%s\n\n", string(_console_loc_line(sel^))))
-	if len(sel.stack) > 0 {
-		for line in sel.stack {
+	if stack := log.entry_stack(sel); len(stack) > 0 {
+		for line in stack {
 			strings.write_string(&b, line)
 			strings.write_byte(&b, '\n')
 		}
