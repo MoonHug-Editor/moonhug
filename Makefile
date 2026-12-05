@@ -50,7 +50,7 @@ $(MH_BIN): $(wildcard tools/mh/*.odin) $(ODIN_STAMP)
 	@$(TOOLS_DIR) && odin build tools/mh -out:$@
 
 
-.PHONY: help setup run debug build check-noplugins play test scenarios prebuild deps shaders docs mcp clean distclean
+.PHONY: help setup run debug build check-noplugins play test test-scenarios prebuild deps shaders docs mcp clean distclean
 
 help:      $(MH_BIN) ; @$(MH) help
 setup:     $(MH_BIN) ; @$(MH) setup $(if $(FORCE),--force,)
@@ -69,6 +69,6 @@ clean:     $(MH_BIN) ; @$(MH) clean
 distclean: $(MH_BIN) ; @$(MH) clean --all
 test:      $(MH_BIN) ; @$(MH) test $(if $(NAME),--name=$(NAME),)
 test-asan: $(MH_BIN) ; @$(MH) test-asan $(if $(NAME),--name=$(NAME),)
-# make scenarios NAME=<test> runs one scenario, SHOW=1 gives the editor a
+# make test-scenarios NAME=<test> runs one scenario, SHOW=1 gives the editor a
 # window on screen, SOAK=1 runs the soak alone, which takes minutes.
-scenarios: $(MH_BIN) ; @$(MH) scenarios $(if $(NAME),--name=$(NAME),) $(if $(SHOW),--show,) $(if $(SOAK),--soak,)
+test-scenarios: $(MH_BIN) ; @$(MH) test-scenarios $(if $(NAME),--name=$(NAME),) $(if $(SHOW),--show,) $(if $(SOAK),--soak,)

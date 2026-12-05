@@ -9,15 +9,15 @@ path: editor
 A scenario is a test that runs the real editor. It starts the editor on an empty project, drives it through the [MCP bridge](McpBridge.md), and checks what the editor answers and what it writes to disk. Scenarios cover what a unit test cannot reach, because a unit test has no imgui and no restart: which windows are open, what a window saves, what Reopen Closed brings back, what a quit writes.
 
 ```
-make scenarios                                    # every scenario
-make scenarios NAME=lock_comes_back_with_its_window   # one scenario
-make scenarios SHOW=1                             # with the editor's window on screen
-make scenarios SOAK=1                             # the soak alone, about 3 minutes
+make test-scenarios                                    # every scenario
+make test-scenarios NAME=lock_comes_back_with_its_window   # one scenario
+make test-scenarios SHOW=1                             # with the editor's window on screen
+make test-scenarios SOAK=1                             # the soak alone, about 3 minutes
 ```
 
-Scenarios are `@(test)` procs in the package `moonhug/scenarios`. `mh scenarios` builds the editor in debug, then runs that package with `odin test`, so the output, the name filter and the memory tracking are the test suite's. The debug editor tracks its own allocations: a free through the wrong allocator stops it, and the scenario fails with the editor's crash. `builds/MoonHug` is the debug build after a run, and `mh build` or `mh run` makes the plain one again.
+Scenarios are `@(test)` procs in the package `moonhug/scenarios`. `mh test-scenarios` builds the editor in debug, then runs that package with `odin test`, so the output, the name filter and the memory tracking are the test suite's. The debug editor tracks its own allocations: a free through the wrong allocator stops it, and the scenario fails with the editor's crash. `builds/MoonHug` is the debug build after a run, and `mh build` or `mh run` makes the plain one again.
 
-The soak (`soak_scenarios.odin`) is one long scenario that `make scenarios` leaves out and `SOAK=1` runs alone. One editor goes through the demo scenes twice: it opens a scene, plays it, stops and reloads. The run fails on an error in the Console, a crash journal, a leak at the quit, or an ended session's library copy that was not made inaccessible. Its project is a copy of the repo's own project and packages (`project_from_repo`), so it plays the real demo content.
+The soak (`soak_scenarios.odin`) is one long scenario that `make test-scenarios` leaves out and `SOAK=1` runs alone. One editor goes through the demo scenes twice: it opens a scene, plays it, stops and reloads. The run fails on an error in the Console, a crash journal, a leak at the quit, or an ended session's library copy that was not made inaccessible. Its project is a copy of the repo's own project and packages (`project_from_repo`), so it plays the real demo content.
 
 ## How a run works
 

@@ -7,7 +7,7 @@ package scenarios
 // the files a quit writes.
 //
 //   - A scenario is a @(test) proc of this package that calls begin(t) first.
-//     `mh scenarios` builds the editor and runs the package with `odin test`.
+//     `mh test-scenarios` builds the editor and runs the package with `odin test`.
 //     `--name=<test>` runs one, `--show` gives the editor a window on screen,
 //     which is hidden otherwise (the editor's --hidden).
 //   - begin gives the scenario a new, empty project in
@@ -44,7 +44,7 @@ CALL_TIMEOUT :: 30 * time.Second
 QUIT_TIMEOUT :: 15 * time.Second
 SCENARIO_TIMEOUT :: 3 * time.Minute
 
-// `mh scenarios --show` sets it: the editor's window is on screen.
+// `mh test-scenarios --show` sets it: the editor's window is on screen.
 SHOW :: #config(SCENARIOS_SHOW, false)
 
 // One scenario's run: its project and the editor it drives.
@@ -69,7 +69,7 @@ begin :: proc(t: ^testing.T, loc := #caller_location) -> ^Run {
 	testing.set_fail_timeout(t, SCENARIO_TIMEOUT)
 	cwd, cerr := os.get_working_directory(context.temp_allocator)
 	if cerr != nil do testing.fail_now(t, fmt.tprintf("cannot read the working directory: %v", cerr), loc)
-	if !os.exists(EDITOR_BIN) do testing.fail_now(t, fmt.tprintf("%s is not built: run `mh scenarios` from the repo root", EDITOR_BIN), loc)
+	if !os.exists(EDITOR_BIN) do testing.fail_now(t, fmt.tprintf("%s is not built: run `mh test-scenarios` from the repo root", EDITOR_BIN), loc)
 	r := new(Run)
 	r.t = t
 	r.project, _ = filepath.join({cwd, PROJECTS_DIR, loc.procedure})
@@ -527,7 +527,7 @@ window_rect :: proc(r: ^Run, id: string, loc := #caller_location) -> (rect: [4]f
 
 // Logs and records why the calling scenario does not run, for a plugin or
 // tool a checkout may not have. The caller returns right after. The runner
-// counts a scenario that returns as passed, so `mh scenarios` lists the
+// counts a scenario that returns as passed, so `mh test-scenarios` lists the
 // recorded ones under its summary. The file and the line are the ones of
 // tests/common's skip, which this package does not import: that would pull
 // libs/core into a build that does not use it.

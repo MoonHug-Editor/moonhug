@@ -67,7 +67,7 @@ The editor is a library that a small loader runs, so Relaunch reloads it inside 
 | `make play` | run a package's run configuration, the editor's Play button from the terminal (`make play PKG=app:run`, `make play` alone when one package ships them) |
 | `make test` | run the test suite. A test whose optional tool is missing, such as CoACD before `setup` built it, skips, and `test` lists it under the summary, which counts it as passed |
 | `make test-asan` | the same under AddressSanitizer: a read or write of freed heap memory or past an allocation's end aborts the run with the stacks of the access, the free and the allocation. About four times slower, so it is for after allocator, pool, cache or lifetime changes and before a batch of commits, not after every edit. Leak detection is off (macOS on arm64 has none) and the temp allocator is invisible to it |
-| `make scenarios` | run the editor scenarios: tests that start the real editor with a hidden window on a project of their own and drive it through the MCP bridge (see [Scenarios](../core/Scenarios.md)) |
+| `make test-scenarios` | run the editor scenarios: tests that start the real editor with a hidden window on a project of their own and drive it through the MCP bridge (see [Scenarios](../core/Scenarios.md)) |
 | `make prebuild` | run the code generators only |
 | `make deps` | gather plugin dependencies into each `mh_plugin.json` |
 | `make shaders` | recompile the built-in GLSL shaders |
@@ -80,7 +80,7 @@ The editor is a library that a small loader runs, so Relaunch reloads it inside 
 Options:
 
 - `make test NAME=pkg.test_name` runs a single test, and `make test-asan NAME=...` the same under AddressSanitizer.
-- `make scenarios NAME=<test>` runs one scenario, and `SHOW=1` puts the editor's window on screen. `SOAK=1` runs the soak alone: one editor plays every demo scene and reloads after each, twice over, in about 3 minutes.
+- `make test-scenarios NAME=<test>` runs one scenario, and `SHOW=1` puts the editor's window on screen. `SOAK=1` runs the soak alone: one editor plays every demo scene and reloads after each, twice over, in about 3 minutes.
 - `make build DEBUG=1` builds the editor with `-debug`, and `make build NOPLUGINS=1` proves the shell builds with no plugin installed.
 - A debug editor tracks every allocation and prints what was not freed when it quits, one line per place (`leak 3 x 120 B  moonhug/editor/window.odin:97 ...`), nothing when all is freed. A place inside a library (a line of `core:encoding/json`) names that library's line: start the editor with `MH_LEAK_TRACE=1` and the report names the repo's line behind it, from a stack trace kept per allocation. That makes the editor slower while it runs, opening a scene several times over.
 - `make play PKG=<pkg>:<config> FLAGS=--dev|--run-only|--build-only` are the Play button's modifier keys Alt, Shift and Alt+Shift.

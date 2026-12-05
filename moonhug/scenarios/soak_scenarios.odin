@@ -3,7 +3,7 @@ package scenarios
 // The soak: one editor goes through the demo scenes twice. For each it opens
 // the scene, plays it, stops, and reloads, so one process runs many sessions
 // that each loaded and played real content. It takes minutes, so it is no
-// part of `make scenarios`: `make scenarios SOAK=1` runs it alone.
+// part of `make test-scenarios`: `make test-scenarios SOAK=1` runs it alone.
 
 // Required: without the soak compiled in, nothing in this file uses them.
 @(require) import "core:fmt"
@@ -12,7 +12,7 @@ package scenarios
 @(require) import "core:testing"
 @(require) import "core:time"
 
-// `mh scenarios --soak` sets it.
+// `mh test-scenarios --soak` sets it.
 SOAK :: #config(SCENARIOS_SOAK, false)
 
 when SOAK {

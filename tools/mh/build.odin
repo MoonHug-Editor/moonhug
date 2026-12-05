@@ -385,7 +385,7 @@ cmd_test_asan :: proc(args: []string) -> int {
 // allocator, which a scenario then reports as a crash. They run one at a time,
 // as the tests do. `--name=<test>` runs one (the package name is added when
 // it is left out), `--show` puts the editor's window on screen.
-cmd_scenarios :: proc(args: []string) -> int {
+cmd_test_scenarios :: proc(args: []string) -> int {
 	if !build_editor(true) do return 1
     if !stage_sdl_runtime() do return 1
 	cmd := make([dynamic]string, context.temp_allocator)

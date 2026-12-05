@@ -42,7 +42,7 @@ COMMANDS := []Command {
 	{"play", "run a package's run configuration: mh play [pkg[:config]] [--dev|--run-only|--build-only] [--opt=speed]", cmd_play, true},
 	{"test", "run the test suite (--name=pkg.test runs one)", cmd_test, true},
 	{"test-asan", "run the test suite under AddressSanitizer, four times slower (--name=pkg.test runs one)", cmd_test_asan, true},
-	{"scenarios", "run the editor scenarios: tests that drive the real editor (--name=<test> runs one, --show shows its window)", cmd_scenarios, true},
+	{"test-scenarios", "run the editor scenarios: tests that drive the real editor (--name=<test> runs one, --show shows its window, --soak runs the soak alone)", cmd_test_scenarios, true},
 	{"prebuild", "run the code generators only", cmd_prebuild, true},
 	{"deps", "gather plugin dependencies into mh_plugin.json (names: only those)", cmd_deps, true},
 	{"shaders", "recompile the built-in GLSL shaders", cmd_shaders, true},
@@ -78,7 +78,7 @@ cmd_help :: proc(args: []string) -> int {
 	fmt.println("  make <command>                     (same, if you have make)")
 	fmt.println()
 	for c in COMMANDS {
-		fmt.printfln("  %-9s %s", c.name, c.summary)
+		fmt.printfln("  %-15s %s", c.name, c.summary)
 	}
 	fmt.println()
 	fmt.println("First time in a fresh clone: run setup, then run.")
