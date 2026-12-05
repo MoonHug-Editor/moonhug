@@ -144,6 +144,33 @@ project_json :: proc(r: ^Run, rel: string, loc := #caller_location) -> json.Valu
 	return v
 }
 
+// Makes the scenario's project a copy of the repo's own: its project settings
+// and every package moonhug/packages names, as folders of files. The copy
+// holds no link, so emptying the project on the next run touches no plugin.
+project_from_repo :: proc(r: ^Run, loc := #caller_location) {
+	REPO_PROJECT :: "moonhug"
+	for dir in ([]string{"ProjectSettings", "packages"}) {
+		entries, err := os.read_all_directory_by_path(fmt.tprintf("%s/%s", REPO_PROJECT, dir), context.temp_allocator)
+		if err != nil do _lose(r, loc, "cannot list %s/%s: %v", REPO_PROJECT, dir, err)
+		if merr := os.make_directory_all(project_path(r, dir)); merr != nil && merr != .Exist do _lose(r, loc, "cannot make %s: %v", project_path(r, dir), merr)
+		for e in entries {
+			if strings.has_prefix(e.name, ".") do continue
+			from := fmt.tprintf("%s/%s/%s", REPO_PROJECT, dir, e.name)
+			to := project_path(r, fmt.tprintf("%s/%s", dir, e.name))
+			// stat follows a link: a package is a link to a plugin's folder.
+			info, serr := os.stat(from, context.temp_allocator)
+			if serr != nil do _lose(r, loc, "cannot read %s: %v", from, serr)
+			cerr: os.Error
+			if info.type == .Directory {
+				cerr = os.copy_directory_all(to, info.fullpath)
+			} else {
+				cerr = os.copy_file(to, info.fullpath)
+			}
+			if cerr != nil do _lose(r, loc, "cannot copy %s: %v", from, cerr)
+		}
+	}
+}
+
 // --- The editor --------------------------------------------------------------
 
 // Starts the editor on the project and connects to its bridge.

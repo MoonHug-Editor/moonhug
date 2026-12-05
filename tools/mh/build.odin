@@ -396,6 +396,8 @@ cmd_scenarios :: proc(args: []string) -> int {
 		append(&cmd, fmt.tprintf("-define:ODIN_TEST_NAMES=%s", name))
 	}
 	if has_flag(args, "--show") do append(&cmd, "-define:SCENARIOS_SHOW=true")
+	// The soak is compiled in only here, and runs alone (soak_scenarios.odin).
+	if has_flag(args, "--soak") do append(&cmd, "-define:SCENARIOS_SOAK=true", "-define:ODIN_TEST_NAMES=scenarios.soak_demo_scenes_play_and_reload")
 	// A scenario whose plugin is not installed skips (tests/common skip), and
 	// is listed under the summary, as `test` lists its skips.
 	_ = os.remove(TEST_SKIPS_FILE)

@@ -70,5 +70,5 @@ distclean: $(MH_BIN) ; @$(MH) clean --all
 test:      $(MH_BIN) ; @$(MH) test $(if $(NAME),--name=$(NAME),)
 test-asan: $(MH_BIN) ; @$(MH) test-asan $(if $(NAME),--name=$(NAME),)
 # make scenarios NAME=<test> runs one scenario, SHOW=1 gives the editor a
-# window on screen.
-scenarios: $(MH_BIN) ; @$(MH) scenarios $(if $(NAME),--name=$(NAME),) $(if $(SHOW),--show,)
+# window on screen, SOAK=1 runs the soak alone, which takes minutes.
+scenarios: $(MH_BIN) ; @$(MH) scenarios $(if $(NAME),--name=$(NAME),) $(if $(SHOW),--show,) $(if $(SOAK),--soak,)
