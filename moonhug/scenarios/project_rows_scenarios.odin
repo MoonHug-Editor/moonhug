@@ -176,9 +176,8 @@ project_rows_path_bar_auto_open_and_name_clash :: proc(t: ^testing.T) {
 	testing.expectf(t, len(_rects(r, "Deep")) == 1, "Deep is in the list only, the tree's Art is folded: %v", _rects(r, "Deep"))
 	drag_mouse(r, inside[0].x + 10, inside[0].y + inside[0][3] / 2, art[0].x + 10, art[0].y + art[0][3] / 2, release = false)
 	deep: [][4]f64
-	for _ in 0 ..< 40 {
-		time.sleep(50 * time.Millisecond)
-		frames(r, 2)
+	rest: Wait
+	for waiting(r, &rest, 5 * time.Second) {
 		if deep = _rects(r, "Deep"); len(deep) == 2 do break
 	}
 	if !testing.expectf(t, len(deep) == 2, "the drag resting on Art opens it in the tree: %v", deep) {
@@ -268,9 +267,8 @@ project_rows_scroll_under_a_drag :: proc(t: ^testing.T) {
 	// The rows end above the footer's slider: a point just over it.
 	drag_mouse(r, first[0].x + 10, first[0].y + first[0][3] / 2, first[0].x + 10, window.y + window[3] - 44, release = false)
 	reached := false
-	for _ in 0 ..< 80 {
-		time.sleep(50 * time.Millisecond)
-		frames(r, 2)
+	scroll: Wait
+	for waiting(r, &scroll, 10 * time.Second) {
 		if len(_rects(r, "F59.scene")) == 1 {
 			reached = true
 			break

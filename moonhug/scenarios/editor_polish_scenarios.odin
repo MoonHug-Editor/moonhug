@@ -5,6 +5,7 @@ package scenarios
 
 import "core:encoding/json"
 import "core:fmt"
+import "core:os"
 import "core:testing"
 import "core:time"
 
@@ -37,22 +38,29 @@ console_row_menu_and_settings_saved_while_running :: proc(t: ^testing.T) {
 	// A window opened now is in the settings file a few seconds later, with
 	// the editor still running.
 	key := window_open(r, "Project Inspector", another = true)
-	time.sleep(7 * time.Second)
-	frames(r, 3)
-	saved, _ := at(project_json(r, "UserSettings/editor_settings.json"), "open_window_ids").(json.Array)
-	found := false
-	for v in saved do if as_string(v) == key do found = true
-	testing.expectf(t, found, "the new window %q is saved while the editor runs: %v", key, saved)
+	testing.expectf(t, _window_saved(r, key), "the new window %q is saved while the editor runs", key)
 
 	// And again after another change: the second write replaces the first.
 	second := window_open(r, "Project Inspector", another = true)
-	time.sleep(6 * time.Second)
-	frames(r, 3)
-	saved, _ = at(project_json(r, "UserSettings/editor_settings.json"), "open_window_ids").(json.Array)
-	found = false
-	for v in saved do if as_string(v) == second do found = true
-	testing.expectf(t, found, "the second new window %q is saved too: %v", second, saved)
+	testing.expectf(t, _window_saved(r, second), "the second new window %q is saved too", second)
 
 	for message in log_errors(r) do testing.expectf(t, false, "the editor reported: %s", message)
 	editor_quit(r)
+}
+
+// Waits for the settings file to name the window among the open ones: the
+// editor writes it a few seconds after a change.
+@(private = "file")
+_window_saved :: proc(r: ^Run, key: string) -> bool {
+	save: Wait
+	for waiting(r, &save, 20 * time.Second) {
+		// The file may be absent or half written at this moment.
+		data, rerr := os.read_entire_file(project_path(r, "UserSettings/editor_settings.json"), context.temp_allocator)
+		if rerr != nil do continue
+		settings, perr := json.parse(data, .JSON, true, context.temp_allocator)
+		if perr != nil do continue
+		saved, _ := at(settings, "open_window_ids").(json.Array)
+		for v in saved do if as_string(v) == key do return true
+	}
+	return false
 }

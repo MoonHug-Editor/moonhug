@@ -140,20 +140,24 @@ loading_sample_frees_what_leaves_and_comes_back_to_the_same_memory :: proc(t: ^t
 	switched := _table(r)
 	testing.expectf(t, switched.sample["SkinGreen.mat"] == 1 && switched.sample["SkinRed.mat"] == 0, "green is counted and red waits at 0, got %v", switched.sample)
 	testing.expectf(t, strings.has_prefix(status(r), "Skins: Red freed in 1 s · Green worn"), "the status line counts down, got %q", status(r))
-	time.sleep(500 * time.Millisecond)
-	frames(r, 5)
-	freed := _table(r)
+	freed: _Table
+	unload: Wait
+	for waiting(r, &unload, 5 * time.Second) {
+		if freed = _table(r); "SkinRed.mat" not_in freed.sample do break
+	}
 	testing.expectf(t, "SkinRed.mat" not_in freed.sample && "skin_red.png" not_in freed.sample, "red left memory with its texture, got %v", freed.sample)
 	testing.expect_value(t, status(r), "Skins: Red not loaded · Green worn · Blue not loaded")
 
 	// Destroying them frees the prefab and what only it names, once they
 	// waited the project's unload delay at a count of 0.
 	call(r, "input", `{"steps":[{"type":"key","name":"K"},{"type":"wait","frames":2},{"type":"key","name":"K","down":false},{"type":"wait","frames":2}]}`)
-	waiting := _table(r)
-	testing.expectf(t, waiting.sample["Enemy.mat"] == 0 && "Enemy.mat" in waiting.sample, "right after the last enemy goes, its material waits at 0, got %v", waiting.sample)
-	time.sleep(500 * time.Millisecond)
-	frames(r, 5)
-	killed := _table(r)
+	at_zero := _table(r)
+	testing.expectf(t, at_zero.sample["Enemy.mat"] == 0 && "Enemy.mat" in at_zero.sample, "right after the last enemy goes, its material waits at 0, got %v", at_zero.sample)
+	killed: _Table
+	unload = {}
+	for waiting(r, &unload, 5 * time.Second) {
+		if killed = _table(r); "enemy.scene" not_in killed.sample do break
+	}
 	for name in ([]string{"enemy.scene", "Enemy.mat", "enemy.png"}) {
 		testing.expectf(t, name not_in killed.sample, "%s leaves memory with the last enemy, got %v", name, killed.sample)
 	}

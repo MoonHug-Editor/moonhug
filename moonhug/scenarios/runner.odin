@@ -284,6 +284,35 @@ call_raw :: proc(r: ^Run, tool: string, params := "{}", loc := #caller_location)
 	}
 }
 
+// A wait for something the editor does some time later (a timer, a drag that
+// rests, a file it writes): the loop body checks, and breaks once it is there.
+//
+//   w: Wait
+//   for waiting(r, &w, 5 * time.Second) {
+//       if shown = row_shown(r); shown do break
+//   }
+//
+// The first round checks at once. Every later round lets the editor run a few
+// frames first. The loop ends without a break once `timeout` has passed, so a
+// scenario waits as long as the editor needs and no longer, and fails only
+// when the thing never comes.
+Wait :: struct {
+	started:  bool,
+	deadline: time.Time,
+}
+
+waiting :: proc(r: ^Run, w: ^Wait, timeout: time.Duration, loc := #caller_location) -> bool {
+	if !w.started {
+		w.started = true
+		w.deadline = time.time_add(time.now(), timeout)
+		return true
+	}
+	if time.diff(time.now(), w.deadline) < 0 do return false
+	time.sleep(50 * time.Millisecond)
+	frames(r, 2, loc)
+	return true
+}
+
 // Lets the editor run `n` frames.
 frames :: proc(r: ^Run, n: int, loc := #caller_location) {
 	for _ in 0 ..< n do call(r, "read_log", `{"max":0}`, loc)

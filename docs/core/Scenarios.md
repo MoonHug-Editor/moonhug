@@ -23,6 +23,7 @@ Scenarios are `@(test)` procs in the package `moonhug/scenarios`. `mh scenarios`
 - The editor also gets `--owner-pid=<the run's process id>`. An editor whose owner process is gone quits by itself, so a run that dies leaves no editor behind.
 - The runner reads the bridge file the editor writes in the project and talks to that editor only, so an editor you have open on your own project is not touched.
 - The editor answers one bridge call per frame. A call is also a frame, and `frames(r, n)` waits that way. A scenario never sleeps.
+- For something the editor does some time later (a timer, a drag that rests, a file it writes), `for waiting(r, &w, timeout)` runs its body until the body breaks or the timeout passes. The body checks whether the thing is there. The scenario then waits as long as the editor needs and fails only when the thing never comes.
 - `editor_quit` quits through File/Quit, as a person does, so the editor saves its settings. `editor_restart` quits and starts again on the same project.
 - `begin` registers the end of the run with the test (`testing.cleanup`): an editor the scenario left running is killed, whatever the scenario did.
 - An editor that is lost (it crashed, a call got no answer in 30 seconds) ends the scenario at once (`testing.fail_now`). A scenario that takes longer than 3 minutes fails.

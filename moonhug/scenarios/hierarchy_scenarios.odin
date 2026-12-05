@@ -69,9 +69,8 @@ hierarchy_rows_reorder_reparent_and_fold :: proc(t: ^testing.T) {
 	beta, _ = _row(r, "Beta")
 	drag_mouse(r, alpha.x + 10, alpha.y + alpha[3] / 2, beta.x + 10, beta.y + beta[3] / 2, release = false)
 	kid: [4]f64
-	for _ in 0 ..< 40 {
-		time.sleep(50 * time.Millisecond)
-		frames(r, 2)
+	rest: Wait
+	for waiting(r, &rest, 5 * time.Second) {
 		if kid, kid_shown = _row(r, "Kid"); kid_shown do break
 	}
 	if !testing.expect(t, kid_shown, "the drag resting on Beta opens it") {
