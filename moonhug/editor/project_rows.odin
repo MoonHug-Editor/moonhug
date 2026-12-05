@@ -275,7 +275,7 @@ _tree_add :: proc(path, name: string, depth: int, is_link: bool) {
     if !open do return
     for entry in entries {
         if !entry.is_dir do continue
-        full, _ := filepath.join({path, entry.name}, context.temp_allocator)
+        full := assets.asset_path_join({path, entry.name})
         _tree_add(full, entry.name, depth + 1, entry.is_link)
     }
 }
@@ -540,7 +540,7 @@ _project_list_build :: proc(query: string, filter := "") -> int {
     // Folders first, files below them.
     for entry in entries {
         if !entry.is_dir do continue
-        path, _ := filepath.join({_pv.current_path, entry.name}, context.temp_allocator)
+        path := assets.asset_path_join({_pv.current_path, entry.name})
         has := !filtering || path in _pv.filter_dirs
         if !has && hides do continue
         _project_list_row_add(entry.name, path, true, is_link = entry.is_link, faded = !has)
@@ -549,7 +549,7 @@ _project_list_build :: proc(query: string, filter := "") -> int {
         if entry.is_dir do continue
         if strings.has_prefix(entry.name, ".") do continue
         if filepath.ext(entry.name) == ".meta" do continue
-        path, _ := filepath.join({_pv.current_path, entry.name}, context.temp_allocator)
+        path := assets.asset_path_join({_pv.current_path, entry.name})
         if filtering && !(path in _pv.filter_files) do continue
         _project_list_row_add(entry.name, path, false)
         if _pv.expanded[path] {
@@ -590,12 +590,12 @@ _one_column_add :: proc(path, name: string, depth: int, is_link: bool, filtering
     if !open do return
     for entry in entries {
         if !entry.is_dir do continue
-        full, _ := filepath.join({path, entry.name}, context.temp_allocator)
+        full := assets.asset_path_join({path, entry.name})
         _one_column_add(full, entry.name, depth + 1, entry.is_link, filtering, hides, reveal)
     }
     for entry in entries {
         if entry.is_dir || !shown(entry) do continue
-        full, _ := filepath.join({path, entry.name}, context.temp_allocator)
+        full := assets.asset_path_join({path, entry.name})
         if filtering && !(full in _pv.filter_files) do continue
         _project_list_row_add(entry.name, full, false, depth = depth + 1)
         if _pv.expanded[full] {

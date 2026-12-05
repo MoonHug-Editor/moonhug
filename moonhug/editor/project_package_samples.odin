@@ -15,8 +15,8 @@ package editor
 // unlinked — the source stays.
 
 import "core:fmt"
+import assets "moonhug:libs/assets"
 import "core:os"
-import "core:path/filepath"
 import "core:strings"
 import im "moonhug:external/odin-imgui"
 import "inspector"
@@ -92,8 +92,8 @@ _sample_copy_recursive :: proc(src, dst: string) -> bool {
 		ok := true
 		for entry in entries {
 			if strings.has_prefix(entry.name, ".") do continue
-			sub_src, _ := filepath.join({src, entry.name}, context.temp_allocator)
-			sub_dst, _ := filepath.join({dst, entry.name}, context.temp_allocator)
+			sub_src := assets.asset_path_join({src, entry.name})
+			sub_dst := assets.asset_path_join({dst, entry.name})
 			if !_sample_copy_recursive(sub_src, sub_dst) do ok = false
 		}
 		return ok

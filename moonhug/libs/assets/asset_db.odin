@@ -165,6 +165,17 @@ asset_db_shutdown :: proc() {
     asset_db = {}
 }
 
+// Joins path parts with '/', the separator of every asset path on every
+// platform, temp-allocated. filepath.join uses '\' on Windows, and a path
+// built with it is another key than the same path the asset db holds, so a
+// Project window row, a selection or a file operation would not find its
+// asset. Paths handed to the system (a process's arguments) need neither.
+asset_path_join :: proc(parts: []string) -> string {
+    joined, _ := filepath.join(parts, context.temp_allocator)
+    slashed, _ := filepath.replace_separators(joined, '/', context.temp_allocator)
+    return slashed
+}
+
 asset_db_clean_path :: proc(path: string) -> string {
     clean_path, _ := filepath.clean(path, context.temp_allocator)
     slash_path, _ := filepath.replace_separators(clean_path, '/', context.temp_allocator)
