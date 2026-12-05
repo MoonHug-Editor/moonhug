@@ -107,7 +107,7 @@ reload_starts_the_next_session_in_the_same_process :: proc(t: ^testing.T) {
 	adopted := 0
 	for line in strings.split_lines(string(run_log), context.temp_allocator) {
 		testing.expectf(t, !strings.has_prefix(line, "leak ") && !strings.has_prefix(line, "bad free "), "a session left memory behind: %s", line)
-		if strings.contains(line, "[reload] the session draws to the window") do adopted += 1
+		if strings.contains(line, "kept: the window and the GPU device") do adopted += 1
 	}
 	// Ten reloads: each next session took over the window, none made its own.
 	testing.expectf(t, adopted == 10, "every session after the first keeps the window of the one before: %d of 10", adopted)
@@ -144,7 +144,7 @@ reload_restarts_the_process_when_the_setting_says_so :: proc(t: ^testing.T) {
 	for line in strings.split_lines(string(run_log), context.temp_allocator) {
 		testing.expectf(t, !strings.has_prefix(line, "leak ") && !strings.has_prefix(line, "bad free "), "a session left memory behind: %s", line)
 		if strings.contains(line, "[loader] the editor starts again in a new process") do restarts += 1
-		if strings.contains(line, "[reload] the session draws to the window") do adopted += 1
+		if strings.contains(line, "kept: the window and the GPU device") do adopted += 1
 	}
 	testing.expectf(t, restarts == 2, "each reload started a new process: %d of 2", restarts)
 	testing.expectf(t, adopted == 0, "no session of a new process takes over a window: %d", adopted)
@@ -170,7 +170,7 @@ reload_restarts_the_process_every_n_sessions :: proc(t: ^testing.T) {
 	for line in strings.split_lines(string(run_log), context.temp_allocator) {
 		testing.expectf(t, !strings.has_prefix(line, "leak ") && !strings.has_prefix(line, "bad free "), "a session left memory behind: %s", line)
 		if strings.contains(line, "[loader] the editor starts again in a new process") do restarts += 1
-		if strings.contains(line, "[reload] the session draws to the window") do adopted += 1
+		if strings.contains(line, "kept: the window and the GPU device") do adopted += 1
 		if strings.contains(line, "restart every 3)") do counted += 1
 	}
 	testing.expectf(t, restarts == 1, "one of four reloads started a new process: %d", restarts)

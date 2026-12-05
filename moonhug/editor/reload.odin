@@ -159,7 +159,7 @@ reload_quit_cancelled :: proc() {
 	_reload = {}
 }
 
-@(mcp_tool={description="Starts the editor again from the library on disk, with no build: after `make build` in a terminal, or for a fresh session on the same code. The answer comes before the reload, which starts at the first safe moment (not in Play, not during a gesture) and asks about unsaved edits first. The bridge then closes and the next session's bridge opens. The next session logs a report on the reload ([reload] lines).",
+@(mcp_tool={description="Starts the editor again from the library on disk, with no build: after `make build` in a terminal, or for a fresh session on the same code. The answer comes before the reload, which starts at the first safe moment (not in Play, not during a gesture) and asks about unsaved edits first. The bridge then closes and the next session's bridge opens. The next session logs a report on the reload (one [reload] entry).",
 	param_restart="boolean:true starts a new process, false reloads in this process. Absent: the Reload user settings decide"})
 mcp_tool_reload :: proc(id: i64, params: json.Object) -> (string, mcp.Tool_Error) {
 	restart := reload_restarts()

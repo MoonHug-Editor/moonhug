@@ -1,22 +1,27 @@
 package editor
 
-// The reload report: once the first frame of a session is on screen, a few
-// log lines about the reload that started it.
+// The reload report: once the first frame is on screen, one log entry about
+// the session and the reload that started it. The Console's row shows its
+// first line, the detail pane all of it.
 //
 //   [reload] session 3 of process 33834, restart every 40: a new process after 37 more
-//   [reload] library built 4.1 s before the session started
-//   [reload] previous session: 2 m 15 s, ended by Relaunch (build 6.9 s)
-//   [reload] down time 1.8 s: quit 0.4 s, load 0.1 s, start to first frame 1.3 s
-//   [reload] process memory 412.0 MB, +5.1 MB since the first frame of session 2
+//   library built 4.1 s before the session started
+//   previous session: 2 m 15 s, ended by Relaunch (build 6.9 s)
+//   down time 1.8 s: quit 22 ms, load 440 ms, start to first frame 1.3 s
+//   kept: the window and the GPU device of the session before, and its last frame stays on screen for 30 frames
+//   process memory 412.0 MB, +5.1 MB since the first frame of session 2
 //
 // What one session tells the next goes through environment variables of the
 // process: they outlive a reload and pass to the new process of a restart.
-// A session started from a terminal finds none, and logs the first two lines.
+// A session started from a terminal finds none, and reports no previous
+// session.
 
 import "core:fmt"
 import "core:os"
 import "core:strconv"
+import "core:strings"
 import "core:time"
+import "moonhug:libs/gfx"
 import "moonhug:libs/log"
 import "moonhug:editor/reload_settings"
 
@@ -84,23 +89,26 @@ reload_report_end :: proc() {
 	_ = os.set_env(ENDED_ENV, fmt.tprint(time.to_unix_nanoseconds(time.now())))
 }
 
-// Once the session's first frame is on screen.
+// Once the session's first frame is on screen: a session may end for the
+// next reload before its live editor replaces the old frame.
 reload_report_first_frame :: proc() {
 	now := time.now()
 	session := reload_session_number()
+	b := strings.builder_make(context.temp_allocator)
+
 	every := reload_settings.settings.restart_every
 	switch {
 	case reload_settings.settings.restart_process:
-		log.infof("[reload] session %d of process %d, every reload restarts the process (Reload setting)", session, os.get_pid())
+		fmt.sbprintf(&b, "[reload] session %d of process %d, every reload restarts the process (Reload setting)", session, os.get_pid())
 	case every > 0:
-		log.infof("[reload] session %d of process %d, restart every %d: a new process after %d more", session, os.get_pid(), every, max(every - session, 0))
+		fmt.sbprintf(&b, "[reload] session %d of process %d, restart every %d: a new process after %d more", session, os.get_pid(), every, max(every - session, 0))
 	case:
-		log.infof("[reload] session %d of process %d, restart every: never", session, os.get_pid())
+		fmt.sbprintf(&b, "[reload] session %d of process %d, restart every: never", session, os.get_pid())
 	}
 
 	if library, ok := os.lookup_env(LIBRARY_ENV, context.temp_allocator); ok {
 		if fi, err := os.stat(library, context.temp_allocator); err == nil {
-			log.infof("[reload] library built %s before the session started", _duration_text(time.diff(fi.modification_time, _report.started)))
+			fmt.sbprintf(&b, "\nlibrary built %s before the session started", _duration_text(time.diff(fi.modification_time, _report.started)))
 		}
 	}
 
@@ -109,20 +117,27 @@ reload_report_first_frame :: proc() {
 		started := time.from_nanoseconds(prev.started)
 		quit := time.from_nanoseconds(prev.quit)
 		ended := time.from_nanoseconds(prev.ended)
-		log.infof("[reload] previous session: %s, ended by %s", _duration_text(time.diff(started, quit)), prev.reason)
-		log.infof("[reload] down time %s: quit %s, load %s, start to first frame %s", _duration_text(time.diff(quit, now)), _duration_text(time.diff(quit, ended)), _duration_text(time.diff(ended, _report.started)), _duration_text(time.diff(_report.started, now)))
+		fmt.sbprintf(&b, "\nprevious session: %s, ended by %s", _duration_text(time.diff(started, quit)), prev.reason)
+		fmt.sbprintf(&b, "\ndown time %s: quit %s, load %s, start to first frame %s", _duration_text(time.diff(quit, now)), _duration_text(time.diff(quit, ended)), _duration_text(time.diff(ended, _report.started)), _duration_text(time.diff(_report.started, now)))
+	} else {
+		fmt.sbprintf(&b, "\nstart to first frame %s", _duration_text(time.diff(_report.started, now)))
+	}
+
+	if gfx.window_adopted() {
+		fmt.sbprintf(&b, "\nkept: the window and the GPU device of the session before")
+		if gfx.reload_frame_showing() do fmt.sbprintf(&b, ", and its last frame stays on screen for %d frames", gfx.RELOAD_FRAME_FRAMES)
 	}
 
 	when ODIN_OS == .Darwin {
 		footprint := _process_footprint()
 		_ = os.set_env(FOOTPRINT_ENV, fmt.tprint(footprint))
 		MB :: 1024.0 * 1024.0
+		fmt.sbprintf(&b, "\nprocess memory %.1f MB", f64(footprint) / MB)
 		if session > 1 && prev.footprint > 0 {
-			log.infof("[reload] process memory %.1f MB, %+.1f MB since the first frame of session %d", f64(footprint) / MB, f64(footprint - prev.footprint) / MB, session - 1)
-		} else {
-			log.infof("[reload] process memory %.1f MB", f64(footprint) / MB)
+			fmt.sbprintf(&b, ", %+.1f MB since the first frame of session %d", f64(footprint - prev.footprint) / MB, session - 1)
 		}
 	}
+	log.info(strings.to_string(b))
 }
 
 @(private = "file")

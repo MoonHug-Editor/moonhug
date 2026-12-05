@@ -115,10 +115,6 @@ editor_main :: proc(kept: ^gfx.Kept) {
         fmt.eprintln("[editor] Graphics initialization failed; see preceding [gfx] diagnostics for details.")
         return
     }
-    if gfx.window_adopted() do log.infof("[reload] the session draws to the window and GPU device of the one before")
-    if gfx.reload_frame_showing() do log.infof("[reload] the last frame of the session before stays on screen for %d frames", gfx.RELOAD_FRAME_FRAMES)
-    // When the live editor replaces that frame, for the log line below.
-    session_start := gfx.perf_counter()
     // SDL's macOS menu bar exists once the window does: its Cmd+W must go
     // before the first key press (dock_icon_darwin.odin).
     drop_window_close_key()
@@ -472,9 +468,7 @@ editor_main :: proc(kept: ^gfx.Kept) {
             }
             // The first frames of a session that took the window over show
             // the last frame of the one before.
-            if gfx.reload_frame_show() && !gfx.reload_frame_showing() {
-                log.infof("[reload] the live editor shows from frame %d, %.0f ms after the session started", frames_presented + 1, gfx.seconds_since(session_start) * 1000)
-            }
+            _ = gfx.reload_frame_show()
         }
         gfx.frame_end()
         prof.zone_end(present_zone)
