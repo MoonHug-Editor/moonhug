@@ -1,8 +1,9 @@
 package script_editor
 
-// Opens source files for Edit Script in a component's menu. The file opens
-// with the app the OS associates with it. A command in the External Tools
-// setting opens it in a chosen editor instead, at the declaration's line.
+// Opens source files for Edit Script in a component's menu and for the
+// Console's source links. The file opens with the app the OS associates with
+// it. A command in the External Tools setting opens it in a chosen editor
+// instead, at the line.
 
 import "base:runtime"
 import "core:fmt"
@@ -21,7 +22,7 @@ External_Tools :: struct {
 	// spaces, with {file} and {line} replaced in each word:
 	// `zed {file}:{line}`, `code -g {file}:{line}`, `clion --line {line} {file}`.
 	// Empty opens the file with the app the OS associates with it.
-	script_editor: string `decor:help(text="Optional. The command Edit Script runs to open a script at its line, with {file} and {line} filled in.\n - Empty opens the file with the app the OS associates with it, at the top.\n - Zed: /Applications/Zed.app/Contents/MacOS/cli {file}:{line}.\n - VS Code: code -g {file}:{line}.\n - CLion: clion --line {line} {file}.\n The program path cannot contain spaces.")`,
+	script_editor: string `decor:help(text="Optional. The command that opens a source file at a line, for Edit Script and the Console's source links, with {file} and {line} filled in.\n - Empty opens the file with the app the OS associates with it, at the top.\n - A URL such as zed://file/{file}:{line} or vscode://file/{file}:{line} is opened by the app registered for it.\n - Zed: /Applications/Zed.app/Contents/MacOS/cli {file}:{line}.\n - VS Code: code -g {file}:{line}.\n - CLion: clion --line {line} {file}.\n The program path cannot contain spaces.")`,
 	// Optional. The URL the documentation site links every source location
 	// to, with {file} and {line} replaced: `vscode://file/{file}:{line}`.
 	// {file} is the absolute path. Empty links to the file on GitHub at the
@@ -71,19 +72,31 @@ repo_path :: proc(path: string) -> string {
 	return joined
 }
 
-// Opens `path`, repo-relative or absolute, at `line` in the script editor,
-// and logs what it runs to the Console.
-open_source :: proc(path: string, line: int) -> bool {
+// Opens `path`, repo-relative or absolute, at `line` in the script editor.
+// Opening logs nothing. A failure is logged under `label`, what asked for it:
+// a literal, since the launcher's report uses it after this returns.
+open_source :: proc(path: string, line: int, label := "Edit Script") -> bool {
 	abs := repo_path(path)
 	if !os.exists(abs) {
-		log.errorf("[Edit Script] %s does not exist", abs)
+		log.errorf("[%s] %s does not exist", label, abs)
 		return false
 	}
 	command: []string
-	editor: string
-	if template := strings.trim_space(external_tools.script_editor); template != "" {
+	template := strings.trim_space(external_tools.script_editor)
+	if strings.contains(template, "://") {
+		// A URL, such as zed://file/{file}:{line}: the OS opens it with the
+		// app registered for its scheme.
+		url, _ := strings.replace_all(template, "{file}", abs, context.temp_allocator)
+		url, _ = strings.replace_all(url, "{line}", fmt.tprint(line), context.temp_allocator)
+		when ODIN_OS == .Darwin {
+			command = slice.clone([]string{"open", url}, context.temp_allocator)
+		} else when ODIN_OS == .Windows {
+			command = slice.clone([]string{"cmd", "/C", "start", "", url}, context.temp_allocator)
+		} else {
+			command = slice.clone([]string{"xdg-open", url}, context.temp_allocator)
+		}
+	} else if template != "" {
 		command = script_editor_command(template, abs, line)
-		editor = "the External Tools script_editor setting"
 	} else {
 		// Cloned where each literal is made, since a slice literal lives in
 		// its block.
@@ -94,29 +107,29 @@ open_source :: proc(path: string, line: int) -> bool {
 		} else {
 			command = slice.clone([]string{"xdg-open", abs}, context.temp_allocator)
 		}
-		editor = "the app the OS opens it with (set External Tools > Script Editor in Settings to open it at the line)"
 	}
 	shown := strings.join(command, " ", context.temp_allocator)
-	log.infof("[Edit Script] opening %s:%d with %s: %s", abs, line, editor, shown)
 
 	// The launcher's error output goes to a file, read once it exits. A pipe
 	// would stay open while an editor it started inherits it.
 	errors, ferr := os.create_temp_file("", "moonhug_edit_script_*.txt")
 	if ferr != nil {
-		log.errorf("[Edit Script] cannot create a file for the launcher's errors: %v", ferr)
+		log.errorf("[%s] cannot create a file for the launcher's errors: %v", label, ferr)
 		return false
 	}
 	process, err := os.process_start({command = command, stderr = errors})
 	if err != nil {
-		log.errorf("[Edit Script] cannot start `%s`: %v", shown, err)
+		log.errorf("[%s] cannot start `%s`: %v", label, shown, err)
+		// The name is the file's: read before the close frees it.
+		path := strings.clone(os.name(errors), context.temp_allocator)
 		os.close(errors)
-		os.remove(os.name(errors))
+		os.remove(path)
 		return false
 	}
 	// Editor launchers hand the file to the editor and exit. A thread waits
 	// for that, so the child does not stay a zombie and no frame waits, and
 	// reports a failure to the Console.
-	thread.create_and_start_with_poly_data(_Launch{process = process, errors = errors, shown = strings.clone(shown, runtime.default_allocator())}, _wait_launch, self_cleanup = true)
+	thread.create_and_start_with_poly_data(_Launch{process = process, errors = errors, shown = strings.clone(shown, runtime.default_allocator()), label = label}, _wait_launch, self_cleanup = true)
 	return true
 }
 
@@ -125,6 +138,7 @@ _Launch :: struct {
 	process: os.Process,
 	errors:  ^os.File,
 	shown:   string, // the command, on the default allocator, freed by _wait_launch
+	label:   string, // what asked for it, a literal
 }
 
 @(private = "file")
@@ -145,11 +159,11 @@ _wait_launch :: proc(l: _Launch) {
 	defer delete(text)
 	switch {
 	case err != nil:
-		_report(.Error, fmt.tprintf("[Edit Script] waiting for `%s` failed: %v", l.shown, err))
+		_report(.Error, fmt.tprintf("[%s] waiting for `%s` failed: %v", l.label, l.shown, err))
 	case state.exit_code != 0:
-		_report(.Error, fmt.tprintf("[Edit Script] `%s` exited with %d: %s", l.shown, state.exit_code, text if text != "" else "no error output"))
+		_report(.Error, fmt.tprintf("[%s] `%s` exited with %d: %s", l.label, l.shown, state.exit_code, text if text != "" else "no error output"))
 	case text != "":
-		_report(.Warning, fmt.tprintf("[Edit Script] `%s` wrote: %s", l.shown, text))
+		_report(.Warning, fmt.tprintf("[%s] `%s` wrote: %s", l.label, l.shown, text))
 	}
 }
 

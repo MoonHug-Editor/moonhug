@@ -6,6 +6,7 @@ import "core:c"
 import "core:c/libc"
 import trace "core:debug/trace"
 import "core:fmt"
+import "core:strconv"
 import "core:strings"
 import "core:sync"
 import "core:time"
@@ -337,6 +338,19 @@ _frames_name :: proc(frames: []uintptr, a: runtime.Allocator) -> []string {
 	}
 	return out[:]
 }
+// The procedure, file and line of a call-stack line as _frames_name writes
+// it, "procedure  file:line". False for a frame with no file.
+stack_line_location :: proc(line: string) -> (procedure, file: string, at: int, ok: bool) {
+	gap := strings.last_index(line, "  ")
+	if gap < 0 do return
+	place := line[gap + 2:]
+	colon := strings.last_index_byte(place, ':')
+	if colon <= 0 do return
+	n, parsed := strconv.parse_int(place[colon + 1:], 10)
+	if !parsed || n <= 0 do return
+	return line[:gap], place[:colon], n, true
+}
+
 ordered_remove :: proc(s: ^[dynamic]Entry, index: int) {
 	if index < 0 || index >= len(s) do return
 	for i in index ..< len(s) - 1 {

@@ -65,3 +65,16 @@ test_declaration_line_follows_a_moved_declaration :: proc(t: ^testing.T) {
 	testing.expect_value(t, script_editor.declaration_line(path, "Camera_Like", 2), 4)
 	testing.expect_value(t, script_editor.declaration_line(path, "Missing", 2), 2)
 }
+
+// A command that cannot start is reported, and nothing it made is used after
+// it is gone: the file for the launcher's errors was read after its close.
+@(test)
+test_open_source_reports_a_command_that_cannot_start :: proc(t: ^testing.T) {
+	path :: "moonhug/tests/fixtures/_script_editor_open_tmp.txt"
+	testing.expect(t, os.write_entire_file(path, transmute([]u8)string("x\n")) == nil)
+	defer os.remove(path)
+	saved := script_editor.external_tools.script_editor
+	defer script_editor.external_tools.script_editor = saved
+	script_editor.external_tools.script_editor = "/nonexistent/moonhug_no_editor {file}:{line}"
+	testing.expect(t, !script_editor.open_source(path, 1, "Test"), "a command that cannot start fails")
+}
