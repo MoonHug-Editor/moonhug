@@ -21,10 +21,15 @@ package editor
 // The Reload user setting "restart process" makes a reload a restart: the
 // session ends the same way, and the loader then starts itself again in place
 // of the running process. Nothing passes to the new process, so nothing a
-// session forgot to release can reach it. A Relaunch button clicked with Alt
-// held does the opposite of the setting, once. The choice is made when the
+// session forgot to release can reach it. Its setting "restart every" makes
+// the reload after that many sessions in one process a restart, since each
+// session in the process leaves memory only the process end gives back
+// (docs/general/InstallBuildAndRun.md). A Relaunch button clicked with Alt
+// held does the opposite, once. The choice is made when the
 // reload is asked for, and the session's entry returns it (reload_exit_code).
 
+import "core:os"
+import "core:strconv"
 import "core:sync"
 import im "moonhug:external/odin-imgui"
 import "moonhug:libs/log"
@@ -38,6 +43,10 @@ import "menu"
 SESSION_RELOAD :: 1
 SESSION_RESTART :: 2
 
+// The environment variable the loader sets to the session's number in the
+// running process, 1 for the first.
+SESSION_ENV :: "MH_SESSION"
+
 @(private = "file")
 _reload: struct {
 	wanted:   bool,   // asked for, and waiting for a safe moment
@@ -50,7 +59,22 @@ _reload: struct {
 // "restart process", or its opposite with `flip` (a Relaunch button clicked
 // with Alt held).
 reload_restarts :: proc(flip := false) -> bool {
-	return reload_settings.settings.restart_process != flip
+	return (reload_settings.settings.restart_process || reload_count_reached()) != flip
+}
+
+// This session's number in the running process: 1 for the first, and 1 again
+// after a restart. 1 when the loader did not set it.
+reload_session_number :: proc() -> int {
+	value := os.get_env(SESSION_ENV, context.temp_allocator)
+	n, ok := strconv.parse_int(value)
+	return n if ok && n > 0 else 1
+}
+
+// Whether the Reload setting "restart every" makes this session's reload a
+// restart: as many sessions as it says have run in this process.
+reload_count_reached :: proc() -> bool {
+	every := reload_settings.settings.restart_every
+	return every > 0 && reload_session_number() >= every
 }
 
 // What a reload does, for a tooltip.
@@ -64,6 +88,9 @@ reload_result_text :: proc(restart: bool) -> string {
 reload_request :: proc(restart: bool) {
 	_reload.wanted = true
 	_reload.restart = restart
+	if restart && !reload_settings.settings.restart_process && reload_count_reached() {
+		log.infof("[reload] session %d of this process: the reload starts a new process (Reload setting, restart every %d)", reload_session_number(), reload_settings.settings.restart_every)
+	}
 }
 
 // Once per frame, between two frames. A reload that was asked for ends the

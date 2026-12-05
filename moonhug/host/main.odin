@@ -49,6 +49,9 @@ Kept :: struct {
 SESSION_RELOAD :: 1
 SESSION_RESTART :: 2
 
+// The environment variable that holds the running session's number.
+SESSION_ENV :: "MH_SESSION"
+
 LIBRARY_EXT :: ".dylib" when ODIN_OS == .Darwin else (".dll" when ODIN_OS == .Windows else ".so")
 
 // The folder beside the library that holds the copies, and what a copy's name
@@ -109,6 +112,9 @@ main :: proc() {
 			code = 1
 			break
 		}
+		// The session's number in this process, for the Reload setting
+		// "restart every" (moonhug/editor/reload.odin). A new process starts at 1.
+		_ = os.set_env(SESSION_ENV, fmt.tprint(session))
 		code = (Session_Run)(entry)(c.int(len(argv)), raw_data(argv), &kept)
 		if code != SESSION_RELOAD do break
 	}

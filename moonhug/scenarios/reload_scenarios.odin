@@ -149,3 +149,31 @@ reload_restarts_the_process_when_the_setting_says_so :: proc(t: ^testing.T) {
 	testing.expectf(t, restarts == 2, "each reload started a new process: %d of 2", restarts)
 	testing.expectf(t, adopted == 0, "no session of a new process takes over a window: %d", adopted)
 }
+
+// The Reload setting "restart every": with 3, the third session of a process
+// ends in a restart, and the new process counts from 1 again. Four reloads
+// make one restart, and three of the sessions take over the window.
+@(test)
+reload_restarts_the_process_every_n_sessions :: proc(t: ^testing.T) {
+	r := begin(t)
+	project_write(r, "UserSettings/reload.json", `{"restart_every": 3}`)
+	editor_start(r)
+	frames(r, 5)
+	for _ in 1 ..= 4 {
+		editor_reload(r)
+		frames(r, 10)
+	}
+	editor_quit(r)
+	run_log, lerr := os.read_entire_file(project_path(r, "run.log"), context.temp_allocator)
+	if !testing.expectf(t, lerr == nil, "run.log reads: %v", lerr) do return
+	restarts, adopted, counted := 0, 0, 0
+	for line in strings.split_lines(string(run_log), context.temp_allocator) {
+		testing.expectf(t, !strings.has_prefix(line, "leak ") && !strings.has_prefix(line, "bad free "), "a session left memory behind: %s", line)
+		if strings.contains(line, "[loader] the editor starts again in a new process") do restarts += 1
+		if strings.contains(line, "[reload] the session draws to the window") do adopted += 1
+		if strings.contains(line, "restart every 3)") do counted += 1
+	}
+	testing.expectf(t, restarts == 1, "one of four reloads started a new process: %d", restarts)
+	testing.expectf(t, counted == 1, "the restart says the setting asked for it: %d", counted)
+	testing.expectf(t, adopted == 3, "sessions 2 and 3 of the first process and 2 of the second take over the window: %d", adopted)
+}
