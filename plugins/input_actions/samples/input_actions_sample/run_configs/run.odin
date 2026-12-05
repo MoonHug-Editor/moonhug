@@ -1,0 +1,10 @@
+package run
+
+import rc "moonhug:editor/runconfig"
+
+// The boot scene by its asset guid, so a rename or a move keeps the config valid.
+SCENE :: "18446b78-a423-4f06-92d3-6724e1ba7169" // demo_input.scene
+
+main :: proc() {
+	rc.play({package_path = "moonhug/packages/app", out = "builds/input_actions_sample"}, SCENE)
+}

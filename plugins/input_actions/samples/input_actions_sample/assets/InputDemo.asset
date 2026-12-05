@@ -1,0 +1,196 @@
+{
+  "__type_guid": "c2f1a9e4-5b7d-4e83-9a06-1f4d8c2b7e65",
+  "contexts": [
+    {
+      "name": "Player",
+      "priority": 0,
+      "consume": 1,
+      "actions": [
+        {
+          "name": "Move",
+          "value_type": 2,
+          "consume_input": false,
+          "dead_zone": 0.2,
+          "mappings": [
+            {
+              "key": "key:W",
+              "modifier": 3,
+              "scalar": 0.0
+            },
+            {
+              "key": "key:S",
+              "modifier": 4,
+              "scalar": 0.0
+            },
+            {
+              "key": "key:A",
+              "modifier": 5,
+              "scalar": 0.0
+            },
+            {
+              "key": "key:D",
+              "modifier": 6,
+              "scalar": 0.0
+            },
+            {
+              "key": "pad:LEFT_STICK",
+              "modifier": 0,
+              "scalar": 0.0
+            }
+          ]
+        },
+        {
+          "name": "Jump",
+          "value_type": 0,
+          "consume_input": false,
+          "dead_zone": 0.0,
+          "mappings": [
+            {
+              "key": "key:SPACE",
+              "modifier": 0,
+              "scalar": 0.0
+            },
+            {
+              "key": "pad:SOUTH",
+              "modifier": 0,
+              "scalar": 0.0
+            }
+          ]
+        },
+        {
+          "name": "Controls",
+          "value_type": 0,
+          "consume_input": false,
+          "dead_zone": 0.0,
+          "mappings": [
+            {
+              "key": "key:TAB",
+              "modifier": 0,
+              "scalar": 0.0
+            },
+            {
+              "key": "pad:START",
+              "modifier": 0,
+              "scalar": 0.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Menu",
+      "priority": 100,
+      "consume": 0,
+      "actions": [
+        {
+          "name": "Up",
+          "value_type": 0,
+          "consume_input": false,
+          "dead_zone": 0.0,
+          "mappings": [
+            {
+              "key": "key:UP",
+              "modifier": 0,
+              "scalar": 0.0
+            },
+            {
+              "key": "pad:DPAD_UP",
+              "modifier": 0,
+              "scalar": 0.0
+            }
+          ]
+        },
+        {
+          "name": "Down",
+          "value_type": 0,
+          "consume_input": false,
+          "dead_zone": 0.0,
+          "mappings": [
+            {
+              "key": "key:DOWN",
+              "modifier": 0,
+              "scalar": 0.0
+            },
+            {
+              "key": "pad:DPAD_DOWN",
+              "modifier": 0,
+              "scalar": 0.0
+            }
+          ]
+        },
+        {
+          "name": "Confirm",
+          "value_type": 0,
+          "consume_input": false,
+          "dead_zone": 0.0,
+          "mappings": [
+            {
+              "key": "key:RETURN",
+              "modifier": 0,
+              "scalar": 0.0
+            },
+            {
+              "key": "pad:SOUTH",
+              "modifier": 0,
+              "scalar": 0.0
+            }
+          ]
+        },
+        {
+          "name": "Reset",
+          "value_type": 0,
+          "consume_input": false,
+          "dead_zone": 0.0,
+          "mappings": [
+            {
+              "key": "key:BACKSPACE",
+              "modifier": 0,
+              "scalar": 0.0
+            },
+            {
+              "key": "pad:WEST",
+              "modifier": 0,
+              "scalar": 0.0
+            }
+          ]
+        },
+        {
+          "name": "ResetAll",
+          "value_type": 0,
+          "consume_input": false,
+          "dead_zone": 0.0,
+          "mappings": [
+            {
+              "key": "key:R",
+              "modifier": 0,
+              "scalar": 0.0
+            },
+            {
+              "key": "pad:NORTH",
+              "modifier": 0,
+              "scalar": 0.0
+            }
+          ]
+        },
+        {
+          "name": "Close",
+          "value_type": 0,
+          "consume_input": false,
+          "dead_zone": 0.0,
+          "mappings": [
+            {
+              "key": "key:TAB",
+              "modifier": 0,
+              "scalar": 0.0
+            },
+            {
+              "key": "pad:START",
+              "modifier": 0,
+              "scalar": 0.0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

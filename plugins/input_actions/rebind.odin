@@ -89,6 +89,12 @@ mapping_key :: proc(id: Action_Id, mapping: int, allocator := context.temp_alloc
 	return _key_string(_binding(id, mapping).key, allocator)
 }
 
+// What a mapping feeds of its action: the whole value, or one side of an
+// axis, so a controls screen can name the row "Move Up".
+mapping_modifier :: proc(id: Action_Id, mapping: int) -> Modifier {
+	return _binding(id, mapping).modifier
+}
+
 // Whether the mapping reads another control than the asset's.
 mapping_rebound :: proc(id: Action_Id, mapping: int) -> bool {
 	b := _binding(id, mapping)

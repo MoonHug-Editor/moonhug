@@ -1,0 +1,154 @@
+package input_actions
+
+// Control schemes (docs/concepts/ControlSchemes.md): which kind of device the
+// player uses now, so a game shows the prompt of that device, "Space" for a
+// keyboard and "Pad South" for a gamepad, and a controls screen lists an
+// action's mappings by device.
+//
+// There are two schemes, and a control's scheme is its device: a key, a mouse
+// button and the wheel are Keyboard_Mouse, a gamepad button, axis and stick
+// are Gamepad. The asset names no schemes.
+//
+// The active scheme follows the device used last: a key, a mouse button or
+// the wheel, a gamepad button, or a gamepad axis past half its travel. Mouse
+// movement does not count, so a nudge of the desk changes no prompt.
+
+import "core:math"
+import "core:strings"
+import "moonhug:libs/input"
+
+Scheme :: enum u8 {
+	Keyboard_Mouse,
+	Gamepad,
+}
+
+@(private = "file")
+_scheme: struct {
+	active:  Scheme,
+	changed: bool,
+}
+
+// The scheme of the device the player used last. Keyboard_Mouse until a
+// gamepad is used.
+scheme_active :: proc() -> Scheme {
+	return _scheme.active
+}
+
+// Whether the active scheme changed in this frame: the moment to redraw the
+// prompts.
+scheme_changed :: proc() -> bool {
+	return _scheme.changed
+}
+
+// Makes a scheme the active one, for a game that picks it in its own
+// settings. The next device used changes it again.
+scheme_set :: proc(s: Scheme) {
+	if s == _scheme.active do return
+	_scheme.active = s
+	_scheme.changed = true
+}
+
+// The scheme a control belongs to, by its name ("key:SPACE"). false for a
+// name of no control.
+key_scheme :: proc(key: string) -> (s: Scheme, ok: bool) {
+	c := key_parse(key) or_return
+	return _control_scheme(c), true
+}
+
+// The scheme of the control a mapping reads now.
+mapping_scheme :: proc(id: Action_Id, mapping: int) -> Scheme {
+	a := &_rt.contexts[id.map_index].actions[id.action_index]
+	return _control_scheme(a.mappings[mapping].key)
+}
+
+// The action's first mapping of a scheme, for its prompt. false when the
+// action has none for that device.
+mapping_of_scheme :: proc(id: Action_Id, s: Scheme) -> (mapping: int, ok: bool) {
+	a := &_rt.contexts[id.map_index].actions[id.action_index]
+	for b, i in a.mappings {
+		if b.key.kind != .None && _control_scheme(b.key) == s do return i, true
+	}
+	return 0, false
+}
+
+// A control's name as text for the player: "key:SPACE" is "Space",
+// "key:LEFT_SHIFT" is "Left Shift", "mouse:Left" is "Mouse Left",
+// "pad:SOUTH" is "Pad South". A game with button pictures maps the control
+// names to its own art instead.
+key_label :: proc(key: string, allocator := context.temp_allocator) -> string {
+	colon := strings.index_byte(key, ':')
+	if colon < 0 do return strings.clone(key, allocator)
+	b := strings.builder_make(allocator)
+	switch key[:colon] {
+	case "mouse": strings.write_string(&b, "Mouse ")
+	case "pad":   strings.write_string(&b, "Pad ")
+	}
+	word_start := true
+	for r in key[colon + 1:] {
+		switch {
+		case r == '_':
+			strings.write_byte(&b, ' ')
+			word_start = true
+		case word_start:
+			strings.write_rune(&b, r)
+			word_start = false
+		case r >= 'A' && r <= 'Z':
+			strings.write_rune(&b, r + ('a' - 'A'))
+		case:
+			strings.write_rune(&b, r)
+		}
+	}
+	return strings.to_string(b)
+}
+
+// The text of an action's prompt now: the label of its first mapping of the
+// active scheme, else of its first mapping of any. "" for an action with no
+// mapping.
+prompt :: proc(id: Action_Id, allocator := context.temp_allocator) -> string {
+	a := &_rt.contexts[id.map_index].actions[id.action_index]
+	if len(a.mappings) == 0 do return ""
+	mapping, _ := mapping_of_scheme(id, _scheme.active)
+	return key_label(_key_string(a.mappings[mapping].key, context.temp_allocator), allocator)
+}
+
+@(private = "file")
+_control_scheme :: proc(c: Control) -> Scheme {
+	switch c.kind {
+	case .None, .Key, .Mouse_Button, .Mouse_Delta, .Mouse_Wheel: return .Keyboard_Mouse
+	case .Pad_Button, .Pad_Axis, .Pad_Stick:                     return .Gamepad
+	}
+	return .Keyboard_Mouse
+}
+
+// Once per frame's resolve: the device used in this frame becomes the active
+// scheme.
+@(private)
+_scheme_tick :: proc() {
+	_scheme.changed = false
+	used := _scheme.active
+	switch {
+	case _pad_used():            used = .Gamepad
+	case _keyboard_mouse_used(): used = .Keyboard_Mouse
+	}
+	scheme_set(used)
+}
+
+@(private = "file")
+_keyboard_mouse_used :: proc() -> bool {
+	for i in 0 ..< input.MAX_KEYS do if input.key_pressed(input.Key(i)) do return true
+	for b in input.Mouse_Button do if input.mouse_pressed(b) do return true
+	return input.wheel() != 0
+}
+
+@(private = "file")
+_pad_used :: proc() -> bool {
+	for i in 0 ..< input.MAX_PAD_BUTTONS do if input.gamepad_pressed(input.Gamepad_Button(i)) do return true
+	for i in 0 ..< input.MAX_PAD_AXES do if math.abs(input.gamepad_axis(input.Gamepad_Axis(i))) > 0.5 do return true
+	return false
+}
+
+// The game stops: the next run starts on Keyboard_Mouse.
+@(private)
+_scheme_forget :: proc() {
+	_scheme = {}
+}

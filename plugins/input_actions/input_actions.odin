@@ -268,10 +268,7 @@ Action_Id :: struct {
 // when the setting changes (the Project Settings window writes the var), so
 // a switch of asset reaches the game at once. A cheap check otherwise.
 _ensure_built :: proc() {
-	if !_settings_loaded {
-		_settings_loaded = true
-		core.project_settings_load("Input", &input_settings)
-	}
+	_settings_ensure()
 	if _rt.built && _rt.guid == input_settings.actions do return
 	src: Input_Actions
 	ok: bool
@@ -282,12 +279,23 @@ _ensure_built :: proc() {
 	_rt.guid = input_settings.actions
 }
 
+// Reads the Input project setting once.
+@(private = "file")
+_settings_ensure :: proc() {
+	if _settings_loaded do return
+	_settings_loaded = true
+	core.project_settings_load("Input", &input_settings)
+}
+
 // Builds the runtime from `src`: the contexts the game pushes and reads. The
 // project's asset installs itself on first use, a game may install its own.
 // A context that was pushed stays pushed when `src` still has its name, so
 // an edit of the asset during play keeps the game's stack.
 actions_install :: proc(src: Input_Actions) {
 	context.allocator = runtime.default_allocator()
+	// Ahead of the build: the runtime counts as the setting's asset (below),
+	// so a setting read after it would replace what the game installed.
+	_settings_ensure()
 	pushed := make([dynamic]string, context.temp_allocator)
 	for s in _rt.stack do append(&pushed, strings.clone(_rt.contexts[s].name, context.temp_allocator))
 	// The actions' states survive by name, so an edit during play is no
@@ -410,6 +418,7 @@ asset_on_changed_input_actions :: proc(guid: core.Asset_GUID, path: string, chan
 @(phase={key=core.Phase.ExitingPlayMode, mode=Editor})
 _stop :: proc() {
 	_rebinds_forget()
+	_scheme_forget()
 	actions_reset()
 }
 
@@ -587,6 +596,7 @@ _key_string :: proc(c: Control, allocator: runtime.Allocator) -> string {
 // Before every game update: the frame values.
 @(update={order=-10000})
 actions_resolve_frame :: proc(dt: f32) {
+	_scheme_tick()
 	_resolve(false)
 }
 

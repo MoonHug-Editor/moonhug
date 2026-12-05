@@ -406,3 +406,67 @@ test_rebind_listen :: proc(t: ^testing.T) {
 	actions.rebind_listen_cancel()
 	testing.expect(t, !actions.rebind_listening())
 }
+
+// Control schemes: a control's scheme is its device, the active scheme
+// follows the device used last, and a prompt names the active scheme's
+// mapping.
+@(test)
+test_control_schemes :: proc(t: ^testing.T) {
+	a := _asset()
+	defer actions.type_cleanup_Input_Actions(&a)
+	actions.actions_install(a)
+	defer actions.actions_reset()
+	defer actions.scheme_set(.Keyboard_Mouse)
+	input.set_app_focused(true)
+	defer input.set_app_focused(false)
+	input.frame_reset()
+	defer { _key_event(.W, false); input.frame_reset() }
+
+	jump := actions.action_id("Player", "Jump")
+	move := actions.action_id("Player", "Move")
+	zoom := actions.action_id("Player", "Zoom")
+	actions.context_push("Player")
+
+	s, ok := actions.key_scheme("key:W")
+	testing.expect(t, ok && s == .Keyboard_Mouse)
+	s, ok = actions.key_scheme("mouse:Wheel")
+	testing.expect(t, ok && s == .Keyboard_Mouse)
+	s, ok = actions.key_scheme("pad:LEFT_STICK")
+	testing.expect(t, ok && s == .Gamepad)
+	_, ok = actions.key_scheme("pad:NOPE")
+	testing.expect(t, !ok)
+
+	testing.expect_value(t, actions.mapping_scheme(jump, 0), actions.Scheme.Keyboard_Mouse)
+	testing.expect_value(t, actions.mapping_scheme(jump, 1), actions.Scheme.Gamepad)
+	mapping, has := actions.mapping_of_scheme(move, .Gamepad)
+	testing.expect(t, has && mapping == 4, "Move's stick is its fifth mapping")
+	_, has = actions.mapping_of_scheme(zoom, .Gamepad)
+	testing.expect(t, !has, "Zoom has no gamepad mapping")
+
+	testing.expect_value(t, actions.key_label("key:SPACE"), "Space")
+	testing.expect_value(t, actions.key_label("key:LEFT_SHIFT"), "Left Shift")
+	testing.expect_value(t, actions.key_label("mouse:Left"), "Mouse Left")
+	testing.expect_value(t, actions.key_label("pad:SOUTH"), "Pad South")
+	testing.expect_value(t, actions.key_label("pad:LEFT_STICK"), "Pad Left Stick")
+
+	actions.scheme_set(.Keyboard_Mouse)
+	testing.expect_value(t, actions.prompt(jump), "Space")
+	actions.scheme_set(.Gamepad)
+	testing.expect_value(t, actions.scheme_active(), actions.Scheme.Gamepad)
+	testing.expect_value(t, actions.prompt(jump), "Pad South")
+	testing.expect_value(t, actions.prompt(zoom), "E")
+
+	// A key press makes the keyboard the active scheme again, for one frame
+	// of `changed`.
+	_key_event(.W, true)
+	actions.actions_resolve_frame(0)
+	testing.expect(t, actions.scheme_active() == .Keyboard_Mouse && actions.scheme_changed(), "the key switches the scheme")
+	input.frame_reset()
+	actions.actions_resolve_frame(0)
+	testing.expect(t, actions.scheme_active() == .Keyboard_Mouse && !actions.scheme_changed(), "and the change lasts one frame")
+
+	// A rebound mapping is prompted by its new control.
+	actions.rebind_set(jump, 0, "key:F")
+	defer actions.rebind_reset_all()
+	testing.expect_value(t, actions.prompt(jump), "F")
+}

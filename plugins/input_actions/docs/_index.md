@@ -21,6 +21,7 @@ Game code reads actions, not keys: `pressed(jump)`, `value2(move)`. An Input Act
 - [Reading actions](concepts/ReadingActions.md): resolving names, the frame's and the tick's values.
 - [The context stack](concepts/ContextStack.md): which context answers for a key, and what it takes from the ones below.
 - [Rebinding](concepts/Rebinding.md): the player changes which control drives an action, for a game's controls screen.
+- [Control schemes](concepts/ControlSchemes.md): keyboard and mouse or gamepad, by the device used last, and the prompt text of an action.
 
 **Extends**
 
@@ -46,6 +47,12 @@ Edit, Project Settings, Input. Saved in `ProjectSettings/input.json`.
 2. Add a context named Player, an action Jump with the key `key:SPACE`, and an Axis2D action Move with W, A, S and D on Up, Left, Down and Right.
 3. In code, resolve the names at start, push Player, and read the actions ([Reading actions](concepts/ReadingActions.md)).
 
+## Sample
+
+`input_actions_sample` (`plugins/input_actions/samples/input_actions_sample`) is a capsule on a floor. W, A, S and D or the left stick move it, and Space or the south button makes it jump. The text at the top names the controls of the device used last, so it changes when a gamepad is picked up. Tab or Start opens a controls screen that lists every mapping: Up and Down pick one, Return listens for its new control, Backspace gives it the default back, R does that for all, and Escape cancels a listen. A control that another mapping reads is refused, and the line at the bottom says so. The rebinds are kept from run to run.
+
+The sample has its own Input Actions asset with two contexts. `InputDemoActions` installs it and pushes Player. The controls screen pushes Menu over it, which takes every control, so the capsule stands while the screen is open. Run it with `make play PKG=input_actions_sample:run`.
+
 ## Extending
 
 The plugin declares no attributes and has no registries. `debug_rows()` returns the data behind the debug window, for a game's own overlay.
@@ -53,7 +60,8 @@ The plugin declares no attributes and has no registries. `debug_rows()` returns 
 ## Limits
 
 - One player and one gamepad at a time.
-- No hold or tap triggers and no control schemes ([Roadmap](Roadmap.md)).
+- Two control schemes, by device. A game cannot add one.
+- No hold or tap triggers ([Roadmap](Roadmap.md)).
 
 ## Reference
 
