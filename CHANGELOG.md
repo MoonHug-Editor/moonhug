@@ -1,3 +1,14 @@
+## [0.185.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.184.0...v0.185.0) (2026-12-05)
+
+### Features
+
+* **editor:** the --owner-pid argument makes the editor quit when the process that started it is gone ([9028b1b](https://github.com/MoonHug-Editor/moonhug/commit/9028b1b668dda4bf98279541490ce22fc01b354c))
+* **mcp:** a reply for an unknown command or window names the tool that lists them ([b3bd337](https://github.com/MoonHug-Editor/moonhug/commit/b3bd33726a31abf6aa397f72a6c390827d06b6c0))
+
+### Bug Fixes
+
+* **hierarchy:** a quit from inside a prefab frees the list of scenes to go back to ([21c5a66](https://github.com/MoonHug-Editor/moonhug/commit/21c5a66ab8e328fa313061d68e9c2f2e0bdd72ac))
+
 ## [0.184.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.183.2...v0.184.0) (2026-12-05)
 
 ### Features
