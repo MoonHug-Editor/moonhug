@@ -313,7 +313,9 @@ _capture_frames :: proc(a: runtime.Allocator) -> []uintptr {
 
 // The frames as "procedure  file:line" lines, on `a`. Starts at the call
 // site, the log package's own frames left out, and ends at the program's
-// entry: what lies below main is the runtime's startup.
+// entry or the system's thread start: what lies below is startup. A frame
+// with no name is left out: code built without debug info, such as the
+// editor's loader, which only calls the library.
 _frames_name :: proc(frames: []uintptr, a: runtime.Allocator) -> []string {
 	if len(frames) == 0 do return nil
 	locations, err := trace.resolve_n(transmute(trace.Capture)frames, context.temp_allocator, context.temp_allocator)
@@ -321,8 +323,12 @@ _frames_name :: proc(frames: []uintptr, a: runtime.Allocator) -> []string {
 	out := make([dynamic]string, 0, len(locations), a)
 	for l in locations {
 		name := l.procedure
-		if strings.contains(name, "mh_log") || strings.contains(name, "debug_trace") do continue
-		if name == "main" || name == "start" || name == "wmain" || name == "mainCRTStartup" || name == "__scrt_common_main_seh" do break
+		if name == "" || name == "??" || strings.contains(name, "mh_log") || strings.contains(name, "debug_trace") do continue
+		switch name {
+		case "main", "start", "wmain", "mainCRTStartup", "__scrt_common_main_seh", // program entry
+		     "BaseThreadInitThunk", "RtlUserThreadStart", "thread_start", "_pthread_start": // thread start
+			return out[:]
+		}
 		if l.file_path == "" || l.file_path == "??" {
 			append(&out, strings.clone(name, a))
 		} else {
