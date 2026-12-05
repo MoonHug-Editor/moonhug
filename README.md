@@ -172,6 +172,8 @@ For more details see [Architecture](docs/core/Architecture.md)
 
 - multiselection follow-ups: multi-path drag-drop
 
+- Windows (Vulkan): the lit shader gets no direct light, so nothing casts a shadow. SDL's Vulkan backend lets a shader read only the start of a uniform block (4 KB), and the light list with its screen tiles (gfx `_Cluster_Uniform`, 21 KB) and the spot and point shadow tiles at the end of `_Light_Uniform` (5.6 KB) lie past it. Metal reads all of both. They need to move into a data texture or a storage buffer, or shrink to fit
+
 - experiment: `using _:` blank embeds for fields shared by serialized structs. Odin's JSON flattens them into the parent object, so saved keys stay as they are. Check the inspector field walk, the prebuild generators and the prefab override paths before using it in a feature
 
 ### Considered Features

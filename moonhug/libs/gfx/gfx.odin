@@ -262,6 +262,9 @@ _gfx: struct {
 	// SDL 3.4.14's Metal backend answers QueryGPUFence with the fence's BUSY
 	// state (3.4.16 answers signaled). Probed once at init, see _fence_probe.
 	fence_query_inverted: bool,
+	// The device draws through Vulkan: a mip chain stops where the shorter
+	// side reaches 1 pixel (mip_count).
+	vulkan: bool,
 	// Textures and render target textures destroyed or resized this frame,
 	// released at the next frame's start: imgui's draw data holds a texture
 	// drawn this frame until the frame renders, and a texture released in
@@ -299,6 +302,9 @@ init :: proc(title: cstring, width, height: i32, show := true, gpu_debug := ODIN
 		if _gfx.device == nil do return false
 		if !sdl.ClaimWindowForGPUDevice(_gfx.device, _platform.window) do return false
 	}
+	// After either branch: a kept device is the same driver, and this
+	// session's globals start from zero.
+	_gfx.vulkan = sdl.GetGPUDeviceDriver(_gfx.device) == "vulkan"
 	_gfx.swapchain_format = sdl.GetGPUSwapchainTextureFormat(_gfx.device, _platform.window)
 	_ = sdl.SetGPUSwapchainParameters(_gfx.device, _platform.window, .SDR, .VSYNC)
 	// One frame in flight: the CPU starts a frame once the GPU has finished
@@ -541,10 +547,20 @@ _texture_upload :: proc(bytes: []u8, width, height: i32, format: sdl.GPUTextureF
 	return tex
 }
 
-// The levels of a full mip chain for a texture of this size: down to 1x1.
+// The levels of a mip chain for a texture of this size: down to 1x1, each
+// side halving until it is 1 pixel.
+//
+// On Vulkan the chain stops where the SHORTER side reaches 1. SDL's Vulkan
+// backend (3.4.20) fills a level by a copy into `width >> level` by
+// `height >> level` pixels, without the floor of 1, so past that level it asks
+// for a copy into zero pixels: the validation layer rejects it
+// (VUID-vkCmdBlitImage-dstOffsets-12518) and the level is never written, which
+// a texture that is not square would then sample far away. Only those
+// textures lose levels, and only their smallest ones.
 mip_count :: proc(width, height: i32) -> i32 {
 	n := i32(1)
-	for size := max(width, height); size > 1; size /= 2 do n += 1
+	side := min(width, height) if _gfx.vulkan else max(width, height)
+	for size := side; size > 1; size /= 2 do n += 1
 	return n
 }
 

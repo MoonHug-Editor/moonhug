@@ -403,6 +403,19 @@ cmd_scenarios :: proc(args: []string) -> int {
 // Build diagnostics go to stderr so stdout stays a clean JSON-RPC stream.
 cmd_mcp :: proc(args: []string) -> int {
 	os.make_directory_all("builds")
+	when ODIN_OS == .Windows {
+		// Windows locks a running executable against writing, so the build
+		// below failed while another session's shim ran. It allows a rename:
+		// that shim is moved aside and keeps running from the renamed file.
+		// The ones moved aside earlier are removed once they have exited.
+		for i in 0 ..< 16 do os.remove(fmt.tprintf("builds/mcp_shim.old%d.exe", i))
+		if os.exists(MCP_BIN) && os.remove(MCP_BIN) != nil {
+			for i in 0 ..< 16 {
+				aside := fmt.tprintf("builds/mcp_shim.old%d.exe", i)
+				if !os.exists(aside) && os.rename(MCP_BIN, aside) == nil do break
+			}
+		}
+	}
 	if code := run("odin", "build", "moonhug/mcp_shim", attributes_flag(), COLLECTION, fmt.tprintf("-out:%s", MCP_BIN), "-o:minimal"); code != 0 {
 		return code
 	}

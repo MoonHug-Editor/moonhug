@@ -70,10 +70,30 @@ append_repo_flags :: proc(cmd: ^[dynamic]string, link := "") {
 // command that prints only its own summary (mh check-noplugins).
 run_log: ^os.File
 
+// The command as the system starts it. On Windows a program named by a
+// repo-relative path ("builds/tools/prebuild.exe") becomes "./builds/...":
+// Windows finds the plain form only through its search of the current
+// directory, which NoDefaultCurrentDirectoryInExePath turns off (some shells
+// and agents set it), and then nothing mh built would start. A bare name
+// (odin, cmake) is still looked up on PATH.
+@(private = "file")
+_startable :: proc(command: []string) -> []string {
+	when ODIN_OS == .Windows {
+		program := command[0]
+		if strings.contains_rune(program, '/') && !strings.has_prefix(program, ".") && !filepath.is_abs(program) {
+			out := make([]string, len(command), context.temp_allocator)
+			copy(out, command)
+			out[0] = strings.concatenate({"./", program}, context.temp_allocator)
+			return out
+		}
+	}
+	return command
+}
+
 run :: proc(command: ..string) -> int {
 	out := run_log if run_log != nil else os.stdout
 	errs := run_log if run_log != nil else os.stderr
-	p, err := os.process_start({command = command, stdout = out, stderr = errs, stdin = os.stdin})
+	p, err := os.process_start({command = _startable(command), stdout = out, stderr = errs, stdin = os.stdin})
 	if err != nil {
 		fmt.eprintfln("mh: cannot start %s: %v", command[0], err)
 		return -1
@@ -91,7 +111,7 @@ run :: proc(command: ..string) -> int {
 // when the command fails, so a failure is still readable. `out` is on the
 // context allocator and the caller deletes it.
 run_capture :: proc(command: ..string) -> (out: string, code: int) {
-	state, stdout, stderr, err := os.process_exec({command = command}, context.allocator)
+	state, stdout, stderr, err := os.process_exec({command = _startable(command)}, context.allocator)
 	defer delete(stderr)
 	if err != nil {
 		fmt.eprintfln("mh: cannot run %s: %v", command[0], err)
@@ -104,7 +124,7 @@ run_capture :: proc(command: ..string) -> (out: string, code: int) {
 // run_env is `run` with an explicit environment, for launching the editor
 // with the variables it reads back (MH_LAUNCH, see launch_editor).
 run_env :: proc(env: []string, command: ..string) -> int {
-	p, err := os.process_start({command = command, env = env, stdout = os.stdout, stderr = os.stderr, stdin = os.stdin})
+	p, err := os.process_start({command = _startable(command), env = env, stdout = os.stdout, stderr = os.stderr, stdin = os.stdin})
 	if err != nil {
 		fmt.eprintfln("mh: cannot start %s: %v", command[0], err)
 		return -1
