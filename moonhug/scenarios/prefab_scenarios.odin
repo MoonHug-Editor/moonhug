@@ -9,6 +9,7 @@ package scenarios
 import "core:encoding/json"
 import "core:fmt"
 import "core:os"
+import "core:strings"
 import "core:testing"
 
 @(private = "file")
@@ -136,4 +137,35 @@ hierarchy_object_dropped_on_a_project_folder_becomes_a_prefab :: proc(t: ^testin
 	frames(r, 3)
 	for message in log_errors(r) do testing.expectf(t, false, "the editor reported: %s", message)
 	editor_quit(r)
+}
+
+// The ">" at the right end of a prefab instance's row opens the prefab's own
+// file, and the scene left behind is remembered for the way back. A quit from
+// inside the prefab frees that memory: the leak report stays empty.
+@(test)
+entering_a_prefab_opens_its_file_and_leaves_no_leak_on_quit :: proc(t: ^testing.T) {
+	r := begin(t)
+	project_write(r, "assets/Main.scene", _tank_scene())
+	editor_start(r)
+	call(r, "open_scene", `{"path":"assets/Main.scene"}`)
+	call(r, "ping_asset", `{"path":"assets/Main.scene"}`)
+	call(r, "select", `{"name":"Tank"}`)
+	frames(r, 3)
+	res, code, msg := call_raw(r, "invoke_menu", `{"path":"GameObject/Create Prefab"}`)
+	if !testing.expectf(t, code == "" && as_bool(at(res, "invoked")), "Create Prefab runs: %s %s", code, msg) do return
+	call(r, "invoke_menu", `{"path":"File/Save"}`)
+	frames(r, 3)
+
+	tank, has_row := item_rect(r, "Hierarchy", "Tank")
+	window, shown := window_rect(r, "Hierarchy")
+	if !testing.expect(t, has_row && shown, "the instance has a row in the Hierarchy") do return
+	click(r, window.x + window[2] - 14, tank.y + tank[3] / 2)
+	frames(r, 3)
+	scene := as_string(at(call(r, "editor_state"), "scene"))
+	if !testing.expectf(t, strings.has_suffix(scene, "assets/Tank.scene"), "the click on the row's right end opens the prefab's file, the scene is %q", scene) do return
+
+	editor_quit(r)
+	run_log, lerr := os.read_entire_file(project_path(r, "run.log"), context.temp_allocator)
+	if !testing.expectf(t, lerr == nil, "run.log reads: %v", lerr) do return
+	testing.expectf(t, !strings.contains(string(run_log), "\nleak "), "nothing is left allocated at the quit:\n%s", string(run_log))
 }

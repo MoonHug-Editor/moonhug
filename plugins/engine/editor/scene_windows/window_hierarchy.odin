@@ -808,6 +808,8 @@ hierarchy_toggle_active_menu :: proc() {
 
 shutdown_hierarchy_windows :: proc() {
 	delete(_hierarchy_cut)
+	hierarchy_edit_stack_clear()
+	delete(_edit_stack)
 	_hierarchy_window_free(&_hv_none)
 	delete(_inspector_comp_open)
 }
