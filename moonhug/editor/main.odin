@@ -178,7 +178,14 @@ editor_main :: proc(kept: ^gfx.Kept) {
     // when dragged outside the main window
     // (imgui_viewports.odin).
     io := im.GetIO()
-    io.ConfigFlags += {.DockingEnable, .ViewportsEnable}
+    io.ConfigFlags += {.DockingEnable}
+    // Not for a hidden editor (--hidden, the scenarios): it has no screen to
+    // float a window on, and a popup or window that crossed the main window's
+    // edge would become an OS window of its own, out of the screenshots and
+    // out of reach of the clicks it is driven with. Whether a popup crosses
+    // depends on the platform's text widths, so a scenario would pass on one
+    // and fail on another.
+    if !hidden do io.ConfigFlags += {.ViewportsEnable}
     // A window dragged out alone keeps a tab bar instead of a title bar, so it
     // carries the tab menu button (dock_tab_menu.odin) like a docked window.
     io.ConfigDockingAlwaysTabBar = true
