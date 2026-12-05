@@ -1,0 +1,140 @@
+package physics3d
+
+// Effectors: components that push the dynamic bodies in an area each fixed
+// tick, before the physics step.
+//
+// - AreaEffector pushes every body in a box with one force: wind, a
+//   current, a conveyor area.
+// - PointEffector pushes every body in a sphere away from the object's
+//   position, or pulls it in: a magnet, a gravity well, a repulsor.
+// - An effector finds the bodies with the plugin's overlap queries
+//   (queries.odin), so it needs no collider of its own. A body is found when
+//   one of its colliders touches the area and is on one of the effector's
+//   `layers`. Triggers are left out, as for every query.
+// - Only dynamic bodies move. Static and kinematic bodies are left alone.
+// - The effector's own object and the objects under it are left out.
+// - The area is in world axes from the object's position: the object's
+//   rotation and scale do not turn or size it.
+// - A body is pushed once per tick, however many of its colliders touch.
+// - `drag` slows each body inside, as the body's own linear damping does: a
+//   force against its velocity of drag times its mass. A drag at or above
+//   the tick rate stops the body in one tick, never turns it back.
+
+import "core:math/linalg"
+import b3 "vendor:box3d"
+import "moonhug:packages/engine"
+
+// How a point effector's force changes with distance.
+Effector_Falloff :: enum {
+	// The same force everywhere inside the radius.
+	Constant,
+	// The full force at the center, down to 0 at the radius.
+	Linear,
+}
+
+// Pushes every dynamic body in a box with one force, each fixed tick.
+@(component={menu="Physics/AreaEffector", icon="WAVES"})
+@(typ_guid={guid = "324ab1ef-1635-41ed-908d-c59e02cee653"})
+AreaEffector :: struct {
+	using base: engine.CompData `inspect:"-"`,
+	// The box's center, from the object's position, in world axes.
+	offset:     [3]f32,
+	// The box's size, in world axes.
+	size:       [3]f32,
+	// Newtons on each body inside, in world axes.
+	force:      [3]f32,
+	// Slows each body inside, per second, as linear damping does. 0 is none.
+	drag:       f32 `decor:min(0)`,
+	// The physics3d layers whose bodies it pushes.
+	layers:     u32 `decor:layers(domain="physics3d")`,
+}
+
+type_reset_AreaEffector :: proc(e: ^AreaEffector) {
+	engine.comp_zero(e)
+	e.size = {1, 1, 1}
+	e.force = {0, 10, 0}
+	e.layers = ~u32(0)
+}
+
+// Pushes every dynamic body in a sphere away from the object's position, or
+// pulls it in, each fixed tick.
+@(component={menu="Physics/PointEffector", icon="RADIO_BUTTON_CHECKED"})
+@(typ_guid={guid = "ee7b0fbf-f5ef-4d23-abef-c463e51d59a3"})
+PointEffector :: struct {
+	using base: engine.CompData `inspect:"-"`,
+	// The sphere's radius, around the object's position.
+	radius:     f32 `decor:min(0)`,
+	// Newtons on each body inside. Positive pushes away from the center, negative pulls in.
+	force:      f32,
+	// How the force changes with the distance from the center.
+	falloff:    Effector_Falloff,
+	// Slows each body inside, per second, as linear damping does. 0 is none.
+	drag:       f32 `decor:min(0)`,
+	// The physics3d layers whose bodies it pushes.
+	layers:     u32 `decor:layers(domain="physics3d")`,
+}
+
+type_reset_PointEffector :: proc(e: ^PointEffector) {
+	engine.comp_zero(e)
+	e.radius = 1
+	e.force = -10
+	e.layers = ~u32(0)
+}
+
+// The box of an area effector in the world: its center and half size.
+area_effector_box :: proc(e: ^AreaEffector) -> (center, half_extents: [3]f32) {
+	return engine.transform_world(e.owner).position + e.offset, linalg.abs(e.size) * 0.5
+}
+
+@(comp_fixed_update={component=AreaEffector})
+comp_fixed_update_AreaEffector :: proc(fixed_dt: f32, e: ^AreaEffector) {
+	center, half := area_effector_box(e)
+	touched := overlap_box(center, half, layers = e.layers, ignore = e.owner)
+	for body in _effector_bodies(touched) {
+		b3.Body_ApplyForceToCenter(body, e.force + _drag_force(body, e.drag, fixed_dt), true)
+	}
+}
+
+@(comp_fixed_update={component=PointEffector})
+comp_fixed_update_PointEffector :: proc(fixed_dt: f32, e: ^PointEffector) {
+	if e.radius <= 0 do return
+	center := engine.transform_world(e.owner).position
+	touched := overlap_sphere(center, e.radius, layers = e.layers, ignore = e.owner)
+	for body in _effector_bodies(touched) {
+		f := _drag_force(body, e.drag, fixed_dt)
+		away := b3.Body_GetPosition(body) - center
+		distance := linalg.length(away)
+		// A body right on the center has no direction to go: drag only.
+		if distance > 1e-6 {
+			scale := f32(1)
+			if e.falloff == .Linear do scale = max(1 - distance / e.radius, 0)
+			f += away / distance * e.force * scale
+		}
+		b3.Body_ApplyForceToCenter(body, f, true)
+	}
+}
+
+// The dynamic bodies the touched objects' colliders belong to, each once,
+// in the temporary allocator.
+@(private = "file")
+_effector_bodies :: proc(touched: []engine.Transform_Handle) -> []b3.BodyId {
+	w := engine.ctx_world()
+	bodies := make([dynamic]b3.BodyId, 0, len(touched), context.temp_allocator)
+	next: for tH in touched {
+		body, _, ok := _ancestor_body(w, tH)
+		if !ok || b3.Body_GetType(body) != .dynamicBody do continue
+		for b in bodies do if b == body do continue next
+		append(&bodies, body)
+	}
+	return bodies[:]
+}
+
+// A force against the body's velocity that takes `drag` of it away per
+// second, at most all of it in one tick.
+@(private = "file")
+_drag_force :: proc(body: b3.BodyId, drag, fixed_dt: f32) -> [3]f32 {
+	if drag <= 0 do return {}
+	assert(fixed_dt > 0, "physics3d: an effector's drag needs a fixed step above 0")
+	rate := min(drag, 1 / fixed_dt)
+	return -b3.Body_GetLinearVelocity(body) * b3.Body_GetMass(body) * rate
+}

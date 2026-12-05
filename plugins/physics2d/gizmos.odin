@@ -5,6 +5,7 @@ package physics2d
 // view — the DebugDraw phase subscriber draws EVERY enabled collider when
 // engine.debug_draw_enabled is on. Outlines in the XY plane at the owner's
 // z, turned by its world z rotation only, matching the sync's v1 rules.
+// Effector areas are in world axes, as the effectors push (effectors.odin).
 // Drawn through libs/gizmos.
 
 import "core:math"
@@ -89,7 +90,38 @@ draw_edge_collider_wires :: proc(c: ^EdgeCollider2D, color: [4]f32) {
 	}
 }
 
-// Every enabled collider as an outline (the physics debug view, there is
+// An area effector's box in world axes at the owner's z, and an arrow from
+// its center along the force.
+draw_area_effector_2d_wires :: proc(e: ^AreaEffector2D, color: [4]f32) {
+	gizmos.with_color(color)
+	gizmos.in_world_space()
+	center, half := area_effector_2d_box(e)
+	z := engine.transform_world(e.owner).position.z
+	gizmos.wire_rect({center.x, center.y, z}, half * 2)
+	dir := linalg.normalize0(e.force)
+	if dir == {} do return
+	length := max(min(half.x, half.y), 0.1)
+	tip := center + dir * length
+	gizmos.line_arrow({center.x, center.y, z}, {tip.x, tip.y, z})
+}
+
+// A point effector's circle at the owner's position, and four arrows that
+// point out when it pushes and in when it pulls.
+draw_point_effector_2d_wires :: proc(e: ^PointEffector2D, color: [4]f32) {
+	gizmos.with_color(color)
+	gizmos.in_world_space()
+	p := engine.transform_world(e.owner).position
+	gizmos.wire_circle(p, {0, 0, 1}, e.radius)
+	if e.force == 0 || e.radius <= 0 do return
+	dirs := [4][3]f32{{1, 0, 0}, {0, 1, 0}, {-1, 0, 0}, {0, -1, 0}}
+	for d in dirs {
+		inner, outer := p + d * e.radius * 0.4, p + d * e.radius * 0.8
+		if e.force > 0 do gizmos.line_arrow(inner, outer)
+		else do gizmos.line_arrow(outer, inner)
+	}
+}
+
+// Every enabled collider and effector as an outline (the physics debug view, there is
 // no selection in the app).
 @(phase={key=DebugDraw, mode=App})
 debug_draw :: proc() {
@@ -117,5 +149,13 @@ debug_draw :: proc() {
 	it6 := engine.pool_iterator(character_controller2_ds(w))
 	for cc, _ in engine.pool_next(&it6) {
 		if cc.enabled do draw_character_controller_2d_wires(cc, COLLIDER_GIZMO_COLOR)
+	}
+	it7 := engine.pool_iterator(area_effector2_ds(w))
+	for e, _ in engine.pool_next(&it7) {
+		if e.enabled do draw_area_effector_2d_wires(e, COLLIDER_GIZMO_COLOR)
+	}
+	it8 := engine.pool_iterator(point_effector2_ds(w))
+	for e, _ in engine.pool_next(&it8) {
+		if e.enabled do draw_point_effector_2d_wires(e, COLLIDER_GIZMO_COLOR)
 	}
 }

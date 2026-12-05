@@ -1,6 +1,6 @@
 ---
 title: "physics2d"
-description: "2D physics on box2d: Rigidbody2D, five collider shapes, joints, physics materials, collision layers and polled contact events"
+description: "2D physics on box2d: Rigidbody2D, five collider shapes, joints, effectors, physics materials, collision layers and polled contact events"
 tags: ["physics2d", "plugin"]
 ---
 
@@ -17,6 +17,7 @@ The physics2d plugin simulates 2D physics with box2d. Add a Rigidbody2D and coll
 - [PolygonCollider2D](components/PolygonCollider2D.md): any simple polygon, concave included, taken from a sprite's outline when it has one.
 - [EdgeCollider2D](components/EdgeCollider2D.md): an open line, for ground.
 - [HingeJoint2D](components/HingeJoint2D.md), [DistanceJoint2D](components/DistanceJoint2D.md) and [FixedJoint2D](components/FixedJoint2D.md): joints between two bodies or a body and the world.
+- [AreaEffector2D](components/AreaEffector2D.md) and [PointEffector2D](components/PointEffector2D.md): areas that push the bodies inside, in one direction or toward and away from a point.
 
 **Assets**
 
@@ -34,7 +35,7 @@ The physics2d plugin simulates 2D physics with box2d. Add a Rigidbody2D and coll
 
 - sprites: [Sprite outline](extends/sprites/concepts/SpriteOutline.md), a PolygonCollider2D on a sprite starts as its outline.
 
-[Roadmap](Roadmap.md): joints, effectors and what does not re-sync yet.
+[Roadmap](Roadmap.md): joints, buoyancy, one-way platforms and what does not re-sync yet.
 
 ## What it needs
 
@@ -87,7 +88,7 @@ The scripts are in the sample's `machine.odin`, one component per station. When 
 
 ## Limits
 
-- No effectors, and no slider or wheel joints ([Roadmap](Roadmap.md)).
+- No buoyancy, no one-way platforms, and no slider or wheel joints ([Roadmap](Roadmap.md)).
 - After a body is built, moving or scaling a child collider does not rebuild its shape, and runtime edits of collider fields other than the layers do not reach the live shape.
 
 ## Reference

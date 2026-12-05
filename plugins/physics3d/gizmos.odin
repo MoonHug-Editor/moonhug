@@ -5,9 +5,11 @@ package physics3d
 // view — the DebugDraw phase subscriber draws EVERY enabled collider when
 // engine.debug_draw_enabled is on. Full 3D: shapes go through the owner's
 // world position and rotation (scale ignored, matching the sync: the sizes
-// are scaled already). Drawn through libs/gizmos.
+// are scaled already). Effector areas are in world axes, as the effectors
+// push (effectors.odin). Drawn through libs/gizmos.
 
 import "base:runtime"
+import "core:math/linalg"
 import b3 "vendor:box3d"
 import "moonhug:packages/engine"
 import "moonhug:libs/gizmos"
@@ -126,7 +128,35 @@ asset_on_changed_hull_wires :: proc(guid: engine.Asset_GUID, path: string, chang
 	}
 }
 
-// Every enabled collider as a wireframe (the physics debug view, there is
+// An area effector's box in world axes, and an arrow from its center along
+// the force.
+draw_area_effector_wires :: proc(e: ^AreaEffector, color: [4]f32) {
+	gizmos.with_color(color)
+	gizmos.in_world_space()
+	center, half := area_effector_box(e)
+	gizmos.wire_box(center, half * 2)
+	dir := linalg.normalize0(e.force)
+	if dir == {} do return
+	gizmos.line_arrow(center, center + dir * max(min(half.x, half.y, half.z), 0.1))
+}
+
+// A point effector's sphere at the owner's position, and six arrows that
+// point out when it pushes and in when it pulls.
+draw_point_effector_wires :: proc(e: ^PointEffector, color: [4]f32) {
+	gizmos.with_color(color)
+	gizmos.in_world_space()
+	p := engine.transform_world(e.owner).position
+	gizmos.wire_sphere(p, e.radius)
+	if e.force == 0 || e.radius <= 0 do return
+	dirs := [6][3]f32{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {-1, 0, 0}, {0, -1, 0}, {0, 0, -1}}
+	for d in dirs {
+		inner, outer := p + d * e.radius * 0.4, p + d * e.radius * 0.8
+		if e.force > 0 do gizmos.line_arrow(inner, outer)
+		else do gizmos.line_arrow(outer, inner)
+	}
+}
+
+// Every enabled collider and effector as a wireframe (the physics debug view, there is
 // no selection in the app).
 @(phase={key=DebugDraw, mode=App})
 debug_draw :: proc() {
@@ -150,5 +180,13 @@ debug_draw :: proc() {
 	it5 := engine.pool_iterator(character_controllers(w))
 	for cc, _ in engine.pool_next(&it5) {
 		if cc.enabled do draw_character_controller_wires(cc, COLLIDER_GIZMO_COLOR)
+	}
+	it6 := engine.pool_iterator(area_effectors(w))
+	for e, _ in engine.pool_next(&it6) {
+		if e.enabled do draw_area_effector_wires(e, COLLIDER_GIZMO_COLOR)
+	}
+	it7 := engine.pool_iterator(point_effectors(w))
+	for e, _ in engine.pool_next(&it7) {
+		if e.enabled do draw_point_effector_wires(e, COLLIDER_GIZMO_COLOR)
 	}
 }

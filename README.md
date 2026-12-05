@@ -149,10 +149,10 @@ For more details see [Architecture](docs/core/Architecture.md)
 - project file ops: Windows trash/reveal (darwin-only today, see project_os_stub.odin)
 
 - physics2d follow-ups:
-  - effectors
+  - effectors: buoyancy and one-way platforms
 
 - physics3d follow-ups:
-  - effectors
+  - effectors: buoyancy
   - MeshCollider
     - convex decompositions:
       - open meshes are slow (the helmet: about 2 minutes for 8 hulls, 5 for 44). Come up with settings to try for speed

@@ -1,6 +1,6 @@
 ---
 title: "physics3d"
-description: "3D physics on box3d: Rigidbody, box, sphere, capsule and mesh colliders, convex decompositions, joints, physics materials, collision layers and polled contact events"
+description: "3D physics on box3d: Rigidbody, box, sphere, capsule and mesh colliders, convex decompositions, joints, effectors, physics materials, collision layers and polled contact events"
 tags: ["physics3d", "plugin"]
 ---
 
@@ -16,6 +16,7 @@ The physics3d plugin simulates 3D physics with box3d. Add a Rigidbody and collid
 - [BoxCollider](components/BoxCollider.md), [SphereCollider](components/SphereCollider.md) and [CapsuleCollider](components/CapsuleCollider.md): primitive shapes.
 - [MeshCollider](components/MeshCollider.md): a mesh's own shape, as one convex hull, a convex decomposition, or its triangles.
 - [HingeJoint](components/HingeJoint.md), [DistanceJoint](components/DistanceJoint.md) and [FixedJoint](components/FixedJoint.md): joints between two bodies or a body and the world.
+- [AreaEffector](components/AreaEffector.md) and [PointEffector](components/PointEffector.md): areas that push the bodies inside, in one direction or toward and away from a point.
 
 **Assets**
 
@@ -34,7 +35,7 @@ The physics3d plugin simulates 3D physics with box3d. Add a Rigidbody and collid
 
 - essentials: [Physics primitives](extends/essentials/concepts/PhysicsPrimitives.md), a cube, sphere or capsule with a Rigidbody and a matching collider.
 
-[Roadmap](Roadmap.md): joints, effectors, faster decompositions and what does not re-sync yet.
+[Roadmap](Roadmap.md): joints, buoyancy, faster decompositions and what does not re-sync yet.
 
 ## What it needs
 
@@ -69,7 +70,7 @@ The plugin declares no attributes and has no registries.
 
 ## Limits
 
-- No effectors, and no slider, ball or wheel joints ([Roadmap](Roadmap.md)).
+- No buoyancy, and no slider, ball or wheel joints ([Roadmap](Roadmap.md)).
 - A non-convex MeshCollider works on a static body only.
 - After a body is built, moving or scaling a child collider does not rebuild its shape, and runtime edits of collider fields other than the layers do not reach the live shape.
 

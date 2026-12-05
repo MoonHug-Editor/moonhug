@@ -13,6 +13,7 @@ package physics2d
 //   contact + sensor events; read them from a @(fixed_update) subscriber
 //   ordered AFTER this step (order > 1000), or next tick at any order.
 // - Joints (joints.odin) connect a body to another or to the world.
+// - Effectors (effectors.odin) push the dynamic bodies in an area each tick.
 // - A CharacterController2D (character_controller_2d.odin) moves an object
 //   by code without going through colliders.
 // - Escape hatch: body_of(tH) returns the live b2.BodyId — use vendor:box2d

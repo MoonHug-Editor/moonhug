@@ -16,6 +16,7 @@ package physics3d
 // - A CharacterController (character_controller.odin) moves an object by code
 //   without going through colliders.
 // - Joints (joints.odin) connect a body to another or to the world.
+// - Effectors (effectors.odin) push the dynamic bodies in an area each tick.
 // - Escape hatch: body_of(tH) returns the live b3.BodyId — use vendor:box3d
 //   directly for forces, mass overrides, shape casts, runtime mutation.
 //
