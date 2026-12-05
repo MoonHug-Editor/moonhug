@@ -54,6 +54,7 @@ Run :: struct {
 	bin:     string, // the editor binary, absolute, owned
 
 	env:       []string, // "NAME=value" the editor gets on top of this process's environment
+	owner:     int, // the pid the editor gets as its owner, 0 for this process
 	process:   os.Process,
 	running:   bool,
 	sock:      net.TCP_Socket,
@@ -158,6 +159,8 @@ editor_start :: proc(r: ^Run, loc := #caller_location) {
 	command := make([dynamic]string, context.temp_allocator)
 	append(&command, r.bin, fmt.tprintf("--project=%s", r.project))
 	if !SHOW do append(&command, "--hidden")
+	// The editor quits by itself when this run dies without quitting it.
+	append(&command, fmt.tprintf("--owner-pid=%d", r.owner if r.owner != 0 else os.get_pid()))
 	env: []string // nil: this process's environment
 	if len(r.env) > 0 {
 		own, eerr := os.environ(context.temp_allocator)

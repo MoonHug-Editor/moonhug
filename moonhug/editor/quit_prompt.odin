@@ -34,6 +34,12 @@ quit_gate :: proc() -> bool {
 	return false
 }
 
+// Quits without asking: unsaved changes are dropped (owner.odin).
+quit_now :: proc() {
+	_quit_confirmed = true
+	menu.quit_requested = true
+}
+
 @(private = "file")
 _quit_ask :: proc(dirty: []session.Document) {
 	verb := "reloading" if reload_quitting() else "quitting"

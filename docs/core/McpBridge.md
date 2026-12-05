@@ -10,6 +10,7 @@ Agent access to the running editor over [MCP](https://modelcontextprotocol.io). 
 
 - **Editor side** (`editor/mcp_bridge.odin`) — a loopback TCP endpoint inside the editor. The file holds the transport and the shell's own tools (console, menus, dialogs, settings, screenshots, the Project window). The tools that read or edit the world are the engine's, in `plugins/engine/editor/mcp_tools`. Threadless: `mcp_bridge_tick` polls a non-blocking socket once per frame right after `gfx.frame_begin`, so every tool runs on the main thread with full editor/engine API access. Listens on the first free port from 6600, writes `library/state_cache/mcp_bridge.json` (port, pid, auth token) and removes it on shutdown.
 - **Shim** (`mcp_shim/`, built to `builds/mcp_shim`) — an MCP stdio server the client spawns (`.mcp.json` → `mh mcp`). It discovers the editor through the bridge file, authenticates with the token, and translates MCP JSON-RPC to the wire protocol. The shim owns session stability: when the editor is down or restarts, tool calls return a retry hint and the MCP session survives.
+- **A driver's own editor** — a script that starts an editor to drive it passes `--owner-pid=<its process id>` (`editor/owner.odin`). The editor checks once a second and quits when that process is gone, without asking about unsaved files.
 
 ## Wire protocol (`editor/mcp`)
 

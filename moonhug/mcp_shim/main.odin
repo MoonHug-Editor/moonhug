@@ -23,6 +23,7 @@ import "core:sync"
 import "core:thread"
 import "core:time"
 import mcp "moonhug:editor/mcp"
+import "moonhug:libs/process"
 
 PROTOCOL_VERSION :: "2025-06-18"
 EDITOR_CALL_TIMEOUT :: 30 * time.Second
@@ -310,7 +311,7 @@ _bridge_read :: proc() -> (info: mcp.Bridge_Info, found: bool, ok: bool) {
 // Why the connected editor will not answer, "" while it still may: its
 // process is gone, or the bridge file names another editor (a restart).
 _editor_gone :: proc() -> string {
-	if !_process_alive(_shim.editor_pid) {
+	if !process.alive(_shim.editor_pid) {
 		return fmt.tprintf("the editor (process %d) has exited", _shim.editor_pid)
 	}
 	if info, found, ok := _bridge_read(); found && ok && info.token != _shim.editor_token {
@@ -329,7 +330,7 @@ _connect :: proc() -> (err_msg: string) {
 	if !ok {
 		return fmt.tprintf("bridge file %s is unreadable — editor restarting? retry in a few seconds", _bridge_file())
 	}
-	if !_process_alive(info.pid) {
+	if !process.alive(info.pid) {
 		return fmt.tprintf("MoonHug editor is not running: %s is left from process %d, which has exited. Start the editor and retry in a few seconds", _bridge_file(), info.pid)
 	}
 
@@ -351,7 +352,7 @@ _connect :: proc() -> (err_msg: string) {
 	handshake_started := time.tick_now()
 	for got < len(line) {
 		n, lerr := net.recv_tcp(sock, line[got:got + 1])
-		if (lerr == net.TCP_Recv_Error.Timeout || lerr == net.TCP_Recv_Error.Would_Block) && time.tick_since(handshake_started) < HANDSHAKE_TIMEOUT && _process_alive(info.pid) {
+		if (lerr == net.TCP_Recv_Error.Timeout || lerr == net.TCP_Recv_Error.Would_Block) && time.tick_since(handshake_started) < HANDSHAKE_TIMEOUT && process.alive(info.pid) {
 			continue
 		}
 		if lerr != nil || n == 0 {

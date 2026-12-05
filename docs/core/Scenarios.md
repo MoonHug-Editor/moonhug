@@ -20,6 +20,7 @@ Scenarios are `@(test)` procs in the package `moonhug/scenarios`. `mh scenarios`
 
 - A scenario calls `begin(t)` first. It gets a new project in `builds/scenarios/<test name>`, with empty `assets` and `ProjectSettings` folders. What the last run left there is removed first. The project stays after the run, with the editor's output in `run.log`, and a failed scenario prints its path.
 - The editor starts with `--project=<that folder>` and `--hidden`, which keeps its window off the screen. It renders and answers as usual. `--show` leaves the flag out.
+- The editor also gets `--owner-pid=<the run's process id>`. An editor whose owner process is gone quits by itself, so a run that dies leaves no editor behind.
 - The runner reads the bridge file the editor writes in the project and talks to that editor only, so an editor you have open on your own project is not touched.
 - The editor answers one bridge call per frame. A call is also a frame, and `frames(r, n)` waits that way. A scenario never sleeps.
 - `editor_quit` quits through File/Quit, as a person does, so the editor saves its settings. `editor_restart` quits and starts again on the same project.

@@ -110,6 +110,7 @@ editor_main :: proc(kept: ^gfx.Kept) {
         }
         if arg == "--hidden" do hidden = true
     }
+    owner_init() // --owner-pid (owner.odin)
 
     win_w, win_h, win_x, win_y := load_editor_settings()
     has_saved_settings := win_w > 0 && win_h > 0
@@ -277,6 +278,7 @@ editor_main :: proc(kept: ^gfx.Kept) {
 
     // Quitting with unsaved files asks first (quit_prompt.odin).
     for !quit_gate() {
+        owner_tick()
         relaunch_tick()
         reload_tick()
         // Startup scenes load here, one per frame, once the dock layout has
