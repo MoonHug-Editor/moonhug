@@ -1,3 +1,9 @@
+## [0.183.2](https://github.com/MoonHug-Editor/moonhug/compare/v0.183.1...v0.183.2) (2026-12-05)
+
+### Bug Fixes
+
+* **log:** a call stack ends at the thread start and leaves out unnamed frames ([209d1da](https://github.com/MoonHug-Editor/moonhug/commit/209d1dadd421e2474d075460a30d4f5dfdb0e1b1))
+
 ## [0.183.1](https://github.com/MoonHug-Editor/moonhug/compare/v0.183.0...v0.183.1) (2026-12-05)
 
 ### Bug Fixes
