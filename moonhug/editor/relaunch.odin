@@ -3,9 +3,11 @@ package editor
 // Relaunch: rebuild the editor the way it was built, and reload it.
 //
 // tools/mh launches the editor with MH_LAUNCH=<mode> ("run" or "debug"). The
-// Relaunch button runs `odin run tools/mh -- build` (mh built to RELAUNCH_MH),
-// with `--debug` for a debug editor, and the editor keeps running while that
-// builds. A build that
+// Relaunch button runs `mh build`, with `--debug` for a debug editor, through
+// the mh `make` uses (MAKE_MH), so a Relaunch builds as `make build` does,
+// and the editor keeps running while that builds. When that mh is not built
+// or is older than its sources, it runs `odin run tools/mh -- build` instead
+// (mh built to RELAUNCH_MH): there `make` would rebuild mh first. A build that
 // succeeds leaves the new library on disk, and the editor reloads it
 // (reload.odin): the session ends through the normal quit, with unsaved files
 // asked about and the settings saved, and the next session starts in the same
@@ -22,6 +24,7 @@ package editor
 import "core:fmt"
 import "core:os"
 import "core:path/filepath"
+import "core:strings"
 import "core:time"
 import im "moonhug:external/odin-imgui"
 import "moonhug:editor/widgets"
@@ -51,9 +54,49 @@ relaunch_mode :: proc() -> string {
 // Only a Relaunch runs this one, and one at a time.
 RELAUNCH_MH :: "builds/relaunch_mh" + (".exe" when ODIN_OS == .Windows else "")
 
+// The mh `make` builds and runs (the Makefile's MH_BIN), relative to the
+// repository root. Running it while another mh from it runs is fine on
+// Windows too, where only writing a running program is not.
+MAKE_MH :: "builds/tools/mh" + (".exe" when ODIN_OS == .Windows else "")
+
+// The command Relaunch runs, from the repository root: make's mh when it is
+// built and as new as every source of tools/mh, as `make build` would run
+// it, else `odin run`. Temp.
+@(private = "file")
+_relaunch_argv :: proc() -> []string {
+	command := make([dynamic]string, context.temp_allocator)
+	if _make_mh_current() {
+		append(&command, filepath.join({_repo_root(), MAKE_MH}, context.temp_allocator) or_else MAKE_MH, "build")
+	} else {
+		append(&command, "odin", "run", "tools/mh", "-out:" + RELAUNCH_MH, "--", "build")
+	}
+	if relaunch_mode() == "debug" do append(&command, "--debug")
+	return command[:]
+}
+
+// Whether make's mh is built and no source of tools/mh is newer than it.
+@(private = "file")
+_make_mh_current :: proc() -> bool {
+	root := _repo_root()
+	built, err := os.modification_time_by_path(filepath.join({root, MAKE_MH}, context.temp_allocator) or_else "")
+	if err != nil do return false
+	dir := filepath.join({root, "tools/mh"}, context.temp_allocator) or_else ""
+	handle, oerr := os.open(dir)
+	if oerr != nil do return false
+	defer os.close(handle)
+	entries, rerr := os.read_dir(handle, -1, context.temp_allocator)
+	if rerr != nil do return false
+	for e in entries {
+		if filepath.ext(e.name) == ".odin" && time.diff(built, e.modification_time) > 0 do return false
+	}
+	return true
+}
+
 // The exact command Relaunch runs, for the tooltip.
 relaunch_command :: proc() -> string {
-	return fmt.tprintf("odin run tools/mh -out:%s -- build%s", RELAUNCH_MH, " --debug" if relaunch_mode() == "debug" else "")
+	argv := _relaunch_argv()
+	if argv[0] != "odin" do argv[0] = MAKE_MH // the repository-relative name
+	return strings.join(argv, " ", context.temp_allocator)
 }
 
 relaunch_pending :: proc() -> bool {
@@ -72,12 +115,9 @@ _repo_root :: proc() -> string {
 // `flip` does the opposite of the Reload setting after the build.
 relaunch_request :: proc(flip := false) {
 	if _relaunch.pending do return
-	command := make([dynamic]string, context.temp_allocator)
-	append(&command, "odin", "run", "tools/mh", "-out:" + RELAUNCH_MH, "--", "build")
-	if relaunch_mode() == "debug" do append(&command, "--debug")
 	process, err := os.process_start({
 		working_dir = _repo_root(),
-		command     = command[:],
+		command     = _relaunch_argv(),
 		stdout      = os.stdout,
 		stderr      = os.stderr,
 	})
