@@ -26,11 +26,18 @@ import mcp "moonhug:editor/mcp"
 
 PROTOCOL_VERSION :: "2025-06-18"
 EDITOR_CALL_TIMEOUT :: 30 * time.Second
+// How long one read waits before the shim looks whether the editor it talks
+// to is still there (_editor_gone). A call to an editor that was killed or
+// replaced fails within this, not after EDITOR_CALL_TIMEOUT.
+EDITOR_POLL :: 500 * time.Millisecond
 
 _shim: struct {
 	bridge_path: string,
 	sock:        net.TCP_Socket,
 	connected:   bool,
+	// The editor the socket belongs to, from the bridge file it was read from.
+	editor_pid:   int,
+	editor_token: string, // owned
 	fb:          mcp.Frame_Buffer,
 	next_id:     i64,
 	link_mutex:  sync.Mutex, // guards sock/connected/fb/next_id
@@ -285,32 +292,71 @@ _disconnect :: proc() {
 	clear(&_shim.fb.data)
 }
 
+// The bridge file's absolute path, for messages: the shim sees only the editor
+// that wrote this file, one started from the same checkout. Temp.
+_bridge_file :: proc() -> string {
+	abs, err := os.get_absolute_path(_shim.bridge_path, context.temp_allocator)
+	return abs if err == nil else _shim.bridge_path
+}
+
+// The editor the bridge file names now. ok=false with no readable file.
+_bridge_read :: proc() -> (info: mcp.Bridge_Info, found: bool, ok: bool) {
+	data, rerr := os.read_entire_file(_shim.bridge_path, context.temp_allocator)
+	if rerr != nil do return {}, false, false
+	if json.unmarshal(data, &info, allocator = context.temp_allocator) != nil || info.port == 0 do return {}, true, false
+	return info, true, true
+}
+
+// Why the connected editor will not answer, "" while it still may: its
+// process is gone, or the bridge file names another editor (a restart).
+_editor_gone :: proc() -> string {
+	if !_process_alive(_shim.editor_pid) {
+		return fmt.tprintf("the editor (process %d) has exited", _shim.editor_pid)
+	}
+	if info, found, ok := _bridge_read(); found && ok && info.token != _shim.editor_token {
+		return fmt.tprintf("the editor was restarted (process %d replaced %d)", info.pid, _shim.editor_pid)
+	}
+	return ""
+}
+
 _connect :: proc() -> (err_msg: string) {
 	if _shim.connected do return ""
 
-	data, rerr := os.read_entire_file(_shim.bridge_path, context.temp_allocator)
-	if rerr != nil {
-		return "MoonHug editor is not running (no bridge file) — start the editor and retry in a few seconds"
+	info, found, ok := _bridge_read()
+	if !found {
+		return fmt.tprintf("MoonHug editor is not running: no bridge file at %s. The shim sees only an editor started from this checkout. Start it and retry in a few seconds", _bridge_file())
 	}
-	info: mcp.Bridge_Info
-	if json.unmarshal(data, &info, allocator = context.temp_allocator) != nil || info.port == 0 {
-		return "bridge file unreadable — editor restarting? retry in a few seconds"
+	if !ok {
+		return fmt.tprintf("bridge file %s is unreadable — editor restarting? retry in a few seconds", _bridge_file())
+	}
+	if !_process_alive(info.pid) {
+		return fmt.tprintf("MoonHug editor is not running: %s is left from process %d, which has exited. Start the editor and retry in a few seconds", _bridge_file(), info.pid)
 	}
 
 	sock, derr := net.dial_tcp_from_endpoint(net.Endpoint{address = net.IP4_Loopback, port = info.port})
 	if derr != nil {
-		return "MoonHug editor is not reachable (stale bridge file?) — start the editor and retry in a few seconds"
+		return fmt.tprintf("MoonHug editor (process %d, %s) does not accept a connection on port %d — retry in a few seconds", info.pid, _bridge_file(), info.port)
 	}
-	_ = net.set_option(sock, .Receive_Timeout, EDITOR_CALL_TIMEOUT)
+	// Short, so a wait can look whether the editor is still there (_read_frame).
+	_ = net.set_option(sock, .Receive_Timeout, EDITOR_POLL)
+	delete(_shim.editor_token)
+	_shim.editor_token = strings.clone(info.token)
+	_shim.editor_pid = info.pid
 
-	// Handshake line, then token auth.
+	// Handshake line, then token auth. The editor accepts between two
+	// frames, so a busy one answers late: a few seconds are waited.
+	HANDSHAKE_TIMEOUT :: 5 * time.Second
 	line: [64]u8
 	got := 0
+	handshake_started := time.tick_now()
 	for got < len(line) {
 		n, lerr := net.recv_tcp(sock, line[got:got + 1])
+		if (lerr == net.TCP_Recv_Error.Timeout || lerr == net.TCP_Recv_Error.Would_Block) && time.tick_since(handshake_started) < HANDSHAKE_TIMEOUT && _process_alive(info.pid) {
+			continue
+		}
 		if lerr != nil || n == 0 {
 			net.close(sock)
-			return "editor handshake failed"
+			return fmt.tprintf("MoonHug editor (process %d) accepted the connection but sent no handshake: it is busy or hung — retry in a few seconds", info.pid)
 		}
 		if line[got] == '\n' {
 			got += 1
@@ -330,29 +376,49 @@ _connect :: proc() -> (err_msg: string) {
 		_disconnect()
 		return "editor auth send failed"
 	}
-	reply, ok := _read_frame()
-	if !ok || !strings.contains(string(reply), `"ok":true`) {
+	reply, answered, why := _read_frame()
+	if !answered {
+		return fmt.tprintf("editor auth got no answer: %s — retry in a few seconds", why)
+	}
+	if !strings.contains(string(reply), `"ok":true`) {
 		_disconnect()
-		return "editor rejected the auth token (stale bridge file?) — retry in a few seconds"
+		return fmt.tprintf("editor rejected the auth token from %s — retry in a few seconds", _bridge_file())
 	}
 	_logf("connected to editor on port %d", info.port)
 	return ""
 }
 
-// One complete frame from the editor (blocking, Receive_Timeout-bounded).
-_read_frame :: proc() -> ([]u8, bool) {
+// One complete frame from the editor, waiting at most EDITOR_CALL_TIMEOUT.
+// The wait is cut into EDITOR_POLL reads: after each one that brought nothing
+// the shim looks whether the editor is still there, so a killed or restarted
+// editor ends the wait at once. `why` says what ended a failed read.
+_read_frame :: proc() -> (payload: []u8, ok: bool, why: string) {
 	buf: [65536]u8
+	started := time.tick_now()
 	for {
-		payload, ok, malformed := mcp.frame_buffer_next(&_shim.fb)
+		malformed: bool
+		payload, ok, malformed = mcp.frame_buffer_next(&_shim.fb)
 		if malformed {
 			_disconnect()
-			return nil, false
+			return nil, false, "the editor sent a malformed frame"
 		}
-		if ok do return payload, true
+		if ok do return payload, true, ""
 		n, rerr := net.recv_tcp(_shim.sock, buf[:])
+		if rerr == net.TCP_Recv_Error.Timeout || rerr == net.TCP_Recv_Error.Would_Block {
+			if gone := _editor_gone(); gone != "" {
+				_disconnect()
+				return nil, false, gone
+			}
+			if time.tick_since(started) >= EDITOR_CALL_TIMEOUT {
+				_disconnect()
+				return nil, false, fmt.tprintf("the editor (process %d) is running but did not answer in %v: it is busy or hung", _shim.editor_pid, EDITOR_CALL_TIMEOUT)
+			}
+			continue
+		}
 		if rerr != nil || n == 0 {
+			gone := _editor_gone()
 			_disconnect()
-			return nil, false
+			return nil, false, gone if gone != "" else "the editor closed the connection"
 		}
 		mcp.frame_buffer_push(&_shim.fb, buf[:n])
 	}
@@ -363,20 +429,29 @@ _read_frame :: proc() -> ([]u8, bool) {
 // Serialized against the watcher thread by link_mutex.
 _editor_call :: proc(tool: string, params_json: string) -> (result: string, err_msg: string) {
 	sync.mutex_guard(&_shim.link_mutex)
+	// A socket to an editor that has exited or was restarted is dropped
+	// before the send, so the call goes to the editor that runs now.
+	if _shim.connected && _editor_gone() != "" do _disconnect()
 	if msg := _connect(); msg != "" do return "", msg
 
 	_shim.next_id += 1
 	req_id := _shim.next_id
 	req := fmt.tprintf(`{{"id":%d,"tool":"%s","params":%s}}`, req_id, tool, params_json)
 	if !mcp.write_frame(_shim.sock, transmute([]u8)req) {
+		// The socket went stale without the bridge file saying so: one more
+		// try on a new connection.
 		_disconnect()
-		return "", "editor connection lost while sending — retry in a few seconds"
+		if msg := _connect(); msg != "" do return "", msg
+		if !mcp.write_frame(_shim.sock, transmute([]u8)req) {
+			_disconnect()
+			return "", "editor connection lost while sending — retry in a few seconds"
+		}
 	}
 
 	for {
-		payload, ok := _read_frame()
+		payload, ok, why := _read_frame()
 		if !ok {
-			return "", "editor connection lost while waiting (editor closed or busy >30s) — retry in a few seconds"
+			return "", fmt.tprintf("no answer from the editor: %s — retry in a few seconds", why)
 		}
 		val, jerr := json.parse(payload, allocator = context.temp_allocator)
 		mcp.frame_buffer_consume(&_shim.fb)
