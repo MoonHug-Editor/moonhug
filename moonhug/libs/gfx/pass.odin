@@ -567,6 +567,12 @@ swapchain_size :: proc() -> (w, h: i32, ok: bool) {
 	return i32(_swapchain_this_frame.w), i32(_swapchain_this_frame.h), true
 }
 
+// The window image of this frame and its size, nil with the same rules as
+// swapchain_size (reload_frame.odin copies onto it).
+_swapchain_frame :: proc() -> (tex: ^sdl.GPUTexture, w, h: u32) {
+	return _swapchain_this_frame.tex, _swapchain_this_frame.w, _swapchain_this_frame.h
+}
+
 // Starts a readback of a render target as this frame's passes leave it: a
 // download encoded into the FRAME's command buffer, behind those passes, and
 // fenced by frame_end's submit. texture_download_begin would acquire its own

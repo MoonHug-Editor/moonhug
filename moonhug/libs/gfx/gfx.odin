@@ -290,6 +290,8 @@ init :: proc(title: cstring, width, height: i32, show := true, kept: Kept = {}) 
 	if kept.device != nil {
 		// The window is still claimed for it.
 		_gfx.device = kept.device
+		// With the last frame of the session before (reload_frame.odin).
+		_reload_frame_take_over()
 	} else {
 		_gfx.device = sdl.CreateGPUDevice({.SPIRV, .MSL}, ODIN_DEBUG, nil)
 		if _gfx.device == nil do return false
@@ -368,6 +370,7 @@ shutdown :: proc(keep := false) -> (kept: Kept) {
 		sdl.ReleaseGPUSampler(_gfx.device, _gfx.sampler_shadow)
 		_samplers_shutdown()
 		if _gfx.depth_one != nil do sdl.ReleaseGPUTexture(_gfx.device, _gfx.depth_one)
+		_reload_frame_shutdown(keep)
 		if keep {
 			// Nothing of this session is still in flight when the next one starts.
 			_ = sdl.WaitForGPUIdle(_gfx.device)

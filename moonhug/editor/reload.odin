@@ -113,6 +113,14 @@ reload_exit_code :: proc() -> i32 {
 	return SESSION_RESTART if _reload.restart else SESSION_RELOAD
 }
 
+// Whether a popup is open this frame: a menu, a picker or a modal question
+// (widgets/dialog.odin). The frozen frame a reload leaves leaves them out.
+@(private)
+_popup_open :: proc() -> bool {
+	ctx := im.GetCurrentContext()
+	return ctx != nil && ctx.OpenPopupStack.Size > 0
+}
+
 // The quit prompt's Cancel: the session goes on.
 reload_quit_cancelled :: proc() {
 	_reload = {}

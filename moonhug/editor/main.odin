@@ -104,6 +104,9 @@ editor_main :: proc(kept: ^gfx.Kept) {
         return
     }
     if gfx.window_adopted() do log.infof("[reload] the session draws to the window and GPU device of the one before")
+    if gfx.reload_frame_showing() do log.infof("[reload] the last frame of the session before stays on screen for %d frames", gfx.RELOAD_FRAME_FRAMES)
+    // When the live editor replaces that frame, for the log line below.
+    session_start := gfx.perf_counter()
     // SDL's macOS menu bar exists once the window does: its Cmd+W must go
     // before the first key press (dock_icon_darwin.odin).
     drop_window_close_key()
@@ -446,6 +449,20 @@ editor_main :: proc(kept: ^gfx.Kept) {
             // has drawn into it and the command buffer is still open. Costs
             // nothing on frames nobody asked for one.
             mcp_bridge_capture_frame()
+            // A reload that keeps the window leaves the session's last frame
+            // to the next session, which shows it while its windows lay out
+            // (gfx reload_frame.odin). Taken each frame of the quit with no
+            // popup open, so the question about unsaved files is not in it.
+            if reload_keeps_window() && !_popup_open() {
+                gfx.reload_frame_capture(theme_clear_color(), proc(cmd: ^sdl.GPUCommandBuffer, rp: ^sdl.GPURenderPass) {
+                    imgui_render_draw_data(im.GetDrawData(), cmd, rp)
+                })
+            }
+            // The first frames of a session that took the window over show
+            // the last frame of the one before.
+            if gfx.reload_frame_show() && !gfx.reload_frame_showing() {
+                log.infof("[reload] the live editor shows from frame %d, %.0f ms after the session started", frames_presented + 1, gfx.seconds_since(session_start) * 1000)
+            }
         }
         gfx.frame_end()
         prof.zone_end(present_zone)
