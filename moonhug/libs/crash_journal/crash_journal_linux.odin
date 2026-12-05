@@ -7,3 +7,9 @@ package crash_journal
 _crash_fault_pc :: proc "contextless" (ctx: rawptr) -> (pc: rawptr, lr: rawptr) {
 	return nil, nil
 }
+
+// Not looked up on Linux (crash_journal_darwin.odin).
+@(private)
+_crash_other_copy :: proc "contextless" (addr: rawptr) -> string {
+	return ""
+}

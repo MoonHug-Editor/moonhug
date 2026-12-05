@@ -55,6 +55,15 @@ SESSION_ENV :: "MH_SESSION"
 // The environment variable that holds the library the sessions are copied from.
 LIBRARY_ENV :: "MH_LIBRARY"
 
+// The environment variable a session sets to have its copy made inaccessible
+// once it has ended (poison_darwin.odin). A debug editor sets it.
+POISON_ENV :: "MH_POISON"
+
+// Set to have the loader read the first poisoned copy once: the read must
+// fault, and the process then exits with POISON_TEST_EXIT (poison_test). For
+// the scenario that checks poison still works.
+POISON_TEST_ENV :: "MH_POISON_TEST"
+
 LIBRARY_EXT :: ".dylib" when ODIN_OS == .Darwin else (".dll" when ODIN_OS == .Windows else ".so")
 
 // The folder beside the library that holds the copies, and what a copy's name
@@ -63,6 +72,8 @@ COPIES_DIR :: "reload"
 COPY_PREFIX :: "session_"
 
 main :: proc() {
+	// Signal handlers of every session run on this stack (process_posix.odin).
+	signal_stack_install()
 	self, serr := os.get_executable_path(context.allocator)
 	if serr != nil {
 		fmt.eprintfln("[loader] cannot find its own path: %v", serr)
@@ -122,9 +133,14 @@ main :: proc() {
 		_ = os.set_env(SESSION_ENV, fmt.tprint(session))
 		code = (Session_Run)(entry)(c.int(len(argv)), raw_data(argv), &kept)
 		if code != SESSION_RELOAD do break
+		if os.get_env(POISON_ENV, context.temp_allocator) != "" {
+			poison_copy(entry, session)
+			if session == 1 && os.get_env(POISON_TEST_ENV, context.temp_allocator) != "" do poison_test(entry)
+		}
 	}
 	// Before a restart too: the new process has this one's pid, and names its
 	// copies the same.
+	poison_lift()
 	for path in made do _ = os.remove_all(path)
 	if code == SESSION_RESTART {
 		fmt.eprintln("[loader] the editor starts again in a new process")

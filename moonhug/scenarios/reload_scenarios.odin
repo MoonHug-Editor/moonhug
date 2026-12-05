@@ -104,13 +104,39 @@ reload_starts_the_next_session_in_the_same_process :: proc(t: ^testing.T) {
 	// The debug editor lists what a session did not free.
 	run_log, lerr := os.read_entire_file(project_path(r, "run.log"), context.temp_allocator)
 	if !testing.expectf(t, lerr == nil, "run.log reads: %v", lerr) do return
-	adopted := 0
+	adopted, poisoned := 0, 0
 	for line in strings.split_lines(string(run_log), context.temp_allocator) {
 		testing.expectf(t, !strings.has_prefix(line, "leak ") && !strings.has_prefix(line, "bad free "), "a session left memory behind: %s", line)
 		if strings.contains(line, "kept: the window and the GPU device") do adopted += 1
+		if strings.contains(line, "copy is inaccessible from here on") do poisoned += 1
 	}
 	// Ten reloads: each next session took over the window, none made its own.
 	testing.expectf(t, adopted == 10, "every session after the first keeps the window of the one before: %d of 10", adopted)
+	// Each ended session's library copy was made inaccessible, and the run
+	// got here: no session left anything that reads or calls into its copy
+	// (moonhug/host poison_darwin.odin).
+	when ODIN_OS == .Darwin do testing.expectf(t, poisoned == 10, "the copy of every session that ended for a reload is made inaccessible: %d of 10", poisoned)
+}
+
+// Poison still works: with MH_POISON_TEST the loader reads the copy of the
+// first session after making it inaccessible, the read faults, and the loader
+// exits with 86 (moonhug/host POISON_TEST_EXIT). Without this a build whose layout the poison no longer fits would
+// pass every other scenario with nothing guarded.
+when ODIN_OS == .Darwin {
+	@(test)
+	reload_poison_faults_on_a_touch_of_an_ended_sessions_copy :: proc(t: ^testing.T) {
+		r := begin(t)
+		r.env = {"MH_POISON_TEST=1"}
+		editor_start(r)
+		frames(r, 5)
+		call(r, "reload", `{"restart":false}`)
+		state := editor_ended(r)
+		testing.expectf(t, state.exit_code == 86, "the loader's read of the poisoned copy faults: %v", state)
+		run_log, lerr := os.read_entire_file(project_path(r, "run.log"), context.temp_allocator)
+		if !testing.expectf(t, lerr == nil, "run.log reads: %v", lerr) do return
+		testing.expect(t, strings.contains(string(run_log), "poison test: the read of session 1's copy faulted"), "the loader's read faulted")
+		testing.expect(t, !strings.contains(string(run_log), "[reload] session 2 "), "no second session started")
+	}
 }
 
 // The Reload user setting "restart process": a reload ends the session the

@@ -59,8 +59,14 @@ moonhug_editor_run :: proc "c" (argc: c.int, argv: [^]cstring, kept: ^gfx.Kept) 
     for i in 0 ..< int(argc) do _session_args[i] = string(argv[i])
     os.args = _session_args[:argc]
     reload_report_begin()
+    // A debug editor has the loader make this session's library copy
+    // inaccessible once the session has ended: what it leaves pointing into
+    // the copy then faults at its first use (moonhug/host poison_darwin.odin).
+    when ODIN_DEBUG do _ = os.set_env("MH_POISON", "1")
     editor_main(kept)
     reload_report_end()
+    // Its signal handlers are code of this copy.
+    crash_journal.uninstall()
     code := c.int(reload_exit_code())
     // The copy of the library is never unloaded and the main thread outlives
     // the session, so the @(fini) procs that would run then run here: the

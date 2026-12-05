@@ -19,6 +19,8 @@ stack:
 ...
 ```
 
+After `fault address:` a line `the address is in the library copy of a session that has ended (session_<pid>_<n>.dylib)` means a pointer or a callback of an earlier editor session outlived a reload: the loader makes the copy of an ended session inaccessible so that such a leftover faults (Reload in [InstallBuildAndRun.md](InstallBuildAndRun.md)).
+
 `doing:` is optional context. A stack says where it died. A breadcrumb says what it was doing, which turns "it crashed while browsing" into a reproducible report.
 
 ## Using it

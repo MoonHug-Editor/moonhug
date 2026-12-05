@@ -30,6 +30,7 @@ import "core:log"
 import "core:net"
 import "core:os"
 import "core:path/filepath"
+import "core:slice"
 import "core:strings"
 import "core:testing"
 import "core:time"
@@ -52,6 +53,7 @@ Run :: struct {
 	project: string, // absolute, owned
 	bin:     string, // the editor binary, absolute, owned
 
+	env:       []string, // "NAME=value" the editor gets on top of this process's environment
 	process:   os.Process,
 	running:   bool,
 	sock:      net.TCP_Socket,
@@ -156,7 +158,13 @@ editor_start :: proc(r: ^Run, loc := #caller_location) {
 	command := make([dynamic]string, context.temp_allocator)
 	append(&command, r.bin, fmt.tprintf("--project=%s", r.project))
 	if !SHOW do append(&command, "--hidden")
-	p, err := os.process_start({command = command[:], working_dir = r.project, stdout = log, stderr = log})
+	env: []string // nil: this process's environment
+	if len(r.env) > 0 {
+		own, eerr := os.environ(context.temp_allocator)
+		if eerr != nil do _lose(r, loc, "cannot read the environment: %v", eerr)
+		env = slice.concatenate([][]string{own, r.env}, context.temp_allocator)
+	}
+	p, err := os.process_start({command = command[:], working_dir = r.project, env = env, stdout = log, stderr = log})
 	if err != nil do _lose(r, loc, "cannot start %s: %v", EDITOR_BIN, err)
 	r.process = p
 	r.running = true
@@ -226,6 +234,16 @@ editor_quit :: proc(r: ^Run, loc := #caller_location) {
 	r.running = false
 	_disconnect(r)
 	testing.expectf(r.t, state.exit_code == 0, "the editor exited with code %d", state.exit_code, loc = loc)
+}
+
+// Waits for the editor to end on its own, for a scenario that expects it to,
+// and gives how it ended.
+editor_ended :: proc(r: ^Run, loc := #caller_location) -> os.Process_State {
+	state, werr := os.process_wait(r.process, QUIT_TIMEOUT)
+	if werr != nil || !state.exited do _lose(r, loc, "the editor did not end within %v", QUIT_TIMEOUT)
+	r.running = false
+	_disconnect(r)
+	return state
 }
 
 // Quits and starts again on the same project.

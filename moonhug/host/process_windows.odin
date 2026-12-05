@@ -34,3 +34,6 @@ restart_process :: proc(program: string, arguments: []cstring) {
 	state, _ := os.process_wait(p)
 	os.exit(state.exit_code)
 }
+
+// Windows has no alternate signal stack to set (process_posix.odin).
+signal_stack_install :: proc() {}

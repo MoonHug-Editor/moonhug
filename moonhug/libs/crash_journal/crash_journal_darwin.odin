@@ -41,3 +41,40 @@ _crash_fault_pc :: proc "contextless" (ctx: rawptr) -> (pc: rawptr, lr: rawptr) 
 		return nil, nil
 	}
 }
+
+foreign import libsystem "system:System"
+
+@(private = "file")
+_Dl_Info :: struct {
+	fname: cstring,
+	fbase: rawptr,
+	sname: cstring,
+	saddr: rawptr,
+}
+
+@(default_calling_convention = "c")
+@(private = "file")
+foreign libsystem {
+	dladdr :: proc(addr: rawptr, info: ^_Dl_Info) -> c.int ---
+}
+
+// The file name of the loaded library `addr` is in, when that is a copy of
+// the editor's library other than the running one: the editor's loader runs
+// each session in a copy named session_<pid>_<n>, never unloads one, and
+// makes the copy of a session that has ended inaccessible (moonhug/host
+// poison_darwin.odin). "" for any other address.
+@(private)
+_crash_other_copy :: proc "contextless" (addr: rawptr) -> string {
+	there, here: _Dl_Info
+	here_proc := _crash_other_copy
+	if dladdr(addr, &there) == 0 || dladdr(rawptr(here_proc), &here) == 0 do return ""
+	if there.fbase == here.fbase || there.fname == nil do return ""
+	path := string(there.fname)
+	name := path
+	for i := len(path) - 1; i >= 0; i -= 1 do if path[i] == '/' {
+		name = path[i + 1:]
+		break
+	}
+	PREFIX :: "session_"
+	return name if len(name) > len(PREFIX) && name[:len(PREFIX)] == PREFIX else ""
+}
