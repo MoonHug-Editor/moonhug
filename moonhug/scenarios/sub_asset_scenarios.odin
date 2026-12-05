@@ -125,12 +125,14 @@ sub_asset_material_unfolds_under_its_slot :: proc(t: ^testing.T) {
 
 	// A click on the slot's value pings the material's own row in the
 	// Project window: its scene unfolds to show it.
-	_, rows := item_rect(r, "Project", "Clouds Noise")
+	// The material's own row: one under it can be scrolled out of a short
+	// list, by how many rows the platform's text height fits.
+	_, rows := item_rect(r, "Project", "Marble")
 	testing.expectf(t, !rows, "the scene is folded in the Project window")
 	// The text run starts at the row's grip: the value is at its end.
 	value_x := slot.x + slot[2] - 8
 	click(r, value_x, slot.y + slot[3] / 2)
-	_, rows = item_rect(r, "Project", "Clouds Noise")
+	_, rows = item_rect(r, "Project", "Marble")
 	testing.expectf(t, rows, "the ping unfolds the scene to the material's row")
 	// A double click selects the material, not its scene: the Project
 	// Inspector shows the material's color.
@@ -724,7 +726,8 @@ embedded_asset_in_a_material_file :: proc(t: ^testing.T) {
 	click(r, win.x + win[2] - 20, texture.y + texture[3] / 2)
 	seed, shown := item_rect(r, "Project Inspector", "seed")
 	if !testing.expectf(t, shown, "the foldout shows the noise map's rows") do return
-	call(r, "input", fmt.tprintf(`{{"steps":[{{"type":"move","x":%v,"y":%v}},{{"type":"wait","frames":1}},{{"type":"key","name":"cmd"}},{{"type":"down"}},{{"type":"up"}},{{"type":"key","name":"cmd","down":false}},{{"type":"wait","frames":1}},{{"type":"key","name":"a"}},{{"type":"text","text":"77"}},{{"type":"key","name":"enter"}},{{"type":"key","name":"enter","down":false}},{{"type":"wait","frames":3}}]}}`, seed.x + seed[2] / 2, seed.y + seed[3] / 2))
+	// The platform's modifier click makes the field editable.
+	call(r, "input", fmt.tprintf(`{{"steps":[{{"type":"move","x":%v,"y":%v}},{{"type":"wait","frames":1}},{{"type":"key","name":"%s"}},{{"type":"down"}},{{"type":"up"}},{{"type":"key","name":"%s","down":false}},{{"type":"wait","frames":1}},{{"type":"key","name":"a"}},{{"type":"text","text":"77"}},{{"type":"key","name":"enter"}},{{"type":"key","name":"enter","down":false}},{{"type":"wait","frames":3}}]}}`, seed.x + seed[2] / 2, seed.y + seed[3] / 2, SHORTCUT_KEY, SHORTCUT_KEY))
 
 	call(r, "invoke_menu", `{"path":"File/Save"}`)
 	frames(r, 5)

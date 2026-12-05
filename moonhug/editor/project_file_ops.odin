@@ -74,12 +74,12 @@ _file_clip_set :: proc(cut: bool) {
 // none for a new asset's file name.
 @(private = "file")
 _project_unique_dest :: proc(dir, name: string, sep := " ") -> string {
-	dst, _ := filepath.join({dir, name}, context.temp_allocator)
+	dst := assets.asset_path_join({dir, name})
 	if !os.exists(dst) do return dst
 	stem := filepath.stem(name)
 	ext := filepath.ext(name) // "" for folders, ".mat" style for files
 	for i in 1 ..< 1000 {
-		cand, _ := filepath.join({dir, fmt.tprintf("%s%s%d%s", stem, sep, i, ext)}, context.temp_allocator)
+		cand := assets.asset_path_join({dir, fmt.tprintf("%s%s%d%s", stem, sep, i, ext)})
 		if !os.exists(cand) do return cand
 	}
 	return dst
@@ -100,8 +100,8 @@ _project_copy_recursive :: proc(src, dst: string) -> bool {
 		ok := true
 		for entry in entries {
 			if strings.has_suffix(entry.name, ".meta") do continue
-			sub_src, _ := filepath.join({src, entry.name}, context.temp_allocator)
-			sub_dst, _ := filepath.join({dst, entry.name}, context.temp_allocator)
+			sub_src := assets.asset_path_join({src, entry.name})
+			sub_dst := assets.asset_path_join({dst, entry.name})
 			if !_project_copy_recursive(sub_src, sub_dst) do ok = false
 		}
 		return ok
@@ -244,7 +244,7 @@ _project_transfer :: proc(srcs: []string, folder: string, move: bool, from_cut :
 	clashes := 0
 	first := ""
 	for src in srcs {
-		dst, _ := filepath.join({folder, filepath.base(src)}, context.temp_allocator)
+		dst := assets.asset_path_join({folder, filepath.base(src)})
 		if dst == src || !os.exists(src) || !os.exists(dst) do continue
 		if clashes == 0 do first = filepath.base(src)
 		clashes += 1
@@ -294,7 +294,7 @@ _transfer_run :: proc(srcs: []string, folder: string, move, from_cut: bool, clas
 			}
 			if filepath.dir(src) == folder do continue // already there
 		}
-		dst, _ := filepath.join({folder, filepath.base(src)}, context.temp_allocator)
+		dst := assets.asset_path_join({folder, filepath.base(src)})
 		if os.exists(dst) {
 			which := clash
 			if dst == src do which = .Keep_Both // a copy beside its source

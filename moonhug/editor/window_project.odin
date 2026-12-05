@@ -577,7 +577,7 @@ _project_apply_rename :: proc() {
     if len(new_name) == 0 || new_name == old_name do return
 
     parent := filepath.dir(old_path)
-    new_path, _ := filepath.join({parent, new_name}, context.temp_allocator)
+    new_path := assets.asset_path_join({parent, new_name})
     if os.exists(new_path) {
         fmt.printf("[Editor] Rename: %s already exists\n", new_path)
         return
@@ -1201,7 +1201,7 @@ create_scene_variant :: proc(base_path: string) {
     dir := filepath.dir(base_path) // slice into base_path — not owned, don't delete
     stem := filepath.stem(base_path)
     variant_name := strings.concatenate({stem, "_Variant.scene"}, context.temp_allocator)
-    variant_path, _ := filepath.join({dir, variant_name}, context.temp_allocator)
+    variant_path := assets.asset_path_join({dir, variant_name})
 
     if !asset_pipeline.asset_create_variant(base_path, variant_path) {
         fmt.printf("[Editor] Failed to create scene variant from %s\n", base_path)

@@ -30,6 +30,7 @@ import "core:log"
 import "core:net"
 import "core:os"
 import "core:path/filepath"
+import "core:slice"
 import "core:strings"
 import "core:testing"
 import "core:time"
@@ -52,6 +53,7 @@ Run :: struct {
 	project: string, // absolute, owned
 	bin:     string, // the editor binary, absolute, owned
 
+	env:       []string, // "NAME=value" the editor gets on top of this process's environment
 	process:   os.Process,
 	running:   bool,
 	sock:      net.TCP_Socket,
@@ -148,13 +150,21 @@ editor_start :: proc(r: ^Run, loc := #caller_location) {
 	if r.running do return
 	bridge := project_path(r, BRIDGE_FILE)
 	_ = os.remove(bridge)
-	log, lerr := os.open(project_path(r, "run.log"), {.Write, .Create, .Append}, os.Permissions_Default_File)
+	// Inheritable: the editor writes its output to this handle, and Windows
+	// gives a child only inheritable handles (run.log stayed empty there).
+	log, lerr := os.open(project_path(r, "run.log"), {.Write, .Create, .Append, .Inheritable}, os.Permissions_Default_File)
 	if lerr != nil do _lose(r, loc, "cannot open run.log: %v", lerr)
 	defer os.close(log)
 	command := make([dynamic]string, context.temp_allocator)
 	append(&command, r.bin, fmt.tprintf("--project=%s", r.project))
 	if !SHOW do append(&command, "--hidden")
-	p, err := os.process_start({command = command[:], working_dir = r.project, stdout = log, stderr = log})
+	env: []string // nil: this process's environment
+	if len(r.env) > 0 {
+		own, eerr := os.environ(context.temp_allocator)
+		if eerr != nil do _lose(r, loc, "cannot read the environment: %v", eerr)
+		env = slice.concatenate([][]string{own, r.env}, context.temp_allocator)
+	}
+	p, err := os.process_start({command = command[:], working_dir = r.project, env = env, stdout = log, stderr = log})
 	if err != nil do _lose(r, loc, "cannot start %s: %v", EDITOR_BIN, err)
 	r.process = p
 	r.running = true
@@ -171,6 +181,49 @@ editor_start :: proc(r: ^Run, loc := #caller_location) {
 	if msg := _connect(r, bridge); msg != "" do _lose(r, loc, "%s", msg)
 }
 
+// Reloads the editor through the MCP tool reload and connects to the next session's
+// bridge. The process stays: a reload that exits is a failure.
+editor_reload :: proc(r: ^Run, loc := #caller_location) {
+	editor_reload_answering(r, "", loc)
+}
+
+// As editor_reload, pressing `button` in the prompt about unsaved files.
+editor_reload_answering :: proc(r: ^Run, button: string, loc := #caller_location) {
+	session := editor_session(r)
+	call(r, "reload", loc = loc)
+	if button != "" {
+		frames(r, 3, loc)
+		call(r, "dialog", fmt.tprintf(`{{"press":%q}}`, button), loc = loc)
+	}
+	editor_next_session(r, session, loc)
+}
+
+// Names the running session, for editor_next_session: each session writes the
+// bridge file with a token of its own.
+editor_session :: proc(r: ^Run) -> string {
+	now, _ := os.read_entire_file(project_path(r, BRIDGE_FILE), context.temp_allocator)
+	return string(now)
+}
+
+// Waits for the session after `session` and connects to its bridge, for a
+// reload that starts later than the reload call asking for it.
+editor_next_session :: proc(r: ^Run, session: string, loc := #caller_location) {
+	bridge := project_path(r, BRIDGE_FILE)
+	before := session
+	_disconnect(r)
+	deadline := time.time_add(time.now(), START_TIMEOUT)
+	for {
+		if state, werr := os.process_wait(r.process, 50 * time.Millisecond); werr == nil && state.exited {
+			r.running = false
+			_lose(r, loc, "the editor exited on a reload, code %d", state.exit_code)
+		}
+		now, rerr := os.read_entire_file(bridge, context.temp_allocator)
+		if rerr == nil && len(now) > 0 && string(now) != string(before) do break
+		if time.diff(time.now(), deadline) < 0 do _lose(r, loc, "no new session wrote a bridge file within %v", START_TIMEOUT)
+	}
+	if msg := _connect(r, bridge); msg != "" do _lose(r, loc, "%s", msg)
+}
+
 // Quits the editor through File/Quit, as a person does, so it saves its
 // settings, and waits for it to exit.
 editor_quit :: proc(r: ^Run, loc := #caller_location) {
@@ -181,6 +234,16 @@ editor_quit :: proc(r: ^Run, loc := #caller_location) {
 	r.running = false
 	_disconnect(r)
 	testing.expectf(r.t, state.exit_code == 0, "the editor exited with code %d", state.exit_code, loc = loc)
+}
+
+// Waits for the editor to end on its own, for a scenario that expects it to,
+// and gives how it ended.
+editor_ended :: proc(r: ^Run, loc := #caller_location) -> os.Process_State {
+	state, werr := os.process_wait(r.process, QUIT_TIMEOUT)
+	if werr != nil || !state.exited do _lose(r, loc, "the editor did not end within %v", QUIT_TIMEOUT)
+	r.running = false
+	_disconnect(r)
+	return state
 }
 
 // Quits and starts again on the same project.
@@ -402,6 +465,26 @@ window_rect :: proc(r: ^Run, id: string, loc := #caller_location) -> (rect: [4]f
 	}
 	return {}, false
 }
+
+// Logs and records why the calling scenario does not run, for a plugin or
+// tool a checkout may not have. The caller returns right after. The runner
+// counts a scenario that returns as passed, so `mh scenarios` lists the
+// recorded ones under its summary. The file and the line are the ones of
+// tests/common's skip, which this package does not import: that would pull
+// libs/core into a build that does not use it.
+skip :: proc(t: ^testing.T, reason: string, loc := #caller_location) {
+	SKIPS_FILE :: "builds/test_skips.txt"
+	log.warnf("skipped: %s", reason)
+	f, err := os.open(SKIPS_FILE, {.Write, .Create, .Append})
+	if err != nil do testing.fail_now(t, fmt.tprintf("skipped (%s), and %s cannot be written: %v", reason, SKIPS_FILE, err))
+	defer os.close(f)
+	fmt.fprintfln(f, "%s\t%s", loc.procedure, reason)
+}
+
+// The modifier a click and the shortcuts take on this platform, an `input`
+// key name: Cmd on macOS, Ctrl elsewhere. A Cmd+click makes a drag field
+// editable on macOS only, a Ctrl+click does on Windows and Linux.
+SHORTCUT_KEY :: "cmd" when ODIN_OS == .Darwin else "ctrl"
 
 // A left click at (x, y), as a person makes one: the mouse arrives, rests a
 // frame, presses and lets go.

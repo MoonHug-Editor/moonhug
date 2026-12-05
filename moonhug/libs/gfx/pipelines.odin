@@ -400,7 +400,12 @@ fullscreen_register :: proc(name: string, frag_spv, frag_msl: []u8, num_samplers
 	if name in _gfx.fullscreen do return false
 	e := _Fullscreen_Entry{frag = _create_shader(.FRAGMENT, num_samplers, num_uniform_buffers, frag_spv, frag_msl), samplers = num_samplers, inputs = inputs if inputs > 0 else num_samplers}
 	if e.frag == nil do return false
-	if _fullscreen_build(&e, .LDR) == nil {
+	// Built now to fail here on a shader that does not build, and kept as the
+	// LDR pipeline _fullscreen_pipeline would build: a pipeline that is not
+	// kept is never released, and holds its shaders on the device with it (a
+	// reloaded editor added 12 pipelines and 13 shaders a session).
+	e.pipelines[.LDR] = _fullscreen_build(&e, .LDR)
+	if e.pipelines[.LDR] == nil {
 		_fullscreen_entry_release(&e)
 		return false
 	}

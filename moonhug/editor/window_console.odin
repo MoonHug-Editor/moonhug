@@ -250,7 +250,10 @@ console_window_draw :: proc(w: ^wnd.Window) {
 		// Text column to the right of the icon.
 		im.SetCursorScreenPos(im.Vec2{row_start.x + icon_col_w, row_start.y})
 		im.BeginGroup()
-		cmsg := fmt.ctprintf("%s  %s", _console_time_str(entry.time), entry.message)
+		// A message of several lines shows its first one here, all of them in
+		// the detail pane: the row is two text lines high.
+		first, _, rest := strings.partition(entry.message, "\n")
+		cmsg := fmt.ctprintf("%s  %s%s", _console_time_str(entry.time), first, " ..." if rest != "" else "")
 		im.TextColoredUnformatted(_console_level_color(entry.level), cmsg)
 		im.TextColoredUnformatted(im.Vec4{0.55, 0.55, 0.55, 1}, _console_loc_line(entry))
 		im.EndGroup()

@@ -2,8 +2,7 @@ package editor
 
 // Quitting with unsaved files asks first: Save All, Don't Save or Cancel.
 // Every way out comes through quit_gate: File ▸ Quit, the window's close
-// button, the system's quit, and a Relaunch whose build is ready
-// (relaunch.odin). Don't Save quits without writing anything, the same final
+// button, the system's quit, and a reload (reload.odin). Don't Save quits without writing anything, the same final
 // answer as a Discard.
 
 import "core:fmt"
@@ -37,7 +36,7 @@ quit_gate :: proc() -> bool {
 
 @(private = "file")
 _quit_ask :: proc(dirty: []session.Document) {
-	verb := "relaunching" if relaunch_quitting() else "quitting"
+	verb := "reloading" if reload_quitting() else "quitting"
 	b := strings.builder_make(context.temp_allocator)
 	fmt.sbprintf(&b, "%d file%s with unsaved changes:", len(dirty), "" if len(dirty) == 1 else "s")
 	for d, i in dirty {
@@ -62,7 +61,7 @@ _quit_save_all :: proc() {
 	_, failed := session.documents_save_all()
 	if failed > 0 {
 		log.errorf("[Quit] %d file%s could not be saved, the editor stays open", failed, "" if failed == 1 else "s")
-		relaunch_quit_cancelled()
+		reload_quit_cancelled()
 		return
 	}
 	_quit_confirmed = true
@@ -77,5 +76,5 @@ _quit_without_saving :: proc() {
 
 @(private = "file")
 _quit_cancel :: proc() {
-	relaunch_quit_cancelled()
+	reload_quit_cancelled()
 }

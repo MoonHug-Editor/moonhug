@@ -8,6 +8,7 @@ import "base:runtime"
 // stack (docs/general/CrashJournal.md). Windows would use SetUnhandledExceptionFilter.
 
 init :: proc(version := "") {}
+uninstall :: proc() {}
 assertion_failure :: proc(prefix, message: string, loc: runtime.Source_Code_Location) -> ! {
 	runtime.default_assertion_failure_proc(prefix, message, loc)
 }

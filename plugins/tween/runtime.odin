@@ -88,6 +88,27 @@ _registry_init :: proc "contextless" () {
 	_desc_by_tid = make(map[typeid]int, alloc)
 }
 
+// The node registry and the run storage live as long as the library copy. A
+// reload ends a session without unloading the copy, so they are freed here:
+// @(fini) runs when a session ends (moonhug/editor/main.odin) and at exit.
+// Idempotent: the second call finds everything empty.
+@(fini)
+_tween_fini :: proc "contextless" () {
+	context = runtime.default_context()
+	context.allocator = runtime.default_allocator()
+	for d in _descs do free(d.pool)
+	delete(_descs)
+	delete(_desc_by_tid)
+	for key, data in _lib {
+		delete(key)
+		delete(data)
+	}
+	delete(_lib)
+	delete(_runs)
+	delete(_free_runs)
+	_descs, _desc_by_tid, _lib, _runs, _free_runs = {}, {}, {}, {}, {}
+}
+
 // Registers a node type that ticks itself: a composite, or a step with its
 // own idea of time. $T must embed Tween at offset 0 and carry @(typ_guid). A
 // node that owns heap beyond the children array (which the runtime frees

@@ -104,9 +104,20 @@ init :: proc(version := "", install := true) {
 	act.sa_sigaction = _crash_signal_handler
 	act.sa_flags = {.SIGINFO, .ONSTACK}
 	posix.sigemptyset(&act.sa_mask)
-	for sig in ([?]posix.Signal{.SIGSEGV, .SIGBUS, .SIGILL, .SIGFPE, .SIGABRT, SIGTRAP}) {
-		posix.sigaction(sig, &act, nil)
-	}
+	for sig in SIGNALS do posix.sigaction(sig, &act, nil)
+}
+
+@(private = "file")
+SIGNALS := [?]posix.Signal{.SIGSEGV, .SIGBUS, .SIGILL, .SIGFPE, .SIGABRT, SIGTRAP}
+
+// Takes the handlers off again. For a process that outlives the library the
+// handlers are in: the editor's loader runs session after session, each in a
+// library copy of its own, and a handler left on would be the code of a
+// session that has ended.
+uninstall :: proc() {
+	if !_crash.installed do return
+	_crash.installed = false
+	for sig in SIGNALS do _crash_restore_default(sig)
 }
 
 // Odin's assert/panic ends in runtime.trap(), which raises SIGTRAP. Catching
@@ -203,6 +214,11 @@ _crash_write :: proc "contextless" (reason: string, addr: rawptr, fault_pc: rawp
 		_w(fd, "fault address: 0x")
 		_w_hex(fd, u64(uintptr(addr)))
 		_w(fd, "\n")
+		if copy := _crash_other_copy(addr); copy != "" {
+			_w(fd, "the address is in the library copy of a session that has ended (")
+			_w(fd, copy)
+			_w(fd, "): a pointer or a callback of that session outlived the reload\n")
+		}
 	}
 	_crash_write_breadcrumb(fd)
 	_crash_write_stack(fd, fault_pc, fault_lr)

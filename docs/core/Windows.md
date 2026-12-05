@@ -168,7 +168,7 @@ An open document is an asset loaded for editing (`editor/session/documents.odin`
 
 - **Discard is final.** It asks first, then reads the document again from its file and purges its undo steps (`undo.purge_asset`, `undo.purge_scene`). Enter discards, Escape cancels.
 - **After a save**, a hook per asset type refreshes what the file feeds (`doc_on_saved_<Type>` with `@(doc_on_changed={type=T})` and `@(doc_on_saved={type=T})`, [Plugins](Plugins.md) "Asset types"): the Shader Graph reimports and drops its cached shader, the Render Pipeline reimports.
-- **Quitting** with dirty documents asks first, through one check (`quit_gate`, `editor/quit_prompt.odin`) that File/Quit, the window's close button and Relaunch all pass. During a Relaunch, `mh` waits while the editor runs and the ready marker exists. Cancel removes the marker, so nothing launches.
+- **Quitting** with dirty documents asks first, through one check (`quit_gate`, `editor/quit_prompt.odin`) that File/Quit, the window's close button and a reload all pass. Cancel during a reload keeps the session running.
 
 A window that edits an asset keeps the asset's guid and edits its shared document (`inspector.asset_doc_get`), allocating with `inspector.doc_alloc()`. It never keeps the document pointer across frames: an undo, a redo or a Discard replaces the instance.
 

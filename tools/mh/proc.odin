@@ -52,9 +52,15 @@ when ODIN_OS == .Darwin {
 }
 
 // Appends the flags every editor, test and scenario build passes.
-append_repo_flags :: proc(cmd: ^[dynamic]string) {
+// `link` adds linker flags of the build's own: Odin takes
+// -extra-linker-flags once, so they join LINK_QUIET's.
+append_repo_flags :: proc(cmd: ^[dynamic]string, link := "") {
 	append(cmd, attributes_flag(), COLLECTION, VET)
-	if LINK_QUIET != "" do append(cmd, LINK_QUIET)
+	switch {
+	case LINK_QUIET != "" && link != "": append(cmd, fmt.tprintf("%s %s", LINK_QUIET, link))
+	case LINK_QUIET != "":               append(cmd, LINK_QUIET)
+	case link != "":                     append(cmd, fmt.tprintf("-extra-linker-flags:%s", link))
+	}
 }
 
 // run executes a command to completion with this process's stdio, so compiler

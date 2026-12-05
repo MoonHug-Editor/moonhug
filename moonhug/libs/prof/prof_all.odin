@@ -59,7 +59,7 @@ when MODE == "all" {
 			_depth = d + 1
 			if d >= _MAX_OPEN do return
 			_open[d] = {}
-			if ___tracy_connected() == 0 do return
+			if !_running || ___tracy_connected() == 0 do return
 			slot := _slot(proc_address, loc)
 			if slot == nil do return
 			_open[d] = ___tracy_emit_zone_begin(&slot.loc, 1)
@@ -73,7 +73,7 @@ when MODE == "all" {
 			if d < 0 do return
 			_depth = d
 			if d >= _MAX_OPEN do return
-			if _open[d].active != 0 do ___tracy_emit_zone_end(_open[d])
+			if _open[d].active != 0 && _running do ___tracy_emit_zone_end(_open[d])
 		}
 	}
 

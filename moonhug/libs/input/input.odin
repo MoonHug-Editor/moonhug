@@ -131,8 +131,31 @@ _window: ^sdl.Window
 
 // attach_window registers the window relative mouse mode acts on. Called by
 // gfx.init right after window creation.
-attach_window :: proc(window: ^sdl.Window) {
+//
+// With `adopted` the window and SDL were running before this session (a
+// reloaded editor, gfx.Kept), so no event reports what is already true: the
+// focus is read from SDL and a connected gamepad is opened here.
+attach_window :: proc(window: ^sdl.Window, adopted := false) {
 	_window = window
+	if !adopted do return
+	_input.is_focused = sdl.GetKeyboardFocus() != nil
+	count: i32
+	if ids := sdl.GetGamepads(&count); ids != nil {
+		if count > 0 do _input.pad = sdl.OpenGamepad(ids[0])
+		sdl.free(ids)
+	}
+}
+
+// detach_window ends the session's use of the window, before gfx destroys it
+// or keeps it for the next session: the gamepad is closed and the mouse is
+// free again.
+detach_window :: proc() {
+	if _input.pad != nil {
+		sdl.CloseGamepad(_input.pad)
+		_input.pad = nil
+	}
+	if _window != nil && _input.relative do _ = sdl.SetWindowRelativeMouseMode(_window, false)
+	_window = nil
 }
 
 // default_viewport is the platform's per-frame default (the window), taken

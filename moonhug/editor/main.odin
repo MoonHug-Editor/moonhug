@@ -25,6 +25,8 @@ import "moonhug:editor/preview"
 import "moonhug:editor/thumbnails"
 import "moonhug:registration"
 import "core:os"
+import "core:c"
+import "base:runtime"
 import core "moonhug:libs/core"
 import asset_pipeline "moonhug:editor/assets"
 import assets "moonhug:libs/assets"
@@ -36,13 +38,57 @@ import "core:encoding/uuid"
 import "moonhug:editor/session"
 import "moonhug:editor/gpu_debug"
 
-main :: proc() {
+// The editor builds as a library that the loader runs (moonhug/host,
+// reload.odin). A library's main runs while the library loads, so it is empty,
+// and the loader starts each session through the entry below.
+// The test build compiles every package, this one too, and runs none of it.
+#assert(ODIN_BUILD_MODE == .Dynamic || ODIN_TEST, "the editor builds as a library: tools/mh builds it with the loader that runs it")
+
+main :: proc() {}
+
+// os.args is empty in a library: the loader's arguments fill it.
+@(private = "file")
+_session_args: [32]string
+
+// `kept` is the loader's, zero before the first session: the window and the
+// GPU device a session leaves for the next one.
+@(export)
+moonhug_editor_run :: proc "c" (argc: c.int, argv: [^]cstring, kept: ^gfx.Kept) -> c.int {
+    context = runtime.default_context()
+    assert(int(argc) <= len(_session_args), "more arguments than a session takes")
+    for i in 0 ..< int(argc) do _session_args[i] = string(argv[i])
+    os.args = _session_args[:argc]
+    reload_report_begin()
+    // A debug editor has the loader make this session's library copy
+    // inaccessible once the session has ended: what it leaves pointing into
+    // the copy then faults at its first use (moonhug/host poison_darwin.odin).
+    when ODIN_DEBUG do _ = os.set_env("MH_POISON", "1")
+    editor_main(kept)
+    reload_report_end()
+    // Its signal handlers are code of this copy.
+    crash_journal.uninstall()
+    code := c.int(reload_exit_code())
+    // The copy of the library is never unloaded and the main thread outlives
+    // the session, so the @(fini) procs that would run then run here: the
+    // runtime's temp allocator and core:os's scratch arenas, 4 MB each, are
+    // freed by them.
+    runtime._cleanup_runtime_contextless()
+    return code
+}
+
+// One editor session, from start to shutdown. `kept` holds the window and GPU
+// device of the session before, and gets this session's when it ends for a
+// reload in the same process (reload.odin).
+editor_main :: proc(kept: ^gfx.Kept) {
     when ODIN_DEBUG {
         // Every allocation of the run is tracked, and the exit report lists
         // what was not freed (leak_report.odin).
         context.allocator = leak_tracking_begin(context.allocator)
         defer leak_tracking_end()
     }
+    // The profiler's client ends with the session, not with the process: the
+    // next session starts its own.
+    defer prof.shutdown()
 
     // Anchor at moonhug/ before anything reads a relative path. Detection is
     // by directory content, not folder name (libs/assets/project_root.odin).
@@ -71,19 +117,23 @@ main :: proc() {
     // device is created next and keeps its debug mode for the whole run.
     core.user_settings_load(gpu_debug.NAME, &gpu_debug.settings)
     // Window starts hidden so saved geometry applies before first present.
-    if !gfx.init(strings.clone_to_cstring(main_window_title(), context.temp_allocator), has_saved_settings ? win_w : 800, has_saved_settings ? win_h : 600, show = false, gpu_debug = ODIN_DEBUG && gpu_debug.settings.validation) {
+    if !gfx.init(strings.clone_to_cstring(main_window_title(), context.temp_allocator), has_saved_settings ? win_w : 800, has_saved_settings ? win_h : 600, show = false, gpu_debug = ODIN_DEBUG && gpu_debug.settings.validation, kept = kept^) {
         fmt.eprintln("[editor] Graphics initialization failed; see preceding [gfx] diagnostics for details.")
         return
     }
     // SDL's macOS menu bar exists once the window does: its Cmd+W must go
     // before the first key press (dock_icon_darwin.odin).
     drop_window_close_key()
-    defer gfx.shutdown()
+    defer {
+        kept^ = gfx.shutdown(keep = reload_keeps_window())
+    }
 
     // The saved place, when a display still has it: a monitor left of or
     // above the main one gives negative coordinates, and one that is gone
-    // would leave the window out of reach.
-    if has_saved_settings && window_rect_reachable({win_x, win_y, win_w, win_h}, gfx.displays_usable_bounds()) {
+    // would leave the window out of reach. A window kept through a reload is
+    // in its place already.
+    if gfx.window_adopted() {
+    } else if has_saved_settings && window_rect_reachable({win_x, win_y, win_w, win_h}, gfx.displays_usable_bounds()) {
         gfx.set_window_geometry(win_x, win_y, win_w, win_h)
     } else if has_saved_settings {
         center_window_on_display(win_w, win_h)
@@ -128,7 +178,14 @@ main :: proc() {
     // when dragged outside the main window
     // (imgui_viewports.odin).
     io := im.GetIO()
-    io.ConfigFlags += {.DockingEnable, .ViewportsEnable}
+    io.ConfigFlags += {.DockingEnable}
+    // Not for a hidden editor (--hidden, the scenarios): it has no screen to
+    // float a window on, and a popup or window that crossed the main window's
+    // edge would become an OS window of its own, out of the screenshots and
+    // out of reach of the clicks it is driven with. Whether a popup crosses
+    // depends on the platform's text widths, so a scenario would pass on one
+    // and fail on another.
+    if !hidden do io.ConfigFlags += {.ViewportsEnable}
     // A window dragged out alone keeps a tab bar instead of a title bar, so it
     // carries the tab menu button (dock_tab_menu.odin) like a docked window.
     io.ConfigDockingAlwaysTabBar = true
@@ -221,6 +278,7 @@ main :: proc() {
     // Quitting with unsaved files asks first (quit_prompt.odin).
     for !quit_gate() {
         relaunch_tick()
+        reload_tick()
         // Startup scenes load here, one per frame, once the dock layout has
         // settled (imgui sizes docked windows over the first few frames) —
         // the user sees the full layout, then scenes appear, instead of a
@@ -408,17 +466,32 @@ main :: proc() {
             gfx.pass_end(proc(cmd: ^sdl.GPUCommandBuffer, rp: ^sdl.GPURenderPass) {
                 imgui_render_draw_data(im.GetDrawData(), cmd, rp)
             })
-            // A queued full-window screenshot copies the swapchain HERE: the UI
-            // has drawn into it and the command buffer is still open. Costs
-            // nothing on frames nobody asked for one.
-            mcp_bridge_capture_frame()
+            // A reload that keeps the window leaves the session's last frame
+            // to the next session, which shows it while its windows lay out
+            // (gfx reload_frame.odin). Taken each frame of the quit with no
+            // popup open, so the question about unsaved files is not in it.
+            if reload_keeps_window() && !_popup_open() {
+                gfx.reload_frame_capture(theme_clear_color(), proc(cmd: ^sdl.GPUCommandBuffer, rp: ^sdl.GPURenderPass) {
+                    imgui_render_draw_data(im.GetDrawData(), cmd, rp)
+                })
+            }
+            // The first frames of a session that took the window over show
+            // the last frame of the one before.
+            _ = gfx.reload_frame_show()
         }
+        // A queued full-window screenshot draws the frame's UI again into a
+        // target of its own HERE, while the command buffer is still open.
+        // Outside the swapchain branch: a hidden window gets no swapchain
+        // image on Vulkan, and the capture needs none. Costs nothing on
+        // frames nobody asked for one.
+        mcp_bridge_capture_frame()
         gfx.frame_end()
         prof.zone_end(present_zone)
         prof.frame_mark()
         imgui_platform_windows()
         progress_overlay_frame_scope(false)
         frames_presented += 1
+        if frames_presented == 1 do reload_report_first_frame()
 
         editor_settings_autosave()
         free_all(context.temp_allocator)

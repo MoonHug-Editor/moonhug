@@ -148,6 +148,21 @@ _ensure_world :: proc() {
 	_state.world_ready = true
 }
 
+// After the engine's world is gone (order 0): its components destroyed their
+// bodies and shapes on the way. The physics world lives in the physics
+// library's own memory, which no leak report sees, and the editor's process
+// outlives an editor session (docs/general/InstallBuildAndRun.md, "Reload").
+@(phase={key=EngineShutdown, order=-5})
+engine_shutdown_physics3d :: proc() {
+	if _state.world_ready do b3.DestroyWorld(_state.world)
+	delete(_state.shape_owner)
+	delete(_state.contact_begin)
+	delete(_state.contact_end)
+	delete(_state.sensor_begin)
+	delete(_state.sensor_end)
+	_state = {}
+}
+
 // --- Sync: components -> box3d --------------------------------------------------
 
 // Every dynamic body gets its Rigidbody's mass. box3d computes a body's mass

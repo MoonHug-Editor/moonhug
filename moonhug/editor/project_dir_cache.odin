@@ -15,7 +15,7 @@ package editor
 // only when its modification time moved.
 
 import "core:os"
-import "core:path/filepath"
+import assets "moonhug:libs/assets"
 import "core:slice"
 import "core:time"
 import strings "core:strings"
@@ -132,7 +132,7 @@ _dir_scan :: proc(path: string) -> ([]Project_Dir_Entry, bool) {
 		// os.is_dir follows the link.
 		is_dir := info.type == .Directory
 		if !is_dir && info.type == .Symlink {
-			full, _ := filepath.join({path, info.name}, context.temp_allocator)
+			full := assets.asset_path_join({path, info.name})
 			is_dir = os.is_dir(full)
 		}
 		append(&rows, Sort_Row{

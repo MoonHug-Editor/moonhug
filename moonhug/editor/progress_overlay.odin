@@ -88,7 +88,15 @@ _progress_pump :: proc(title, info: string, fraction: f32) {
 	im.Render()
 	dd := im.GetDrawData()
 	im_sdlgpu.PrepareDrawData(dd, gfx.command_buffer())
-	if gfx.pass_begin_swapchain(theme_clear_color(), depth = false) {
+	// A reloaded session's startup work (the asset refresh) shows its progress
+	// over the last frame of the session before instead of an empty window:
+	// the old frame is the background, and the pass draws on it with no clear.
+	// These frames do not count toward the frames the main loop shows it for.
+	frozen := gfx.reload_frame_showing()
+	clear: Maybe([4]f32) = theme_clear_color()
+	if frozen do clear = nil
+	if gfx.pass_begin_swapchain(clear, depth = false) {
+		if frozen do gfx.reload_frame_show_under()
 		gfx.pass_end(proc(cmd: ^sdl.GPUCommandBuffer, rp: ^sdl.GPURenderPass) {
 			imgui_render_draw_data(im.GetDrawData(), cmd, rp)
 		})

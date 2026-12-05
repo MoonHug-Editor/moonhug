@@ -229,7 +229,7 @@ _import_directory :: proc(dir_path: string) {
 	for entry in entries {
 		if strings.has_prefix(entry.name, ".") do continue
 
-		full_path, _ := filepath.join({dir_path, entry.name}, context.temp_allocator)
+		full_path := assets.asset_path_join({dir_path, entry.name})
 
 		if entry.type == .Directory {
 			_import_directory(full_path)
