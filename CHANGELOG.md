@@ -1,3 +1,28 @@
+## [0.183.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.182.1...v0.183.0) (2026-12-05)
+
+### Features
+
+* **editor:** a reload keeps the old frame on screen while the new session starts ([905156c](https://github.com/MoonHug-Editor/moonhug/commit/905156cf323f57fe0d8d740606fde71b87833b87))
+* **editor:** a reload starts a new process every 40 sessions ([cc9ee28](https://github.com/MoonHug-Editor/moonhug/commit/cc9ee28f24b93778e54280de234d0b8c9862aeac))
+* **editor:** a user setting makes a reload restart the process ([058f0f3](https://github.com/MoonHug-Editor/moonhug/commit/058f0f3e0788ff6100bdeabfa6323b9990336f69))
+* **editor:** Alt on a Relaunch button does the opposite of the Reload setting ([e30c12f](https://github.com/MoonHug-Editor/moonhug/commit/e30c12f88617a0b5ba66859df17946d2fc5bc803))
+* **editor:** reload the editor inside one process ([d271598](https://github.com/MoonHug-Editor/moonhug/commit/d271598afb70562f62ac2565e8d6c21a539d62f6))
+* **editor:** the MCP tool reload replaces File/Reload, a session logs a reload report ([a7c90f9](https://github.com/MoonHug-Editor/moonhug/commit/a7c90f9db7474f67296fb78a580e57ae275b2310))
+* **editor:** the reload report is one Console entry ([a702093](https://github.com/MoonHug-Editor/moonhug/commit/a702093d7323aa7e88a7e042cc8371196ec3da93))
+* **host:** a debug editor's loader makes an ended session's library copy inaccessible ([020cba5](https://github.com/MoonHug-Editor/moonhug/commit/020cba5ac3e0b94616f8197b37029cae7f994c89))
+* **windows:** the editor runs and reloads under the loader on Windows ([26cf744](https://github.com/MoonHug-Editor/moonhug/commit/26cf744dbf1f1fd9749d16daa2dfabe5f2092271))
+
+### Bug Fixes
+
+* **editor:** a hidden editor keeps every window inside its main window ([2f395bf](https://github.com/MoonHug-Editor/moonhug/commit/2f395bfe147baa9e7b7fbf783c1b6d8a4a65ab64))
+* **editor:** a screenshot of the editor or one window answers in a hidden editor on Windows ([f9781cc](https://github.com/MoonHug-Editor/moonhug/commit/f9781ccd8cebdc87343173624d10550a006f7a47))
+* **editor:** a session runs its library's @(fini) procs when it ends ([2773c87](https://github.com/MoonHug-Editor/moonhug/commit/2773c877a7523c2642d325002edb3daec0e2b048))
+* **editor:** asset paths the Project window and file operations build use / on Windows ([e9553b2](https://github.com/MoonHug-Editor/moonhug/commit/e9553b20bec1bf36de4ab246dd6f9c3350c348b1))
+* **editor:** Relaunch builds through the mh make uses ([3797b89](https://github.com/MoonHug-Editor/moonhug/commit/3797b895a08317a5ba9e772dd6e874fa89959302))
+* **gfx:** a fullscreen shader keeps the pipeline its registration builds ([7c2cc55](https://github.com/MoonHug-Editor/moonhug/commit/7c2cc55ec0683503aa050293bc53eb3c08c0bf4a))
+* **scenarios:** three scenarios pass on Windows, and a missing plugin skips ([036d38a](https://github.com/MoonHug-Editor/moonhug/commit/036d38a5eff95ed369a9ded7ca95e475d046a97f))
+* **tween:** free the node registry and pools in @(fini) ([24bc038](https://github.com/MoonHug-Editor/moonhug/commit/24bc03836d84acacf1c253d2cd68c726e143a342))
+
 ## [0.182.1](https://github.com/MoonHug-Editor/moonhug/compare/v0.182.0...v0.182.1) (2026-12-05)
 
 ### Bug Fixes
