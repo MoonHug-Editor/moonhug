@@ -36,17 +36,18 @@ An editor started as a bare binary has no `MH_LAUNCH`. Relaunch then picks the m
 
 ## Reload
 
-`make run RELOAD=1` and `make debug RELOAD=1` start the editor as a library under a small loader (`odin run tools/mh -- run --reload` runs the same). Relaunch then reloads the editor inside the running process, and the process never exits.
+The editor is a library that a small loader runs, so Relaunch reloads it inside the running process, and the process never exits.
 
-- **What runs.** `tools/mh` builds the whole editor as `builds/libMoonHug.dylib` and the loader as `builds/reload/MoonHug` (`moonhug/host`). The loader copies the library, loads the copy and runs one editor session in it.
-- **Relaunch.** `tools/mh` builds the library again while the editor keeps running. On success the session ends through the normal quit, with unsaved files asked about and the settings saved, and the loader starts the next session from the new library.
-- **File/Reload.** Ends the session and starts the next one from the library on disk, with no build. Use it after `make build RELOAD=1` in a terminal. The item is disabled in an editor started without `RELOAD=1`.
+- **What runs.** `tools/mh` builds the whole editor as `builds/libMoonHug.dylib` (`libMoonHug.dll` on Windows, `libMoonHug.so` on Linux) and the loader as `builds/MoonHug` (`MoonHug.exe` on Windows, `moonhug/host`). `make run` and `make debug` start the loader. It copies the library into `builds/reload/`, loads the copy and runs one editor session in it, so a build can write the library while the editor runs.
+- **Relaunch.** `tools/mh` builds the library again while the editor keeps running. On success the session ends through the normal quit, with unsaved files asked about and the settings saved, and the loader starts the next session from the new library. Relaunch builds mh itself into `builds/relaunch_mh`, so a running mh, such as the MCP server's, never blocks it.
+- **File/Reload.** Ends the session and starts the next one from the library on disk, with no build. Use it after `make build` (`make build DEBUG=1` for a debug editor) in a terminal.
+- **A new process instead.** The Reload user setting "restart process" makes a reload start a new process: the session ends the same way, and nothing of the old process reaches the new one. Use it when the editor misbehaves after a reload. A Relaunch button clicked with Alt held does the opposite of the setting, once. On macOS and Linux the new process takes the old one's place. Windows cannot replace a running process, so there the new one runs as a child of the first, which waits for it.
 - **What may change between two sessions.** Any code of the editor, the engine and the plugins: components and their fields, windows, inspectors, menu items, importers. A session shares no memory with the one before it, so every global starts from zero, as in a new process.
 - **What stays.** The window and the GPU device pass from one session to the next, so the window stays on screen in its place and keeps the focus it has. A session releases everything else it made before the next one starts.
 - **What comes back.** What a quit saves and a start restores: the open scenes, the selection, the windows and their saved state.
 - **When it starts.** A reload starts between two frames, at the first moment the saved state is the whole state. It waits while Play runs or a run configuration compiles or runs, while the scenes of the last run load, and while a mouse button is held or a text field is typed in. The Console names what it waits for. Play does not survive a reload, so a reload asked for in Play starts when Play stops.
 - **Cost.** A reload takes about 1 s after the build. Each reload leaves the old copy of the library loaded, about 20 MB.
-- **Limits.** An editor window dragged out of the main window closes and opens again on a reload. A change in `moonhug/host` needs a new start. The loader is not supported on Windows and not tested on Linux.
+- **Limits.** An editor window dragged out of the main window closes and opens again on a reload. A change in `moonhug/host` needs a new start. The loader is not tested on Linux. On Windows a debugger attached to the editor locks `libMoonHug.pdb`, and a Relaunch build fails until it detaches.
 
 ## Commands
 

@@ -3,8 +3,9 @@ package editor
 // Relaunch: rebuild the editor the way it was built, and reload it.
 //
 // tools/mh launches the editor with MH_LAUNCH=<mode> ("run" or "debug"). The
-// Relaunch button runs `odin run tools/mh -- build`, with `--debug` for a
-// debug editor, and the editor keeps running while that builds. A build that
+// Relaunch button runs `odin run tools/mh -- build` (mh built to RELAUNCH_MH),
+// with `--debug` for a debug editor, and the editor keeps running while that
+// builds. A build that
 // succeeds leaves the new library on disk, and the editor reloads it
 // (reload.odin): the session ends through the normal quit, with unsaved files
 // asked about and the settings saved, and the next session starts in the same
@@ -41,9 +42,16 @@ relaunch_mode :: proc() -> string {
 	return "debug" when ODIN_DEBUG else "run"
 }
 
+// Where Relaunch's `odin run` puts mh, relative to the repository root. Not the
+// default, mh beside the working directory: on Windows a running program
+// cannot be written, and the repository root's mh may be running (an editor
+// started with `odin run tools/mh -- run`, the MCP server .mcp.json starts).
+// Only a Relaunch runs this one, and one at a time.
+RELAUNCH_MH :: "builds/relaunch_mh" + (".exe" when ODIN_OS == .Windows else "")
+
 // The exact command Relaunch runs, for the tooltip.
 relaunch_command :: proc() -> string {
-	return fmt.tprintf("odin run tools/mh -- build%s", " --debug" if relaunch_mode() == "debug" else "")
+	return fmt.tprintf("odin run tools/mh -out:%s -- build%s", RELAUNCH_MH, " --debug" if relaunch_mode() == "debug" else "")
 }
 
 relaunch_pending :: proc() -> bool {
@@ -63,7 +71,7 @@ _repo_root :: proc() -> string {
 relaunch_request :: proc(flip := false) {
 	if _relaunch.pending do return
 	command := make([dynamic]string, context.temp_allocator)
-	append(&command, "odin", "run", "tools/mh", "--", "build")
+	append(&command, "odin", "run", "tools/mh", "-out:" + RELAUNCH_MH, "--", "build")
 	if relaunch_mode() == "debug" do append(&command, "--debug")
 	process, err := os.process_start({
 		working_dir = _repo_root(),

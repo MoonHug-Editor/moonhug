@@ -148,7 +148,9 @@ editor_start :: proc(r: ^Run, loc := #caller_location) {
 	if r.running do return
 	bridge := project_path(r, BRIDGE_FILE)
 	_ = os.remove(bridge)
-	log, lerr := os.open(project_path(r, "run.log"), {.Write, .Create, .Append}, os.Permissions_Default_File)
+	// Inheritable: the editor writes its output to this handle, and Windows
+	// gives a child only inheritable handles (run.log stayed empty there).
+	log, lerr := os.open(project_path(r, "run.log"), {.Write, .Create, .Append, .Inheritable}, os.Permissions_Default_File)
 	if lerr != nil do _lose(r, loc, "cannot open run.log: %v", lerr)
 	defer os.close(log)
 	command := make([dynamic]string, context.temp_allocator)

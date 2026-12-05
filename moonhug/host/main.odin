@@ -7,12 +7,15 @@ package host
 //     MoonHug [editor arguments]
 //
 // The library sits beside the loader and carries its name: builds/MoonHug
-// runs builds/libMoonHug.dylib. For each session the loader copies the
-// library to a new name, loads the copy and calls its entry. A session that
-// returns SESSION_RELOAD is followed by the next one, from the library that is
-// on disk by then. A session that returns SESSION_RESTART is followed by a new
-// process: the loader starts itself again in place of the running one, with
-// the same arguments. Any other value is the program's exit code.
+// runs builds/libMoonHug.dylib (libMoonHug.dll on Windows). For each session
+// the loader copies the library to a new name, loads the copy and calls its
+// entry. A build writes the library while a copy of it runs, which Windows
+// allows since only the copy is loaded. A session that returns SESSION_RELOAD
+// is followed by the next one, from the library that is on disk by then. A
+// session that returns SESSION_RESTART is followed by a new process: the
+// loader starts itself again with the same arguments, in place of the running
+// one (macOS, Linux) or as its child (Windows, process_windows.odin). Any
+// other value is the program's exit code.
 //
 // Each session runs in its own copy of the library, so its globals start from
 // zero. The window and the GPU device are the exception: a session that ends
@@ -46,7 +49,7 @@ Kept :: struct {
 SESSION_RELOAD :: 1
 SESSION_RESTART :: 2
 
-LIBRARY_EXT :: ".dylib" when ODIN_OS == .Darwin else ".so"
+LIBRARY_EXT :: ".dylib" when ODIN_OS == .Darwin else (".dll" when ODIN_OS == .Windows else ".so")
 
 // The folder beside the library that holds the copies, and what a copy's name
 // starts with. The loader's pid follows, so a later run can tell whose it is.

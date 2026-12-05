@@ -14,13 +14,14 @@ import "core:time"
 // name with "lib" before it.
 EDITOR_BIN :: "builds/MoonHug" + EXE
 EDITOR_LIB :: "builds/libMoonHug" + LIB_EXT
-LIB_EXT :: ".dylib" when ODIN_OS == .Darwin else ".so"
+LIB_EXT :: ".dylib" when ODIN_OS == .Darwin else (".dll" when ODIN_OS == .Windows else ".so")
 // The library exports its session entry (moonhug/editor/main.odin) and nothing
 // else. macOS merges exported globals of one name across the loader and every
 // loaded copy of the library (Odin emits them as "weak" definitions), and the
 // loader has the Odin runtime's too: each session then adds to the loader's
 // 8-slot table of thread cleaners, and the eighth load stops with a panic.
 // With no other export a copy shares nothing with the loader or another copy.
+// A Windows DLL exports only what is marked @(export), so it needs no flag.
 LIB_EXPORTS :: "-Wl,-exported_symbol,_moonhug_editor_run" when ODIN_OS == .Darwin else ""
 TESTS_ASAN_BIN :: "builds/tests_asan" + EXE
 TESTS_BIN :: "builds/tests" + EXE
@@ -192,14 +193,9 @@ build_editor :: proc(debug: bool, prof := "", opt := "") -> bool {
 // Finishes and runs an `odin build moonhug/editor` command: the repo's flags,
 // the library build mode and the output. The editor has no program build.
 build_editor_library :: proc(cmd: ^[dynamic]string, out: string) -> bool {
-	when ODIN_OS == .Windows {
-		fmt.eprintln("mh: on this branch the editor runs under a loader (moonhug/host), which is not ported to Windows")
-		return false
-	} else {
-		append_repo_flags(cmd, link = LIB_EXPORTS)
-		append(cmd, "-build-mode:dll", fmt.tprintf("-out:%s", out))
-		return step("editor build", ..cmd[:])
-	}
+	append_repo_flags(cmd, link = LIB_EXPORTS)
+	append(cmd, "-build-mode:dll", fmt.tprintf("-out:%s", out))
+	return step("editor build", ..cmd[:])
 }
 
 // The loader that runs the library named after it: `out` runs lib<out>. It
@@ -209,11 +205,40 @@ build_editor_library :: proc(cmd: ^[dynamic]string, out: string) -> bool {
 build_loader :: proc(out: string) -> bool {
 	next := fmt.tprintf("%s.next", out)
 	if !step("loader build", "odin", "build", "moonhug/host", fmt.tprintf("-out:%s", next)) do return false
+	when ODIN_OS == .Windows {
+		// Windows refuses to replace a running program but lets it be renamed:
+		// the running loader moves aside first. Each aside copy has a name of
+		// its own, since a second Relaunch finds the first one still running,
+		// and a later build removes the ones that have exited.
+		_remove_aside_loaders(out)
+		if os.exists(out) {
+			aside := fmt.tprintf("%s%s%d", out, LOADER_ASIDE, time.now()._nsec)
+			if err := os.rename(out, aside); err != nil {
+				fmt.eprintfln("mh: cannot move the running %s aside: %v", out, err)
+				return false
+			}
+		}
+	}
 	if err := os.rename(next, out); err != nil {
 		fmt.eprintfln("mh: cannot move %s to %s: %v", next, out, err)
 		return false
 	}
 	return true
+}
+
+// What follows a loader's name when build_loader moves a running one aside.
+LOADER_ASIDE :: ".old_"
+
+// Removes the loaders build_loader moved aside, but not one that still runs:
+// Windows refuses to remove it, and a later build tries again.
+@(private = "file")
+_remove_aside_loaders :: proc(out: string) {
+	dir, base := os.split_path(out)
+	entries, err := os.read_all_directory_by_path(dir, context.temp_allocator)
+	if err != nil do return
+	for e in entries {
+		if strings.has_prefix(e.name, fmt.tprintf("%s%s", base, LOADER_ASIDE)) do _ = os.remove(e.fullpath)
+	}
 }
 
 // The Tracy client library moonhug/libs/prof links in a profiling build
