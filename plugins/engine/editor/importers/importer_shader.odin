@@ -5,7 +5,8 @@ package importers
 // Import shells out to the same toolchain as `mh shaders` (glslc →
 // SPIR-V, spirv-cross → MSL + reflection) and caches both blobs in the
 // artifact; contributors WITHOUT the toolchain can still open the project —
-// only authoring/editing shaders needs `brew install shaderc spirv-cross`.
+// only authoring/editing shaders needs glslc and spirv-cross on PATH
+// (_TOOLCHAIN_HINT says where they come from on each platform).
 // The artifact FORMAT and its parse live in the engine
 // (asset_importer_shader.odin) — runtime shader loading reads them.
 
@@ -408,12 +409,21 @@ _blob_append_u32 :: proc(blob: ^[dynamic]u8, v: u32) {
     append(blob, ..bytes[:])
 }
 
+// Where glslc and spirv-cross come from, the same advice `mh setup` prints.
+when ODIN_OS == .Darwin {
+    @(private = "file") _TOOLCHAIN_HINT :: "`brew install shaderc spirv-cross`"
+} else when ODIN_OS == .Windows {
+    @(private = "file") _TOOLCHAIN_HINT :: "the LunarG Vulkan SDK with its Bin folder on PATH (`winget install KhronosGroup.VulkanSDK`), and an editor started from a terminal opened after the install"
+} else {
+    @(private = "file") _TOOLCHAIN_HINT :: "shaderc (glslc) and spirv-cross from your distribution, or the LunarG Vulkan SDK"
+}
+
 // Runs a toolchain command; compile errors land in the editor console with
 // the tool's stderr. A missing executable gets the install hint.
 _run_tool :: proc(command: []string, source_path: string) -> bool {
     state, _, stderr, err := os.process_exec({command = command}, context.temp_allocator)
     if err != nil {
-        log.errorf("[Pipeline] Could not run %s (%v) — shader authoring needs `brew install shaderc spirv-cross`", command[0], err)
+        log.errorf("[Pipeline] Could not run %s (%v) — shader authoring needs %s", command[0], err, _TOOLCHAIN_HINT)
         return false
     }
     if !state.exited || state.exit_code != 0 {

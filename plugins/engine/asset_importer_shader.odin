@@ -6,7 +6,8 @@ package engine
 // shells out to the same toolchain as `mh shaders` (glslc → SPIR-V,
 // spirv-cross → MSL + reflection) and caches both blobs in the artifact;
 // contributors WITHOUT the toolchain can still open the project — only
-// authoring/editing shaders needs `brew install shaderc spirv-cross`.
+// authoring/editing shaders needs glslc and spirv-cross on PATH (the Vulkan
+// SDK on Windows, `brew install shaderc spirv-cross` on macOS).
 //
 // The source must follow the built-in fragment conventions (see
 // assets/shaders/normals.glsl): inputs frag_uv/frag_color/frag_normal,
