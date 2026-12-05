@@ -1,3 +1,11 @@
+## [0.182.1](https://github.com/MoonHug-Editor/moonhug/compare/v0.182.0...v0.182.1) (2026-12-05)
+
+### Bug Fixes
+
+* **engine:** the missing shader tool message names where the tools come from on each platform ([0273e4a](https://github.com/MoonHug-Editor/moonhug/commit/0273e4af9a93a8846944f570be212a11153f7fd1))
+* **gfx:** on Vulkan a mip chain stops where the shorter side reaches 1 pixel ([57219c0](https://github.com/MoonHug-Editor/moonhug/commit/57219c0fe43ab80c804d65a78b38dc572f2bf320))
+* **mcp:** the shim says at once when the editor is gone, and a second mh mcp starts on Windows ([8a7995d](https://github.com/MoonHug-Editor/moonhug/commit/8a7995d7427571604ae8931c38ba68300dba34a1))
+
 ## [0.182.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.181.2...v0.182.0) (2026-12-04)
 
 ### Features
