@@ -71,7 +71,7 @@ mcp_tool_window_open :: proc(id: i64, params: json.Object) -> (string, Mcp_Error
 })
 mcp_tool_window_close :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 	key := _param_str(params, "window")
-	if wnd.find(key) == nil do return mcp.tool_fail("not_found", "no open window %q", key)
+	if wnd.find(key) == nil do return mcp.tool_fail("not_found", "no open window %q (window_list names the open windows)", key)
 	wnd.close(key)
 	return mcp.tool_ok(struct {
 		window: string,
@@ -85,7 +85,7 @@ mcp_tool_window_close :: proc(id: i64, params: json.Object) -> (string, Mcp_Erro
 })
 mcp_tool_window_lock :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 	key := _param_str(params, "window")
-	if wnd.find(key) == nil do return mcp.tool_fail("not_found", "no open window %q", key)
+	if wnd.find(key) == nil do return mcp.tool_fail("not_found", "no open window %q (window_list names the open windows)", key)
 	v, _ := wnd.parse_key_id(key)
 	if wnd.lock_mode(v) == .None do return mcp.tool_fail("bad_request", "window %q has no padlock", key)
 	locked, _ := params["locked"].(json.Boolean)

@@ -51,7 +51,7 @@ mcp_tool_commands :: proc(id: i64, params: json.Object) -> (string, mcp.Tool_Err
 mcp_tool_run_command :: proc(id: i64, params: json.Object) -> (string, mcp.Tool_Error) {
 	key := _param_string(params, "command")
 	c := keymap.command(key)
-	if c == nil do return mcp.tool_fail("not_found", "no command %q", key)
+	if c == nil do return mcp.tool_fail("not_found", "no command %q (commands lists them)", key)
 	if enabled, reason := keymap.command_state(c); !enabled {
 		if reason != "" do return mcp.tool_fail("disabled", "command %q cannot run now: %s", c.name, reason)
 		return mcp.tool_fail("disabled", "command %q cannot run now", c.name)

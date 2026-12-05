@@ -27,7 +27,7 @@ _ws_param :: proc(params: json.Object, key: string, fallback := "") -> string {
 })
 mcp_tool_workspace_new :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 	window := _ws_param(params, "window", WORKSPACE_WINDOW)
-	if w := wnd.find(window); w == nil || w.id != WORKSPACE_WINDOW do return mcp.tool_fail("not_found", "no open Workspace window %q", window)
+	if w := wnd.find(window); w == nil || w.id != WORKSPACE_WINDOW do return mcp.tool_fail("not_found", "no open Workspace window %q (window_list names the open windows)", window)
 	source := _ws_param(params, "source")
 	for p in workspace.providers() {
 		if p.name != source || p.create == nil do continue
