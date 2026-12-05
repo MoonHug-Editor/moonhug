@@ -173,7 +173,7 @@ editor_start :: proc(r: ^Run, loc := #caller_location) {
 	if msg := _connect(r, bridge); msg != "" do _lose(r, loc, "%s", msg)
 }
 
-// Reloads the editor through File/Reload and connects to the next session's
+// Reloads the editor through the MCP tool reload and connects to the next session's
 // bridge. The process stays: a reload that exits is a failure.
 editor_reload :: proc(r: ^Run, loc := #caller_location) {
 	editor_reload_answering(r, "", loc)
@@ -182,7 +182,7 @@ editor_reload :: proc(r: ^Run, loc := #caller_location) {
 // As editor_reload, pressing `button` in the prompt about unsaved files.
 editor_reload_answering :: proc(r: ^Run, button: string, loc := #caller_location) {
 	session := editor_session(r)
-	call(r, "invoke_menu", `{"path":"File/Reload"}`, loc = loc)
+	call(r, "reload", loc = loc)
 	if button != "" {
 		frames(r, 3, loc)
 		call(r, "dialog", fmt.tprintf(`{{"press":%q}}`, button), loc = loc)
@@ -198,7 +198,7 @@ editor_session :: proc(r: ^Run) -> string {
 }
 
 // Waits for the session after `session` and connects to its bridge, for a
-// reload that starts later than the File/Reload asking for it.
+// reload that starts later than the reload call asking for it.
 editor_next_session :: proc(r: ^Run, session: string, loc := #caller_location) {
 	bridge := project_path(r, BRIDGE_FILE)
 	before := session

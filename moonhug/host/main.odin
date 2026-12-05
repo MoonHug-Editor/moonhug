@@ -52,6 +52,9 @@ SESSION_RESTART :: 2
 // The environment variable that holds the running session's number.
 SESSION_ENV :: "MH_SESSION"
 
+// The environment variable that holds the library the sessions are copied from.
+LIBRARY_ENV :: "MH_LIBRARY"
+
 LIBRARY_EXT :: ".dylib" when ODIN_OS == .Darwin else (".dll" when ODIN_OS == .Windows else ".so")
 
 // The folder beside the library that holds the copies, and what a copy's name
@@ -68,6 +71,8 @@ main :: proc() {
 	dir := filepath.dir(self)
 	name := filepath.stem(filepath.base(self))
 	library := fmt.aprintf("%s/lib%s%s", dir, name, LIBRARY_EXT)
+	// For the editor's reload report (moonhug/editor/reload_report.odin).
+	_ = os.set_env(LIBRARY_ENV, library)
 	if !os.is_file(library) {
 		fmt.eprintfln("[loader] no editor library at %s", library)
 		os.exit(1)

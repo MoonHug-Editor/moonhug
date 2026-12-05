@@ -1,6 +1,6 @@
 package scenarios
 
-// Reload (moonhug/host, editor/reload.odin): File/Reload ends the session and
+// Reload (moonhug/host, editor/reload.odin): the MCP tool reload ends the session and
 // the loader starts the next one in the same process. What a quit saves comes
 // back, a reload with unsaved edits asks first, a reload asked for in Play
 // waits for Play to stop, the window and the GPU device pass to the next
@@ -70,7 +70,7 @@ reload_starts_the_next_session_in_the_same_process :: proc(t: ^testing.T) {
 	// An unsaved edit: the reload asks first, and Cancel keeps the session,
 	// which still answers on the same connection.
 	call(r, "rename_object", `{"name":"Kid","new_name":"Renamed"}`)
-	call(r, "invoke_menu", `{"path":"File/Reload"}`)
+	call(r, "reload")
 	frames(r, 3)
 	asked := call(r, "dialog")
 	if !testing.expectf(t, as_bool(at(asked, "open")) && strings.contains(as_string(at(asked, "title")), "reloading"), "a reload with an unsaved file asks: %v", asked) do return
@@ -90,7 +90,7 @@ reload_starts_the_next_session_in_the_same_process :: proc(t: ^testing.T) {
 	call(r, "invoke_menu", `{"path":"Edit/Play"}`)
 	frames(r, 5)
 	session := editor_session(r)
-	call(r, "invoke_menu", `{"path":"File/Reload"}`)
+	call(r, "reload")
 	frames(r, 10)
 	playing := call(r, "editor_state")
 	testing.expectf(t, editor_session(r) == session && as_string(at(playing, "simulate")) == "Running", "a reload asked for in Play waits, and Play goes on: %v", playing)

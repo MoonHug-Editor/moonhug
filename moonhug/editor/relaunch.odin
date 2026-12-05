@@ -22,6 +22,7 @@ package editor
 import "core:fmt"
 import "core:os"
 import "core:path/filepath"
+import "core:time"
 import im "moonhug:external/odin-imgui"
 import "moonhug:editor/widgets"
 import "moonhug:libs/log"
@@ -31,6 +32,7 @@ _relaunch: struct {
 	pending: bool,
 	process: os.Process,
 	restart: bool, // the reload after the build starts a new process
+	started: time.Tick, // when the build started
 }
 
 // The mh mode the editor runs in: the one that started it, or, for a loader
@@ -83,7 +85,7 @@ relaunch_request :: proc(flip := false) {
 		log.errorf("[relaunch] cannot start `%s`: %v (is odin on PATH?)", relaunch_command(), err)
 		return
 	}
-	_relaunch = {pending = true, process = process, restart = reload_restarts(flip)}
+	_relaunch = {pending = true, process = process, restart = reload_restarts(flip), started = time.tick_now()}
 	log.infof("[relaunch] building with `%s`. When it succeeds the editor %s", relaunch_command(), reload_result_text(_relaunch.restart))
 }
 
@@ -94,13 +96,14 @@ relaunch_tick :: proc() {
 	state, err := os.process_wait(_relaunch.process, 0)
 	if err != nil || !state.exited do return
 	restart := _relaunch.restart
+	build := time.duration_seconds(time.tick_since(_relaunch.started))
 	_relaunch = {}
 	if state.exit_code != 0 {
 		log.errorf("[relaunch] build failed (mh exit %d), the editor keeps running", state.exit_code)
 		return
 	}
 	log.infof("[relaunch] build ready, the editor %s", reload_result_text(restart))
-	reload_request(restart)
+	reload_request(restart, fmt.tprintf("Relaunch (build %.1f s)", build))
 }
 
 // A Relaunch button: a click with Alt held does the opposite of the Reload

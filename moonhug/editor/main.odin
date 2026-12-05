@@ -58,7 +58,9 @@ moonhug_editor_run :: proc "c" (argc: c.int, argv: [^]cstring, kept: ^gfx.Kept) 
     assert(int(argc) <= len(_session_args), "more arguments than a session takes")
     for i in 0 ..< int(argc) do _session_args[i] = string(argv[i])
     os.args = _session_args[:argc]
+    reload_report_begin()
     editor_main(kept)
+    reload_report_end()
     code := c.int(reload_exit_code())
     // The copy of the library is never unloaded and the main thread outlives
     // the session, so the @(fini) procs that would run then run here: the
@@ -480,6 +482,7 @@ editor_main :: proc(kept: ^gfx.Kept) {
         imgui_platform_windows()
         progress_overlay_frame_scope(false)
         frames_presented += 1
+        if frames_presented == 1 do reload_report_first_frame()
 
         editor_settings_autosave()
         free_all(context.temp_allocator)

@@ -15,8 +15,9 @@ package editor
 // joined, sockets closed, and what was made in a library the whole process
 // shares (SDL, the mixer, a physics world) is destroyed.
 //
-// Relaunch builds the library and ends in a reload (relaunch.odin).
-// File/Reload reloads the library on disk with no build.
+// Relaunch builds the library and ends in a reload (relaunch.odin). The MCP
+// tool `reload` reloads the library on disk with no build, for scenarios and
+// agents. The next session logs a report on the reload (reload_report.odin).
 //
 // The Reload user setting "restart process" makes a reload a restart: the
 // session ends the same way, and the loader then starts itself again in place
@@ -28,11 +29,13 @@ package editor
 // held does the opposite, once. The choice is made when the
 // reload is asked for, and the session's entry returns it (reload_exit_code).
 
+import "core:encoding/json"
 import "core:os"
 import "core:strconv"
 import "core:sync"
 import im "moonhug:external/odin-imgui"
 import "moonhug:libs/log"
+import mcp "moonhug:editor/mcp"
 import "moonhug:editor/simulate"
 import "moonhug:editor/reload_settings"
 import "menu"
@@ -84,10 +87,12 @@ reload_result_text :: proc(restart: bool) -> string {
 
 // Asks for a reload. It starts at the first safe moment (reload_tick), and
 // the quit prompt may still cancel it. `restart` is decided by the caller when
-// the reload is asked for (reload_restarts), not when it starts.
-reload_request :: proc(restart: bool) {
+// the reload is asked for (reload_restarts), not when it starts. `reason` names
+// what asked, for the next session's report.
+reload_request :: proc(restart: bool, reason: string) {
 	_reload.wanted = true
 	_reload.restart = restart
+	reload_report_reason(reason)
 	if restart && !reload_settings.settings.restart_process && reload_count_reached() {
 		log.infof("[reload] session %d of this process: the reload starts a new process (Reload setting, restart every %d)", reload_session_number(), reload_settings.settings.restart_every)
 	}
@@ -109,6 +114,7 @@ reload_tick :: proc() {
 		return
 	}
 	_reload = {quitting = true, restart = _reload.restart}
+	reload_report_quit()
 	menu.quit_requested = true
 }
 
@@ -153,5 +159,17 @@ reload_quit_cancelled :: proc() {
 	_reload = {}
 }
 
-@(menu_item={path="File/Reload", order=10, shortcut="", help="Starts the editor again in the same process from the library on disk, asking about unsaved edits first. In Play it waits for Play to stop"})
-file_reload_menu :: proc() { reload_request(reload_restarts()) }
+@(mcp_tool={description="Starts the editor again from the library on disk, with no build: after `make build` in a terminal, or for a fresh session on the same code. The answer comes before the reload, which starts at the first safe moment (not in Play, not during a gesture) and asks about unsaved edits first. The bridge then closes and the next session's bridge opens. The next session logs a report on the reload ([reload] lines).",
+	param_restart="boolean:true starts a new process, false reloads in this process. Absent: the Reload user settings decide"})
+mcp_tool_reload :: proc(id: i64, params: json.Object) -> (string, mcp.Tool_Error) {
+	restart := reload_restarts()
+	if v, has := params["restart"]; has {
+		b, is_bool := v.(json.Boolean)
+		if !is_bool do return mcp.tool_fail("bad_args", "restart must be true or false")
+		restart = bool(b)
+	}
+	reload_request(restart, "the MCP tool reload")
+	return mcp.tool_ok(struct {
+		restart: bool,
+	}{restart = restart})
+}
