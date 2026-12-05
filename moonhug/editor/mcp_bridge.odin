@@ -652,9 +652,15 @@ mcp_bridge_capture_frame :: proc() {
 	req := _mcp.pending_window_shot
 	_mcp.pending_window_shot = {}
 
+	// The window image's size, or with none this frame (a hidden window on
+	// Vulkan gets none) the window's own size in pixels.
 	w, h, ok := gfx.swapchain_size()
 	if !ok {
-		_mcp_respond_error(req.id, "capture_failed", "no window image this frame (window minimized?)")
+		px := gfx.pixel_size()
+		w, h = px.x, px.y
+	}
+	if w < 2 || h < 2 {
+		_mcp_respond_error(req.id, "capture_failed", "the window has no size this frame (minimized?)")
 		return
 	}
 	if _mcp.window_rt == nil do _mcp.window_rt = gfx.rt_create(w, h)

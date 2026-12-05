@@ -459,10 +459,6 @@ editor_main :: proc(kept: ^gfx.Kept) {
             gfx.pass_end(proc(cmd: ^sdl.GPUCommandBuffer, rp: ^sdl.GPURenderPass) {
                 imgui_render_draw_data(im.GetDrawData(), cmd, rp)
             })
-            // A queued full-window screenshot copies the swapchain HERE: the UI
-            // has drawn into it and the command buffer is still open. Costs
-            // nothing on frames nobody asked for one.
-            mcp_bridge_capture_frame()
             // A reload that keeps the window leaves the session's last frame
             // to the next session, which shows it while its windows lay out
             // (gfx reload_frame.odin). Taken each frame of the quit with no
@@ -476,6 +472,12 @@ editor_main :: proc(kept: ^gfx.Kept) {
             // the last frame of the one before.
             _ = gfx.reload_frame_show()
         }
+        // A queued full-window screenshot draws the frame's UI again into a
+        // target of its own HERE, while the command buffer is still open.
+        // Outside the swapchain branch: a hidden window gets no swapchain
+        // image on Vulkan, and the capture needs none. Costs nothing on
+        // frames nobody asked for one.
+        mcp_bridge_capture_frame()
         gfx.frame_end()
         prof.zone_end(present_zone)
         prof.frame_mark()
