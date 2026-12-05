@@ -1,3 +1,9 @@
+## [0.184.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.183.2...v0.184.0) (2026-12-05)
+
+### Features
+
+* **editor:** Console source locations open in the script editor, theme colours ([504933f](https://github.com/MoonHug-Editor/moonhug/commit/504933f3c7a05c787e8e5023dd855959e2210e4f))
+
 ## [0.183.2](https://github.com/MoonHug-Editor/moonhug/compare/v0.183.1...v0.183.2) (2026-12-05)
 
 ### Bug Fixes
