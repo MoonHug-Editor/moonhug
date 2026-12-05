@@ -1,3 +1,9 @@
+## [0.183.1](https://github.com/MoonHug-Editor/moonhug/compare/v0.183.0...v0.183.1) (2026-12-05)
+
+### Bug Fixes
+
+* **log:** a debug editor's Console shows call stacks on every platform ([f07c46b](https://github.com/MoonHug-Editor/moonhug/commit/f07c46bb8cdc870171c3742b93126c373fbd284e))
+
 ## [0.183.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.182.1...v0.183.0) (2026-12-05)
 
 ### Features
