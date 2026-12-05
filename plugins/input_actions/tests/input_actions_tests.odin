@@ -258,3 +258,151 @@ test_mouse_side_buttons :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, back && forward, "both are offered as action keys")
 }
+
+// Rebinding: a mapping takes another control, the asset's control stops
+// driving the action, and a reset brings it back.
+@(test)
+test_rebind_set_reset_and_conflicts :: proc(t: ^testing.T) {
+	a := _asset()
+	defer actions.type_cleanup_Input_Actions(&a)
+	actions.actions_install(a)
+	defer actions.actions_reset()
+	defer actions.rebind_reset_all()
+	input.set_app_focused(true)
+	defer input.set_app_focused(false)
+	input.frame_reset()
+	defer { _key_event(.SPACE, false); _key_event(.F, false); input.frame_reset() }
+
+	jump := actions.action_id("Player", "Jump")
+	move := actions.action_id("Player", "Move")
+	actions.context_push("Player")
+
+	testing.expect_value(t, actions.mapping_count(jump), 2)
+	testing.expect_value(t, actions.mapping_key(jump, 0), "key:SPACE")
+	testing.expect(t, !actions.mapping_rebound(jump, 0))
+
+	testing.expect_value(t, actions.rebind_set(jump, 0, "key:NOPE"), actions.Rebind_Result.Unknown_Key)
+	testing.expect_value(t, actions.rebind_set(jump, 0, "pad:LEFT_STICK"), actions.Rebind_Result.Wrong_Shape)
+	testing.expect_value(t, actions.rebind_set(move, 4, "key:F"), actions.Rebind_Result.Wrong_Shape)
+	testing.expect_value(t, len(actions.rebinds()), 0)
+
+	// W drives Move's first mapping: Jump on W would share it.
+	conflicts := actions.rebind_conflicts(jump, 0, "key:W")
+	testing.expect(t, len(conflicts) == 1 && conflicts[0] == actions.Mapping_Slot{move, 0}, "W is Move's Up")
+	testing.expect_value(t, len(actions.rebind_conflicts(jump, 0, "key:F")), 0)
+	testing.expect_value(t, len(actions.rebind_conflicts(jump, 0, "key:SPACE")), 0)
+
+	version := actions.rebinds_version()
+	testing.expect_value(t, actions.rebind_set(jump, 0, "key:F"), actions.Rebind_Result.Ok)
+	testing.expect(t, actions.rebinds_version() != version, "a rebind moves the version")
+	testing.expect_value(t, actions.mapping_key(jump, 0), "key:F")
+	testing.expect(t, actions.mapping_rebound(jump, 0))
+	list := actions.rebinds()
+	testing.expect(t, len(list) == 1 && list[0].context_name == "Player" && list[0].action == "Jump" && list[0].mapping == 0 && list[0].key == "key:F", "one record names the mapping")
+
+	_key_event(.SPACE, true)
+	actions.actions_resolve_frame(0)
+	testing.expect(t, !actions.down(jump), "the asset's key no longer jumps")
+	_key_event(.SPACE, false)
+	_key_event(.F, true)
+	actions.actions_resolve_frame(0)
+	testing.expect(t, actions.pressed(jump), "the new key jumps")
+	_key_event(.F, false)
+	actions.actions_resolve_frame(0)
+
+	// The asset installs again (an edit, a reload): the rebind stays.
+	actions.actions_install(a)
+	testing.expect_value(t, actions.mapping_key(jump, 0), "key:F")
+
+	// The asset's own control takes the record away.
+	testing.expect_value(t, actions.rebind_set(jump, 0, "key:SPACE"), actions.Rebind_Result.Ok)
+	testing.expect_value(t, len(actions.rebinds()), 0)
+	testing.expect(t, !actions.mapping_rebound(jump, 0))
+
+	actions.rebind_set(jump, 0, "key:F")
+	actions.rebind_set(jump, 1, "pad:EAST")
+	actions.rebind_reset(jump, 0)
+	testing.expect_value(t, len(actions.rebinds()), 1)
+	testing.expect_value(t, actions.mapping_key(jump, 0), "key:SPACE")
+	testing.expect_value(t, actions.mapping_key(jump, 1), "pad:EAST")
+	actions.rebind_reset_all()
+	testing.expect_value(t, len(actions.rebinds()), 0)
+	testing.expect_value(t, actions.mapping_key(jump, 1), "pad:SOUTH")
+}
+
+// The rebinds leave as a list and come back from one: a record that fits no
+// mapping is kept and changes nothing.
+@(test)
+test_rebinds_apply :: proc(t: ^testing.T) {
+	a := _asset()
+	defer actions.type_cleanup_Input_Actions(&a)
+	actions.actions_install(a)
+	defer actions.actions_reset()
+	defer actions.rebind_reset_all()
+
+	jump := actions.action_id("Player", "Jump")
+	actions.rebinds_apply({
+		{"Player", "Jump", 0, "key:F"},
+		{"Player", "Gone", 0, "key:G"},
+		{"Player", "Jump", 9, "key:G"},
+		{"Player", "Jump", 1, "pad:LEFT_STICK"},
+	})
+	testing.expect_value(t, len(actions.rebinds()), 4)
+	testing.expect_value(t, actions.mapping_key(jump, 0), "key:F")
+	testing.expect_value(t, actions.mapping_key(jump, 1), "pad:SOUTH")
+
+	actions.rebinds_apply({})
+	testing.expect_value(t, len(actions.rebinds()), 0)
+	testing.expect_value(t, actions.mapping_key(jump, 0), "key:SPACE")
+}
+
+// A listen hears the next control pressed and keeps every action silent
+// until that control is up again.
+@(test)
+test_rebind_listen :: proc(t: ^testing.T) {
+	a := _asset()
+	defer actions.type_cleanup_Input_Actions(&a)
+	actions.actions_install(a)
+	defer actions.actions_reset()
+	defer actions.rebind_reset_all()
+	defer actions.rebind_listen_cancel()
+	input.set_app_focused(true)
+	defer input.set_app_focused(false)
+	input.frame_reset()
+	defer { _key_event(.SPACE, false); _key_event(.F, false); input.frame_reset() }
+
+	jump := actions.action_id("Player", "Jump")
+	actions.context_push("Player")
+
+	actions.rebind_listen(jump, 0)
+	testing.expect(t, actions.rebind_listening())
+	actions.actions_resolve_frame(0)
+	_, _, heard := actions.rebind_heard()
+	testing.expect(t, !heard, "nothing is pressed yet")
+
+	// The player presses Space, Jump's own key: heard, and no jump.
+	_key_event(.SPACE, true)
+	actions.actions_resolve_frame(0)
+	testing.expect(t, !actions.rebind_listening(), "the listen ends on the first control")
+	testing.expect(t, !actions.down(jump), "the press that picks a key is no jump")
+	key, slot, ok := actions.rebind_heard()
+	testing.expect(t, ok && key == "key:SPACE" && slot == actions.Mapping_Slot{jump, 0}, "the control and its mapping come back")
+	_, _, again := actions.rebind_heard()
+	testing.expect(t, !again, "the result is given once")
+
+	// Still held on the next frame: still silent.
+	input.frame_reset()
+	actions.actions_resolve_frame(0)
+	testing.expect(t, !actions.down(jump), "silent while the control heard is held")
+	_key_event(.SPACE, false)
+	input.frame_reset()
+	actions.actions_resolve_frame(0)
+	_key_event(.SPACE, true)
+	input.frame_reset()
+	actions.actions_resolve_frame(0)
+	testing.expect(t, actions.pressed(jump), "after the release the actions answer again")
+
+	actions.rebind_listen(jump, 0)
+	actions.rebind_listen_cancel()
+	testing.expect(t, !actions.rebind_listening())
+}

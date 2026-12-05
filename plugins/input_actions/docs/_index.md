@@ -20,6 +20,11 @@ Game code reads actions, not keys: `pressed(jump)`, `value2(move)`. An Input Act
 
 - [Reading actions](concepts/ReadingActions.md): resolving names, the frame's and the tick's values.
 - [The context stack](concepts/ContextStack.md): which context answers for a key, and what it takes from the ones below.
+- [Rebinding](concepts/Rebinding.md): the player changes which control drives an action, for a game's controls screen.
+
+**Extends**
+
+- engine: [The rebinds file](extends/engine/concepts/RebindsFile.md), the player's rebinds are kept in a user file.
 
 [Roadmap](Roadmap.md): what is not built yet.
 
@@ -48,7 +53,7 @@ The plugin declares no attributes and has no registries. `debug_rows()` returns 
 ## Limits
 
 - One player and one gamepad at a time.
-- No hold or tap triggers, no control schemes, no runtime rebinding ([Roadmap](Roadmap.md)).
+- No hold or tap triggers and no control schemes ([Roadmap](Roadmap.md)).
 
 ## Reference
 

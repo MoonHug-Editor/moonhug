@@ -209,14 +209,17 @@ key_parse :: proc(s: string) -> (c: Control, ok: bool) {
 
 // --- The runtime ------------------------------------------------------------------
 
-@(private = "file")
+@(private)
 _Binding :: struct {
 	key: Control,
+	// The asset's control. `key` differs from it while the mapping is rebound
+	// (rebind.odin).
+	default_key: Control,
 	modifier:    Modifier,
 	scalar:   f32,
 }
 
-@(private = "file")
+@(private)
 _Action :: struct {
 	name:      string,
 	value_type:      Value_Type,
@@ -227,13 +230,13 @@ _Action :: struct {
 	fixed:     _Value,
 }
 
-@(private = "file")
+@(private)
 _Value :: struct {
 	down, pressed, released: bool,
 	value: [2]f32,
 }
 
-@(private = "file")
+@(private)
 _Map :: struct {
 	name:     string,
 	priority: int,
@@ -242,7 +245,7 @@ _Map :: struct {
 	pushed:   bool,
 }
 
-@(private = "file")
+@(private)
 _rt: struct {
 	contexts:   []_Map,
 	built:  bool,
@@ -260,7 +263,7 @@ Action_Id :: struct {
 
 @(private = "file") _settings_loaded: bool
 
-@(private = "file")
+@(private)
 // Builds the runtime from the asset the Input setting names, and rebuilds it
 // when the setting changes (the Project Settings window writes the var), so
 // a switch of asset reaches the game at once. A cheap check otherwise.
@@ -323,11 +326,13 @@ actions_install :: proc(src: Input_Actions) {
 			for b, k in a.mappings {
 				c, cok := key_parse(string(b.key))
 				if !cok do log.warningf("[Input] %s/%s: unknown control %q", m.name, a.name, b.key)
-				ra.mappings[k] = _Binding{key = c, modifier = b.modifier, scalar = b.scalar == 0 ? 1 : b.scalar}
+				ra.mappings[k] = _Binding{key = c, default_key = c, modifier = b.modifier, scalar = b.scalar == 0 ? 1 : b.scalar}
 			}
 		}
 	}
 	_rt.built = true
+	// The player's rebinds go over the asset's controls again.
+	_rebinds_reapply()
 	// Counts as the setting's asset, so the setting check does not replace a
 	// runtime a game installed itself until the setting changes.
 	_rt.guid = input_settings.actions
@@ -375,7 +380,7 @@ _matches :: proc(a: Input_Actions) -> bool {
 			for km, k in ac.mappings {
 				rb := &ra.mappings[k]
 				c, _ := key_parse(string(km.key))
-				if c != rb.key || km.modifier != rb.modifier || (km.scalar == 0 ? 1 : km.scalar) != rb.scalar do return false
+				if c != rb.default_key || km.modifier != rb.modifier || (km.scalar == 0 ? 1 : km.scalar) != rb.scalar do return false
 			}
 		}
 	}
@@ -401,9 +406,10 @@ asset_on_changed_input_actions :: proc(guid: core.Asset_GUID, path: string, chan
 	actions_install(src)
 }
 
-// The game stops: no map stays pushed into the next run.
+// The game stops: no map stays pushed into the next run, and no rebind.
 @(phase={key=core.Phase.ExitingPlayMode, mode=Editor})
 _stop :: proc() {
+	_rebinds_forget()
 	actions_reset()
 }
 
@@ -561,7 +567,7 @@ debug_rows :: proc(allocator := context.temp_allocator) -> []Debug_Row {
 	return out[:]
 }
 
-@(private = "file")
+@(private)
 _key_string :: proc(c: Control, allocator: runtime.Allocator) -> string {
 	switch c.kind {
 	case .None:         return "?"
@@ -637,6 +643,8 @@ _consume :: proc(c: ^_Consumed, ctl: Control) {
 _resolve :: proc(fixed: bool) {
 	_ensure_built()
 	consumed: _Consumed
+	// While a rebind listens for a control, no action answers (rebind.odin).
+	consumed.all = _rebind_listen_tick(fixed)
 	for s in _rt.stack {
 		m := &_rt.contexts[s]
 		for &a in m.actions {
@@ -693,7 +701,7 @@ _resolve :: proc(fixed: bool) {
 
 // A control's value and whether it counts as down: a key or button by its
 // state, an axis beyond half travel, the mouse delta and wheel when moving.
-@(private = "file")
+@(private)
 _control_read :: proc(c: Control, fixed: bool) -> (v: [2]f32, down: bool) {
 	switch c.kind {
 	case .None:
