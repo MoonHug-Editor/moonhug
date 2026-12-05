@@ -271,8 +271,6 @@ _gfx: struct {
 	retired: [dynamic]^sdl.GPUTexture,
 }
 
-// Window + GPU device + pipelines. show=false lets the caller apply saved
-// window geometry before show_window().
 // What one session of the reloadable editor leaves to the next one in the
 // same process: the window and the GPU device that draws to it (moonhug/host,
 // editor/reload.odin). The window stays on screen through a reload, and
@@ -282,9 +280,13 @@ Kept :: struct {
 	device: ^sdl.GPUDevice,
 }
 
+// Window + GPU device + pipelines. show=false lets the caller apply saved
+// window geometry before show_window(). gpu_debug creates the device in SDL's
+// debug mode: the Vulkan validation layer when the Vulkan SDK installed it,
+// Metal's checks on macOS. The editor passes its GPU Debug setting.
 // With `kept` from the session before, init takes over its window and device
-// where it would make them.
-init :: proc(title: cstring, width, height: i32, show := true, kept: Kept = {}) -> bool {
+// where it would make them: the device keeps the debug mode it was made with.
+init :: proc(title: cstring, width, height: i32, show := true, gpu_debug := ODIN_DEBUG, kept: Kept = {}) -> bool {
 	if !_platform_init(title, width, height, show, kept.window) do return false
 
 	if kept.device != nil {
@@ -293,7 +295,7 @@ init :: proc(title: cstring, width, height: i32, show := true, kept: Kept = {}) 
 		// With the last frame of the session before (reload_frame.odin).
 		_reload_frame_take_over()
 	} else {
-		_gfx.device = sdl.CreateGPUDevice({.SPIRV, .MSL}, ODIN_DEBUG, nil)
+		_gfx.device = sdl.CreateGPUDevice({.SPIRV, .MSL}, gpu_debug, nil)
 		if _gfx.device == nil do return false
 		if !sdl.ClaimWindowForGPUDevice(_gfx.device, _platform.window) do return false
 	}

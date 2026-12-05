@@ -36,6 +36,7 @@ import "moonhug:libs/log"
 import "moonhug:libs/prof"
 import "core:encoding/uuid"
 import "moonhug:editor/session"
+import "moonhug:editor/gpu_debug"
 
 // The editor builds as a library that the loader runs (moonhug/host,
 // reload.odin). A library's main runs while the library loads, so it is empty,
@@ -98,8 +99,11 @@ editor_main :: proc(kept: ^gfx.Kept) {
 
     win_w, win_h, win_x, win_y := load_editor_settings()
     has_saved_settings := win_w > 0 && win_h > 0
+    // Ahead of the other user settings (_load_user_settings, below): the GPU
+    // device is created next and keeps its debug mode for the whole run.
+    core.user_settings_load(gpu_debug.NAME, &gpu_debug.settings)
     // Window starts hidden so saved geometry applies before first present.
-    if !gfx.init(strings.clone_to_cstring(main_window_title(), context.temp_allocator), has_saved_settings ? win_w : 800, has_saved_settings ? win_h : 600, show = false, kept = kept^) {
+    if !gfx.init(strings.clone_to_cstring(main_window_title(), context.temp_allocator), has_saved_settings ? win_w : 800, has_saved_settings ? win_h : 600, show = false, gpu_debug = ODIN_DEBUG && gpu_debug.settings.validation, kept = kept^) {
         fmt.eprintln("[editor] Graphics initialization failed; see preceding [gfx] diagnostics for details.")
         return
     }

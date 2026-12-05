@@ -1,3 +1,13 @@
+## [0.182.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.181.2...v0.182.0) (2026-12-04)
+
+### Features
+
+* **editor:** a GPU Debug user setting turns GPU validation off in a debug editor ([625fa9f](https://github.com/MoonHug-Editor/moonhug/commit/625fa9fba87fd578c19870dbca5731b0adf059f5))
+
+### Bug Fixes
+
+* **docs:** make docs builds on Windows and on current Hugo ([01bcacb](https://github.com/MoonHug-Editor/moonhug/commit/01bcacbfbd8f7f31e7bd5d8e88767ee4380623a7))
+
 ## [0.181.2](https://github.com/MoonHug-Editor/moonhug/compare/v0.181.1...v0.181.2) (2026-12-04)
 
 ### Bug Fixes
