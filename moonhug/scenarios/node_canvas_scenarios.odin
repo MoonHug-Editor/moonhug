@@ -8,6 +8,7 @@ package scenarios
 
 import "core:encoding/json"
 import "core:fmt"
+import "core:os"
 import "core:testing"
 
 // Surface, a UV node, and two Add nodes under it.
@@ -63,6 +64,13 @@ _title :: proc(r: ^Run, label: string) -> (rect: [4]f64, ok: bool) {
 
 @(test)
 node_canvas_edits_a_shader_graph :: proc(t: ^testing.T) {
+	// The Shader Graph window comes from the shadergraph plugin, which a
+	// checkout may not install (docs/core/Plugins.md): without it nothing
+	// opens a .shadergraph file.
+	if !os.exists("moonhug/packages/shadergraph") {
+		skip(t, "the shadergraph plugin is not installed (moonhug/packages/shadergraph)")
+		return
+	}
 	r := begin(t)
 	project_write(r, _PATH, _GRAPH)
 	editor_start(r)

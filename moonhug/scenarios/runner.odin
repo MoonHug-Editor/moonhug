@@ -466,6 +466,26 @@ window_rect :: proc(r: ^Run, id: string, loc := #caller_location) -> (rect: [4]f
 	return {}, false
 }
 
+// Logs and records why the calling scenario does not run, for a plugin or
+// tool a checkout may not have. The caller returns right after. The runner
+// counts a scenario that returns as passed, so `mh scenarios` lists the
+// recorded ones under its summary. The file and the line are the ones of
+// tests/common's skip, which this package does not import: that would pull
+// libs/core into a build that does not use it.
+skip :: proc(t: ^testing.T, reason: string, loc := #caller_location) {
+	SKIPS_FILE :: "builds/test_skips.txt"
+	log.warnf("skipped: %s", reason)
+	f, err := os.open(SKIPS_FILE, {.Write, .Create, .Append})
+	if err != nil do testing.fail_now(t, fmt.tprintf("skipped (%s), and %s cannot be written: %v", reason, SKIPS_FILE, err))
+	defer os.close(f)
+	fmt.fprintfln(f, "%s\t%s", loc.procedure, reason)
+}
+
+// The modifier a click and the shortcuts take on this platform, an `input`
+// key name: Cmd on macOS, Ctrl elsewhere. A Cmd+click makes a drag field
+// editable on macOS only, a Ctrl+click does on Windows and Linux.
+SHORTCUT_KEY :: "cmd" when ODIN_OS == .Darwin else "ctrl"
+
 // A left click at (x, y), as a person makes one: the mouse arrives, rests a
 // frame, presses and lets go.
 click :: proc(r: ^Run, x, y: f64, loc := #caller_location) {

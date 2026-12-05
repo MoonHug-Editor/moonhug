@@ -396,7 +396,12 @@ cmd_scenarios :: proc(args: []string) -> int {
 		append(&cmd, fmt.tprintf("-define:ODIN_TEST_NAMES=%s", name))
 	}
 	if has_flag(args, "--show") do append(&cmd, "-define:SCENARIOS_SHOW=true")
-	return run(..cmd[:])
+	// A scenario whose plugin is not installed skips (tests/common skip), and
+	// is listed under the summary, as `test` lists its skips.
+	_ = os.remove(TEST_SKIPS_FILE)
+	code := run(..cmd[:])
+	_report_skips()
+	return code
 }
 
 // The MCP stdio server the client spawns (.mcp.json, docs/core/McpBridge.md).
