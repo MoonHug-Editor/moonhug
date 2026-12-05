@@ -1,0 +1,16 @@
+# Text files are LF in the repository and in every checkout, Windows included.
+# The editor writes scenes, metas and other assets with LF, and tests compare a
+# saved file's bytes with what the serializer writes. Without this, git's
+# core.autocrlf (the Windows default) checks text out with CRLF, so a resave
+# rewrites every line and those tests fail.
+* text=auto eol=lf
+
+# Binary assets and build outputs: never converted, whatever their bytes look like.
+*.png binary
+*.jpg binary
+*.hdr binary
+*.spv binary
+*.bin binary
+*.glb binary
+*.ttf binary
+*.mp3 binary
