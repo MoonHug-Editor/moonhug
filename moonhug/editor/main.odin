@@ -59,7 +59,13 @@ moonhug_editor_run :: proc "c" (argc: c.int, argv: [^]cstring, kept: ^gfx.Kept) 
     for i in 0 ..< int(argc) do _session_args[i] = string(argv[i])
     os.args = _session_args[:argc]
     editor_main(kept)
-    return c.int(reload_exit_code())
+    code := c.int(reload_exit_code())
+    // The copy of the library is never unloaded and the main thread outlives
+    // the session, so the @(fini) procs that would run then run here: the
+    // runtime's temp allocator and core:os's scratch arenas, 4 MB each, are
+    // freed by them.
+    runtime._cleanup_runtime_contextless()
+    return code
 }
 
 // One editor session, from start to shutdown. `kept` holds the window and GPU
