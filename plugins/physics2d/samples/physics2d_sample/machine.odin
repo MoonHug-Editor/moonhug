@@ -11,6 +11,7 @@ package physics2d_sample
 // - MachineRope only draws: a line from a hook to the body a joint holds.
 // - MachinePoke takes the pointer: a click pushes its body. The camera's
 //   Physics2DRaycaster is what lets the pointer reach a collider.
+// - MachineHop, beside the machine, hops a body up through one-way ledges.
 // - The elevator ends a lap. `machine_lap` goes up by one, and every script
 //   puts its object back to how the scene starts: MachineReset does it for a
 //   plain rigidbody.
@@ -442,6 +443,45 @@ comp_fixed_update_MachineElevator :: proc(dt: f32, c: ^MachineElevator) {
 	}
 	engine.transform_set_world_position(c.owner, pos)
 	engine.transform_set_world_rotation(c.owner, engine.quat_from_euler_xyz(0, 0, c.angle))
+}
+
+// --- The hopper ------------------------------------------------------------------
+
+// Beside the machine: a body that waits until it rests, then hops. One-way
+// ledges (PlatformEffector2D) let it up through them and hold it on top.
+@(component={menu="Demo/MachineHop"})
+@(typ_guid={guid = "5f0c7c2e-3b0f-4a52-9d53-2d4f1c1a7e0e"})
+MachineHop :: struct {
+	using base: engine.CompData `inspect:"-"`,
+	// The velocity a hop gives, meters per second.
+	kick:       [2]f32,
+	// Seconds the body rests before it hops.
+	wait:       f32 `decor:min(0)`,
+
+	still: f32 `json:"-" inspect:"-"`,
+}
+
+type_reset_MachineHop :: proc(c: ^MachineHop) {
+	engine.comp_zero(c)
+	c.kick = {0, 5}
+	c.wait = 0.6
+}
+
+@(comp_fixed_update={component=MachineHop})
+comp_fixed_update_MachineHop :: proc(dt: f32, c: ^MachineHop) {
+	// No body before the first physics step builds it.
+	body, ok := _dynamic_body(c.owner)
+	if !ok do return
+	v := b2.Body_GetLinearVelocity(body)
+	if abs(v.x) > 0.05 || abs(v.y) > 0.05 {
+		c.still = 0
+		return
+	}
+	c.still += dt
+	if c.still < c.wait do return
+	c.still = 0
+	b2.Body_SetLinearVelocity(body, c.kick)
+	b2.Body_SetAwake(body, true)
 }
 
 // --- The pointer ---------------------------------------------------------------

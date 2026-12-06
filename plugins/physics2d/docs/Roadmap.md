@@ -10,7 +10,6 @@ What the physics2d plugin does not do yet. How it works is in [Bodies](concepts/
 ## Next
 
 - **Slider and wheel joints**, and an event when a joint breaks.
-- **Buoyancy and one-way platforms**: an area that floats bodies, and a collider that lets bodies through from one side.
 
 ## Open
 

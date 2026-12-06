@@ -84,13 +84,15 @@ Open `physics2d_sample.scene` from the `physics2d_sample` plugin and press Play.
 | Cannon and bell | A shell with continuous collision, a set mass and no gravity, a collision hook on the bell, and a distance joint as a spring |
 | Elevator | A kinematic [Rigidbody2D](components/Rigidbody2D.md) of two colliders, moved and tipped by its script |
 | Fan and balloons | an [AreaEffector2D](components/AreaEffector2D.md) that a script turns on and off, gravity scale, damping, fixed rotation, and a layer a body leaves out ([Collision layers](concepts/CollisionLayers.md)) |
-| Clicking a balloon | A [Physics2DRaycaster](components/Physics2DRaycaster.md) on the camera lets the pointer reach colliders: a balloon lights under the pointer and a click pushes it up, through `@(comp_on_pointer)` ([Pointer events](/plugins/engine/docs/Pointer.md)) |
+| Pool | Beside the machine, a [BuoyancyEffector2D](components/BuoyancyEffector2D.md): a light and a heavy crate float at their own depths, a stone sinks, a raft floats flat |
+| Hopper | Beside the machine, a box hops up through two one-way ledges, [PlatformEffector2D](components/PlatformEffector2D.md), and lands on each. It slides off the icy top ledge and back to the start |
+| Clicking a body | A [Physics2DRaycaster](components/Physics2DRaycaster.md) on the camera lets the pointer reach colliders: a balloon or a pool body lights under the pointer and a click pushes it up, through `@(comp_on_pointer)` ([Pointer events](/plugins/engine/docs/Pointer.md)) |
 
 The scripts are in the sample's `machine.odin`, one component per station. When the elevator tips the marble out, a lap ends and every station goes back to its start.
 
 ## Limits
 
-- No buoyancy, no one-way platforms, and no slider or wheel joints ([Roadmap](Roadmap.md)).
+- No slider or wheel joints ([Roadmap](Roadmap.md)).
 - After a body is built, moving or scaling a child collider does not rebuild its shape, and runtime edits of collider fields other than the layers do not reach the live shape.
 
 ## Reference
