@@ -1,3 +1,10 @@
+## [0.187.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.186.0...v0.187.0) (2026-12-06)
+
+### Features
+
+* **mh:** make test-scenarios runs four scenarios at once, and JOBS=<n> sets how many ([10de492](https://github.com/MoonHug-Editor/moonhug/commit/10de4922c66e5e48887a70e67b346a63b40d0022))
+* **physics2d:** the fan in the physics2d sample pushes with an AreaEffector2D ([5d81c38](https://github.com/MoonHug-Editor/moonhug/commit/5d81c3857c2f36ebf3b05c360932d1e4d4bedad3))
+
 ## [0.186.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.185.0...v0.186.0) (2026-12-06)
 
 ### Features
