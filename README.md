@@ -152,11 +152,7 @@ For more details see [Architecture](docs/core/Architecture.md)
 
 - input_actions generated names: an Input Actions asset with Generate Names on, in a folder outside every plugin (such as `moonhug/assets`), gets no generated file and the build reports nothing. Decide what happens there once the fate of `moonhug/assets` is decided
 
-- physics3d follow-ups:
-  - MeshCollider
-    - hull files:
-      - open meshes are slow (the helmet: about 2 minutes for 8 hulls at the default remesh resolution). Come up with settings to try for speed
-      - a decimation setting for the source mesh
+- joint break event (OnJointBreak): a `@(comp_on_joint_break)` attribute runs a proc on the components of a joint's object when the joint breaks, dispatched from `_break_joints` in physics2d and physics3d the way `@(comp_on_collision_enter)` is in `plugins/engine/physics_hooks.odin`. Today game code sees a break only as the joint component's `enabled` turning off. The weak bridge in both physics samples gets a script that reacts to it
 
 - bulk entity tier for mass simulation (100k-scale sprite battles): SoA arrays + fixed-tick sim + GPU instancing, see [Components](plugins/engine/docs/Components.md) "Two data regimes"
 

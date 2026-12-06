@@ -18,7 +18,7 @@ The attribute system (`@component`, `@update`, `@phase`, `@menu_item`, `@propert
 A package extends the editor and the engine in four ways. The first is the one to reach for, the other three exist for what it cannot express.
 
 - **Attributes** (47, see the Reference section of the docs). The prebuild scans every package for them and generates the registration: components, phases, menu items, windows, property drawers, render steps. An attribute carries names and literals only, and fires once at build time. Every use of one is listed on its reference page.
-- **Registries** are procs a package calls at load time from a `@(provider_install)` proc or an `@(init)` proc: layer domains and shader fragments. A registry takes what an attribute cannot: a value that exists only at run time (a shader blob read from an artifact, a pointer to a live table) or a registration that is undone later. Render steps started as a registry and became `@(render_step)` once they had many users, and render collectors followed as `@(render_collector)` once the engine's own three joined the two packages'.
+- **Registries** are procs a package calls at load time from a `@(provider_install)` proc or an `@(init)` proc: layer domains and shader fragments. A registry takes what an attribute cannot: a value that exists only at run time (a shader blob read from an artifact, a pointer to a live table) or a registration that is undone later.
 - **Seams** are one slot per service the editor shell needs and does not implement itself, filled by one package: the selection source, the object and override providers, the pick and viewport providers, the undo selection hooks. The shell builds with zero plugins, so each seam has a fallback, and the engine plugin fills nearly all of them. A seam is one implementation of an interface, not a list of contributions, so an attribute does not replace it. A second filler replaces the first.
 - **Conventions** decide the rest without code: the `editor/`, `tests/` and `gen/` folders, integration subpackages named after the plugin they extend, the plugin manifest, the symlink in the packages folder as the enable switch, `resources` folders that ship whole, and the `docs/` folder that joins the docs site.
 
@@ -35,7 +35,7 @@ Every proc the generators call by name starts with the word for what it is about
 | `drop_` | a drag's items landing on a place | editor | `drop_<name>` says and does what a drop of objects or assets does on the Scene view, the Hierarchy or a Project folder (`@(drop)`, [Drag and drop](DragAndDrop.md)) |
 | `property_drawer_` | how a type draws in the inspector | editor | `property_drawer_<T>` the type's own drawing, `property_drawer_<T>_<what>` a step around it (`@(property_drawer)`, "Inspector funnel" below) |
 
-`on_` marks a proc that answers an event. `reset`, `cleanup`, `before_serialize` and `after_deserialize` are done to the value, so they carry no `on_`.
+`on_`, `before_`, `after_` prefixes mark a proc that answers an event.
 
 Which one a new extension point gets:
 
