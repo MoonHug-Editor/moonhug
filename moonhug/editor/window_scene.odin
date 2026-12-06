@@ -714,7 +714,8 @@ _draw_fly_speed_readout :: proc() {
 	hi := im.Vec2{center.x + size.x * 0.5 + pad.x, center.y + size.y + pad.y}
 	dl := im.GetWindowDrawList()
 	im.DrawList_AddRectFilled(dl, lo, hi, im.GetColorU32ImVec4({0, 0, 0, 0.6}), 4)
-	im.DrawList_AddText(dl, {center.x - size.x * 0.5, center.y}, im.GetColorU32ImVec4(im.GetStyleColorVec4(.Text)^), text)
+	// The plate is dark in every theme, so the text is white in every theme.
+	im.DrawList_AddText(dl, {center.x - size.x * 0.5, center.y}, im.GetColorU32ImVec4({1, 1, 1, 1}), text)
 }
 
 // --- The camera per scene ----------------------------------------------------------
