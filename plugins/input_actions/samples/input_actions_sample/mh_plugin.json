@@ -2,6 +2,6 @@
   "name": "input_actions_sample",
   "guid": "6c015421-788f-4e46-868e-7931c1c6a31a",
   "description": "A capsule that moves and jumps by input actions, prompts that follow the device in use, and a controls screen that rebinds",
-  "dependencies": ["engine", "essentials", "input_actions", "text"],
+  "dependencies": ["engine", "essentials", "input_actions", "mhgui", "text"],
   "dependencies_custom": []
 }

@@ -1,10 +1,10 @@
 package input_actions_editor
 
-// The Input Actions asset's inspector (docs/assets/InputActions.md): one section
-// per map with its name, priority and consume mode, and under it a table
-// with a row per binding: the action's name, kind, consumed flag and dead
-// zone on the action's first row, then the binding's control, part and
-// scale. Buttons add and remove maps, actions and bindings.
+// The Input Actions asset's inspector (docs/assets/InputActions.md): the
+// Generate Names checkbox, then one section per map with its name, priority and consume mode, and under it a table
+// with a row per binding: the action's name, kind, consumed flag, dead
+// zone, trigger and trigger time on the action's first row, then the
+// binding's control, part and scale. Buttons add and remove maps, actions and bindings.
 //
 // Every cell is a field_edit_row over the cell's own value, so a cell edit is
 // one undo step of that value. An add or a remove is a structural edit of
@@ -28,6 +28,8 @@ _cell :: proc(ptr: rawptr, $T: typeid, id: cstring, drawer: proc(ptr: rawptr, ti
 property_drawer_Input_Actions :: proc(ctx: ^inspector.Ctx) {
 	ptr := ctx.ptr
 	a := cast(^actions.Input_Actions)ptr
+	_cell(&a.generate, bool, "Generate Names")
+	widgets.tooltip("The prebuild writes a struct of the actions and a constant per context into the plugin that holds this asset, for game code to name them")
 	remove_context := -1
 	for &m, mi in a.contexts {
 		im.PushIDInt(i32(mi))
@@ -86,12 +88,14 @@ property_drawer_Input_Actions :: proc(ctx: ^inspector.Ctx) {
 _draw_actions :: proc(m: ^actions.Mapping_Context) {
 	if len(m.actions) == 0 do return
 	flags := im.TableFlags_SizingStretchProp | im.TableFlags_BordersInnerH | im.TableFlags_RowBg
-	if !im.BeginTable("##actions", 8, flags) do return
+	if !im.BeginTable("##actions", 10, flags) do return
 	defer im.EndTable()
 	im.TableSetupColumn("Action", {}, 2)
 	im.TableSetupColumn("Value Type", {}, 1.2)
 	im.TableSetupColumn("Consume", {.WidthFixed}, 0)
 	im.TableSetupColumn("Dead Zone", {}, 1)
+	im.TableSetupColumn("Trigger", {}, 1)
+	im.TableSetupColumn("Time", {}, 0.8)
 	im.TableSetupColumn("Key", {}, 2.2)
 	im.TableSetupColumn("Modifier", {}, 1.2)
 	im.TableSetupColumn("Scalar", {}, 1)
@@ -111,28 +115,28 @@ _draw_actions :: proc(m: ^actions.Mapping_Context) {
 			defer im.PopID()
 			im.TableNextRow()
 			if r == 0 do _action_cells(&ac)
-			im.TableSetColumnIndex(4)
+			im.TableSetColumnIndex(6)
 			_cell(&km.key, actions.Key_Name, "##key")
-			im.TableSetColumnIndex(5)
+			im.TableSetColumnIndex(7)
 			_cell(&km.modifier, actions.Modifier, "##modifier", inspector.draw_inspector_enum)
 			widgets.tooltip("What the key feeds: the whole value, one side of an Axis1D, one direction of an Axis2D")
-			im.TableSetColumnIndex(6)
+			im.TableSetColumnIndex(8)
 			_cell(&km.scalar, f32, "##scalar")
 			widgets.tooltip("Multiplies the value, 0 reads as 1")
-			im.TableSetColumnIndex(7)
+			im.TableSetColumnIndex(9)
 			if im.SmallButton(icons.ICON_MD_CLOSE) do remove_mapping = r
 			widgets.tooltip("Remove this mapping")
 		}
 		im.TableNextRow()
 		if len(ac.mappings) == 0 do _action_cells(&ac)
-		im.TableSetColumnIndex(4)
+		im.TableSetColumnIndex(6)
 		if im.SmallButton("+ Mapping") {
 			sess := inspector.structural_edit_begin("Add Mapping")
 			append(&ac.mappings, actions.Key_Mapping{scalar = 1})
 			inspector.structural_edit_end(&sess)
 		}
 		widgets.tooltip("Add a key mapping to this action")
-		im.TableSetColumnIndex(7)
+		im.TableSetColumnIndex(9)
 		im.BeginDisabled(ai == 0)
 		if im.SmallButton(icons.ICON_MD_EXPAND_LESS) { move_from, move_to = ai, ai - 1 }
 		im.EndDisabled()
@@ -180,6 +184,12 @@ _action_cells :: proc(ac: ^actions.Action) {
 	im.TableSetColumnIndex(3)
 	_cell(&ac.dead_zone, f32, "##dead_zone")
 	widgets.tooltip("Below it the value reads as zero. Radial for Axis2D")
+	im.TableSetColumnIndex(4)
+	_cell(&ac.trigger, actions.Trigger, "##trigger", inspector.draw_inspector_enum)
+	widgets.tooltip("Down: while the key is down. Hold: once it is held for the time. Tap: one frame when it goes up within the time")
+	im.TableSetColumnIndex(5)
+	_cell(&ac.trigger_time, f32, "##trigger_time")
+	widgets.tooltip("Seconds, for Hold and Tap. 0 reads as 0.4 for Hold and 0.2 for Tap")
 }
 
 @(private = "file")

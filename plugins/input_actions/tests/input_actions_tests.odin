@@ -470,3 +470,259 @@ test_control_schemes :: proc(t: ^testing.T) {
 	defer actions.rebind_reset_all()
 	testing.expect_value(t, actions.prompt(jump), "F")
 }
+
+// A context T with a Hold action on H (half a second) and a Tap action on J
+// (a quarter second), and a context Over that consumes every control. The
+// steps are 1/8 s, so the times add up exactly.
+@(private = "file")
+_trigger_asset :: proc() -> actions.Input_Actions {
+	a: actions.Input_Actions
+	t: actions.Mapping_Context = {name = "T", consume = .Listed}
+	append(&t.actions, actions.Action{name = "Hold", value_type = .Digital, trigger = .Hold, trigger_time = 0.5, mappings = {{key = "key:H"}}})
+	append(&t.actions, actions.Action{name = "Tap", value_type = .Digital, trigger = .Tap, trigger_time = 0.25, mappings = {{key = "key:J"}}})
+	over: actions.Mapping_Context = {name = "Over", priority = 10, consume = .All}
+	append(&a.contexts, t, over)
+	for &m in a.contexts {
+		m.name = strings.clone(m.name)
+		for &ac in m.actions {
+			ac.name = strings.clone(ac.name)
+			for &km in ac.mappings do km.key = actions.Key_Name(strings.clone(string(km.key)))
+		}
+	}
+	return a
+}
+
+@(private = "file")
+STEP :: f32(0.125)
+
+// Hold: down once the key is held for the time, pressed on that one frame,
+// zero before, and an early release gives nothing. The progress goes 0..1.
+@(test)
+test_trigger_hold :: proc(t: ^testing.T) {
+	a := _trigger_asset()
+	defer actions.type_cleanup_Input_Actions(&a)
+	actions.actions_install(a)
+	defer actions.actions_reset()
+	input.set_app_focused(true)
+	defer input.set_app_focused(false)
+	input.frame_reset()
+	defer { _key_event(.H, false); input.frame_reset() }
+
+	hold := actions.action_id("T", "Hold")
+	actions.context_push("T")
+
+	_key_event(.H, true)
+	for i in 0 ..< 4 {
+		actions.actions_resolve_frame(STEP)
+		testing.expectf(t, !actions.down(hold) && !actions.pressed(hold), "no hold after %v s", f32(i) * STEP)
+		testing.expect_value(t, actions.value(hold), f32(0))
+		testing.expect_value(t, actions.progress(hold), f32(i) * STEP / 0.5)
+	}
+	actions.actions_resolve_frame(STEP)
+	testing.expect(t, actions.down(hold) && actions.pressed(hold), "the hold fires at half a second")
+	testing.expect_value(t, actions.value(hold), f32(1))
+	testing.expect_value(t, actions.progress(hold), f32(1))
+	actions.actions_resolve_frame(STEP)
+	testing.expect(t, actions.down(hold) && !actions.pressed(hold), "it fires once")
+	_key_event(.H, false)
+	actions.actions_resolve_frame(STEP)
+	testing.expect(t, !actions.down(hold) && actions.released(hold), "the release is one edge")
+	testing.expect_value(t, actions.progress(hold), f32(0))
+
+	// An early release: no press, no release.
+	_key_event(.H, true)
+	actions.actions_resolve_frame(STEP)
+	actions.actions_resolve_frame(STEP)
+	_key_event(.H, false)
+	for _ in 0 ..< 3 {
+		actions.actions_resolve_frame(STEP)
+		testing.expect(t, !actions.down(hold) && !actions.pressed(hold) && !actions.released(hold), "an early release fires nothing")
+	}
+
+	// A context pushed over a hold in progress, then popped: the time
+	// starts again.
+	_key_event(.H, true)
+	for _ in 0 ..< 3 do actions.actions_resolve_frame(STEP)
+	testing.expect_value(t, actions.progress(hold), f32(0.5))
+	actions.context_push("Over")
+	actions.actions_resolve_frame(STEP)
+	testing.expect_value(t, actions.progress(hold), f32(0))
+	actions.context_pop("Over")
+	actions.actions_resolve_frame(STEP)
+	testing.expect_value(t, actions.progress(hold), f32(0))
+	actions.actions_resolve_frame(STEP)
+	testing.expect_value(t, actions.progress(hold), f32(0.25))
+	// Popping T itself resets it too.
+	actions.context_pop("T")
+	actions.context_push("T")
+	actions.actions_resolve_frame(STEP)
+	testing.expect_value(t, actions.progress(hold), f32(0))
+}
+
+// Tap: one frame of down and press when the key goes up within the time,
+// the release on the next frame, and nothing for a longer press or for a
+// press a context above covers.
+@(test)
+test_trigger_tap :: proc(t: ^testing.T) {
+	a := _trigger_asset()
+	defer actions.type_cleanup_Input_Actions(&a)
+	actions.actions_install(a)
+	defer actions.actions_reset()
+	input.set_app_focused(true)
+	defer input.set_app_focused(false)
+	input.frame_reset()
+	defer { _key_event(.J, false); input.frame_reset() }
+
+	tap := actions.action_id("T", "Tap")
+	actions.context_push("T")
+
+	_key_event(.J, true)
+	actions.actions_resolve_frame(STEP)
+	testing.expect(t, !actions.down(tap) && !actions.pressed(tap), "nothing while the key is down")
+	actions.actions_resolve_frame(STEP)
+	_key_event(.J, false)
+	actions.actions_resolve_frame(STEP)
+	testing.expect(t, actions.down(tap) && actions.pressed(tap), "a short press taps")
+	testing.expect_value(t, actions.value(tap), f32(1))
+	actions.actions_resolve_frame(STEP)
+	testing.expect(t, !actions.down(tap) && actions.released(tap), "released on the next frame")
+	testing.expect_value(t, actions.progress(tap), f32(0))
+
+	// A longer press: nothing.
+	_key_event(.J, true)
+	for _ in 0 ..< 3 do actions.actions_resolve_frame(STEP)
+	_key_event(.J, false)
+	for _ in 0 ..< 2 {
+		actions.actions_resolve_frame(STEP)
+		testing.expect(t, !actions.down(tap) && !actions.pressed(tap) && !actions.released(tap), "a long press gives nothing")
+	}
+
+	// A context pushed over a short press is no tap.
+	_key_event(.J, true)
+	actions.actions_resolve_frame(STEP)
+	actions.context_push("Over")
+	actions.actions_resolve_frame(STEP)
+	testing.expect(t, !actions.pressed(tap), "a covered press is no tap")
+	actions.context_pop("Over")
+	_key_event(.J, false)
+	actions.actions_resolve_frame(STEP)
+	testing.expect(t, !actions.pressed(tap), "and its release after the pop is none either")
+}
+
+// The fixed view keeps its own trigger time: ticks advance it, frames do
+// not.
+@(test)
+test_trigger_fixed :: proc(t: ^testing.T) {
+	a := _trigger_asset()
+	defer actions.type_cleanup_Input_Actions(&a)
+	actions.actions_install(a)
+	defer actions.actions_reset()
+	input.set_app_focused(true)
+	defer input.set_app_focused(false)
+	input.frame_reset()
+	defer { _key_event(.H, false); _key_event(.J, false); input.fixed_latch(); input.frame_reset() }
+
+	hold := actions.action_id("T", "Hold")
+	tap := actions.action_id("T", "Tap")
+	actions.context_push("T")
+
+	_key_event(.H, true)
+	for i in 0 ..< 4 {
+		input.fixed_latch()
+		actions.actions_resolve_fixed(STEP)
+		testing.expectf(t, !actions.down_fixed(hold), "no hold on tick %d", i)
+		testing.expect_value(t, actions.progress_fixed(hold), f32(i) * STEP / 0.5)
+	}
+	actions.actions_resolve_frame(STEP)
+	testing.expect_value(t, actions.progress(hold), f32(0))
+	input.fixed_latch()
+	actions.actions_resolve_fixed(STEP)
+	testing.expect(t, actions.down_fixed(hold) && actions.pressed_fixed(hold), "the hold fires on the fifth tick")
+	testing.expect(t, !actions.down(hold), "the frame view keeps its own timer")
+	_key_event(.H, false)
+	input.fixed_latch()
+	actions.actions_resolve_fixed(STEP)
+	testing.expect(t, actions.released_fixed(hold))
+
+	// A tap between two ticks is down on one tick and up on the next: a tap.
+	_key_event(.J, true)
+	_key_event(.J, false)
+	input.fixed_latch()
+	actions.actions_resolve_fixed(STEP)
+	testing.expect(t, !actions.pressed_fixed(tap))
+	input.fixed_latch()
+	actions.actions_resolve_fixed(STEP)
+	testing.expect(t, actions.pressed_fixed(tap), "a tap between ticks taps on the tick after")
+}
+
+// Virtual controls: code drives a device's control as an on-screen button or
+// stick does. Actions read it in both views, a clear lets it rest, a virtual
+// control going down makes Touch the active scheme, and a listen does not
+// hear it.
+@(test)
+test_virtual_controls :: proc(t: ^testing.T) {
+	a := _asset()
+	defer actions.type_cleanup_Input_Actions(&a)
+	actions.actions_install(a)
+	defer actions.actions_reset()
+	defer actions.virtual_clear_all()
+	defer actions.scheme_set(.Keyboard_Mouse)
+	input.set_app_focused(true)
+	defer input.set_app_focused(false)
+	input.frame_reset()
+	defer input.frame_reset()
+
+	jump := actions.action_id("Player", "Jump")
+	move := actions.action_id("Player", "Move")
+	actions.context_push("Player")
+	actions.scheme_set(.Keyboard_Mouse)
+	actions.actions_resolve_frame(0)
+	testing.expect(t, !actions.down(jump) && actions.value2(move) == {}, "nothing drives the actions yet")
+
+	// The south button, held by code: Jump is down in the frame and the tick.
+	actions.virtual_set("pad:SOUTH", {1, 0})
+	actions.actions_resolve_frame(0)
+	actions.actions_resolve_fixed(0)
+	testing.expect(t, actions.down(jump) && actions.pressed(jump), "a virtual button presses the action")
+	testing.expect(t, actions.down_fixed(jump) && actions.pressed_fixed(jump), "and the tick sees it")
+	testing.expect(t, actions.scheme_active() == .Touch && actions.scheme_changed(), "a virtual control going down makes Touch the scheme")
+	testing.expect_value(t, actions.prompt(jump), "Space")
+	actions.actions_resolve_frame(0)
+	testing.expect(t, actions.down(jump) && !actions.pressed(jump), "the value stays until it is set again")
+	testing.expect(t, !actions.scheme_changed(), "the change lasts one frame")
+	actions.virtual_set("pad:SOUTH", {0.3, 0})
+	actions.actions_resolve_frame(0)
+	testing.expect(t, !actions.down(jump) && actions.released(jump), "a button is up at 0.5 or less")
+
+	// The left stick: Move reads its value, y up, in both views.
+	actions.virtual_set("pad:LEFT_STICK", {0.6, 0.8})
+	actions.actions_resolve_frame(0)
+	actions.actions_resolve_fixed(0)
+	testing.expect_value(t, actions.value2(move), [2]f32{0.6, 0.8})
+	testing.expect_value(t, actions.value2_fixed(move), [2]f32{0.6, 0.8})
+	testing.expect_value(t, actions.virtual_value("pad:LEFT_STICK"), [2]f32{0.6, 0.8})
+
+	// A clear lets one control rest, a clear of all every one.
+	actions.virtual_set("pad:SOUTH", {1, 0})
+	actions.actions_resolve_frame(0)
+	actions.virtual_clear("pad:SOUTH")
+	actions.actions_resolve_frame(0)
+	testing.expect(t, !actions.down(jump) && actions.released(jump), "a cleared button is up")
+	testing.expect_value(t, actions.value2(move), [2]f32{0.6, 0.8})
+	actions.virtual_clear_all()
+	actions.actions_resolve_frame(0)
+	actions.actions_resolve_fixed(0)
+	testing.expect_value(t, actions.value2(move), [2]f32{})
+	testing.expect_value(t, actions.value2_fixed(move), [2]f32{})
+
+	// A listen hears devices only: a virtual press is no control picked.
+	actions.rebind_listen(jump, 0)
+	defer actions.rebind_listen_cancel()
+	actions.virtual_set("pad:SOUTH", {1, 0})
+	actions.actions_resolve_frame(0)
+	_, _, heard := actions.rebind_heard()
+	testing.expect(t, !heard && actions.rebind_listening(), "a listen does not hear a virtual control")
+	testing.expect(t, !actions.down(jump), "and the actions stay silent while it listens")
+	actions.rebind_listen_cancel()
+	actions.virtual_clear_all()
+}

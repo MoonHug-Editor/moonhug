@@ -14,8 +14,12 @@ package input_actions_sample
 // - On the screen Up and Down pick a mapping, Confirm listens for its new
 //   control, Reset gives it the asset's control back, ResetAll does that for
 //   every mapping, and Close pops the Menu context. Escape cancels a listen.
+//   ResetAll is a Hold trigger: the status line shows how far the hold is.
 // - The rebinds are kept by the plugin's engine folder: they are back on the
 //   next run.
+// - An on-screen stick and button at the bottom (the plugin's mhgui folder)
+//   drive the gamepad's left stick and south button, so a touch screen moves
+//   and jumps the capsule with no mapping of its own.
 
 import "core:fmt"
 import "core:strings"
@@ -24,12 +28,11 @@ import "moonhug:packages/engine"
 import actions "moonhug:packages/input_actions"
 import text "moonhug:packages/text"
 
-// The demo's actions, resolved when InputDemoActions wakes.
+// The demo's actions, resolved when InputDemoActions wakes. The type and the
+// context names are generated from assets/InputDemo.asset
+// (input_demo_actions_generated.odin).
 @(private = "file")
-_act: struct {
-	move, jump, controls:                        actions.Action_Id,
-	up, down, confirm, reset, reset_all, close: actions.Action_Id,
-}
+_act: Input_Demo_Actions
 
 // --- The actions ---------------------------------------------------------------
 
@@ -47,16 +50,8 @@ comp_awake_InputDemoActions :: proc(c: ^InputDemoActions) {
 	if !ok do panic("input_actions_sample: InputDemoActions names no readable Input Actions asset")
 	defer actions.type_cleanup_Input_Actions(&src)
 	actions.actions_install(src)
-	_act.move = actions.action_id("Player", "Move")
-	_act.jump = actions.action_id("Player", "Jump")
-	_act.controls = actions.action_id("Player", "Controls")
-	_act.up = actions.action_id("Menu", "Up")
-	_act.down = actions.action_id("Menu", "Down")
-	_act.confirm = actions.action_id("Menu", "Confirm")
-	_act.reset = actions.action_id("Menu", "Reset")
-	_act.reset_all = actions.action_id("Menu", "ResetAll")
-	_act.close = actions.action_id("Menu", "Close")
-	actions.context_push("Player")
+	_act = input_demo_actions()
+	actions.context_push(INPUT_DEMO_PLAYER)
 }
 
 // --- The capsule ---------------------------------------------------------------
@@ -95,12 +90,12 @@ comp_awake_InputDemoPlayer :: proc(p: ^InputDemoPlayer) {
 comp_update_InputDemoPlayer :: proc(dt: f32, p: ^InputDemoPlayer) {
 	t := engine.pool_get(&engine.ctx_world().transforms, engine.Handle(p.owner))
 	// Up on the stick is away from the camera.
-	move := actions.value2(_act.move)
+	move := actions.value2(_act.player.move)
 	t.position.x = clamp(t.position.x + move.x * p.speed * dt, -p.reach, p.reach)
 	t.position.z = clamp(t.position.z - move.y * p.speed * dt, -p.reach, p.reach)
 
 	on_floor := t.position.y <= p.floor
-	if on_floor && actions.pressed(_act.jump) do p.rise = p.jump_speed
+	if on_floor && actions.pressed(_act.player.jump) do p.rise = p.jump_speed
 	if !on_floor || p.rise > 0 {
 		p.rise -= p.gravity * dt
 		t.position.y += p.rise * dt
@@ -128,6 +123,8 @@ InputDemoScreen :: struct {
 	// The key that opens the screen also closes it: after either, it is
 	// let go once before it counts again.
 	let_go: bool `json:"-" inspect:"-"`,
+	// ResetAll's hold is in progress and the status line shows it.
+	holding: bool `json:"-" inspect:"-"`,
 }
 
 // One line of the controls screen: a mapping of a Player action.
@@ -141,7 +138,7 @@ _Row :: struct {
 @(private = "file")
 _rows :: proc() -> []_Row {
 	out := make([dynamic]_Row, context.temp_allocator)
-	named := [?]struct { name: string, id: actions.Action_Id }{{"Move", _act.move}, {"Jump", _act.jump}, {"Controls", _act.controls}}
+	named := [?]struct { name: string, id: actions.Action_Id }{{"Move", _act.player.move}, {"Jump", _act.player.jump}, {"Controls", _act.player.controls}}
 	for n in named {
 		for i in 0 ..< actions.mapping_count(n.id) {
 			name := n.name
@@ -155,14 +152,14 @@ _rows :: proc() -> []_Row {
 @(comp_update={component=InputDemoScreen})
 comp_update_InputDemoScreen :: proc(dt: f32, s: ^InputDemoScreen) {
 	rows := _rows()
-	open := actions.context_pushed("Menu")
-	toggle := _act.close if open else _act.controls
+	open := actions.context_pushed(INPUT_DEMO_MENU)
+	toggle := _act.menu.close if open else _act.player.controls
 	if !actions.down(toggle) do s.let_go = true
 
 	switch {
 	case !open:
-		if s.let_go && actions.pressed(_act.controls) {
-			actions.context_push("Menu")
+		if s.let_go && actions.pressed(_act.player.controls) {
+			actions.context_push(INPUT_DEMO_MENU)
 			s.let_go = false
 			s.cursor = clamp(s.cursor, 0, len(rows) - 1)
 			_say(s, "Up and Down pick, Confirm rebinds, Reset gives the default back")
@@ -174,21 +171,29 @@ comp_update_InputDemoScreen :: proc(dt: f32, s: ^InputDemoScreen) {
 			_rebind(s, rows, slot, key)
 			break
 		}
-		if actions.pressed(_act.up) do s.cursor = (s.cursor + len(rows) - 1) % len(rows)
-		if actions.pressed(_act.down) do s.cursor = (s.cursor + 1) % len(rows)
+		if actions.pressed(_act.menu.up) do s.cursor = (s.cursor + len(rows) - 1) % len(rows)
+		if actions.pressed(_act.menu.down) do s.cursor = (s.cursor + 1) % len(rows)
 		row := rows[s.cursor]
+		if p := actions.progress(_act.menu.reset_all); p > 0 && p < 1 {
+			_say(s, fmt.tprintf("Hold to reset all: %d%%", int(p * 100)))
+			s.holding = true
+		} else if s.holding && p == 0 {
+			_say(s, "")
+			s.holding = false
+		}
 		switch {
-		case actions.pressed(_act.confirm):
+		case actions.pressed(_act.menu.confirm):
 			actions.rebind_listen(row.slot.id, row.slot.mapping)
 			_say(s, fmt.tprintf("Press the new control for %s, Escape cancels", row.name))
-		case actions.pressed(_act.reset):
+		case actions.pressed(_act.menu.reset):
 			actions.rebind_reset(row.slot.id, row.slot.mapping)
 			_say(s, fmt.tprintf("%s is %s again", row.name, _label(row.slot)))
-		case actions.pressed(_act.reset_all):
+		case actions.pressed(_act.menu.reset_all):
 			actions.rebind_reset_all()
+			s.holding = false
 			_say(s, "Every control is the default again")
-		case s.let_go && actions.pressed(_act.close):
-			actions.context_pop("Menu")
+		case s.let_go && actions.pressed(_act.menu.close):
+			actions.context_pop(INPUT_DEMO_MENU)
 			s.let_go = false
 			_say(s, "")
 		}
@@ -236,18 +241,30 @@ _say :: proc(s: ^InputDemoScreen, message: string) {
 _draw :: proc(s: ^InputDemoScreen, rows: []_Row) {
 	scheme := actions.scheme_active()
 	b := strings.builder_make(context.temp_allocator)
-	fmt.sbprintf(&b, "Device: %s\n", "gamepad" if scheme == .Gamepad else "keyboard and mouse")
-	strings.write_string(&b, "Move:")
-	for i in 0 ..< actions.mapping_count(_act.move) {
-		if actions.mapping_scheme(_act.move, i) == scheme do fmt.sbprintf(&b, " %s", _label({_act.move, i}))
+	device: string
+	switch scheme {
+	case .Keyboard_Mouse: device = "keyboard and mouse"
+	case .Gamepad:        device = "gamepad"
+	case .Touch:          device = "touch"
 	}
-	fmt.sbprintf(&b, "\nJump: %s\nControls: %s", actions.prompt(_act.jump), actions.prompt(_act.controls))
+	fmt.sbprintf(&b, "Device: %s\n", device)
+	if scheme == .Touch {
+		// No mapping is of the Touch scheme: the on-screen stick and button
+		// are the prompts.
+		strings.write_string(&b, "Move: the stick\nJump: the button")
+	} else {
+		strings.write_string(&b, "Move:")
+		for i in 0 ..< actions.mapping_count(_act.player.move) {
+			if actions.mapping_scheme(_act.player.move, i) == scheme do fmt.sbprintf(&b, " %s", _label({_act.player.move, i}))
+		}
+		fmt.sbprintf(&b, "\nJump: %s\nControls: %s", actions.prompt(_act.player.jump), actions.prompt(_act.player.controls))
+	}
 	_, prompts := engine.transform_get_comp(engine.Transform_Handle(s.prompts.handle), text.Text)
 	text.text_set(prompts, strings.to_string(b))
 
 	list := strings.builder_make(context.temp_allocator)
-	if actions.context_pushed("Menu") {
-		fmt.sbprintf(&list, "%s and %s pick, %s rebinds\n%s resets one, %s resets all, %s closes\n", actions.prompt(_act.up), actions.prompt(_act.down), actions.prompt(_act.confirm), actions.prompt(_act.reset), actions.prompt(_act.reset_all), actions.prompt(_act.close))
+	if actions.context_pushed(INPUT_DEMO_MENU) {
+		fmt.sbprintf(&list, "%s and %s pick, %s rebinds\n%s resets one, %s resets all, %s closes\n", actions.prompt(_act.menu.up), actions.prompt(_act.menu.down), actions.prompt(_act.menu.confirm), actions.prompt(_act.menu.reset), actions.prompt(_act.menu.reset_all), actions.prompt(_act.menu.close))
 		for r, i in rows {
 			mark := ">" if i == s.cursor else "  "
 			changed := "  (changed)" if actions.mapping_rebound(r.slot.id, r.slot.mapping) else ""

@@ -27,6 +27,9 @@ import "moonhug:libs/core"
 @(typ_guid={guid = "c2f1a9e4-5b7d-4e83-9a06-1f4d8c2b7e65"})
 @(asset={menu = "Input Actions", file = "InputActions.asset"})
 Input_Actions :: struct {
+	// The prebuild writes Odin names for the asset's actions and contexts
+	// into the plugin that holds it (gen/input_actions_gen.odin).
+	generate: bool,
 	contexts: [dynamic]Mapping_Context,
 }
 
@@ -54,8 +57,23 @@ Action :: struct {
 	// Below it a value reads as zero: a stick's rest noise. Radial for Axis2D.
 	// Above it the value grows from zero, so there is no jump at the edge.
 	dead_zone: f32,
+	// When the action counts as down: while actuated, after a hold, or on a
+	// short tap (docs/concepts/Triggers.md).
+	trigger: Trigger,
+	// Seconds, for Hold and Tap. 0 reads as 0.4 for Hold and 0.2 for Tap.
+	trigger_time: f32,
 	mappings: [dynamic]Key_Mapping,
 }
+
+Trigger :: enum u8 {
+	Down, // down while the control is actuated
+	Hold, // down once the control is actuated for trigger_time
+	Tap,  // down for one frame when the control goes up within trigger_time
+}
+
+// The seconds a Hold or Tap takes when the action's trigger_time is 0.
+TRIGGER_HOLD_TIME :: 0.4
+TRIGGER_TAP_TIME :: 0.2
 
 Value_Type :: enum u8 {
 	Digital, // down, pressed, released
@@ -225,6 +243,8 @@ _Action :: struct {
 	value_type:      Value_Type,
 	consume_input:  bool,
 	dead_zone: f32,
+	trigger:      Trigger,
+	trigger_time: f32,
 	mappings:  []_Binding,
 	frame:     _Value,
 	fixed:     _Value,
@@ -234,6 +254,13 @@ _Action :: struct {
 _Value :: struct {
 	down, pressed, released: bool,
 	value: [2]f32,
+	// The trigger's state: whether the combined mappings were actuated on the
+	// last resolve, for how many seconds, and their last value while
+	// actuated. Kept per view, like the values.
+	actuated: bool,
+	held:     f32,
+	last:     [2]f32,
+	progress: f32, // 0..1 of the way to a Hold
 }
 
 @(private)
@@ -330,6 +357,8 @@ actions_install :: proc(src: Input_Actions) {
 			ra.value_type = a.value_type
 			ra.consume_input = a.consume_input
 			ra.dead_zone = a.dead_zone
+			ra.trigger = a.trigger
+			ra.trigger_time = a.trigger_time
 			ra.mappings = make([]_Binding, len(a.mappings))
 			for b, k in a.mappings {
 				c, cok := key_parse(string(b.key))
@@ -384,7 +413,7 @@ _matches :: proc(a: Input_Actions) -> bool {
 		if m.name != rm.name || m.priority != rm.priority || m.consume != rm.consume || len(m.actions) != len(rm.actions) do return false
 		for ac, j in m.actions {
 			ra := &rm.actions[j]
-			if ac.name != ra.name || ac.value_type != ra.value_type || ac.consume_input != ra.consume_input || ac.dead_zone != ra.dead_zone || len(ac.mappings) != len(ra.mappings) do return false
+			if ac.name != ra.name || ac.value_type != ra.value_type || ac.consume_input != ra.consume_input || ac.dead_zone != ra.dead_zone || ac.trigger != ra.trigger || ac.trigger_time != ra.trigger_time || len(ac.mappings) != len(ra.mappings) do return false
 			for km, k in ac.mappings {
 				rb := &ra.mappings[k]
 				c, _ := key_parse(string(km.key))
@@ -414,11 +443,13 @@ asset_on_changed_input_actions :: proc(guid: core.Asset_GUID, path: string, chan
 	actions_install(src)
 }
 
-// The game stops: no map stays pushed into the next run, and no rebind.
+// The game stops: no map stays pushed into the next run, no rebind and no
+// virtual control.
 @(phase={key=core.Phase.ExitingPlayMode, mode=Editor})
 _stop :: proc() {
 	_rebinds_forget()
 	_scheme_forget()
+	_virtual_forget()
 	actions_reset()
 }
 
@@ -522,12 +553,16 @@ pressed :: proc(id: Action_Id) -> bool { return _rt.contexts[id.map_index].actio
 released :: proc(id: Action_Id) -> bool { return _rt.contexts[id.map_index].actions[id.action_index].frame.released }
 value :: proc(id: Action_Id) -> f32 { return _rt.contexts[id.map_index].actions[id.action_index].frame.value.x }
 value2 :: proc(id: Action_Id) -> [2]f32 { return _rt.contexts[id.map_index].actions[id.action_index].frame.value }
+// 0..1 of the way to a Hold while its control is actuated, 1 once the hold
+// is done, 0 otherwise and for other triggers. For a game's fill ring.
+progress :: proc(id: Action_Id) -> f32 { return _rt.contexts[id.map_index].actions[id.action_index].frame.progress }
 
 down_fixed :: proc(id: Action_Id) -> bool { return _rt.contexts[id.map_index].actions[id.action_index].fixed.down }
 pressed_fixed :: proc(id: Action_Id) -> bool { return _rt.contexts[id.map_index].actions[id.action_index].fixed.pressed }
 released_fixed :: proc(id: Action_Id) -> bool { return _rt.contexts[id.map_index].actions[id.action_index].fixed.released }
 value_fixed :: proc(id: Action_Id) -> f32 { return _rt.contexts[id.map_index].actions[id.action_index].fixed.value.x }
 value2_fixed :: proc(id: Action_Id) -> [2]f32 { return _rt.contexts[id.map_index].actions[id.action_index].fixed.value }
+progress_fixed :: proc(id: Action_Id) -> f32 { return _rt.contexts[id.map_index].actions[id.action_index].fixed.progress }
 
 // --- Debug window -----------------------------------------------------------------
 
@@ -597,13 +632,13 @@ _key_string :: proc(c: Control, allocator: runtime.Allocator) -> string {
 @(update={order=-10000})
 actions_resolve_frame :: proc(dt: f32) {
 	_scheme_tick()
-	_resolve(false)
+	_resolve(false, dt)
 }
 
 // Before every fixed update: the tick values.
 @(fixed_update={order=-10000})
 actions_resolve_fixed :: proc(dt: f32) {
-	_resolve(true)
+	_resolve(true, dt)
 }
 
 // A control the maps above consumed. Keys and buttons by their index, the
@@ -650,7 +685,7 @@ _consume :: proc(c: ^_Consumed, ctl: Control) {
 }
 
 @(private = "file")
-_resolve :: proc(fixed: bool) {
+_resolve :: proc(fixed: bool, dt: f32) {
 	_ensure_built()
 	consumed: _Consumed
 	// While a rebind listens for a control, no action answers (rebind.odin).
@@ -662,8 +697,11 @@ _resolve :: proc(fixed: bool) {
 			was_down := v.down
 			sum: [2]f32
 			any_down := false
+			// Every mapping taken by a context above: the action is covered.
+			covered := len(a.mappings) > 0
 			for b in a.mappings {
 				if _consumed(&consumed, b.key) do continue
+				covered = false
 				raw, d := _control_read(b.key, fixed)
 				any_down ||= d
 				switch b.modifier {
@@ -681,19 +719,22 @@ _resolve :: proc(fixed: bool) {
 				case .Right:    if d do sum.x += b.scalar
 				}
 			}
+			actuated: bool
+			val: [2]f32
 			switch a.value_type {
 			case .Digital:
-				v.down = any_down
-				v.value = {any_down ? 1 : 0, 0}
+				actuated = any_down
+				val = {any_down ? 1 : 0, 0}
 			case .Axis1D:
 				sum.x *= _dead_zone_scale(math.abs(sum.x), a.dead_zone)
-				v.value = {sum.x, 0}
-				v.down = sum.x != 0
+				val = {sum.x, 0}
+				actuated = sum.x != 0
 			case .Axis2D:
 				sum *= _dead_zone_scale(math.sqrt(sum.x * sum.x + sum.y * sum.y), a.dead_zone)
-				v.value = sum
-				v.down = sum != {}
+				val = sum
+				actuated = sum != {}
 			}
+			_trigger_apply(&a, v, actuated, val, covered, dt)
 			v.pressed = v.down && !was_down
 			v.released = !v.down && was_down
 		}
@@ -709,10 +750,58 @@ _resolve :: proc(fixed: bool) {
 	}
 }
 
+// Sets an action's down state and value from its combined mappings, by its
+// trigger. `actuated` is the mappings' down state after the dead zone.
+// Down passes it on. Hold is down once it lasts the trigger time, and reads
+// zero before. Tap is down on the one resolve where a short actuation ends.
+// A covered action (every mapping taken by a context above) ends its
+// actuation with no tap, so a context pushed over a press does not tap.
+@(private = "file")
+_trigger_apply :: proc(a: ^_Action, v: ^_Value, actuated: bool, value: [2]f32, covered: bool, dt: f32) {
+	// Seconds since the actuation started: 0 on its first resolve.
+	elapsed: f32 = v.actuated ? v.held + dt : 0
+	switch a.trigger {
+	case .Down:
+		v.down = actuated
+		v.value = value
+	case .Hold:
+		t := a.trigger_time > 0 ? a.trigger_time : TRIGGER_HOLD_TIME
+		v.down = actuated && elapsed >= t
+		v.value = v.down ? value : {}
+		v.progress = actuated ? min(elapsed / t, 1) : 0
+	case .Tap:
+		t := a.trigger_time > 0 ? a.trigger_time : TRIGGER_TAP_TIME
+		v.down = !actuated && v.actuated && !covered && v.held + dt <= t
+		v.value = v.down ? v.last : {}
+	}
+	v.actuated = actuated
+	v.held = actuated ? elapsed : 0
+	if actuated do v.last = value
+}
+
 // A control's value and whether it counts as down: a key or button by its
 // state, an axis beyond half travel, the mouse delta and wheel when moving.
+// A virtual control (virtual.odin) joins the device: the larger magnitude
+// wins, and it is down when either is.
 @(private)
 _control_read :: proc(c: Control, fixed: bool) -> (v: [2]f32, down: bool) {
+	v, down = _device_read(c, fixed)
+	vv := _virtual_read(c)
+	if vv == {} do return
+	vdown := _virtual_down(c, vv)
+	down ||= vdown
+	switch c.kind {
+	case .Key, .Mouse_Button, .Pad_Button:
+		v = {down ? 1 : 0, 0}
+	case .None, .Mouse_Delta, .Mouse_Wheel, .Pad_Axis, .Pad_Stick:
+		if vv.x * vv.x + vv.y * vv.y > v.x * v.x + v.y * v.y do v = vv
+	}
+	return
+}
+
+// A control's value from its device alone.
+@(private = "file")
+_device_read :: proc(c: Control, fixed: bool) -> (v: [2]f32, down: bool) {
 	switch c.kind {
 	case .None:
 	case .Key:

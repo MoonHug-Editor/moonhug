@@ -5,13 +5,17 @@ package input_actions
 // keyboard and "Pad South" for a gamepad, and a controls screen lists an
 // action's mappings by device.
 //
-// There are two schemes, and a control's scheme is its device: a key, a mouse
+// There are three schemes. A control's scheme is its device: a key, a mouse
 // button and the wheel are Keyboard_Mouse, a gamepad button, axis and stick
-// are Gamepad. The asset names no schemes.
+// are Gamepad. Touch is the on-screen controls (virtual.odin): no mapping
+// belongs to it, since an on-screen control drives a device's control. The
+// asset names no schemes.
 //
 // The active scheme follows the device used last: a key, a mouse button or
-// the wheel, a gamepad button, or a gamepad axis past half its travel. Mouse
-// movement does not count, so a nudge of the desk changes no prompt.
+// the wheel, a gamepad button, a gamepad axis past half its travel, or a
+// virtual control going down. Mouse movement does not count, so a nudge of
+// the desk changes no prompt, and neither does the mouse press the system
+// makes from a finger.
 
 import "core:math"
 import "core:strings"
@@ -20,6 +24,7 @@ import "moonhug:libs/input"
 Scheme :: enum u8 {
 	Keyboard_Mouse,
 	Gamepad,
+	Touch, // on-screen controls: no mapping is of this scheme
 }
 
 @(private = "file")
@@ -103,7 +108,7 @@ key_label :: proc(key: string, allocator := context.temp_allocator) -> string {
 
 // The text of an action's prompt now: the label of its first mapping of the
 // active scheme, else of its first mapping of any. "" for an action with no
-// mapping.
+// mapping. On Touch it is the first mapping's: a game hides its prompts there.
 prompt :: proc(id: Action_Id, allocator := context.temp_allocator) -> string {
 	a := &_rt.contexts[id.map_index].actions[id.action_index]
 	if len(a.mappings) == 0 do return ""
@@ -127,6 +132,7 @@ _scheme_tick :: proc() {
 	_scheme.changed = false
 	used := _scheme.active
 	switch {
+	case _virtual_used_take():   used = .Touch
 	case _pad_used():            used = .Gamepad
 	case _keyboard_mouse_used(): used = .Keyboard_Mouse
 	}
@@ -136,7 +142,10 @@ _scheme_tick :: proc() {
 @(private = "file")
 _keyboard_mouse_used :: proc() -> bool {
 	for i in 0 ..< input.MAX_KEYS do if input.key_pressed(input.Key(i)) do return true
-	for b in input.Mouse_Button do if input.mouse_pressed(b) do return true
+	// A mouse press the system makes from a finger is no mouse use.
+	if !input.mouse_is_touch() {
+		for b in input.Mouse_Button do if input.mouse_pressed(b) do return true
+	}
 	return input.wheel() != 0
 }
 

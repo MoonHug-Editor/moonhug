@@ -1,5 +1,6 @@
 {
   "__type_guid": "c2f1a9e4-5b7d-4e83-9a06-1f4d8c2b7e65",
+  "generate": true,
   "contexts": [
     {
       "name": "Player",
@@ -159,6 +160,8 @@
           "value_type": 0,
           "consume_input": false,
           "dead_zone": 0.0,
+          "trigger": 1,
+          "trigger_time": 0.8,
           "mappings": [
             {
               "key": "key:R",

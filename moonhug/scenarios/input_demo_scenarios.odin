@@ -3,8 +3,9 @@ package scenarios
 // The input actions sample (plugins/input_actions/samples/input_actions_sample)
 // in Play: the capsule walks by the Move action, the text at the top names
 // the controls of the keyboard, and the controls screen gives Jump another
-// key, which the prompt shows and the user file keeps. Left out when the
-// sample is not installed.
+// key, which the prompt shows and the user file keeps. A finger on the
+// on-screen stick walks the capsule and the prompts name the touch screen.
+// Left out when the sample is not installed.
 
 import "core:fmt"
 import "core:os"
@@ -31,6 +32,11 @@ input_demo_moves_and_rebinds_a_control :: proc(t: ^testing.T) {
 		name := file[len("plugins/"):]
 		project_copy(r, file, fmt.tprintf("assets/%s", name))
 		project_copy(r, fmt.tprintf("%s.meta", file), fmt.tprintf("assets/%s.meta", name))
+	}
+	// What the on-screen stick and button draw with: mhgui's shape material.
+	for file in ([]string{"white.png", "shaders/ui_shape.glsl", "materials/UiShape.mat"}) {
+		project_copy(r, fmt.tprintf("plugins/mhgui/assets/%s", file), fmt.tprintf("assets/%s", file))
+		project_copy(r, fmt.tprintf("plugins/mhgui/assets/%s.meta", file), fmt.tprintf("assets/%s.meta", file))
 	}
 	for m in ([]string{"Cube", "Capsule"}) {
 		project_copy(r, fmt.tprintf("plugins/essentials/assets/meshes/%s.glb", m), fmt.tprintf("assets/%s.glb", m))
@@ -101,6 +107,23 @@ input_demo_moves_and_rebinds_a_control :: proc(t: ^testing.T) {
 	key(r, "Backspace")
 	testing.expect_value(t, text(r, "Status"), "Jump is Space again")
 	testing.expect(t, strings.contains(text(r, "Prompts"), "Jump: Space"), "a reset gives the default key back")
+	key(r, "Tab")
+	testing.expect_value(t, text(r, "Rows"), "")
+
+	// A finger on the on-screen stick, 170 units right of the picture's left
+	// edge and 190 up from its bottom (the canvas has no scaler, a unit is a
+	// point), drags right past half the stick's range: the capsule walks
+	// right and the prompts name the touch screen.
+	sx, sy := game.x + 170, game.y + game[3] - 190
+	x = player_x(r)
+	call(r, "input", fmt.tprintf(`{{"steps":[{{"type":"touch","id":5,"phase":"down","x":%v,"y":%v}},{{"type":"wait","frames":3}},{{"type":"touch","id":5,"phase":"move","x":%v,"y":%v}},{{"type":"wait","frames":3}},{{"type":"touch","id":5,"phase":"move","x":%v,"y":%v}},{{"type":"wait","frames":20}}]}}`, sx, sy, sx + 25, sy, sx + 50, sy))
+	testing.expect(t, strings.contains(text(r, "Prompts"), "Device: touch"), "a drag on the stick makes touch the device in use")
+	testing.expectf(t, player_x(r) > x + 0.3, "the stick walks the capsule to the right: x went from %v to %v", x, player_x(r))
+	call(r, "screenshot", `{"target":"game","max_size":900}`)
+	call(r, "input", fmt.tprintf(`{{"steps":[{{"type":"touch","id":5,"phase":"up","x":%v,"y":%v}},{{"type":"wait","frames":4}}]}}`, sx + 50, sy))
+	x = player_x(r)
+	frames(r, 5)
+	testing.expect_value(t, player_x(r), x)
 
 	for message in log_errors(r) do testing.expectf(t, false, "the editor reported: %s", message)
 	call(r, "invoke_menu", `{"path":"Edit/Play"}`)
