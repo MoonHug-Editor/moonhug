@@ -289,9 +289,10 @@ console_window_draw :: proc(w: ^wnd.Window) {
 		// click target selecting the entry for the detail pane. The items
 		// badge draws after it, on top, at the row's right end.
 		im.SetCursorScreenPos(row_start)
-		// The badge and the source link sit on top of the row: without this
-		// the row takes their hover and clicks, since imgui gives them to the
-		// first item.
+		// The badge sits on top of the row: without this the row takes its
+		// hover and clicks, since imgui gives them to the first item. The
+		// source link is no item: it tests the mouse itself, so a plain
+		// click on it still reaches the row.
 		im.SetNextItemAllowOverlap()
 		if im.InvisibleButton(fmt.ctprintf("##crow_%d", entry.id), im.Vec2{max(row_w, 1), row_h}) {
 			_cv.selected_id = entry.id
@@ -317,7 +318,7 @@ console_window_draw :: proc(w: ^wnd.Window) {
 			if im.MenuItem("Copy All Shown") do im.SetClipboardText(console_shown_text(_cv, filter_terms))
 			im.EndPopup()
 		}
-		_console_source_link(link, fmt.tprintf("row_%d", entry.id), entry.loc.file_path, int(entry.loc.line), source_color)
+		_console_source_link(link, entry.loc.file_path, int(entry.loc.line), source_color)
 		// One item needs no badge: the row's click and double click
 		// cover it.
 		if len(entry.items) > 1 do _console_items_badge(entry, row_start, row_w, row_h)
@@ -380,53 +381,155 @@ _draw_console_detail :: proc() {
 	im.PushStyleColorImVec4(.Text, _console_text_color(sel.level, ROW_LIFT))
 	defer im.PopStyleColor()
 
-	// The message: plain im.Text can't be mouse-selected, so a read-only,
-	// frameless multiline input as tall as its text.
-	text := fmt.tprintf("%s  %s", _console_time_str(sel.time), sel.message)
+	// One read-only, frameless multiline input as tall as its text holds the
+	// whole detail: the message, where it was logged and the call stack, so
+	// any part of it is selectable and copied in one piece. Plain im.Text
+	// can't be mouse-selected, and a selection cannot cross two items. The
+	// input draws its text invisible: the lines are drawn over it in their
+	// own colours, the message in the level's and the rest dimmed, with each
+	// file:line a link that Ctrl+click (Cmd+click on macOS) opens in the
+// script editor.
+	text_color := im.GetStyleColorVec4(.Text)^
+	source_color := im.GetStyleColorVec4(.TextDisabled)^
+	lines := make([dynamic]Detail_Line, context.temp_allocator)
+	for line in strings.split_lines(fmt.tprintf("%s  %s", _console_time_str(sel.time), sel.message), context.temp_allocator) {
+		append(&lines, Detail_Line{text = line, color = text_color})
+	}
+	_detail_link_line(&lines, _console_loc_name(sel^), " (at ", sel.loc.file_path, int(sel.loc.line), ")", source_color)
+	if stack := log.entry_stack(sel); len(stack) > 0 {
+		for line in stack {
+			if name, file, at, ok := log.stack_line_location(line); ok {
+				_detail_link_line(&lines, name, "  ", file, at, "", source_color)
+			} else {
+				append(&lines, Detail_Line{text = line, color = source_color})
+			}
+		}
+	} else if sel.owns_loc {
+		append(&lines, Detail_Line{text = "Call stack: available in debug app builds only (run app with -debug).", color = source_color})
+	} else if !ODIN_DEBUG {
+		append(&lines, Detail_Line{text = "Call stack: available in debug editor builds only (build with -debug).", color = source_color})
+	} else {
+		append(&lines, Detail_Line{text = "No call stack captured.", color = source_color})
+	}
+	b := strings.builder_make(context.temp_allocator)
+	for l, i in lines {
+		if i > 0 do strings.write_byte(&b, '\n')
+		strings.write_string(&b, l.text)
+	}
+	text := strings.to_string(b)
 	buf := strings.clone_to_cstring(text, context.temp_allocator)
+
+	// The rows each line wraps into at the input's wrap width, as the input
+	// wraps them: the text is drawn over the input's own, row by row.
+	font := im.GetFont()
+	font_size := im.GetFontSize()
+	line_h := im.GetTextLineHeight()
 	wrap := max(im.GetContentRegionAvail().x - 2 * DETAIL_TEXT_PAD.x, 1)
-	height := im.CalcTextSize(buf, nil, false, wrap).y
-	// The pane has no padding of its own: the gap above is set here, and the
-	// gap at the left is the input's frame padding, which the lines below
-	// match with an indent. No gap below and no frame: the lines under it
-	// follow at the usual line spacing.
+	rows := make([dynamic]Detail_Row, context.temp_allocator)
+	for &l, li in lines {
+		l.cs = strings.clone_to_cstring(l.text, context.temp_allocator)
+		bytes := ([^]u8)(l.cs)
+		n := len(l.text)
+		at := 0
+		for {
+			stop := n
+			if at < n {
+				end := im.Font_CalcWordWrapPosition(font, font_size, cstring(&bytes[at]), cstring(&bytes[n]), wrap)
+				stop = max(int(uintptr(rawptr(end)) - uintptr(rawptr(bytes))), at + 1)
+			}
+			append(&rows, Detail_Row{line = li, from = at, to = stop})
+			at = stop
+			for at < n && (bytes[at] == ' ' || bytes[at] == '\t') do at += 1
+			if at >= n do break
+		}
+	}
+	height := f32(len(rows)) * line_h
+
+	// The pane has no padding of its own: the gap above is set here, the gap
+	// at the left is the input's frame padding.
 	im.SetCursorPosY(im.GetCursorPosY() + DETAIL_TEXT_PAD.y)
 	im.PushStyleVarImVec2(.FramePadding, {DETAIL_TEXT_PAD.x, 0})
 	im.PushStyleVar(.FrameBorderSize, 0)
 	im.PushStyleColorImVec4(.FrameBg, im.Vec4{0, 0, 0, 0})
+	im.PushStyleColorImVec4(.Text, im.Vec4{0, 0, 0, 0})
+	im.PushIDInt(i32(sel.id))
 	im.InputTextMultiline("##console_detail_text", buf, uint(len(text) + 1), im.Vec2{-1, height}, {.ReadOnly, .WordWrap})
-	im.PopStyleColor()
+	im.PopID()
+	im.PopStyleColor(2)
 	im.PopStyleVar(2)
-
-	// Where it was logged, then the call stack, in the colour of a row's
-	// source line: each file:line is a link that opens it in the script
-	// editor.
-	// One line after the other at the line height, as the message's own
-	// lines: each line here is an item, and items are spaced apart.
-	im.Indent(DETAIL_TEXT_PAD.x)
-	defer im.Unindent(DETAIL_TEXT_PAD.x)
-	im.PushStyleVarImVec2(.ItemSpacing, {im.GetStyle().ItemSpacing.x, 0})
-	defer im.PopStyleVar()
-	source_color := im.GetStyleColorVec4(.TextDisabled)^
-	link := _console_source_layout(_console_loc_name(sel^), " (at ", sel.loc.file_path, int(sel.loc.line), ")", source_color)
-	_console_source_link(link, "loc", sel.loc.file_path, int(sel.loc.line), source_color)
-	if stack := log.entry_stack(sel); len(stack) > 0 {
-		for line, i in stack {
-			if name, file, at, ok := log.stack_line_location(line); ok {
-				link = _console_source_layout(name, "  ", file, at, "", source_color)
-				_console_source_link(link, fmt.tprint(i), file, at, source_color)
-			} else {
-				im.TextDisabled("%s", strings.clone_to_cstring(line, context.temp_allocator))
-			}
-		}
-	} else if sel.owns_loc {
-		im.TextDisabled("Call stack: available in debug app builds only (run app with -debug).")
-	} else if !ODIN_DEBUG {
-		im.TextDisabled("Call stack: available in debug editor builds only (build with -debug).")
-	} else {
-		im.TextDisabled("No call stack captured.")
-	}
+	origin := im.GetItemRectMin() + im.Vec2{DETAIL_TEXT_PAD.x, 0}
 	im.Dummy(DETAIL_TEXT_PAD)
+
+	// The rows in pieces: before the link, the link, after it. A link that
+	// wraps over rows lights as one when the mouse is on any of its pieces.
+	Piece :: struct {
+		at, size: im.Vec2,
+		line:     int,
+		link:     bool,
+		begin:    cstring,
+		end:      cstring,
+	}
+	pieces := make([dynamic]Piece, context.temp_allocator)
+	lit_line := -1
+	for r, ri in rows {
+		l := &lines[r.line]
+		bytes := ([^]u8)(l.cs)
+		pos := origin + im.Vec2{0, f32(ri) * line_h}
+		cuts := [4]int{r.from, clamp(l.link_from, r.from, r.to), clamp(l.link_to, r.from, r.to), r.to}
+		for k in 0 ..< 3 {
+			a, z := cuts[k], cuts[k + 1]
+			if z <= a do continue
+			p := Piece{at = pos, line = r.line, link = k == 1 && l.file != "", begin = cstring(&bytes[a]), end = cstring(&bytes[z])}
+			p.size = {im.CalcTextSize(p.begin, p.end).x, line_h}
+			if p.link && lit_line < 0 && _console_link_under(p.at, p.size) && _console_link_open(l.file, l.line) do lit_line = r.line
+			append(&pieces, p)
+			pos.x += p.size.x
+		}
+	}
+	draw := im.GetWindowDrawList()
+	for p in pieces {
+		color := im.GetColorU32ImVec4(lines[p.line].color)
+		if p.link && p.line == lit_line {
+			color = im.GetColorU32(.TextLink)
+			_console_link_underline(p.at, {p.size.x, im.GetFontSize()})
+		}
+		im.DrawList_AddText(draw, p.at, color, p.begin, p.end)
+	}
+}
+
+// Appends "name<before>file:line<after>" with file:line as its link, or the
+// name alone when there is no place to open.
+@(private = "file")
+_detail_link_line :: proc(lines: ^[dynamic]Detail_Line, name, before, file: string, line: int, after: string, color: im.Vec4) {
+	if file == "" || line <= 0 {
+		append(lines, Detail_Line{text = name, color = color})
+		return
+	}
+	link := fmt.tprintf("%s:%d", file, line)
+	from := len(name) + len(before)
+	append(lines, Detail_Line{
+		text = fmt.tprintf("%s%s%s%s", name, before, link, after), color = color,
+		file = file, line = line, link_from = from, link_to = from + len(link),
+	})
+}
+
+
+// One line of the detail text: its text and colour, and the file:line it
+// names, if any, with the bytes of the text that show it.
+@(private = "file")
+Detail_Line :: struct {
+	text:               string,
+	cs:                 cstring,
+	color:              im.Vec4,
+	file:               string,
+	line:               int,
+	link_from, link_to: int,
+}
+
+// One row of the detail text as it wraps: a byte range of one line.
+@(private = "file")
+Detail_Row :: struct {
+	line, from, to: int,
 }
 
 // Where a link sits: the place _console_source_layout left for its text.
@@ -457,27 +560,50 @@ _console_source_layout :: proc(name, before, file: string, line: int, after: str
 	return link
 }
 
-// The link in the place `link` left: in the text's colour, and when hovered
-// in the theme's link colour, underlined, with the hand cursor. A click opens
-// the file at the line in the script editor (External Tools > Script Editor
-// in Settings).
+// The link in the place `link` left, in the text's colour, lit as a link
+// while Ctrl or Cmd is held over it (_console_link_open).
 @(private = "file")
-_console_source_link :: proc(link: Source_Link, id, file: string, line: int, color: im.Vec4) {
+_console_source_link :: proc(link: Source_Link, file: string, line: int, color: im.Vec4) {
 	if link.label == "" do return
-	back := im.GetCursorScreenPos()
-	defer im.SetCursorScreenPos(back)
-	im.SetCursorScreenPos(link.at)
-	if im.InvisibleButton(fmt.ctprintf("##src_%s", id), link.size) do script_editor.open_source(file, line, "Console")
-	hovered := im.IsItemHovered()
-	draw := im.GetWindowDrawList()
-	shown := im.GetColorU32(.TextLink) if hovered else im.GetColorU32ImVec4(color)
-	im.DrawList_AddText(draw, link.at, shown, link.label)
-	if hovered {
-		im.SetMouseCursor(.Hand)
-		y := link.at.y + link.size.y - 1
-		im.DrawList_AddLine(draw, {link.at.x, y}, {link.at.x + link.size.x, y}, shown)
-	}
-	widgets.tooltip(fmt.ctprintf("Opens %s:%d in the script editor", file, line))
+	lit := _console_link_under(link.at, link.size) && _console_link_open(file, line)
+	if lit do _console_link_underline(link.at, link.size)
+	shown := im.GetColorU32(.TextLink) if lit else im.GetColorU32ImVec4(color)
+	im.DrawList_AddText(im.GetWindowDrawList(), link.at, shown, link.label)
+}
+
+// The key held to open a file:line link: Ctrl, or Cmd on macOS, where
+// imgui reports either one as the other.
+@(private = "file")
+LINK_KEY :: "Cmd" when ODIN_OS == .Darwin else "Ctrl"
+
+// Whether the mouse is on a file:line link at `at`, `size`, hit-tested by
+// hand so a plain click goes through to the row or the text under it. The
+// detail text is a multiline input, a child window of its own, and stays the
+// active item after a selection.
+@(private = "file")
+_console_link_under :: proc(at, size: im.Vec2) -> bool {
+	return im.IsWindowHovered(im.HoveredFlags_ChildWindows | im.HoveredFlags_AllowWhenBlockedByActiveItem) && im.IsMouseHoveringRect(at, at + size)
+}
+
+// The link under the mouse: it says LINK_KEY+click opens it. With Ctrl or
+// Cmd held it is lit, with the hand cursor, and a click opens the file at
+// the line in the script editor (External Tools > Script Editor in
+// Settings). Returns whether it is lit: the caller draws it in the theme's
+// link colour, underlined (_console_link_underline).
+@(private = "file")
+_console_link_open :: proc(file: string, line: int) -> bool {
+	widgets.tooltip_unchecked(fmt.ctprintf("%s+click opens %s:%d in the script editor", LINK_KEY, file, line))
+	io := im.GetIO()
+	if !io.KeyCtrl && !io.KeySuper do return false
+	im.SetMouseCursor(.Hand)
+	if im.IsMouseClicked(.Left) do script_editor.open_source(file, line, "Console")
+	return true
+}
+
+@(private = "file")
+_console_link_underline :: proc(at, size: im.Vec2) {
+	y := at.y + size.y - 1
+	im.DrawList_AddLine(im.GetWindowDrawList(), {at.x, y}, {at.x + size.x, y}, im.GetColorU32(.TextLink))
 }
 
 // Clears the log when "Clear on Play" is on. Both ways of playing call it:

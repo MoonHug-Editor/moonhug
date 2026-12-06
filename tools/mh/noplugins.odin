@@ -22,9 +22,65 @@ import "core:time"
 NOPLUGINS_BIN :: "builds/MoonHug-noplugins" + EXE
 NOPLUGINS_LIB :: "builds/libMoonHug-noplugins" + LIB_EXT
 
-build_without_plugins :: proc() -> bool {
+// `mh build --no-plugins`, and the build of `mh run --no-plugins` and
+// `mh debug --no-plugins`: the build alone, with no run stage. `debug` builds
+// the debug editor.
+build_without_plugins :: proc(debug := false) -> bool {
+	_run_stage = false
+	_debug = debug
 	r := _no_plugins(nil)
 	return r.ok
+}
+
+// Builds the no-plugins editor and launches it in its scratch project, for
+// `mh run --no-plugins` and `mh debug --no-plugins` ("run" or "debug"). It
+// gets MH_LAUNCH=<mode>, so its Relaunch builds the same way.
+launch_without_plugins :: proc(mode: string, args: []string) -> int {
+	if flag_value(args, "--prof") != "" || flag_value(args, "--opt") != "" {
+		fmt.eprintln("mh: --prof and --opt do not apply to --no-plugins")
+		return 1
+	}
+	if !build_without_plugins(mode == "debug") do return 1
+	project, ok := noplugins_project()
+	if !ok do return 1
+	env := make([dynamic]string, context.temp_allocator)
+	if cur, err := os.environ(context.temp_allocator); err == nil {
+		for kv in cur do if !strings.has_prefix(kv, "MH_LAUNCH=") do append(&env, kv)
+	}
+	append(&env, fmt.tprintf("MH_LAUNCH=%s", mode))
+	cwd, _ := os.get_working_directory(context.temp_allocator)
+	bin, _ := filepath.join({cwd, NOPLUGINS_BIN}, context.temp_allocator)
+	p, err := os.process_start({command = {bin, fmt.tprintf("--project=%s", project)}, working_dir = project, env = env[:], stdout = os.stdout, stderr = os.stderr, stdin = os.stdin})
+	if err != nil {
+		fmt.eprintfln("mh: cannot start %s: %v", NOPLUGINS_BIN, err)
+		return 1
+	}
+	state, werr := os.process_wait(p)
+	if werr != nil {
+		fmt.eprintfln("mh: wait failed for %s: %v", NOPLUGINS_BIN, werr)
+		return 1
+	}
+	return state.exit_code
+}
+
+// The scratch project the no-plugins editor runs in, as an absolute path,
+// with its assets and ProjectSettings folders made. The editor is started
+// with `--project=` so its startup walk cannot climb into the user's project
+// (assets/project_root.odin). Its layout, settings and artifact library land
+// there. In the user's project it would sweep the artifacts of the plugins it
+// cannot see as stale, and overwrite the window layout. Absolute from the
+// working directory: filepath.abs goes through the filesystem and returns
+// nothing for a directory not created yet.
+noplugins_project :: proc() -> (project: string, ok: bool) {
+	cwd, cerr := os.get_working_directory(context.temp_allocator)
+	if cerr != nil {
+		fmt.eprintfln("mh: cannot read the working directory: %v", cerr)
+		return "", false
+	}
+	project, _ = filepath.join({cwd, SMOKE_PROJECT_DIR}, context.temp_allocator)
+	os.make_directory_all(fmt.tprintf("%s/assets", project))
+	os.make_directory_all(fmt.tprintf("%s/ProjectSettings", project))
+	return project, true
 }
 
 // The stages of a no-plugins build, in order, and where it stopped.
@@ -71,10 +127,13 @@ _build_bare :: proc(r: ^No_Plugins_Result, report: proc(stage: No_Plugins_Stage,
 	os.make_directory_all("builds")
 	cmd := make([dynamic]string, context.temp_allocator)
 	append(&cmd, "odin", "build", "moonhug/editor")
+	// As build_editor's debug build: the leak report walks deeper stacks.
+	if _debug do append(&cmd, "-debug", "-define:ODIN_TRACE_SIZE=64")
 	built := build_editor_library(&cmd, NOPLUGINS_LIB) && build_loader(NOPLUGINS_BIN)
     if built && !stage_sdl_runtime(include_mixer = false) do built = false
 	if !done(r, report, .Build, built, NOPLUGINS_BIN if built else "") do return false
 	if report == nil do fmt.printfln("mh: the shell builds with no plugins, %s", NOPLUGINS_BIN)
+	if !_run_stage do return true
 	ran, detail := _smoke_run()
 	if !done(r, report, .Run, ran, detail) do return false
 	if report == nil do fmt.printfln("mh: the shell runs with no plugins (%s)", detail)
@@ -88,6 +147,15 @@ SMOKE_PROJECT_DIR :: "builds/noplugins-project"
 // are what fail when the shell leans on something only a plugin installs,
 // and a build alone cannot tell.
 SMOKE_SECONDS :: 5
+
+// Whether the run stage runs: only for mh check-noplugins. A build is a build.
+@(private = "file")
+_run_stage: bool
+
+// Whether the editor is built with -debug (mh debug --no-plugins, and a
+// Relaunch of that editor).
+@(private = "file")
+_debug: bool
 
 // The MCP bridge's port (editor/mcp): an editor already running holds it,
 // and two editors must not share one project library, so the smoke is
@@ -105,19 +173,11 @@ _smoke_run :: proc() -> (ok: bool, detail: string) {
 	}
 	out := run_log if run_log != nil else os.stdout
 	errs := run_log if run_log != nil else os.stderr
-	// It runs in a scratch project of its own, named outright with
-	// `--project=` so the editor's startup walk cannot climb into the user's
-	// project (assets/project_root.odin). Its layout, settings and artifact
-	// library land there. In the user's project it would sweep the artifacts
-	// of the plugins it cannot see as stale, and overwrite the window layout.
-	// Absolute paths from the working directory: filepath.abs goes through
-	// the filesystem and returns nothing for a directory not created yet.
-	cwd, cerr := os.get_working_directory(context.temp_allocator)
-	if cerr != nil do return false, fmt.tprintf("cannot read the working directory: %v", cerr)
-	project, _ := filepath.join({cwd, SMOKE_PROJECT_DIR}, context.temp_allocator)
+	// It runs in its scratch project (noplugins_project).
+	project, pok := noplugins_project()
+	if !pok do return false, "cannot find the scratch project"
+	cwd, _ := os.get_working_directory(context.temp_allocator)
 	bin, _ := filepath.join({cwd, NOPLUGINS_BIN}, context.temp_allocator)
-	os.make_directory_all(fmt.tprintf("%s/assets", project))
-	os.make_directory_all(fmt.tprintf("%s/ProjectSettings", project))
 	p, err := os.process_start({command = {bin, fmt.tprintf("--project=%s", project)}, working_dir = project, stdout = out, stderr = errs})
 	if err != nil do return false, fmt.tprintf("cannot start %s: %v", NOPLUGINS_BIN, err)
 	state, werr := os.process_wait(p, SMOKE_SECONDS * time.Second)
@@ -151,6 +211,8 @@ cmd_check_noplugins :: proc(args: []string) -> int {
 		return 1
 	}
 	run_log = log
+	_run_stage = true
+	_debug = false
 	_last_mark = 0
 	_fail_segment = {}
 	start := time.now()

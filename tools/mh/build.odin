@@ -258,10 +258,12 @@ tracy_client :: proc() -> bool {
 // Build then run as a CHILD process, not `odin run`: `odin run` keeps the
 // ~1GB compiler resident for the whole life of the editor just to wait on it.
 cmd_run :: proc(args: []string) -> int {
+	if has_flag(args, "--no-plugins") do return launch_without_plugins("run", args)
 	return launch_editor("run", flag_value(args, "--prof"), flag_value(args, "--opt"))
 }
 
 cmd_debug :: proc(args: []string) -> int {
+	if has_flag(args, "--no-plugins") do return launch_without_plugins("debug", args)
 	return launch_editor("debug", flag_value(args, "--prof"), flag_value(args, "--opt"))
 }
 
@@ -284,7 +286,7 @@ launch_editor :: proc(mode: string, prof := "", opt := "") -> int {
 }
 
 cmd_build :: proc(args: []string) -> int {
-	if has_flag(args, "--no-plugins") do return 0 if build_without_plugins() else 1
+	if has_flag(args, "--no-plugins") do return 0 if build_without_plugins(has_flag(args, "--debug")) else 1
 	if !build_editor(has_flag(args, "--debug"), flag_value(args, "--prof"), flag_value(args, "--opt")) do return 1
 	return 0 if stage_sdl_runtime() else 1
 }

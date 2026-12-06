@@ -14,6 +14,10 @@ package editor
 // process. A failed build changes nothing: the editor stays up and the
 // compiler output is in the terminal the editor runs in.
 //
+// The no-plugins editor (a loader named MoonHug-noplugins) relaunches with
+// `mh build --no-plugins`, which builds its own library and puts the installed
+// generated state back.
+//
 // Without MH_LAUNCH (the loader started by hand) the mode comes from how this
 // library was compiled: ODIN_DEBUG picks the debug build.
 //
@@ -70,6 +74,7 @@ _relaunch_argv :: proc() -> []string {
 	} else {
 		append(&command, "odin", "run", "tools/mh", "-out:" + RELAUNCH_MH, "--", "build")
 	}
+	if _no_plugins_editor() do append(&command, "--no-plugins")
 	if relaunch_mode() == "debug" do append(&command, "--debug")
 	return command[:]
 }
@@ -103,10 +108,26 @@ relaunch_pending :: proc() -> bool {
 	return _relaunch.pending
 }
 
-// The repository root: the working directory is normalized to moonhug/ at
-// startup, so the root is one level up.
+// The library the loader runs, <repo>/builds/lib<name>, from MH_LIBRARY.
+@(private = "file")
+_loader_library :: proc() -> string {
+	return os.lookup_env("MH_LIBRARY", context.temp_allocator) or_else ""
+}
+
+// Whether this editor is the no-plugins one, whose library is named after
+// the loader mh builds for it (NOPLUGINS_BIN in tools/mh/noplugins.odin).
+@(private = "file")
+_no_plugins_editor :: proc() -> bool {
+	return strings.has_prefix(filepath.base(_loader_library()), "libMoonHug-noplugins")
+}
+
+// The repository root: the folder above the loader's builds/ folder. A
+// loader started by hand without MH_LIBRARY falls back to the working
+// directory, normalized to moonhug/ at startup, so one level up. The working
+// directory is the project's, which for --project is not this repository.
 @(private = "file")
 _repo_root :: proc() -> string {
+	if lib := _loader_library(); lib != "" do return filepath.dir(filepath.dir(lib))
 	cwd, err := os.get_working_directory(context.temp_allocator)
 	if err != nil do return ".."
 	return filepath.dir(cwd)
