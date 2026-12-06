@@ -3,10 +3,12 @@ package scenarios
 // Hull files from the inspector (plugins/physics3d/editor/hull_sections.odin):
 // a convex MeshCollider's Hulls row computes one with CoACD and takes it,
 // the hull file's inspector shows what it came from, and its model's
-// inspector lists it. Skips without CoACD (mh setup --coacd).
+// inspector lists it. Skips without CoACD (mh setup --coacd). Without
+// CoACD, Compute... says how to build it in a dialog.
 
 import "core:fmt"
 import "core:os"
+import "core:strings"
 import "core:testing"
 import "core:time"
 
@@ -122,6 +124,44 @@ hull_file_computed_from_a_collider :: proc(t: ^testing.T) {
 	frames(r, 3)
 	_, shows_part := item_rect(r, "Inspector", "u_shape/U")
 	testing.expect(t, shows_part, "the Hulls row names the part")
+
+	for message in log_errors(r) do testing.expectf(t, false, "the editor reported: %s", message)
+	editor_quit(r)
+}
+
+// Without CoACD, Compute... opens a dialog that says how to build it, in
+// place of the settings.
+@(test)
+hull_file_compute_without_coacd :: proc(t: ^testing.T) {
+	r := begin(t)
+	r.env = {"MH_COACD=/nonexistent/coacd"}
+	project_copy(r, "moonhug/tests/fixtures/meshes/u_shape.gltf", "assets/u_shape.gltf")
+	project_write(r, "assets/u_shape.gltf.meta", `{"guid": "` + _U_GUID + `", "importer": "mesh", "settings": {"__type_guid": "fadd5659-ad40-4e00-95c7-908efc8e8631", "scale": 1}}`)
+	project_write(r, "assets/U.scene", _SCENE)
+	editor_start(r)
+	call(r, "open_scene", `{"path":"assets/U.scene"}`)
+	call(r, "select", `{"name":"U"}`)
+	window_open(r, "Inspector")
+	frames(r, 3)
+
+	value, has_value := item_rect(r, "Inspector", "Convex Hull")
+	if !testing.expect(t, has_value, "reading Convex Hull while unset") do return
+	click(r, value.x + value[2] / 2, value.y + value[3] / 2)
+	frames(r, 2)
+	compute, offers := item_rect(r, "popup", "Compute...")
+	if !testing.expect(t, offers, "the list offers Compute") do return
+	click(r, compute.x + compute[2] / 2, compute.y + compute[3] / 2)
+	frames(r, 3)
+
+	asked := call(r, "dialog")
+	testing.expectf(t, as_bool(at(asked, "open")) && strings.contains(as_string(at(asked, "title")), "CoACD"), "Compute says CoACD is missing: %v", asked)
+	_, settings := item_rect(r, "popup", "Max Hulls")
+	testing.expect(t, !settings, "and asks for no settings")
+	call(r, "dialog", `{"press":"OK"}`)
+	frames(r, 3)
+	closed := call(r, "dialog")
+	testing.expectf(t, !as_bool(at(closed, "open")), "OK closes it: %v", closed)
+	testing.expect(t, !os.exists(project_path(r, "assets/u_shape_hulls.glb")), "and no hull file is written")
 
 	for message in log_errors(r) do testing.expectf(t, false, "the editor reported: %s", message)
 	editor_quit(r)

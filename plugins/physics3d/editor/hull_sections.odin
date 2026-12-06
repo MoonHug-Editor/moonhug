@@ -77,7 +77,10 @@ hull_file_row :: proc(c: ^physics3d.MeshCollider) {
 				}
 			}
 			im.Separator()
-			if im.Selectable("Compute...") do open_compute = true
+			if im.Selectable("Compute...") {
+				if coacd_available() do open_compute = true
+				else do coacd_missing_dialog()
+			}
 		} else {
 			im.TextDisabled("Pick a mesh to compute hulls from it")
 		}
@@ -97,15 +100,10 @@ hull_file_row :: proc(c: ^physics3d.MeshCollider) {
 	if im.BeginPopup("hull_compute") {
 		im.TextDisabled("Hulls of %s", strings.clone_to_cstring(_mesh_name(ref), context.temp_allocator))
 		_settings_rows(&_compute_settings)
-		if !coacd_available() {
-			im.TextDisabled("CoACD is not built, run mh setup --coacd")
-		}
-		im.BeginDisabled(!coacd_available())
 		if im.Button("Compute") {
 			hull_compute(ref, _compute_settings, requester = c.owner, was = c.hulls)
 			im.CloseCurrentPopup()
 		}
-		im.EndDisabled()
 		im.EndPopup()
 	}
 
@@ -126,10 +124,24 @@ hull_file_row :: proc(c: ^physics3d.MeshCollider) {
 		inspector.field_row("")
 		im.TextDisabled("Stale: the mesh or its import changed")
 		im.SameLine()
-		im.BeginDisabled(!coacd_available())
-		if im.SmallButton("Recompute") do hull_compute(src.mesh, src.settings, target = path)
-		im.EndDisabled()
+		if im.SmallButton("Recompute") {
+			if coacd_available() do hull_compute(src.mesh, src.settings, target = path)
+			else do coacd_missing_dialog()
+		}
 	}
+}
+
+// Says what computing hull files needs, for a hull button pressed without
+// CoACD. Hull files already in the project work without it.
+coacd_missing_dialog :: proc() {
+	widgets.dialog_open({
+		title       = "CoACD is not built",
+		description = "Computing hull files needs CoACD, which the editor runs in the background. Build it once with make setup COACD=1 (mh setup --coacd). It needs cmake and downloads about 1 GB the first time. Hull files already in the project work without it.",
+		buttons     = {
+			{label = "Copy Command", action = proc() { im.SetClipboardText("make setup COACD=1") }},
+			{label = "OK", is_default = true, is_cancel = true},
+		},
+	})
 }
 
 @(private = "file")
@@ -237,15 +249,15 @@ _hull_file_section :: proc(guid: engine.Asset_GUID, path: string, src: Hull_Sour
 	case stale:         im.TextDisabled("Stale: the mesh or its import changed")
 	case:               im.TextDisabled("Up to date")
 	}
-	if !coacd_available() {
-		inspector.field_row("")
-		im.TextDisabled("CoACD is not built, run mh setup --coacd")
-	}
 	inspector.field_row("")
-	im.BeginDisabled(!coacd_available() || !sok)
+	im.BeginDisabled(!sok)
 	if im.Button("Recompute") {
-		hull_compute(src.mesh, edit, target = path)
-		delete_key(&_edits, guid)
+		if coacd_available() {
+			hull_compute(src.mesh, edit, target = path)
+			delete_key(&_edits, guid)
+		} else {
+			coacd_missing_dialog()
+		}
 	}
 	im.EndDisabled()
 }

@@ -32,9 +32,20 @@ The hull file's `.meta` keeps what it was computed from under the key `convex_hu
 
 ## Computing
 
-- CoACD runs in a separate process, as many at once as the Physics 3D settings' `decompositions_at_once`. `mh setup --coacd` (`make setup COACD=1`) builds it. Without it, Compute and Recompute are disabled and say so.
+- CoACD runs in a separate process, as many at once as the Physics 3D settings' `decompositions_at_once`.
 - The status bar shows each running job, its stage and the elapsed time, with a Cancel button. The collider's row and the file's inspector show a queued, running, failed or cancelled job, with Cancel or Dismiss.
 - A closed mesh takes under a second. A mesh that is not closed, as most game meshes are, is first rebuilt as a closed surface on the Remesh Resolution grid, and that sets most of the time. The DamagedHelmet, 8 hulls: 105 s at 50, 90 s at 40, 62 s at 30, 33 s at 20, every resolution covering 99.4% or more of its vertices, the coarser grids giving hulls up to 16% larger by volume. 44 hulls at 20: 37 s.
+
+## CoACD
+
+CoACD (MIT) is the command line tool the editor runs to compute hull files. Only computing needs it: the editor builds and runs without it, a clone reads the committed hull files without it, and a game never needs it.
+
+- `make setup COACD=1` (`mh setup --coacd`) builds it with cmake into `plugins/physics3d/external/bin`. Plain `make setup` skips it.
+- The source is the git submodule `plugins/physics3d/external/CoACD`. A clone without it fetches it with `git submodule update --init plugins/physics3d/external/CoACD`.
+- The first build downloads its dependencies (OpenVDB, TBB, Boost, zlib, spdlog) into `builds/coacd`, about 1 GB, and takes a few minutes. On Windows it also needs the MSVC C++ build tools.
+- Without it, Compute and Recompute open a dialog that says how to build it, with Copy Command, which copies `make setup COACD=1`.
+- The environment variable `MH_COACD` names another tool for the editor's jobs. Scenarios set it to a missing path to see the editor without CoACD.
+- Tests that need it skip without it.
 
 ## In the game
 

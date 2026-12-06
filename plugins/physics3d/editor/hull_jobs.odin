@@ -45,6 +45,16 @@ COACD_EXE :: #directory + "/../external/bin/" + ODIN_OS_STRING + "-" + ("arm64" 
 // not wait for real decompositions.
 coacd_exe := COACD_EXE
 
+// Names another tool for every job when set, read once at start. Scenarios
+// set it to a missing path to see the editor without CoACD.
+COACD_ENV :: "MH_COACD"
+
+@(init, private = "file")
+_coacd_from_env :: proc "contextless" () {
+	context = runtime.default_context()
+	if path := os.get_env(COACD_ENV, runtime.default_allocator()); path != "" do coacd_exe = path
+}
+
 // Whether the tool a job runs is there.
 coacd_available :: proc() -> bool {
 	return os.exists(coacd_exe)

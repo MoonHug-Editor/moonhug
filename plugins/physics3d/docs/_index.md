@@ -40,7 +40,7 @@ The physics3d plugin simulates 3D physics with box3d. Add a Rigidbody and collid
 
 ## What it needs
 
-- The engine plugin. box3d is `vendor:box3d` and needs no install. The CoACD tool that computes hull files ships in the plugin's `external/CoACD`, which `mh setup --coacd` builds, and runs in the editor only.
+- The engine plugin. box3d is `vendor:box3d` and needs no install. Optional, CoACD, the tool the editor runs to compute hull files. It is built once with `make setup COACD=1` ([Hull files](assets/HullFiles.md#coacd)). The editor, the committed hull files and a game work without it.
 - Optional, the essentials plugin. It adds GameObject, 3D Object, Cube, Sphere and Capsule (Physics): a primitive mesh with a Rigidbody and a matching collider, in one undo step. That part lives in the plugin's `essentials` subpackage ([Plugins](/docs/core/Plugins.md)).
 
 ## Project settings
