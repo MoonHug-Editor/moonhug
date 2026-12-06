@@ -1,3 +1,20 @@
+## [0.186.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.185.0...v0.186.0) (2026-12-06)
+
+### Features
+
+* **input_actions:** a control held at a context push or pop presses no button action until it is up ([983f5fb](https://github.com/MoonHug-Editor/moonhug/commit/983f5fb2b9e2d0eebe9cce8b76e4162a5c4758f3))
+* **input_actions:** control schemes name the device in use, and a sample scene shows actions, prompts and rebinding ([6f9fd6a](https://github.com/MoonHug-Editor/moonhug/commit/6f9fd6ae17d71752d846e9323b210cabbab94843))
+* **input_actions:** hold and tap triggers, generated action names, and on-screen touch controls ([10a93bc](https://github.com/MoonHug-Editor/moonhug/commit/10a93bce1aa473b6026f87b1d46d0f79f66db581))
+* **input_actions:** several players read actions from their own devices, and the input library reads four gamepads ([74910c3](https://github.com/MoonHug-Editor/moonhug/commit/74910c3e2a5c16ba655c4a1add13f68edb9a3afe))
+* **input_actions:** the player rebinds a mapping at run time, and the rebinds are kept in a user file ([7b2b340](https://github.com/MoonHug-Editor/moonhug/commit/7b2b340670a0b8100df938a7cfbeea84ee433038))
+* **input_actions:** the sample's controls screen is a settings panel with device tabs, mouse support and a swap on conflict ([df33249](https://github.com/MoonHug-Editor/moonhug/commit/df332491156915fdbeb4278eb5e06c679c42d7ad))
+* **physics:** area and point effectors in physics2d and physics3d ([7b51c37](https://github.com/MoonHug-Editor/moonhug/commit/7b51c37cece7e864dca6aae268e591a2dfad9deb))
+
+### Bug Fixes
+
+* **input:** the pad left moves into gamepad slot 0 when slot 0's pad disconnects, while one player plays ([e9fb2b2](https://github.com/MoonHug-Editor/moonhug/commit/e9fb2b2cab0d55bc579a76c948f78bdabd310de0))
+* **scene:** the fly speed readout in the Scene window has white text on its dark plate in every theme ([d0865af](https://github.com/MoonHug-Editor/moonhug/commit/d0865af74df198605fe7135aeec44911e3999b2d))
+
 ## [0.185.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.184.0...v0.185.0) (2026-12-05)
 
 ### Features
