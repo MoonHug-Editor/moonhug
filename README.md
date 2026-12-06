@@ -159,6 +159,7 @@ For more details see [Architecture](docs/core/Architecture.md)
   - effectors: buoyancy
   - MeshCollider
     - convex decompositions:
+      - hulls as standard parts: a model's hull sets are a committed project file next to the model (for example `Helmet.glb.hulls`), read with no CoACD. CoACD only produces them, through Compute, so only the person who changes the hulls needs it installed, and `mh setup` builds CoACD only when asked. The file keeps the hash of the geometry and settings it came from: when the model changes, the hulls are still used, and the inspector and the console say they are stale. Physics never waits for hulls. Today hull sets are generated files in `library/`, so every machine runs CoACD on import
       - open meshes are slow (the helmet: about 2 minutes for 8 hulls, 5 for 44). Come up with settings to try for speed
       - a decimation setting for the original mesh, and a list of decimations in the hull set struct, for an extra set of models with fewer polygons
 

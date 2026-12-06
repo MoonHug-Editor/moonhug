@@ -550,6 +550,14 @@ mcp_tool_invoke_menu :: proc(id: i64, params: json.Object) -> (string, Mcp_Error
 }
 
 @(mcp_tool={
+	description="Quits the editor without asking: unsaved changes are dropped. The reply comes first, the editor ends after the frame. For a script that is done with the editor, File/Quit asks about unsaved changes.",
+})
+mcp_tool_quit :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
+	quit_now()
+	return mcp.tool_ok(struct { quitting: bool }{quitting = true})
+}
+
+@(mcp_tool={
 	description="The open confirmation dialog (title, text, buttons), or none. Pass press=<button label> to answer it, same as clicking the button.",
 	param_press="string:Label of the button to press",
 })

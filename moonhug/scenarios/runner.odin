@@ -79,21 +79,54 @@ begin :: proc(t: ^testing.T, loc := #caller_location) -> ^Run {
 	return r
 }
 
-// The end of a run, whatever the scenario did: the editor it left running is
-// killed, and what the run owns is freed.
+// The end of a run, whatever the scenario did. After a passing scenario the
+// editor it left running quits without asking (the bridge's quit), so the
+// debug editor writes its leak report, and every session's report in run.log
+// must be empty. After a failed one, or when the quit does not end the editor,
+// it is killed. What the run owns is freed.
 @(private = "file")
 _end :: proc(data: rawptr) {
 	r := (^Run)(data)
+	quit := r.running && r.connected && !testing.failed(r.t)
+	if quit {
+		// Sent without waiting for the reply: call_raw ends the test on a
+		// lost editor, which a cleanup must not do.
+		r.next_id += 1
+		req := fmt.tprintf(`{{"id":%d,"tool":"quit","params":{{}}}}`, r.next_id)
+		sent := mcp.write_frame(r.sock, transmute([]u8)req)
+		state, werr := os.process_wait(r.process, QUIT_TIMEOUT)
+		if !sent || werr != nil || !state.exited {
+			testing.expectf(r.t, false, "the editor did not end within %v of the bridge's quit (sent: %v)", QUIT_TIMEOUT, sent)
+		} else {
+			r.running = false
+			testing.expectf(r.t, state.exit_code == 0, "the editor exited with code %d at the end", state.exit_code)
+		}
+	}
 	_disconnect(r)
 	if r.running {
 		_ = os.process_kill(r.process)
 		_, _ = os.process_wait(r.process, 5 * time.Second)
+		r.running = false
 	}
+	if !testing.failed(r.t) do _expect_no_leaks(r)
 	if testing.failed(r.t) do log.infof("the project and the editor's run.log are in %s", r.project)
 	mcp.frame_buffer_destroy(&r.fb)
 	delete(r.project)
 	delete(r.bin)
 	free(r)
+}
+
+// Every session of the debug editor writes a leak report when it quits: a
+// line per allocation left (`leak `) and per free of memory it does not own
+// (`bad free `). The scenario fails on any such line in run.log.
+@(private = "file")
+_expect_no_leaks :: proc(r: ^Run) {
+	data, err := os.read_entire_file(project_path(r, "run.log"), context.temp_allocator)
+	if err != nil do return // the scenario never started an editor
+	text := string(data)
+	for line in strings.split_lines_iterator(&text) {
+		if strings.has_prefix(line, "leak ") || strings.has_prefix(line, "bad free ") do testing.expectf(r.t, false, "the editor left memory behind: %s", line)
+	}
 }
 
 // --- The project -------------------------------------------------------------
