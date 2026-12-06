@@ -2,10 +2,11 @@ package scenarios
 
 // The input actions sample (plugins/input_actions/samples/input_actions_sample)
 // in Play: the capsule walks by the Move action, the text at the top names
-// the controls of the keyboard, and the controls screen gives Jump another
-// key, which the prompt shows and the user file keeps. A finger on the
-// on-screen stick walks the capsule and the prompts name the touch screen.
-// Left out when the sample is not installed.
+// the controls of the keyboard, and the controls screen rebinds: by keys, by
+// a click on a row, through a conflict that swaps two controls, on both
+// tabs, with a reset of a row. The user file keeps the rebinds. A finger on
+// the on-screen stick walks the capsule and the prompts name the touch
+// screen. Left out when the sample is not installed.
 
 import "core:fmt"
 import "core:os"
@@ -60,67 +61,149 @@ input_demo_moves_and_rebinds_a_control :: proc(t: ^testing.T) {
 	text :: proc(r: ^Run, object: string) -> string {
 		return as_string(at(call(r, "get_property", fmt.tprintf(`{{"name":%q,"component":"Text","path":"text"}}`, object)), "value"))
 	}
+	active :: proc(r: ^Run, object: string) -> bool {
+		return as_bool(at(call(r, "get_property", fmt.tprintf(`{{"name":%q,"path":"is_active"}}`, object)), "value"))
+	}
 	player_x :: proc(r: ^Run) -> f64 {
 		v, _ := at(call(r, "get_property", `{"name":"Player","path":"position[0]"}`), "value").(f64)
 		return v
+	}
+	// The canvas is laid out for 1920 x 1080 and its CanvasScaler matches the
+	// height: the picture under the Game window's toolbar is 1080 canvas
+	// units tall at any window size. `spot` takes canvas units from the
+	// picture's centre, y up, and gives the point there.
+	TOOLBAR :: 36
+	spot :: proc(game: [4]f64, x, y: f64) -> (f64, f64) {
+		unit := (game[3] - TOOLBAR) / 1080
+		return game.x + game[2] / 2 + x * unit, game.y + TOOLBAR + (game[3] - TOOLBAR) / 2 - y * unit
+	}
+	// The panel is 1040 x 880 around (0, 30): its rows hang from y 270, one
+	// every 64 units, 58 tall. A row's left half is clear of its Reset button.
+	row_spot :: proc(game: [4]f64, row: int) -> (f64, f64) {
+		return spot(game, -250, 270 - f64(row - 1) * 64 - 29)
 	}
 
 	testing.expect(t, strings.contains(text(r, "Prompts"), "Device: keyboard and mouse"), "the prompts name the device in use")
 	testing.expect(t, strings.contains(text(r, "Prompts"), "Move: W S A D"), "the prompts list the keys of Move")
 	testing.expect(t, strings.contains(text(r, "Prompts"), "Jump: Space"), "the prompts name the key of Jump")
-	testing.expect_value(t, text(r, "Rows"), "")
+	testing.expect(t, !active(r, "Controls Screen"), "the controls screen starts hidden")
 
 	key(r, "D", 20)
 	testing.expectf(t, player_x(r) > 0.5, "D walks the capsule to the right: x is %v", player_x(r))
+	// The stick and the button at this window size, to compare with the
+	// touch picture at the end, taken at another width.
+	call(r, "screenshot", `{"target":"game","max_size":900}`)
 
-	// The controls screen takes every control: the capsule stands.
+	// The mouse rests where the panel's title comes: a row under it would
+	// take the pick when the screen opens.
+	mx, my := spot(game, 0, 430)
+	call(r, "input", fmt.tprintf(`{{"steps":[{{"type":"move","x":%v,"y":%v}},{{"type":"wait","frames":3}}]}}`, mx, my))
+
+	// The controls screen takes every control: the capsule stands. The
+	// keyboard was used last, so its tab is open: six rows, the four keys of
+	// Move, Jump and Controls.
 	key(r, "Tab")
-	testing.expect(t, strings.contains(text(r, "Rows"), "> Move Up: W"), "the screen lists the mappings, the first one picked")
+	testing.expect(t, active(r, "Controls Screen"), "Tab opens the controls screen")
+	testing.expect(t, !active(r, "Stick") && !active(r, "Jump Button"), "the on-screen controls hide while it is open")
+	testing.expect_value(t, text(r, "Row 1 Action"), "Move Up")
+	testing.expect_value(t, text(r, "Row 1 Control"), "W")
+	testing.expect_value(t, text(r, "Row 5 Action"), "Jump")
+	testing.expect_value(t, text(r, "Row 5 Control"), "Space")
+	testing.expect_value(t, text(r, "Row 6 Action"), "Controls")
+	testing.expect(t, active(r, "Row 6 Back") && !active(r, "Row 7 Back"), "the tab shows a row per mapping and hides the rest")
+	testing.expect(t, strings.contains(text(r, "Hint"), "Return  rebind"), "the hint line names the keys of the device in use")
 	x := player_x(r)
 	key(r, "D", 20)
 	testing.expect_value(t, player_x(r), x)
-
-	// Jump is the sixth row: four keys and the stick of Move come first.
-	for _ in 0 ..< 5 do key(r, "DownArrow")
-	testing.expect(t, strings.contains(text(r, "Rows"), "> Jump: Space"), "Down picks the mapping of Jump")
-	key(r, "Enter")
-	testing.expect_value(t, text(r, "Status"), "Press the new control for Jump, Escape cancels")
-	key(r, "K")
-	testing.expect_value(t, text(r, "Status"), "Jump is now K")
-	testing.expect(t, strings.contains(text(r, "Rows"), "> Jump: K  (changed)"), "the row shows the new key")
-	testing.expect(t, strings.contains(text(r, "Prompts"), "Jump: K"), "and so does the prompt")
 	call(r, "screenshot", `{"target":"game","max_size":900}`)
 
-	// A key another mapping reads is refused.
+	// The same layout at another window width: the canvas scales with the
+	// picture's height, so every spot below is computed from the new rect.
+	call(r, "window_resize", fmt.tprintf(`{{"window":"Game","width":%v}}`, game[2] - 260))
+	frames(r, 5)
+	game, shown = window_rect(r, "Game")
+	if !testing.expect(t, shown, "the Game window is still open") do return
+	call(r, "screenshot", `{"target":"game","max_size":900}`)
+
+	// Jump by keys: Down four times, Confirm listens, K is taken.
+	for _ in 0 ..< 4 do key(r, "DownArrow")
 	key(r, "Enter")
+	testing.expect(t, active(r, "Listen Frame"), "Confirm opens the listen box")
+	testing.expect_value(t, text(r, "Listen Message"), "Press a control for Jump")
+	testing.expect_value(t, text(r, "Listen Hint"), "Escape cancels")
+	call(r, "screenshot", `{"target":"game","max_size":900}`)
+	key(r, "K")
+	testing.expect(t, !active(r, "Listen Frame"), "the heard key closes the listen box")
+	testing.expect_value(t, text(r, "Status"), "Jump is now K")
+	testing.expect_value(t, text(r, "Row 5 Control"), "K")
+	testing.expect(t, active(r, "Row 5 Reset"), "a rebound row shows its Reset button")
+	testing.expect(t, strings.contains(text(r, "Prompts"), "Jump: K"), "and the prompt shows the new key")
+
+	// A click on the second row listens for Move Down: X is taken.
+	rx, ry := row_spot(game, 2)
+	click(r, rx, ry)
+	testing.expect_value(t, text(r, "Listen Message"), "Press a control for Move Down")
+	key(r, "X")
+	testing.expect_value(t, text(r, "Status"), "Move Down is now X")
+	testing.expect_value(t, text(r, "Row 2 Control"), "X")
+
+	// W is Move Up's: the conflict box offers a swap. Right and Left move the
+	// pick between its buttons, a click on Swap swaps.
+	jx, jy := row_spot(game, 5)
+	click(r, jx, jy)
+	testing.expect_value(t, text(r, "Listen Message"), "Press a control for Jump")
 	key(r, "W")
-	testing.expect_value(t, text(r, "Status"), "W is taken by Move Up")
-	testing.expect(t, strings.contains(text(r, "Rows"), "> Jump: K  (changed)"), "the mapping keeps its key")
+	testing.expect(t, active(r, "Conflict Frame"), "a key another mapping reads opens the conflict box")
+	testing.expect_value(t, text(r, "Conflict Message"), "W is used by Move Up")
+	key(r, "RightArrow")
+	key(r, "LeftArrow")
+	call(r, "screenshot", `{"target":"game","max_size":900}`)
+	sx, sy := spot(game, -140, 30 - 62)
+	click(r, sx, sy)
+	testing.expect(t, !active(r, "Conflict Frame"), "Swap closes the conflict box")
+	testing.expect_value(t, text(r, "Row 5 Control"), "W")
+	testing.expect_value(t, text(r, "Row 1 Control"), "K")
+	testing.expect_value(t, text(r, "Status"), "Jump is now W, Move Up is now K")
 
-	// The rebind is in the user file by the time the screen closes.
-	key(r, "Tab")
-	testing.expect_value(t, text(r, "Rows"), "")
-	saved, rerr := os.read_entire_file(project_path(r, "UserSettings/user_data/input.json"), context.temp_allocator)
-	testing.expectf(t, rerr == nil && strings.contains(string(saved), "key:K"), "the user file holds the rebind: %v %s", rerr, string(saved))
+	// E opens the Gamepad tab: the stick of Move, Jump and Controls.
+	key(r, "E")
+	testing.expect_value(t, text(r, "Row 1 Action"), "Move")
+	testing.expect_value(t, text(r, "Row 1 Control"), "Pad Left Stick")
+	testing.expect_value(t, text(r, "Row 2 Control"), "Pad South")
+	testing.expect(t, active(r, "Row 3 Back") && !active(r, "Row 4 Back"), "the gamepad tab has three rows")
+	// A click on the other tab goes back, with its first row picked.
+	kx, ky := spot(game, -210, 470 - 112 - 32)
+	click(r, kx, ky)
+	testing.expect_value(t, text(r, "Row 1 Action"), "Move Up")
 
-	key(r, "Tab")
+	// Reset gives the picked row its key back, the Reset button its row.
 	key(r, "Backspace")
+	testing.expect_value(t, text(r, "Status"), "Move Up is W again")
+	testing.expect_value(t, text(r, "Row 1 Control"), "W")
+	bx, by := spot(game, 490 - 14 - 320 - 16 - 60, 270 - 4 * 64 - 29)
+	click(r, bx, by)
 	testing.expect_value(t, text(r, "Status"), "Jump is Space again")
-	testing.expect(t, strings.contains(text(r, "Prompts"), "Jump: Space"), "a reset gives the default key back")
-	key(r, "Tab")
-	testing.expect_value(t, text(r, "Rows"), "")
+	testing.expect(t, !active(r, "Row 5 Reset"), "a row back on its default hides its Reset button")
 
-	// A finger on the on-screen stick, 170 units right of the picture's left
-	// edge and 190 up from its bottom (the canvas has no scaler, a unit is a
-	// point), drags right past half the stick's range: the capsule walks
-	// right and the prompts name the touch screen.
-	sx, sy := game.x + 170, game.y + game[3] - 190
+	// The rebind left is in the user file by the time the screen closes.
+	key(r, "Tab")
+	testing.expect(t, !active(r, "Controls Screen"), "Tab closes the screen")
+	testing.expect(t, active(r, "Stick") && active(r, "Jump Button"), "the on-screen controls come back")
+	saved, rerr := os.read_entire_file(project_path(r, "UserSettings/user_data/input.json"), context.temp_allocator)
+	testing.expectf(t, rerr == nil && strings.contains(string(saved), "key:X") && !strings.contains(string(saved), "key:K"), "the user file holds the rebind of Move Down only: %v %s", rerr, string(saved))
+
+	// A finger on the on-screen stick, 290 canvas units right of the
+	// picture's left edge and 320 up from its bottom, drags right past half
+	// the stick's 100 unit range: the capsule walks right and the prompts
+	// name the touch screen.
+	unit := (game[3] - TOOLBAR) / 1080
+	tx, ty := game.x + 290 * unit, game.y + game[3] - 320 * unit
 	x = player_x(r)
-	call(r, "input", fmt.tprintf(`{{"steps":[{{"type":"touch","id":5,"phase":"down","x":%v,"y":%v}},{{"type":"wait","frames":3}},{{"type":"touch","id":5,"phase":"move","x":%v,"y":%v}},{{"type":"wait","frames":3}},{{"type":"touch","id":5,"phase":"move","x":%v,"y":%v}},{{"type":"wait","frames":20}}]}}`, sx, sy, sx + 25, sy, sx + 50, sy))
+	call(r, "input", fmt.tprintf(`{{"steps":[{{"type":"touch","id":5,"phase":"down","x":%v,"y":%v}},{{"type":"wait","frames":3}},{{"type":"touch","id":5,"phase":"move","x":%v,"y":%v}},{{"type":"wait","frames":3}},{{"type":"touch","id":5,"phase":"move","x":%v,"y":%v}},{{"type":"wait","frames":20}}]}}`, tx, ty, tx + 40 * unit, ty, tx + 80 * unit, ty))
 	testing.expect(t, strings.contains(text(r, "Prompts"), "Device: touch"), "a drag on the stick makes touch the device in use")
 	testing.expectf(t, player_x(r) > x + 0.3, "the stick walks the capsule to the right: x went from %v to %v", x, player_x(r))
 	call(r, "screenshot", `{"target":"game","max_size":900}`)
-	call(r, "input", fmt.tprintf(`{{"steps":[{{"type":"touch","id":5,"phase":"up","x":%v,"y":%v}},{{"type":"wait","frames":4}}]}}`, sx + 50, sy))
+	call(r, "input", fmt.tprintf(`{{"steps":[{{"type":"touch","id":5,"phase":"up","x":%v,"y":%v}},{{"type":"wait","frames":4}}]}}`, tx + 80 * unit, ty))
 	x = player_x(r)
 	frames(r, 5)
 	testing.expect_value(t, player_x(r), x)

@@ -120,6 +120,42 @@
           ]
         },
         {
+          "name": "Left",
+          "value_type": 0,
+          "consume_input": false,
+          "dead_zone": 0.0,
+          "mappings": [
+            {
+              "key": "key:LEFT",
+              "modifier": 0,
+              "scalar": 0.0
+            },
+            {
+              "key": "pad:DPAD_LEFT",
+              "modifier": 0,
+              "scalar": 0.0
+            }
+          ]
+        },
+        {
+          "name": "Right",
+          "value_type": 0,
+          "consume_input": false,
+          "dead_zone": 0.0,
+          "mappings": [
+            {
+              "key": "key:RIGHT",
+              "modifier": 0,
+              "scalar": 0.0
+            },
+            {
+              "key": "pad:DPAD_RIGHT",
+              "modifier": 0,
+              "scalar": 0.0
+            }
+          ]
+        },
+        {
           "name": "Confirm",
           "value_type": 0,
           "consume_input": false,
@@ -170,6 +206,42 @@
             },
             {
               "key": "pad:NORTH",
+              "modifier": 0,
+              "scalar": 0.0
+            }
+          ]
+        },
+        {
+          "name": "TabPrev",
+          "value_type": 0,
+          "consume_input": false,
+          "dead_zone": 0.0,
+          "mappings": [
+            {
+              "key": "key:Q",
+              "modifier": 0,
+              "scalar": 0.0
+            },
+            {
+              "key": "pad:LEFT_SHOULDER",
+              "modifier": 0,
+              "scalar": 0.0
+            }
+          ]
+        },
+        {
+          "name": "TabNext",
+          "value_type": 0,
+          "consume_input": false,
+          "dead_zone": 0.0,
+          "mappings": [
+            {
+              "key": "key:E",
+              "modifier": 0,
+              "scalar": 0.0
+            },
+            {
+              "key": "pad:RIGHT_SHOULDER",
               "modifier": 0,
               "scalar": 0.0
             }
