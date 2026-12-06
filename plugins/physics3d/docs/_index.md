@@ -1,6 +1,6 @@
 ---
 title: "physics3d"
-description: "3D physics on box3d: Rigidbody, box, sphere, capsule and mesh colliders, convex decompositions, joints, effectors, physics materials, collision layers and polled contact events"
+description: "3D physics on box3d: Rigidbody, box, sphere, capsule and mesh colliders, hull files, joints, effectors, physics materials, collision layers and polled contact events"
 tags: ["physics3d", "plugin"]
 ---
 
@@ -14,7 +14,7 @@ The physics3d plugin simulates 3D physics with box3d. Add a Rigidbody and collid
 - [CharacterController](components/CharacterController.md) moves an object by code without going through colliders: walls, slopes, steps, ground.
 - [PhysicsRaycaster](components/PhysicsRaycaster.md) lets the pointer reach colliders, so an object is clicked like a UI node.
 - [BoxCollider](components/BoxCollider.md), [SphereCollider](components/SphereCollider.md) and [CapsuleCollider](components/CapsuleCollider.md): primitive shapes.
-- [MeshCollider](components/MeshCollider.md): a mesh's own shape, as one convex hull, a convex decomposition, or its triangles.
+- [MeshCollider](components/MeshCollider.md): a mesh's own shape, as one convex hull, the hulls of a hull file, or its triangles.
 - [HingeJoint](components/HingeJoint.md), [DistanceJoint](components/DistanceJoint.md) and [FixedJoint](components/FixedJoint.md): joints between two bodies or a body and the world.
 - [AreaEffector](components/AreaEffector.md) and [PointEffector](components/PointEffector.md): areas that push the bodies inside, in one direction or toward and away from a point.
 - [BuoyancyEffector](components/BuoyancyEffector.md): a box of fluid that floats the bodies inside, slows them and carries them along its flow.
@@ -23,7 +23,7 @@ The physics3d plugin simulates 3D physics with box3d. Add a Rigidbody and collid
 
 - [Physics Material](assets/PhysicsMaterial.md): friction, bounciness and how they combine.
 - [Physics 3D Layers](assets/Physics3DLayers.md): the layer names and which layers collide.
-- [Convex decompositions](assets/ConvexDecompositions.md): sets of convex hulls a model lists in its import settings, computed by CoACD.
+- [Hull files](assets/HullFiles.md): models whose every mesh is one convex hull, computed by CoACD or made by hand.
 
 **Concepts**
 
@@ -36,11 +36,11 @@ The physics3d plugin simulates 3D physics with box3d. Add a Rigidbody and collid
 
 - essentials: [Physics primitives](extends/essentials/concepts/PhysicsPrimitives.md), a cube, sphere or capsule with a Rigidbody and a matching collider.
 
-[Roadmap](Roadmap.md): joints, buoyancy, faster decompositions and what does not re-sync yet.
+[Roadmap](Roadmap.md): joints, buoyancy, faster hull computing and what does not re-sync yet.
 
 ## What it needs
 
-- The engine plugin. box3d is `vendor:box3d` and needs no install. The CoACD tool that computes convex decompositions ships in the plugin's `external/CoACD` and runs in the editor only.
+- The engine plugin. box3d is `vendor:box3d` and needs no install. The CoACD tool that computes hull files ships in the plugin's `external/CoACD`, which `mh setup --coacd` builds, and runs in the editor only.
 - Optional, the essentials plugin. It adds GameObject, 3D Object, Cube, Sphere and Capsule (Physics): a primitive mesh with a Rigidbody and a matching collider, in one undo step. That part lives in the plugin's `essentials` subpackage ([Plugins](/docs/core/Plugins.md)).
 
 ## Project settings
@@ -51,7 +51,7 @@ Edit, Project Settings, Physics 3D. Saved in `ProjectSettings/physics_3d.json`, 
 |---|---|---|
 | `layers` | none | The [Physics 3D Layers](assets/Physics3DLayers.md) asset the colliders use. None is layer 0 "Default" with every pair colliding. |
 | `default_material` | none | The [Physics Material](assets/PhysicsMaterial.md) of every collider that names none. None is a new material's defaults. |
-| `decompositions_at_once` | 2 | How many convex decompositions the editor computes at the same time, 1 to 4, each in its own process. A dense mesh that is not closed takes about 2 GB of memory, so more than 2 or 3 mostly slows them all down. The game never reads it. |
+| `decompositions_at_once` | 2 | How many hull files the editor computes at the same time, 1 to 4, each in its own process. A dense mesh that is not closed takes about 2 GB of memory, so more than 2 or 3 mostly slows them all down. The game never reads it. |
 
 Gravity is 0, -9.81, 0 by default, and `set_gravity` changes it from code.
 

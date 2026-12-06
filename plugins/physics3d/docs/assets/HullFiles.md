@@ -1,0 +1,40 @@
+---
+title: "Hull files"
+description: "Models whose every mesh is one convex hull, computed by CoACD in the editor or made by hand, so a Rigidbody can carry a concave mesh"
+weight: 30
+tags: ["physics3d", "assets"]
+---
+
+A hull file is an ordinary model, a `.glb` whose every mesh is one convex hull. Together the hulls follow a concave mesh, so a [Rigidbody](../components/Rigidbody.md) can carry it through a convex [MeshCollider](../components/MeshCollider.md) that picks the file in Hulls.
+
+## Making one
+
+- **Compute.** A convex MeshCollider's Hulls list offers Compute. It asks for the settings below and runs CoACD on the collider's mesh. The file is written beside the model as `<model>_hulls.glb`, with the part's name for a part and a number when the name is taken, and the collider picks it once it is made.
+- **By hand.** Any model works: one mesh per hull, in the space of the collider's mesh. Drop it on the Hulls row.
+
+| Setting | Default | What it does |
+|---|---|---|
+| Max Hulls | 8 | The most hulls to split the mesh into, 2 to 256. |
+| Concavity | 0.05 | How far a hull may stray from the surface before it is cut, as a fraction of the mesh's size. |
+| Remesh Resolution | 50 | The grid a mesh that is not closed is first rebuilt on, in cells along its longest side, 20 to 100. |
+
+Each hull is written as box3d builds it, 44 points at most, every face a flat polygon, so the file shows exactly what collides. A hull with every point on one plane builds no hull and is left out.
+
+## What the file records
+
+The hull file's `.meta` keeps what it was computed from under the key `convex_hulls`: the mesh, the settings and a hash of the mesh as its model's file stores it, its import scale and the settings.
+
+- The file's inspector shows the source mesh (click it to find it in the Project window), the number of hulls and the settings, with Recompute.
+- The file is stale when its mesh or the mesh's import changed since. The inspectors say so, with Recompute.
+- Recompute writes the same file, so it keeps its guid and every collider that picks it takes the new hulls. Changed settings apply on Recompute.
+- The source model's inspector lists its hull files.
+
+## Computing
+
+- CoACD runs in a separate process, as many at once as the Physics 3D settings' `decompositions_at_once`. `mh setup --coacd` (`make setup COACD=1`) builds it. Without it, Compute and Recompute are disabled and say so.
+- The status bar shows each running job, its stage and the elapsed time, with a Cancel button. The collider's row and the file's inspector show a queued, running, failed or cancelled job, with Cancel or Dismiss.
+- A closed mesh takes under a second. A mesh that is not closed, as most game meshes are, is first rebuilt as a closed surface on the Remesh Resolution grid, and that sets most of the time. The DamagedHelmet, 8 hulls: 105 s at 50, 90 s at 40, 62 s at 30, 33 s at 20, every resolution covering 99.4% or more of its vertices, the coarser grids giving hulls up to 16% larger by volume. 44 hulls at 20: 37 s.
+
+## In the game
+
+A hull file is a model like any other: an export ships it when a scene names it, and a game reads it with no CoACD.

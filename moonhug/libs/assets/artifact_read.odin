@@ -49,10 +49,7 @@ _artifact_reimport_futile: map[core.Asset_GUID]bool
 _artifact_reimporting: core.Asset_GUID
 
 // The file of an asset (sub 0) or of one of its sub-assets, present on disk.
-// `import_missing` false is for files something other than the importer makes, such
-// as the hulls of a convex decomposition: they are reported when missing,
-// never imported.
-artifact_file :: proc(guid: core.Asset_GUID, sub: core.Local_ID = 0, import_missing := true) -> (path: string, ok: bool) {
+artifact_file :: proc(guid: core.Asset_GUID, sub: core.Local_ID = 0) -> (path: string, ok: bool) {
 	if core.asset_guid_is_empty(guid) do return "", false
 	ref := core.PPtr{guid = guid, local_id = sub}
 	if ref in _artifact_failed do return "", false
@@ -73,7 +70,7 @@ artifact_file :: proc(guid: core.Asset_GUID, sub: core.Local_ID = 0, import_miss
 	// appear by importing again.
 	main, main_ok := _artifact_file_path(guid, 0)
 	main_missing := !main_ok || !os.exists(main)
-	if import_missing && main_missing && _artifact_reimport(guid, source) {
+	if main_missing && _artifact_reimport(guid, source) {
 		if p, pok := _artifact_file_path(guid, sub); pok && os.exists(p) do return p, true
 		_artifact_reimport_futile_mark(guid)
 	}
@@ -81,7 +78,7 @@ artifact_file :: proc(guid: core.Asset_GUID, sub: core.Local_ID = 0, import_miss
 	if asset_db.exported {
 		named := sub == 0 ? "the asset itself" : fmt.tprintf("sub-asset %d", sub)
 		_artifact_report(ref, fmt.tprintf("%s is not in this export: no reference the export followed names %s. Reference it with a PPtr, or put the asset under a resources folder", _artifact_name(source, sub), named))
-	} else if import_missing && !main_missing && _import_request != nil && asset_db.pipeline != .Catalog {
+	} else if !main_missing && _import_request != nil && asset_db.pipeline != .Catalog {
 		_artifact_report(ref, fmt.tprintf("%s: %s is missing, reimport the asset to write it again", _artifact_name(source, sub), p))
 	} else {
 		_artifact_report(ref, fmt.tprintf("%s: %s is missing", _artifact_name(source, sub), p))
@@ -90,8 +87,8 @@ artifact_file :: proc(guid: core.Asset_GUID, sub: core.Local_ID = 0, import_miss
 }
 
 // The file's bytes, temp-allocated.
-artifact_read :: proc(guid: core.Asset_GUID, sub: core.Local_ID = 0, import_missing := true) -> (data: []byte, ok: bool) {
-	path := artifact_file(guid, sub, import_missing) or_return
+artifact_read :: proc(guid: core.Asset_GUID, sub: core.Local_ID = 0) -> (data: []byte, ok: bool) {
+	path := artifact_file(guid, sub) or_return
 	read_err: os.Error
 	data, read_err = os.read_entire_file(path, context.temp_allocator)
 	if read_err != nil {
@@ -126,12 +123,6 @@ artifact_fail :: proc(guid: core.Asset_GUID, sub: core.Local_ID, why: string) {
 	if ref in _artifact_failed do return
 	source, _ := asset_db_get_path(uuid.Identifier(guid))
 	_artifact_report(ref, fmt.tprintf("%s: %s", _artifact_name(source, sub), why))
-}
-
-// A file made outside the import (the hulls of a convex decomposition) is on
-// disk now: a failure recorded before it existed no longer holds.
-artifact_written :: proc(guid: core.Asset_GUID, sub: core.Local_ID = 0) {
-	delete_key(&_artifact_failed, core.PPtr{guid = guid, local_id = sub})
 }
 
 // An import rewrote the asset's files: each of them gets its next try. A

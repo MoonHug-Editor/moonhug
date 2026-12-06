@@ -53,8 +53,8 @@ Mesh_Texture :: struct {
 // A clip inside a model: one glTF animation, baked to its own artifact
 // (artifact_sub_path with the clip's id). A sub-asset of the model: a `clip: PPtr` field
 // names it as {model guid, clip id}, the way it names a standalone .anim as
-// {its guid, 0}. Ids share the model's sub-asset id space with parts and
-// hull sets and, like parts, are matched by name across reimports, so a clip
+// {its guid, 0}. Ids share the model's sub-asset id space with parts
+// and, like parts, are matched by name across reimports, so a clip
 // added in the DCC tool never renumbers the rest
 // (plugins/animation/docs/assets/AnimationClip.md).
 Mesh_Clip :: struct {
@@ -70,30 +70,6 @@ Mesh_Clip :: struct {
     // instead of losing every reference. Nothing is baked for it.
     orphan: bool,
 }
-
-// One convex decomposition the model keeps for its colliders: the hulls of
-// one mesh of the model (`part` 0 is the whole model, else a part's id), up
-// to `max_hulls`, cut where the mesh strays more than `concavity` (a
-// fraction of its size) from a hull. A mesh that is not closed (most game
-// meshes, split at uv seams) is first rebuilt as a closed surface on a grid
-// of `remesh_resolution` cells along its longest side: the finer the grid,
-// the more triangles and the longer the decomposition. A sub-asset of the model: a
-// MeshCollider names it as PPtr{model guid, id}. The id is random
-// (mesh_new_sub_id), since the user adds sets, so editing or removing others
-// never repoints a collider. The physics3d package computes the hulls in the
-// editor after an import and keeps them beside the model's artifact.
-Mesh_Hull_Set :: struct {
-    id:        Local_ID,
-    part:      Local_ID,
-    max_hulls: i32,
-    concavity: f32,
-    remesh_resolution: i32,
-}
-
-// CoACD's default and range for Mesh_Hull_Set.remesh_resolution.
-MESH_HULL_REMESH_DEFAULT :: 50
-MESH_HULL_REMESH_MIN :: 20
-MESH_HULL_REMESH_MAX :: 100
 
 // What the import does with a namespace in a bone's name, the part up to
 // the last ':' that tools such as Maya and Mixamo put before every bone
@@ -137,8 +113,6 @@ MeshSettings :: struct {
     // matched by name across reimports.
     materials: [dynamic]Mesh_Part `inspect:"-"`,
     textures:  [dynamic]Mesh_Texture `inspect:"-"`,
-    // Drawn by the physics3d package's section (Convex Decompositions).
-    hull_sets: [dynamic]Mesh_Hull_Set `inspect:"-"`,
 }
 
 default_mesh_settings :: proc() -> MeshSettings {
@@ -149,8 +123,6 @@ default_mesh_settings :: proc() -> MeshSettings {
 // field): the default.
 type_on_validate_MeshSettings :: proc(s: ^MeshSettings) {
     if s.scale == 0 do s.scale = 1
-    // A set written before the field: CoACD's default.
-    for &h in s.hull_sets do if h.remesh_resolution == 0 do h.remesh_resolution = MESH_HULL_REMESH_DEFAULT
 }
 
 type_cleanup_MeshSettings :: proc(s: ^MeshSettings) {
@@ -169,7 +141,6 @@ type_cleanup_MeshSettings :: proc(s: ^MeshSettings) {
         if c.settings != nil do json.destroy_value(c.settings)
     }
     delete(s.clips)
-    delete(s.hull_sets)
     s^ = {}
 }
 

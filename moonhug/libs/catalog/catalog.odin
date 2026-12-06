@@ -96,8 +96,7 @@ save :: proc(cf: ^File, path: string) -> bool {
 // with no `_s` file at all keeps its sub-assets in the main artifact (a
 // sprite slice reads its texture), so an id named in it ships the main
 // artifact. An asset with `_s` files has one for every sub-asset, and a
-// referenced id without one (a convex decomposition never computed) fails
-// the export. Fan-out files without the `_s` marker hold shared data and
+// referenced id without one fails the export. Fan-out files without the `_s` marker hold shared data and
 // always ship.
 //
 // - `root` prefixes reads of entry sources: "" when entry paths are valid

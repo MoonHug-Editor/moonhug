@@ -19,9 +19,8 @@ import b3 "vendor:box3d"
 @(private = "file")
 _SRC_DIR :: "moonhug/tests/fixtures/_mesh_collider_tmp"
 
-// A copy of the DamagedHelmet folder, metas included (its hull sets restore
-// from the meta). Tests never import a project asset in place: an import
-// writes the meta.
+// A copy of the DamagedHelmet folder, metas included. Tests never import
+// a project asset in place: an import writes the meta.
 _HELMET_TMP :: "moonhug/tests/fixtures/_helmet_tmp"
 
 @(private = "file")

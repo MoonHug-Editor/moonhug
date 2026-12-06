@@ -85,7 +85,7 @@ The code that assigns such an asset loads it, and releases it when the component
 A file whose count reaches 0 waits, then a game frees it through the unload procs of its type:
 
 - The wait is the Assets project setting's `unload_delay`, 5 seconds by default. A file counted again while it waits stays, so a prefab spawned again within the delay loads nothing again: bullets that die and are fired again stay loaded. 0 frees at the end of the frame the count reaches 0.
-- What is freed: textures, models with their meshes, skeletons, clips and hull sets, audio clips and mixers, materials, shaders, fonts, physics materials, and scene files with the materials and noise maps they hold.
+- What is freed: textures, models with their meshes, skeletons, clips, audio clips and mixers, materials, shaders, fonts, physics materials, and scene files with the materials and noise maps they hold.
 - A load of the file still running ends first.
 - The log says what went and what stayed: `[Assets] freed 3 assets (glb 1, png 2)` and `[Assets] 2 assets have a count of 0 and stay loaded (asset 1, renderpipeline 1)`.
 

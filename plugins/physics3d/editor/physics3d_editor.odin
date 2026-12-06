@@ -48,7 +48,7 @@ comp_on_draw_gizmos_MeshCollider :: proc(c: ^physics3d.MeshCollider, ctx: handle
 }
 
 // The MeshCollider's inspector: the default fields, then the Mesh row the
-// MeshFilter has and, when convex, the Hulls dropdown (hull_sections.odin).
+// MeshFilter has and, when convex, the Hulls row (hull_sections.odin).
 // Empty, the Mesh row reads "None" and the collider takes the MeshFilter's
 // mesh.
 @(property_drawer={type=physics3d.MeshCollider, order="middle"})
@@ -56,7 +56,7 @@ property_drawer_MeshCollider_inspector :: proc(ctx: ^inspector.Ctx) {
 	inspector.draw(ctx)
 	c := cast(^physics3d.MeshCollider)ctx.ptr
 	mesh_editor.mesh_ref_row(&c.mesh, tooltip = "The mesh to collide as: a model or one of its parts. None takes the mesh of the MeshFilter on this object.")
-	if c.convex do hull_set_row(c)
+	if c.convex do hull_file_row(c)
 }
 
 // --- Bounds handles --------------------------------------------------------------

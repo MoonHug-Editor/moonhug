@@ -141,9 +141,8 @@ Every loader reads its files through `moonhug:libs/assets` (`artifact_read.odin`
 - in an export, a missing file was left out because no reference the export followed names it, and the line says so: `[Artifact] <model> (sub-asset 44) is not in this export: no reference the export followed names sub-asset 44. Reference it with a PPtr, or put the asset under a resources folder`
 - a file that failed is not read again until its asset reimports, so a loader called every frame costs a map lookup and logs nothing more. These marks are the only record of artifact-file failures: a loader's own failure map (`_mesh_failed`, `_shader_failed`) holds only failures that are not about a file, such as a GPU upload
 - `artifact_fail(guid, sub, why)` reports a loader's own reason with the same once-only rule (a clip id the model does not list, bytes that do not decode as audio)
-- a file something other than the importer makes, such as the hulls of a convex decomposition, is read with `import_missing = false`: reported, never imported. Its producer calls `artifact_written(guid, sub)` once the file is on disk, so a failure recorded before it existed no longer holds
 
-A new asset type gets all of this by reading through these procs. Path helpers that only name a file to write (`mesh_hulls_path`) do not read and need none of it.
+A new asset type gets all of this by reading through these procs.
 
 ## Asset catalog and builds
 
@@ -174,13 +173,13 @@ The app has ONE pipeline: catalog. With no flag it boots the editor-maintained i
 
 ### Sub-asset files
 
-A sub-asset is something inside an asset that a reference can name on its own: a model's parts, clips, skeleton, materials, images and convex decompositions, a texture's sprite slices. A reference names it as a PPtr, `{"guid": "<asset>", "local_id": <id>}`. Local id 0 means no local id: the asset itself. Ids are unique within their asset. This section is about the sub-assets an importer makes. The ones a user makes inside a scene file, and embedded assets, are in [Sub-assets and Embedded Assets](SubAssets.md).
+A sub-asset is something inside an asset that a reference can name on its own: a model's parts, clips, skeleton, materials and images, a texture's sprite slices. A reference names it as a PPtr, `{"guid": "<asset>", "local_id": <id>}`. Local id 0 means no local id: the asset itself. Ids are unique within their asset. This section is about the sub-assets an importer makes. The ones a user makes inside a scene file, and embedded assets, are in [Sub-assets and Embedded Assets](SubAssets.md).
 
-- an importer writes the data of each sub-asset that has data of its own to `<key>_s<id>.bin` beside the main artifact (`assets.artifact_sub_path`). A model's parts, clips, skeleton, materials, images and convex decompositions each get one, an empty part included. A sprite slice has none: it is a rect of its texture
+- an importer writes the data of each sub-asset that has data of its own to `<key>_s<id>.bin` beside the main artifact (`assets.artifact_sub_path`). A model's parts, clips, skeleton, materials and images each get one, an empty part included. A sprite slice has none: it is a rect of its texture
 - the export ships a `_s<id>` file only when some reference in the closure names that id. Unused clips of an animation library stay behind, and so does a model's whole-mesh artifact when a scene only uses its parts
 - the main artifact ships when a reference names the asset itself
 - an asset with no `_s` file at all keeps its sub-assets in its main artifact, so a reference to one of its ids ships the main artifact (a slice reads its texture's main artifact)
-- an asset with at least one `_s` file has one for every sub-asset. A referenced id without its file (a convex decomposition never computed, a file an importer forgot) FAILS the export, naming the asset, the id and the expected file: compute or reimport it first, or remove the reference. An artifact folder that cannot be listed fails it too. Every check runs before the data dir is touched, so a failed export leaves the last one in place
+- an asset with at least one `_s` file has one for every sub-asset. A referenced id without its file (a file an importer forgot) FAILS the export, naming the asset, the id and the expected file: compute or reimport it first, or remove the reference. An artifact folder that cannot be listed fails it too. Every check runs before the data dir is touched, so a failed export leaves the last one in place
 - an asset used whole ships every file: a root, anything under `resources`, every asset of an export with no boot scene
 - a fan-out file without the `_s` marker holds data several sub-assets share and always ships with its asset
 - the walk reads `local_id` on either side of a `"guid"` key, so the rule does not depend on a writer's key order. A quote may be escaped (`\"`), since a scene can hold a component's fields as a JSON string, and a PPtr inside one is still a PPtr. Any other place a guid appears names the asset itself

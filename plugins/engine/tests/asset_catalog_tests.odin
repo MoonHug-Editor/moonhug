@@ -271,8 +271,8 @@ test_asset_catalog_export_ships_used_sub_asset_files :: proc(t: ^testing.T) {
 	TEXTURE_KEY :: "cd0123456789abcdef0123456789abcd"
 	RES_KEY :: "ef0123456789abcdef0123456789abcd"
 
-	// A model with a part (1), three clips (5, 6, 7), a convex decomposition
-	// (900) and one shared fan-out file. A texture whose slices have no files.
+	// A model with a part (1), three clips (5, 6, 7), a skeleton (900) and
+	// one shared fan-out file. A texture whose slices have no files.
 	files := [?]string{
 		"ab/" + MODEL_KEY + ".bin", "ab/" + MODEL_KEY + "_s1.bin", "ab/" + MODEL_KEY + "_s5.bin",
 		"ab/" + MODEL_KEY + "_s6.bin", "ab/" + MODEL_KEY + "_s7.bin", "ab/" + MODEL_KEY + "_s900.bin",
@@ -308,17 +308,17 @@ test_asset_catalog_export_ships_used_sub_asset_files :: proc(t: ^testing.T) {
 	}
 
 	// Sub-assets only: a clip pretty-printed with the guid first, the part
-	// compact, the set with its local id first, a slice of the texture.
+	// compact, the skeleton with its local id first, a slice of the texture.
 	subs := src_dir + "/subs.scene"
 	scene(&cf, "44444444-2222-4333-8444-555555555555", subs, `{"clip": {
   "guid": "` + MODEL + `",
   "local_id": 6
-}, "mesh": {"guid":"` + MODEL + `","local_id":1}, "hulls": {"local_id": 900, "guid": "` + MODEL + `"},
+}, "mesh": {"guid":"` + MODEL + `","local_id":1}, "skeleton": {"local_id": 900, "guid": "` + MODEL + `"},
 "sprite": {"guid": "` + TEXTURE + `", "local_id": 42}}`)
 	testing.expect(t, catalog.export(&cf, lib, data_dir, boot_scene = subs), "export the sub-asset scene")
 	testing.expect(t, shipped(data_dir, "ab", MODEL_KEY + "_s1.bin"), "the referenced part ships")
 	testing.expect(t, shipped(data_dir, "ab", MODEL_KEY + "_s6.bin"), "the referenced clip ships")
-	testing.expect(t, shipped(data_dir, "ab", MODEL_KEY + "_s900.bin"), "the referenced set ships, local id written first")
+	testing.expect(t, shipped(data_dir, "ab", MODEL_KEY + "_s900.bin"), "the referenced skeleton ships, local id written first")
 	testing.expect(t, !shipped(data_dir, "ab", MODEL_KEY + "_s5.bin"), "an unreferenced clip does not ship")
 	testing.expect(t, !shipped(data_dir, "ab", MODEL_KEY + "_s7.bin"), "an unreferenced clip does not ship")
 	testing.expect(t, !shipped(data_dir, "ab", MODEL_KEY + ".bin"), "the whole model does not ship when only its sub-assets are used")
@@ -339,17 +339,16 @@ test_asset_catalog_export_ships_used_sub_asset_files :: proc(t: ^testing.T) {
 	// A component payload held as a JSON string escapes its quotes: the
 	// PPtr inside still names a sub-asset, local id after or before the guid.
 	escaped := src_dir + "/escaped.scene"
-	scene(&cf, "66666666-2222-4333-8444-555555555555", escaped, `{"added_components": [{"json": "{\"clip\":{\"guid\":\"` + MODEL + `\",\"local_id\":5},\"hulls\":{\"local_id\": 900, \"guid\": \"` + MODEL + `\"}}"}]}`)
+	scene(&cf, "66666666-2222-4333-8444-555555555555", escaped, `{"added_components": [{"json": "{\"clip\":{\"guid\":\"` + MODEL + `\",\"local_id\":5},\"skeleton\":{\"local_id\": 900, \"guid\": \"` + MODEL + `\"}}"}]}`)
 	testing.expect(t, catalog.export(&cf, lib, data_dir, boot_scene = escaped), "export the escaped-payload scene")
 	testing.expect(t, shipped(data_dir, "ab", MODEL_KEY + "_s5.bin"), "a clip named inside an escaped payload ships")
-	testing.expect(t, shipped(data_dir, "ab", MODEL_KEY + "_s900.bin"), "a set named inside an escaped payload ships, local id first")
+	testing.expect(t, shipped(data_dir, "ab", MODEL_KEY + "_s900.bin"), "a skeleton named inside an escaped payload ships, local id first")
 	testing.expect(t, !shipped(data_dir, "ab", MODEL_KEY + ".bin"), "an escaped PPtr does not count as the asset itself")
 	testing.expect(t, !shipped(data_dir, "ab", MODEL_KEY + "_s6.bin"), "an unreferenced clip does not ship")
 }
 
 // An asset with sub-asset files has one for every sub-asset it lists, so a
-// referenced id with no file (a convex decomposition never computed, a file
-// an importer forgot) fails the export, naming the asset, the id and the
+// referenced id with no file (a file an importer forgot) fails the export, naming the asset, the id and the
 // file. Shipping the main artifact instead would leave the game without the
 // data. An asset with no sub-asset file at all keeps its sub-assets in the
 // main artifact (a texture's slices) and ships it.
@@ -378,7 +377,7 @@ test_asset_catalog_export_fails_on_a_missing_sub_asset_file :: proc(t: ^testing.
 	cf.assets = make(map[string]catalog.Entry, context.temp_allocator)
 	cf.assets[MODEL] = {path = model_src, artifact = MODEL_KEY}
 	boot := src_dir + "/boot.scene"
-	testing.expect(t, os.write_entire_file(boot, transmute([]byte)string(`{"mesh": {"guid": "` + MODEL + `", "local_id": 1}, "hulls": {"guid": "` + MODEL + `", "local_id": 77}}`)) == nil)
+	testing.expect(t, os.write_entire_file(boot, transmute([]byte)string(`{"mesh": {"guid": "` + MODEL + `", "local_id": 1}, "skeleton": {"guid": "` + MODEL + `", "local_id": 77}}`)) == nil)
 	cf.assets["44444444-2222-4333-8444-555555555555"] = {path = boot}
 
 	testing.expect(t, !catalog.export(&cf, lib, data_dir, boot_scene = boot), "a referenced sub-asset without its file fails the export")

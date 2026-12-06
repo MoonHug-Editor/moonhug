@@ -120,8 +120,25 @@ asset_pipeline_reimport_later :: proc(source_path: string) {
 	append(&_reimports_pending, strings.clone(source_path))
 }
 
-// Runs the queued reimports. Once per frame, before any window draws.
+// A refresh of the asset db (asset_db_refresh) at the start of the next
+// frame, before any window draws: for an editor that writes asset files
+// mid-frame, since a refresh reimports the files that changed.
+@(private = "file")
+_refresh_pending: bool
+
+asset_db_refresh_later :: proc() {
+	_refresh_pending = true
+}
+
+// Runs the queued refresh, then the queued reimports. Once per frame, before
+// any window draws.
 asset_pipeline_reimport_pending :: proc() {
+	// On the caller's allocator, as the refresh on focus runs: the asset db
+	// frees its paths with it.
+	if _refresh_pending {
+		_refresh_pending = false
+		asset_db_refresh()
+	}
 	context.allocator = runtime.default_allocator()
 	for len(_reimports_pending) > 0 {
 		path := pop_front(&_reimports_pending)
@@ -371,8 +388,8 @@ _meta_write_object :: proc(meta_path: string, obj: json.Object) -> bool {
 // A package's own top-level key in an asset's .meta: data that travels with
 // the asset (moves, renames, duplicates and commits with it) and is no
 // import setting, so changing it never reimports the asset. The physics3d
-// package keeps the computed hulls of a model's convex decompositions there,
-// so a fresh clone does not compute them again. Allocated on `allocator`.
+// package keeps there what a hull file was computed from. Allocated on
+// `allocator`.
 asset_meta_value :: proc(source_path, key: string, allocator := context.allocator) -> (json.Value, bool) {
 	meta_path := strings.concatenate({source_path, ".meta"}, context.temp_allocator)
 	data, rerr := os.read_entire_file(meta_path, context.temp_allocator)

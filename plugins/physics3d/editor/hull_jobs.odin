@@ -1,28 +1,24 @@
 package physics3d_editor
 
-// The convex decompositions models list in their import settings
-// (engine.Mesh_Hull_Set), computed by CoACD (plugins/physics3d/external/CoACD,
-// MIT) after an import and saved beside the model's artifact
-// (packages/physics3d/mesh_hulls.odin).
+// Hull files (packages/physics3d/mesh_hulls.odin) computed by CoACD
+// (plugins/physics3d/external/CoACD, MIT) from a model's mesh.
 //
-// - Only what changed is computed. Each set's hulls are kept twice: in the
-//   library beside the model's artifact, for the game, and in the model's
-//   .meta (key "hulls", base64 of the same bytes), which is committed. Both
-//   record a hash of the mesh and settings they came from
-//   (physics3d.mesh_hulls_source_hash, _mesh_hash), so a fresh clone on any
-//   platform or a reimport restores every set whose hash matches from the
-//   meta, and only the others queue.
-// - CoACD runs as child processes, which `mh setup` builds into
-//   plugins/physics3d/external/bin, at most the Physics 3D settings'
+// - A hull file is a `.glb` beside its model, one mesh per hull, committed
+//   like any model. A game and a fresh clone read it as a model, so only
+//   whoever computes hulls needs CoACD, which `mh setup --coacd` builds.
+// - Its .meta keeps what it was computed from under HULL_META_KEY
+//   (Hull_Source): the mesh, the CoACD settings and a hash of the mesh and
+//   settings. The inspectors list a mesh's hull files from it, and a file
+//   whose hash no longer matches its mesh is stale until it is recomputed.
+// - CoACD runs as child processes, at most the Physics 3D settings'
 //   Decompositions At Once at a time. The editor never waits for them: the
-//   status bar shows each running decomposition, its stage and a Cancel
-//   button (editor/tasks), and physics holds still for a collider whose set
-//   is not ready (physics3d.mesh_hulls_pending).
-// - A failed or cancelled set stays without hulls until its Compute button
-//   (the model's Convex Decompositions section) queues it again.
+//   status bar shows each running job, its stage and a Cancel button
+//   (editor/tasks). A recomputed file keeps its guid, so every collider that
+//   names it takes the new hulls.
 
 import "base:runtime"
-import "core:encoding/base64"
+import "core:bytes"
+import "core:encoding/endian"
 import "core:encoding/json"
 import "core:encoding/uuid"
 import "core:fmt"
@@ -39,253 +35,759 @@ import asset_pipeline "moonhug:editor/assets"
 import assets "moonhug:libs/assets"
 import "moonhug:libs/log"
 import physics3d "moonhug:packages/physics3d"
+import b3 "vendor:box3d"
 import cgltf "vendor:cgltf"
 
 COACD_EXE :: #directory + "/../external/bin/" + ODIN_OS_STRING + "-" + ("arm64" when ODIN_ARCH == .arm64 else "x86_64") + "/coacd" + (".exe" when ODIN_OS == .Windows else "")
 
-// The tool a decomposition runs: CoACD, or in tests of the job handling a
-// stand-in that writes fixed hulls at once (tests/fake_coacd.sh), so the
-// suite does not wait for real decompositions.
+// The tool a job runs: CoACD, or in tests of the job handling a stand-in
+// that writes fixed hulls at once (tests/fake_coacd.sh), so the suite does
+// not wait for real decompositions.
 coacd_exe := COACD_EXE
+
+// Whether the tool a job runs is there.
+coacd_available :: proc() -> bool {
+	return os.exists(coacd_exe)
+}
 
 // CoACD's random sampling seed. Fixed, so a mesh gives the same hulls on
 // every machine.
 @(private = "file") _SEED :: "0"
 
-Hull_Set_State :: enum {
-	// The hulls are saved for the set's current mesh and settings.
-	Ready,
+// Bumped when the fixed parameters of a decomposition or the hull file's
+// layout change: it is part of the source hash, so older files read as stale.
+HULL_FILE_VERSION :: 1
+
+// The .meta key of a hull file's Hull_Source.
+HULL_META_KEY :: "convex_hulls"
+
+// CoACD's settings for one hull file.
+Hull_Settings :: struct {
+	// The most hulls the mesh is split into.
+	max_hulls:         i32,
+	// How far, as a fraction of the mesh's size, a hull may stray from the
+	// surface before it is cut.
+	concavity:         f32,
+	// The grid a mesh that is not closed is rebuilt on, in cells along its
+	// longest side.
+	remesh_resolution: i32,
+}
+
+HULL_SETTINGS_DEFAULT :: Hull_Settings{max_hulls = 8, concavity = 0.05, remesh_resolution = 50}
+HULL_REMESH_MIN :: 20
+HULL_REMESH_MAX :: 100
+
+// What a hull file was computed from.
+Hull_Source :: struct {
+	// The model and its part (0 is the whole model): the hulls are in its space.
+	mesh:        engine.PPtr,
+	settings:    Hull_Settings,
+	// hull_source_hash of the mesh and settings when the file was computed.
+	source_hash: u64,
+}
+
+Hull_Job_State :: enum {
 	Queued,
 	Running,
 	Failed,
 	Cancelled,
-	// The model's mesh for the set cannot be loaded, or the set is unknown.
-	Unavailable,
-}
-
-@(private = "file")
-_Key :: struct {
-	guid: engine.Asset_GUID,
-	set:  engine.Local_ID,
 }
 
 @(private = "file")
 _Job :: struct {
-	key:         _Key,
-	set:         engine.Mesh_Hull_Set,
-	source_hash: u64,
-	name:        string,
-	process:     os.Process,
-	dir:         string,
-	started:     time.Tick,
-	stage:       string,
-	log_read:    int,
-	last_read:   time.Tick,
+	source:    Hull_Source,
+	// The hull file the job writes, beside the model.
+	target:    string,
+	// The collider owner that asked, and its `hulls` then: it takes the new
+	// file when its row draws next, if it still names the same.
+	requester: engine.Transform_Handle,
+	was:       engine.PPtr,
+	name:      string,
+	process:   os.Process,
+	dir:       string,
+	started:   time.Tick,
+	stage:     string,
+	log_read:  int,
+	last_read: time.Tick,
 }
 
+// A job that failed or was cancelled, shown until a new job for its target.
 @(private = "file")
 _Outcome :: struct {
-	source_hash: u64,
-	state:       Hull_Set_State,
-	error:       string,
+	mesh:   engine.PPtr,
+	target: string,
+	state:  Hull_Job_State,
+	error:  string,
+}
+
+// A file a collider asked for, made: the collider takes it (hull_file_made).
+@(private = "file")
+_Made :: struct {
+	requester: engine.Transform_Handle,
+	mesh:      engine.PPtr,
+	was:       engine.PPtr,
+	file:      engine.Asset_GUID,
 }
 
 @(private = "file")
 _jobs: struct {
 	queue:    [dynamic]^_Job, // in order: the first starts next
 	running:  [dynamic]^_Job,
-	// The last failure or cancel per set, for the hash it was computed for.
-	outcomes: map[_Key]_Outcome,
-	// Each model's applied sets and their source hashes, as the last
-	// reconcile saw them.
-	known:    map[engine.Asset_GUID]_Model,
-}
-
-@(private = "file")
-_Model :: struct {
-	sets:   [dynamic]engine.Mesh_Hull_Set,
-	hashes: map[engine.Local_ID]u64,
-}
-
-// The .meta key of the computed hulls: [{"set": id, "data": base64}].
-META_HULLS_KEY :: "hulls"
-
-@(private = "file")
-_Meta_Hulls :: struct {
-	set:  engine.Local_ID,
-	data: string,
+	outcomes: [dynamic]_Outcome,
+	made:     [dynamic]_Made,
 }
 
 @(provider_install)
 _install_hull_jobs :: proc() {
-	physics3d.mesh_hulls_pending = proc(guid: engine.Asset_GUID, set: engine.Local_ID) -> bool {
-		key := _Key{guid, set}
-		for j in _jobs.running do if j.key == key do return true
-		for j in _jobs.queue do if j.key == key do return true
-		return false
-	}
 	tasks.register(_task_source)
 }
 
-// A reimported model brings its hull files in line with its sets.
+// --- Hull files and what they came from ----------------------------------------
+
+// Every hull file's source, by its guid, read from the metas. Rebuilt when a
+// model changes, goes or arrives.
+@(private = "file")
+_index: struct {
+	files: map[engine.Asset_GUID]Hull_Source,
+	built: bool,
+}
+
+// The current hash of a mesh and settings, by both, until the model reimports.
+@(private = "file")
+_Hash_Key :: struct {
+	mesh:     engine.PPtr,
+	settings: Hull_Settings,
+}
+
+@(private = "file")
+_hashes: map[_Hash_Key]u64
+
 @(asset_on_changed)
-asset_on_changed_hull_jobs :: proc(guid: engine.Asset_GUID, path: string, change: engine.Asset_Change) {
-	if change != .Reimported do return
-	hull_sets_reconcile(guid)
+asset_on_changed_hull_files :: proc(guid: engine.Asset_GUID, path: string, change: engine.Asset_Change) {
+	if !_is_model_path(path) do return
+	_index.built = false
+	if change != .Modified do clear(&_hashes)
 }
 
-// Every model's sets, once the editor has imported its assets: queues what
-// has no hulls yet and records where each model's hulls live.
-@(phase={key=engine.Phase.EditorInit, order=5, mode=Editor})
-hull_sets_reconcile_all :: proc() {
-	for path, guid in assets.asset_db.path_to_guid {
-		ext := strings.to_lower(filepath.ext(path), context.temp_allocator)
-		if ext == ".glb" || ext == ".gltf" do hull_sets_reconcile(engine.Asset_GUID(guid))
-	}
+@(private = "file")
+_is_model_path :: proc(path: string) -> bool {
+	ext := strings.to_lower(filepath.ext(path), context.temp_allocator)
+	return ext == ".glb" || ext == ".gltf"
 }
 
-// Brings a model's hull files in line with its applied sets: a file whose
-// source hash matches stays, a match in the model's .meta is restored, the
-// rest queue. Jobs for sets that changed or went are cancelled, and the
-// meta drops the hulls of sets that went. Cheap when nothing changed: one
-// header read per set.
-hull_sets_reconcile :: proc(guid: engine.Asset_GUID) {
+@(private = "file")
+_index_ensure :: proc() {
+	if _index.built do return
 	context.allocator = runtime.default_allocator()
-	source, sok := engine.asset_db_get_path(uuid.Identifier(guid))
-	if !sok do return
-	settings, gok := engine.asset_pipeline_get_settings(source, context.temp_allocator)
-	if !gok || settings.id != typeid_of(engine.MeshSettings) do return
-	ms := cast(^engine.MeshSettings)settings.data
-	if _, aok := engine.asset_pipeline_artifact_path(guid); !aok do return
-
-	model := &_jobs.known[guid]
-	if model == nil {
-		_jobs.known[guid] = {}
-		model = &_jobs.known[guid]
+	clear(&_index.files)
+	for path, guid in assets.asset_db.path_to_guid {
+		if !_is_model_path(path) do continue
+		if src, ok := _meta_source_read(path); ok do _index.files[engine.Asset_GUID(guid)] = src
 	}
-	saved := _meta_hulls_read(source)
-	if len(ms.hull_sets) == 0 && len(model.sets) == 0 && len(saved) == 0 do return
-
-	listed :: proc(ms: ^engine.MeshSettings, id: engine.Local_ID) -> bool {
-		for s in ms.hull_sets do if s.id == id do return true
-		return false
-	}
-	// Jobs and saved hulls of sets no longer listed go.
-	for i := len(_jobs.queue) - 1; i >= 0; i -= 1 {
-		j := _jobs.queue[i]
-		if j.key.guid == guid && !listed(ms, j.key.set) do _job_drop(i)
-	}
-	for i := len(_jobs.running) - 1; i >= 0; i -= 1 {
-		r := _jobs.running[i]
-		if r.key.guid == guid && !listed(ms, r.key.set) do _job_cancel_running(i, record = false)
-	}
-	kept := make([dynamic]_Meta_Hulls, context.temp_allocator)
-	for m in saved do if listed(ms, m.set) do append(&kept, m)
-	if len(kept) != len(saved) do _meta_hulls_write(source, kept[:])
-
-	clear(&model.sets)
-	clear(&model.hashes)
-	gltf: ^cgltf.data
-	if len(ms.hull_sets) > 0 {
-		gltf = _gltf_load(source)
-		if gltf == nil do log.errorf("[Physics3D] %s: cannot read the model or a buffer it names, so its convex decompositions are not computed", source)
-	}
-	defer if gltf != nil do cgltf.free(gltf)
-	for s in ms.hull_sets {
-		append(&model.sets, s)
-		// A set shares the model's sub-asset ids with its parts and clips, so
-		// a reference to the id would mean two things.
-		clash := false
-		for p in ms.parts do if p.id == s.id do clash = true
-		for c in ms.clips do if c.id == s.id do clash = true
-		if clash {
-			log.errorf("[Physics3D] %s: convex decomposition %d has the id of a part or clip, remove it and add it again", source, s.id)
-			continue
-		}
-		if gltf == nil do continue
-		if _, ok := engine.mesh_geometry_of(engine.PPtr{guid = guid, local_id = s.part}); !ok do continue
-		mesh_hash, mok := _mesh_hash(gltf, ms, s.part)
-		if !mok do continue
-		h := physics3d.mesh_hulls_source_hash(mesh_hash, _import_scale(ms), s)
-		model.hashes[s.id] = h
-		key := _Key{guid, s.id}
-		target, _ := physics3d.mesh_hulls_path(guid, s.id)
-		if fh, fok := physics3d.mesh_hulls_file_hash(target); fok && fh == h do continue
-		if _restore_from_meta(kept[:], s.id, h, target) {
-			engine.artifact_written(guid, s.id)
-			continue
-		}
-		if o, has := _jobs.outcomes[key]; has && o.source_hash == h do continue
-		if _job_index(key, h) >= 0 do continue
-		_job_cancel_key(key)
-		_job_enqueue(key, s, h, source)
-	}
+	_index.built = true
 }
 
-// The hulls saved in the meta for a set, written to the library when they
-// came from this mesh and these settings.
-@(private = "file")
-_restore_from_meta :: proc(saved: []_Meta_Hulls, set: engine.Local_ID, source_hash: u64, target: string) -> bool {
-	for m in saved {
-		if m.set != set do continue
-		data, derr := base64.decode(m.data, allocator = context.temp_allocator)
-		if derr != nil do return false
-		if h, ok := physics3d.mesh_hulls_data_hash(data); !ok || h != source_hash do return false
-		return physics3d.mesh_hulls_write(target, data)
-	}
-	return false
+// What a hull file was computed from. ok=false for a model that is no hull
+// file the editor computed, such as a hand-made one.
+hull_source :: proc(file: engine.Asset_GUID) -> (Hull_Source, bool) {
+	_index_ensure()
+	src, ok := _index.files[file]
+	return src, ok
 }
 
-// The hulls a model's .meta keeps, temp-allocated.
-@(private = "file")
-_meta_hulls_read :: proc(source: string) -> []_Meta_Hulls {
-	v, ok := asset_pipeline.asset_meta_value(source, META_HULLS_KEY, context.temp_allocator)
-	if !ok do return nil
-	arr, is_arr := v.(json.Array)
-	if !is_arr do return nil
-	out := make([dynamic]_Meta_Hulls, 0, len(arr), context.temp_allocator)
-	for e in arr {
-		obj, is_obj := e.(json.Object)
-		if !is_obj do continue
-		set, sok := obj["set"].(json.Integer)
-		data, dok := obj["data"].(json.String)
-		if !sok || !dok do continue
-		append(&out, _Meta_Hulls{engine.Local_ID(set), string(data)})
-	}
+// The hull files computed from a mesh, ordered by path, temp-allocated.
+hull_files_of :: proc(mesh: engine.PPtr) -> []engine.Asset_GUID {
+	_index_ensure()
+	out := make([dynamic]engine.Asset_GUID, context.temp_allocator)
+	for file, src in _index.files do if src.mesh == mesh do append(&out, file)
+	slice.sort_by(out[:], proc(a, b: engine.Asset_GUID) -> bool { return _path_of(a) < _path_of(b) })
 	return out[:]
 }
 
-// Writes the meta's hulls, ordered by set id, or drops the key when none.
+// The hull files computed from any mesh of a model, ordered by path,
+// temp-allocated.
+hull_files_of_model :: proc(model: engine.Asset_GUID) -> []engine.Asset_GUID {
+	_index_ensure()
+	out := make([dynamic]engine.Asset_GUID, context.temp_allocator)
+	for file, src in _index.files do if src.mesh.guid == model do append(&out, file)
+	slice.sort_by(out[:], proc(a, b: engine.Asset_GUID) -> bool { return _path_of(a) < _path_of(b) })
+	return out[:]
+}
+
 @(private = "file")
-_meta_hulls_write :: proc(source: string, entries: []_Meta_Hulls) {
-	if len(entries) == 0 {
-		asset_pipeline.asset_meta_set_value(source, META_HULLS_KEY, nil)
+_path_of :: proc(guid: engine.Asset_GUID) -> string {
+	path, _ := engine.asset_db_get_path(uuid.Identifier(guid))
+	return path
+}
+
+// The hash of a mesh as its model's file stores it and of the settings: equal
+// hashes mean CoACD makes equal hulls. Cached until the model reimports.
+// ok=false when the model cannot be read.
+hull_source_hash :: proc(mesh: engine.PPtr, settings: Hull_Settings) -> (hash: u64, ok: bool) {
+	key := _Hash_Key{mesh, settings}
+	if h, cached := _hashes[key]; cached do return h, true
+	source := engine.asset_db_get_path(uuid.Identifier(mesh.guid)) or_return
+	got := engine.asset_pipeline_get_settings(source, context.temp_allocator) or_return
+	if got.id != typeid_of(engine.MeshSettings) do return 0, false
+	ms := cast(^engine.MeshSettings)got.data
+	gltf := _gltf_load(source)
+	if gltf == nil do return 0, false
+	defer cgltf.free(gltf)
+	mesh_hash := _mesh_hash(gltf, ms, mesh.local_id) or_return
+	inputs := struct {
+		mesh:              u64,
+		part:              i64,
+		version:           i32,
+		max_hulls:         i32,
+		concavity:         f32,
+		remesh_resolution: i32,
+		scale:             f32,
+		pad:               i32, // zero, so no stray padding byte is hashed
+	}{
+		mesh              = mesh_hash,
+		part              = i64(mesh.local_id),
+		version           = HULL_FILE_VERSION,
+		max_hulls         = settings.max_hulls,
+		concavity         = settings.concavity,
+		remesh_resolution = settings.remesh_resolution,
+		scale             = ms.scale if ms.scale > 0 else 1,
+	}
+	h := u64(xxhash.XXH3_64_default(([^]byte)(&inputs)[:size_of(inputs)]))
+	context.allocator = runtime.default_allocator()
+	_hashes[key] = h
+	return h, true
+}
+
+// Whether a hull file's mesh or the meaning of its settings changed since it
+// was computed. ok=false when its model cannot be read.
+hull_source_stale :: proc(src: Hull_Source) -> (stale: bool, ok: bool) {
+	h := hull_source_hash(src.mesh, src.settings) or_return
+	return h != src.source_hash, true
+}
+
+// A hull file's source in its .meta.
+@(private = "file")
+_meta_source_read :: proc(path: string) -> (src: Hull_Source, ok: bool) {
+	v := asset_pipeline.asset_meta_value(path, HULL_META_KEY, context.temp_allocator) or_return
+	obj := v.(json.Object) or_return
+	mesh := obj["mesh"].(json.Object) or_return
+	guid_text := mesh["guid"].(json.String) or_return
+	id, uerr := uuid.read(string(guid_text))
+	if uerr != nil do return {}, false
+	src.mesh.guid = engine.Asset_GUID(id)
+	src.mesh.local_id = engine.Local_ID(mesh["local_id"].(json.Integer) or_return)
+	src.settings.max_hulls = i32(obj["max_hulls"].(json.Integer) or_return)
+	#partial switch c in obj["concavity"] {
+	case json.Float:   src.settings.concavity = f32(c)
+	case json.Integer: src.settings.concavity = f32(c)
+	case:              return {}, false
+	}
+	src.settings.remesh_resolution = i32(obj["remesh_resolution"].(json.Integer) or_return)
+	hash_text := obj["source_hash"].(json.String) or_return
+	h, hok := strconv.parse_u64_of_base(string(hash_text), 16)
+	if !hok do return {}, false
+	src.source_hash = h
+	return src, true
+}
+
+@(private = "file")
+_meta_source_write :: proc(path: string, src: Hull_Source) -> bool {
+	context.allocator = context.temp_allocator
+	mesh := make(json.Object)
+	mesh["guid"] = json.String(uuid.to_string(uuid.Identifier(src.mesh.guid)))
+	mesh["local_id"] = json.Integer(src.mesh.local_id)
+	obj := make(json.Object)
+	obj["mesh"] = mesh
+	obj["max_hulls"] = json.Integer(src.settings.max_hulls)
+	// Rounded through the text the field shows, so the file reads the same
+	// on every platform.
+	concavity, _ := strconv.parse_f64(fmt.tprintf("%.4f", src.settings.concavity))
+	obj["concavity"] = json.Float(concavity)
+	obj["remesh_resolution"] = json.Integer(src.settings.remesh_resolution)
+	obj["source_hash"] = json.String(fmt.tprintf("%016x", src.source_hash))
+	return asset_pipeline.asset_meta_set_value(path, HULL_META_KEY, obj)
+}
+
+// --- Jobs ------------------------------------------------------------------------
+
+// Queues a decomposition of a mesh. `target` is the hull file to write: an
+// existing one is recomputed in place and keeps its guid, "" writes a new
+// file beside the model. A collider owner given as `requester` takes the new
+// file once it is made (hull_file_made). False when the mesh's model cannot
+// be read.
+hull_compute :: proc(mesh: engine.PPtr, settings: Hull_Settings, target := "", requester := engine.Transform_Handle{}, was := engine.PPtr{}) -> bool {
+	context.allocator = runtime.default_allocator()
+	source_path, sok := engine.asset_db_get_path(uuid.Identifier(mesh.guid))
+	if !sok do return false
+	h, hok := hull_source_hash(mesh, settings)
+	if !hok do return false
+	path := target if target != "" else _new_target(source_path, mesh)
+	_job_cancel_target(path, record = false)
+	_outcome_clear(path)
+	j := new(_Job)
+	j^ = {
+		source    = {mesh = mesh, settings = settings, source_hash = h},
+		target    = strings.clone(path),
+		requester = requester,
+		was       = was,
+		name      = strings.clone(filepath.base(path)),
+	}
+	append(&_jobs.queue, j)
+	return true
+}
+
+// A free name beside the model: `<model>_hulls.glb`, with the part's name for
+// a part and a number when taken.
+@(private = "file")
+_new_target :: proc(source_path: string, mesh: engine.PPtr) -> string {
+	dir := filepath.dir(source_path)
+	stem := filepath.stem(source_path)
+	if mesh.local_id != 0 {
+		for p in engine.mesh_parts(mesh.guid) do if p.id == mesh.local_id {
+			stem = fmt.tprintf("%s_%s", stem, _file_safe(p.name))
+		}
+	}
+	for n := 1; ; n += 1 {
+		name := fmt.tprintf("%s_hulls.glb", stem) if n == 1 else fmt.tprintf("%s_hulls_%d.glb", stem, n)
+		path, _ := filepath.join({dir, name}, context.temp_allocator)
+		if os.exists(path) do continue
+		queued := false
+		for j in _jobs.queue do if j.target == path do queued = true
+		for j in _jobs.running do if j.target == path do queued = true
+		if !queued do return path
+	}
+}
+
+@(private = "file")
+_file_safe :: proc(name: string) -> string {
+	out := strings.builder_make(context.temp_allocator)
+	for r in name {
+		ok := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-'
+		strings.write_rune(&out, r if ok else '_')
+	}
+	return strings.to_string(out)
+}
+
+// The job writing a hull file, or its last failure. ok=false when there is
+// neither. `detail` is temp-allocated.
+hull_job_of_target :: proc(target: string) -> (state: Hull_Job_State, detail: string, ok: bool) {
+	for r in _jobs.running do if r.target == target do return .Running, _running_detail(r), true
+	for j, i in _jobs.queue do if j.target == target do return .Queued, fmt.tprintf("queued, %d ahead", i), true
+	for o in _jobs.outcomes do if o.target == target do return o.state, o.error if o.state == .Failed else "cancelled", true
+	return {}, "", false
+}
+
+// The jobs and failures for a mesh, one line each with its target file,
+// temp-allocated.
+Hull_Job_Line :: struct {
+	target: string,
+	state:  Hull_Job_State,
+	detail: string,
+}
+
+hull_jobs_of :: proc(mesh: engine.PPtr) -> []Hull_Job_Line {
+	out := make([dynamic]Hull_Job_Line, context.temp_allocator)
+	for r in _jobs.running do if r.source.mesh == mesh do append(&out, Hull_Job_Line{r.target, .Running, _running_detail(r)})
+	for j, i in _jobs.queue do if j.source.mesh == mesh do append(&out, Hull_Job_Line{j.target, .Queued, fmt.tprintf("queued, %d ahead", i)})
+	for o in _jobs.outcomes do if o.mesh == mesh do append(&out, Hull_Job_Line{o.target, o.state, o.error if o.state == .Failed else "cancelled"})
+	return out[:]
+}
+
+// Cancels the job writing a hull file.
+hull_job_cancel :: proc(target: string) {
+	_job_cancel_target(target, record = true)
+}
+
+// Forgets a failed or cancelled job's outcome.
+hull_job_dismiss :: proc(target: string) {
+	_outcome_clear(target)
+}
+
+// The hull file made for a collider owner that asked for one from `mesh`
+// while its `hulls` named `was`, once: the caller points the collider at it.
+hull_file_made :: proc(requester: engine.Transform_Handle, mesh: engine.PPtr, was: engine.PPtr) -> (engine.Asset_GUID, bool) {
+	for m, i in _jobs.made do if m.requester == requester && m.mesh == mesh {
+		ordered_remove(&_jobs.made, i)
+		if m.was != was do return {}, false
+		return m.file, true
+	}
+	return {}, false
+}
+
+// Blocks until no job is queued or running. For tests and tools: the editor
+// polls from its status bar instead.
+hull_jobs_wait :: proc() {
+	for len(_jobs.running) > 0 || len(_jobs.queue) > 0 {
+		_poll()
+		time.sleep(10 * time.Millisecond)
+	}
+}
+
+// Kills the running jobs when the editor quits.
+@(phase={key=engine.Phase.EditorShutdown, mode=Editor})
+hull_jobs_shutdown :: proc() {
+	for len(_jobs.running) > 0 do _job_cancel_running(len(_jobs.running) - 1, record = false)
+}
+
+// Back to an editor that has seen no hull file: the running jobs are killed,
+// and the queue, the outcomes and the caches go. Tests call it between
+// tests.
+hull_jobs_reset :: proc() {
+	context.allocator = runtime.default_allocator()
+	hull_jobs_shutdown()
+	for j in _jobs.queue do _job_free(j)
+	clear(&_jobs.queue)
+	for o in _jobs.outcomes {
+		delete(o.target)
+		delete(o.error)
+	}
+	clear(&_jobs.outcomes)
+	clear(&_jobs.made)
+	clear(&_index.files)
+	_index.built = false
+	clear(&_hashes)
+}
+
+@(private = "file")
+_job_free :: proc(j: ^_Job) {
+	context.allocator = runtime.default_allocator()
+	if j.dir != "" do _remove_dir(j.dir)
+	delete(j.dir)
+	delete(j.target)
+	delete(j.name)
+	delete(j.stage)
+	free(j)
+}
+
+@(private = "file")
+_job_cancel_target :: proc(target: string, record: bool) {
+	for r, i in _jobs.running do if r.target == target {
+		_job_cancel_running(i, record)
 		return
 	}
-	sorted := slice.clone(entries, context.temp_allocator)
-	slice.cold_sort_by(sorted, proc(a, b: _Meta_Hulls) -> bool { return a.set < b.set })
-	arr := make(json.Array, 0, len(sorted), context.temp_allocator)
-	for e in sorted {
-		obj := make(json.Object, context.temp_allocator)
-		obj["set"] = json.Integer(e.set)
-		obj["data"] = json.String(e.data)
-		append(&arr, obj)
-	}
-	if !asset_pipeline.asset_meta_set_value(source, META_HULLS_KEY, arr) {
-		log.errorf("[Physics3D] cannot save the hulls into %s.meta", source)
+	for j, i in _jobs.queue do if j.target == target {
+		if record do _outcome_set(j, .Cancelled, "")
+		ordered_remove(&_jobs.queue, i)
+		_job_free(j)
+		return
 	}
 }
 
-// One set's hulls into the meta, replacing what it had for the set.
 @(private = "file")
-_meta_hulls_put :: proc(source: string, set: engine.Local_ID, data: []byte) {
-	entries := make([dynamic]_Meta_Hulls, context.temp_allocator)
-	for m in _meta_hulls_read(source) do if m.set != set do append(&entries, m)
-	append(&entries, _Meta_Hulls{set, base64.encode(data, allocator = context.temp_allocator)})
-	_meta_hulls_write(source, entries[:])
+_job_cancel_running :: proc(i: int, record: bool) {
+	j := _jobs.running[i]
+	ordered_remove(&_jobs.running, i)
+	_ = os.process_kill(j.process)
+	_, _ = os.process_wait(j.process)
+	if record {
+		_outcome_set(j, .Cancelled, "")
+		log.infof("[Physics3D] the convex decomposition into %s is cancelled", j.name)
+	}
+	_job_free(j)
 }
 
-// --- The mesh a set is computed from ----------------------------------------------
+@(private = "file")
+_outcome_set :: proc(j: ^_Job, state: Hull_Job_State, error: string) {
+	context.allocator = runtime.default_allocator()
+	_outcome_clear(j.target)
+	append(&_jobs.outcomes, _Outcome{mesh = j.source.mesh, target = strings.clone(j.target), state = state, error = strings.clone(error)})
+}
+
+@(private = "file")
+_outcome_clear :: proc(target: string) {
+	context.allocator = runtime.default_allocator()
+	for o, i in _jobs.outcomes do if o.target == target {
+		delete(o.target)
+		delete(o.error)
+		ordered_remove(&_jobs.outcomes, i)
+		return
+	}
+}
+
+// Takes in the finished jobs, reads the running ones' stages and starts
+// queued ones up to the settings' limit. Called every frame from the status
+// bar.
+@(private = "file")
+_poll :: proc() {
+	context.allocator = runtime.default_allocator()
+	for i := len(_jobs.running) - 1; i >= 0; i -= 1 {
+		j := _jobs.running[i]
+		state, werr := os.process_wait(j.process, 0)
+		if werr == nil && state.exited {
+			ordered_remove(&_jobs.running, i)
+			_job_finish(j, state.exit_code)
+			_job_free(j)
+		} else {
+			_read_stage(j)
+		}
+	}
+	limit := physics3d.decompositions_at_once()
+	for len(_jobs.running) < limit && len(_jobs.queue) > 0 {
+		j := _jobs.queue[0]
+		ordered_remove(&_jobs.queue, 0)
+		if _job_start(j) {
+			append(&_jobs.running, j)
+		} else {
+			_job_free(j)
+		}
+	}
+}
+
+// Writes the mesh as OBJ into a work folder in the library and starts CoACD
+// on it. False, with an outcome recorded, when it cannot start.
+@(private = "file")
+_job_start :: proc(j: ^_Job) -> bool {
+	context.allocator = runtime.default_allocator()
+	geom, ok := engine.mesh_geometry_of(j.source.mesh)
+	if !ok {
+		_outcome_set(j, .Failed, "the mesh cannot be loaded")
+		return false
+	}
+	if !coacd_available() {
+		_outcome_set(j, .Failed, "CoACD is not built, run mh setup --coacd")
+		log.errorf("[Physics3D] the convex decomposition needs CoACD, which mh setup --coacd builds: %s is missing", coacd_exe)
+		return false
+	}
+
+	// One folder per target: two models of one name in two folders get two.
+	j.dir = fmt.aprintf("%s/hull_jobs/%s_%016x", engine.library_dir(), filepath.stem(j.name), xxhash.XXH3_64_default(transmute([]byte)j.target))
+	_remove_dir(j.dir)
+	engine._ensure_artifact_dir(strings.concatenate({j.dir, "/in.obj"}, context.temp_allocator))
+	obj := strings.builder_make(context.temp_allocator)
+	for p in geom.positions do fmt.sbprintf(&obj, "v %v %v %v\n", p.x, p.y, p.z)
+	for t := 0; t + 2 < len(geom.indices); t += 3 {
+		fmt.sbprintf(&obj, "f %d %d %d\n", geom.indices[t] + 1, geom.indices[t + 1] + 1, geom.indices[t + 2] + 1)
+	}
+	in_path := strings.concatenate({j.dir, "/in.obj"}, context.temp_allocator)
+	if os.write_entire_file(in_path, transmute([]byte)strings.to_string(obj)) != nil {
+		_outcome_set(j, .Failed, "cannot write the mesh for CoACD")
+		return false
+	}
+	// Inheritable: CoACD writes its stdout and stderr to this handle. Windows
+	// gives a child only inheritable handles, and without it CoACD's log stays
+	// empty and the status bar shows no stage.
+	log_file, lerr := os.open(strings.concatenate({j.dir, "/log.txt"}, context.temp_allocator), {.Write, .Create, .Trunc, .Inheritable})
+	if lerr != nil {
+		_outcome_set(j, .Failed, "cannot write CoACD's log")
+		return false
+	}
+	defer os.close(log_file)
+	exe, _ := filepath.abs(coacd_exe, context.temp_allocator)
+	command := make([dynamic]string, context.temp_allocator)
+	if strings.has_suffix(coacd_exe, ".ps1") {
+		append(&command, "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", exe)
+	} else {
+		append(&command, exe)
+	}
+	s := j.source.settings
+	append(&command,
+		"-i", "in.obj",
+		"-o", "out.obj",
+		"-ro", "remesh.obj",
+		"-c", fmt.tprintf("%d", s.max_hulls),
+		"-t", fmt.tprintf("%v", s.concavity),
+		"-pr", fmt.tprintf("%d", s.remesh_resolution),
+		"-d", "--max-ch-vertex", fmt.tprintf("%d", physics3d.HULL_MAX_VERTICES),
+		"--seed", _SEED,
+	)
+	p, serr := os.process_start({
+		command     = command[:],
+		working_dir = j.dir,
+		stdout      = log_file,
+		stderr      = log_file,
+	})
+	if serr != nil {
+		_outcome_set(j, .Failed, fmt.tprintf("cannot start CoACD: %v", serr))
+		return false
+	}
+	j.process = p
+	j.started = time.tick_now()
+	j.stage = strings.clone("starting")
+	log.infof("[Physics3D] decomposing into %s, at most %d hulls", j.name, s.max_hulls)
+	return true
+}
+
+// Writes a finished job's hull file and its source, or records why it
+// failed. A new file is registered by the next frame's refresh.
+@(private = "file")
+_job_finish :: proc(j: ^_Job, exit_code: int) {
+	elapsed := time.tick_since(j.started)
+	if exit_code != 0 {
+		_outcome_set(j, .Failed, fmt.tprintf("CoACD exited with %d, see %s/log.txt", exit_code, j.dir))
+		log.errorf("[Physics3D] the convex decomposition into %s failed: CoACD exited with %d", j.name, exit_code)
+		// The log stays for reading.
+		delete(j.dir)
+		j.dir = ""
+		return
+	}
+	points, ok := _read_obj_hulls(strings.concatenate({j.dir, "/out.obj"}, context.temp_allocator))
+	if !ok || len(points) == 0 {
+		_outcome_set(j, .Failed, "CoACD wrote no hulls")
+		log.errorf("[Physics3D] the convex decomposition into %s wrote no hulls", j.name)
+		return
+	}
+	data, count := hull_glb_encode(points)
+	if count == 0 {
+		_outcome_set(j, .Failed, "box3d built no hull from CoACD's output")
+		return
+	}
+	is_new := !os.exists(j.target)
+	if os.write_entire_file(j.target, data) != nil {
+		_outcome_set(j, .Failed, "cannot write the hull file")
+		log.errorf("[Physics3D] cannot write %s", j.target)
+		return
+	}
+	asset_pipeline.asset_pipeline_ensure_import_meta(j.target)
+	if !_meta_source_write(j.target, j.source) {
+		_outcome_set(j, .Failed, "cannot write the hull file's .meta")
+		return
+	}
+	// The refresh registers a new file and reimports a changed one. A new
+	// one also imports then, so its meshes are listed at once.
+	asset_pipeline.asset_db_refresh_later()
+	if is_new do asset_pipeline.asset_pipeline_reimport_later(j.target)
+	_index.built = false
+	if j.requester != {} {
+		if v, vok := asset_pipeline.asset_meta_value(j.target, "guid", context.temp_allocator); vok {
+			if text, is_text := v.(json.String); is_text {
+				if id, uerr := uuid.read(string(text)); uerr == nil {
+					context.allocator = runtime.default_allocator()
+					append(&_jobs.made, _Made{requester = j.requester, mesh = j.source.mesh, was = j.was, file = engine.Asset_GUID(id)})
+				}
+			}
+		}
+	}
+	if count < len(points) do log.warningf("[Physics3D] %s: %d of %d hulls are flat and left out", j.name, len(points) - count, len(points))
+	log.infof("[Physics3D] %s has %d hulls, computed in %.0f s", j.name, count, time.duration_seconds(elapsed))
+}
+
+// The vertices of each "o" block of CoACD's OBJ output, temp-allocated.
+@(private = "file")
+_read_obj_hulls :: proc(path: string) -> ([][][3]f32, bool) {
+	data, err := os.read_entire_file(path, context.temp_allocator)
+	if err != nil do return nil, false
+	out := make([dynamic][][3]f32, context.temp_allocator)
+	cur: [dynamic][3]f32
+	text := string(data)
+	for line in strings.split_lines_iterator(&text) {
+		if strings.has_prefix(line, "o ") {
+			if cur != nil do append(&out, cur[:])
+			cur = make([dynamic][3]f32, context.temp_allocator)
+		} else if strings.has_prefix(line, "v ") {
+			if cur == nil do cur = make([dynamic][3]f32, context.temp_allocator)
+			fields := strings.fields(line[2:], context.temp_allocator)
+			if len(fields) < 3 do return nil, false
+			p: [3]f32
+			for k in 0 ..< 3 {
+				v, vok := strconv.parse_f32(fields[k])
+				if !vok do return nil, false
+				p[k] = v
+			}
+			append(&cur, p)
+		}
+	}
+	if cur != nil do append(&out, cur[:])
+	return out[:], true
+}
+
+// --- The hull file -------------------------------------------------------------
+
+// A glTF binary with one mesh and node per hull: the hull box3d builds from
+// the points (HULL_MAX_VERTICES at most), each face its own flat polygon, so
+// the file shows exactly what collides. Temp-allocated. `count` is the hulls
+// written: a flat hull builds no hull and is left out.
+hull_glb_encode :: proc(hulls: [][][3]f32) -> (data: []byte, count: int) {
+	bin: bytes.Buffer
+	bytes.buffer_init_allocator(&bin, 0, 4096, context.temp_allocator)
+	js := strings.builder_make(context.temp_allocator)
+	nodes := strings.builder_make(context.temp_allocator)
+	meshes := strings.builder_make(context.temp_allocator)
+	views := strings.builder_make(context.temp_allocator)
+	accessors := strings.builder_make(context.temp_allocator)
+	view_count := 0
+
+	put_view :: proc(bin: ^bytes.Buffer, views: ^strings.Builder, view_count: ^int, raw: []byte, target: int) -> int {
+		offset := bytes.buffer_length(bin)
+		bytes.buffer_write(bin, raw)
+		if view_count^ > 0 do strings.write_string(views, ",")
+		fmt.sbprintf(views, `{{"buffer":0,"byteOffset":%d,"byteLength":%d,"target":%d}}`, offset, len(raw), target)
+		view_count^ += 1
+		return view_count^ - 1
+	}
+
+	for points in hulls {
+		hull := b3.CreateHull(raw_data(points), i32(len(points)), physics3d.HULL_MAX_VERTICES)
+		if hull == nil do continue
+		defer b3.DestroyHull(hull)
+		base := uintptr(hull)
+		verts := ([^][3]f32)(base + uintptr(hull.pointOffset))
+		edges := ([^]b3.HullHalfEdge)(base + uintptr(hull.edgeOffset))
+		faces := ([^]b3.HullFace)(base + uintptr(hull.faceOffset))
+		planes := ([^]b3.Plane)(base + uintptr(hull.planeOffset))
+		positions := make([dynamic][3]f32, context.temp_allocator)
+		normals := make([dynamic][3]f32, context.temp_allocator)
+		indices := make([dynamic]u32, context.temp_allocator)
+		for f in 0 ..< int(hull.faceCount) {
+			first := u32(len(positions))
+			e := int(faces[f].edge)
+			for {
+				append(&positions, verts[edges[e].origin])
+				append(&normals, planes[f].normal)
+				e = int(edges[e].next)
+				if e == int(faces[f].edge) do break
+			}
+			for k := first + 1; k + 1 < u32(len(positions)); k += 1 do append(&indices, first, k, k + 1)
+		}
+		lo, hi := positions[0], positions[0]
+		for p in positions do lo, hi = {min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z)}, {max(hi.x, p.x), max(hi.y, p.y), max(hi.z, p.z)}
+
+		pv := put_view(&bin, &views, &view_count, slice.to_bytes(positions[:]), 34962)
+		nv := put_view(&bin, &views, &view_count, slice.to_bytes(normals[:]), 34962)
+		iv := put_view(&bin, &views, &view_count, slice.to_bytes(indices[:]), 34963)
+		a := count * 3
+		if count > 0 do strings.write_string(&accessors, ",")
+		fmt.sbprintf(&accessors, `{{"bufferView":%d,"componentType":5126,"count":%d,"type":"VEC3","min":[%v,%v,%v],"max":[%v,%v,%v]}}`, pv, len(positions), lo.x, lo.y, lo.z, hi.x, hi.y, hi.z)
+		fmt.sbprintf(&accessors, `,{{"bufferView":%d,"componentType":5126,"count":%d,"type":"VEC3"}}`, nv, len(normals))
+		fmt.sbprintf(&accessors, `,{{"bufferView":%d,"componentType":5125,"count":%d,"type":"SCALAR"}}`, iv, len(indices))
+		if count > 0 {
+			strings.write_string(&nodes, ",")
+			strings.write_string(&meshes, ",")
+		}
+		fmt.sbprintf(&nodes, `{{"mesh":%d,"name":"hull_%d"}}`, count, count)
+		fmt.sbprintf(&meshes, `{{"name":"hull_%d","primitives":[{{"attributes":{{"POSITION":%d,"NORMAL":%d}},"indices":%d}}]}}`, count, a, a + 1, a + 2)
+		count += 1
+	}
+	if count == 0 do return nil, 0
+
+	scene_nodes := strings.builder_make(context.temp_allocator)
+	for i in 0 ..< count do fmt.sbprintf(&scene_nodes, "%s%d", "," if i > 0 else "", i)
+	fmt.sbprintf(&js, `{{"asset":{{"version":"2.0","generator":"MoonHug convex hulls"}},"scene":0,"scenes":[{{"nodes":[%s]}}],"nodes":[%s],"meshes":[%s],"buffers":[{{"byteLength":%d}}],"bufferViews":[%s],"accessors":[%s]}}`,
+		strings.to_string(scene_nodes), strings.to_string(nodes), strings.to_string(meshes), bytes.buffer_length(&bin), strings.to_string(views), strings.to_string(accessors))
+	for strings.builder_len(js) % 4 != 0 do strings.write_byte(&js, ' ')
+	for bytes.buffer_length(&bin) % 4 != 0 do bytes.buffer_write_byte(&bin, 0)
+
+	json_len := strings.builder_len(js)
+	bin_len := bytes.buffer_length(&bin)
+	out: bytes.Buffer
+	bytes.buffer_init_allocator(&out, 0, 12 + 8 + json_len + 8 + bin_len, context.temp_allocator)
+	put :: proc(buf: ^bytes.Buffer, v: u32) {
+		b: [4]byte
+		endian.put_u32(b[:], .Little, v)
+		bytes.buffer_write(buf, b[:])
+	}
+	put(&out, 0x46546C67) // "glTF"
+	put(&out, 2)
+	put(&out, u32(12 + 8 + json_len + 8 + bin_len))
+	put(&out, u32(json_len))
+	put(&out, 0x4E4F534A) // "JSON"
+	bytes.buffer_write_string(&out, strings.to_string(js))
+	put(&out, u32(bin_len))
+	put(&out, 0x004E4942) // "BIN"
+	bytes.buffer_write(&out, bytes.buffer_to_bytes(&bin))
+	return bytes.buffer_to_bytes(&out), count
+}
+
+// --- The mesh a file is computed from --------------------------------------------
 
 // The model's glTF with its buffers loaded, for _mesh_hash. nil when it
 // cannot be read. Free with cgltf.free.
@@ -316,9 +818,11 @@ _Node_Transform :: struct {
 // indices of its triangle primitives, and for part 0 (the whole model, every
 // mesh node baked through its world transform) the transform of each mesh
 // node and its parents. These are the file's values, read without float math,
-// so every platform hashes the same numbers (physics3d.mesh_hulls_source_hash
-// says why the import's positions do not). Nothing else in the file counts:
-// a material or a name changing keeps the hulls.
+// so every platform hashes the same numbers: the import bakes node transforms
+// with float math whose last bits differ between platforms (the vendored
+// cgltf is built by MSVC on Windows and by clang, which fuses multiply-adds,
+// on Apple Silicon). Nothing else in the file counts: a material or a name
+// changing keeps the hulls.
 @(private = "file")
 _mesh_hash :: proc(data: ^cgltf.data, ms: ^engine.MeshSettings, part: engine.Local_ID) -> (u64, bool) {
 	state, _ := xxhash.XXH3_create_state(context.temp_allocator)
@@ -380,336 +884,7 @@ _hash_value :: proc(state: ^xxhash.XXH3_state, v: ^$T) {
 	xxhash.XXH3_64_update(state, ([^]byte)(v)[:size_of(T)])
 }
 
-// The scale the import applies: zero or less is 1 (importer_mesh.odin).
-@(private = "file")
-_import_scale :: proc(ms: ^engine.MeshSettings) -> f32 {
-	return ms.scale if ms.scale > 0 else 1
-}
-
-// A set's source hash from the model as it is now, for a job about to start.
-@(private = "file")
-_source_hash_now :: proc(guid: engine.Asset_GUID, set: engine.Mesh_Hull_Set) -> (hash: u64, ok: bool) {
-	source := engine.asset_db_get_path(uuid.Identifier(guid)) or_return
-	settings := engine.asset_pipeline_get_settings(source, context.temp_allocator) or_return
-	if settings.id != typeid_of(engine.MeshSettings) do return 0, false
-	ms := cast(^engine.MeshSettings)settings.data
-	gltf := _gltf_load(source)
-	if gltf == nil do return 0, false
-	defer cgltf.free(gltf)
-	mesh := _mesh_hash(gltf, ms, set.part) or_return
-	return physics3d.mesh_hulls_source_hash(mesh, _import_scale(ms), set), true
-}
-
-// A set's state for the inspector, with a line saying more (temp-allocated).
-hull_set_state :: proc(guid: engine.Asset_GUID, set: engine.Local_ID) -> (state: Hull_Set_State, detail: string) {
-	key := _Key{guid, set}
-	for r in _jobs.running do if r.key == key do return .Running, _running_detail(r)
-	for j, i in _jobs.queue do if j.key == key do return .Queued, fmt.tprintf("queued, %d ahead", i)
-	model, known := _jobs.known[guid]
-	if !known do return .Unavailable, "not imported yet"
-	h, hashed := model.hashes[set]
-	if !hashed do return .Unavailable, "the mesh cannot be loaded"
-	if o, has := _jobs.outcomes[key]; has && o.source_hash == h {
-		return o.state, o.error if o.state == .Failed else "cancelled"
-	}
-	if hulls, st := physics3d.mesh_hulls(guid, set); st == .Ready do return .Ready, fmt.tprintf("%d hulls", len(hulls))
-	return .Unavailable, "no hulls"
-}
-
-// The sets a model has applied, as the last reconcile saw them.
-hull_sets_applied :: proc(guid: engine.Asset_GUID) -> []engine.Mesh_Hull_Set {
-	if model, ok := _jobs.known[guid]; ok do return model.sets[:]
-	return nil
-}
-
-// Queues a failed or cancelled set again.
-hull_set_compute :: proc(guid: engine.Asset_GUID, set: engine.Local_ID) {
-	context.allocator = runtime.default_allocator()
-	if o, has := _jobs.outcomes[_Key{guid, set}]; has {
-		delete(o.error)
-		delete_key(&_jobs.outcomes, _Key{guid, set})
-	}
-	hull_sets_reconcile(guid)
-}
-
-// Cancels a set's queued or running decomposition.
-hull_set_cancel :: proc(guid: engine.Asset_GUID, set: engine.Local_ID) {
-	_job_cancel_key(_Key{guid, set}, record = true)
-}
-
-// Blocks until no decomposition is queued or running. For tests and tools:
-// the editor polls from its status bar instead.
-hull_jobs_wait :: proc() {
-	for len(_jobs.running) > 0 || len(_jobs.queue) > 0 {
-		_poll()
-		time.sleep(10 * time.Millisecond)
-	}
-}
-
-// Kills the running decompositions when the editor quits.
-@(phase={key=engine.Phase.EditorShutdown, mode=Editor})
-hull_jobs_shutdown :: proc() {
-	for len(_jobs.running) > 0 do _job_cancel_running(len(_jobs.running) - 1, record = false)
-}
-
-// Back to an editor that has seen no model: the running decompositions are
-// killed, and the queue, the outcomes and the known models go. Tests call it
-// between tests, so a set that failed or was cancelled in one test is not
-// still failed in the next.
-hull_jobs_reset :: proc() {
-	context.allocator = runtime.default_allocator()
-	hull_jobs_shutdown()
-	for j in _jobs.queue do _job_free(j)
-	clear(&_jobs.queue)
-	for _, o in _jobs.outcomes do delete(o.error)
-	clear(&_jobs.outcomes)
-	for _, &m in _jobs.known {
-		delete(m.sets)
-		delete(m.hashes)
-	}
-	clear(&_jobs.known)
-}
-
-// --- Jobs ------------------------------------------------------------------------
-
-@(private = "file")
-_job_enqueue :: proc(key: _Key, set: engine.Mesh_Hull_Set, source_hash: u64, source: string) {
-	context.allocator = runtime.default_allocator()
-	j := new(_Job)
-	j^ = {key = key, set = set, source_hash = source_hash, name = strings.clone(filepath.stem(source))}
-	append(&_jobs.queue, j)
-}
-
-@(private = "file")
-_job_index :: proc(key: _Key, source_hash: u64) -> int {
-	for r, i in _jobs.running do if r.key == key && r.source_hash == source_hash do return i
-	for j, i in _jobs.queue do if j.key == key && j.source_hash == source_hash do return i
-	return -1
-}
-
-@(private = "file")
-_job_free :: proc(j: ^_Job) {
-	context.allocator = runtime.default_allocator()
-	if j.dir != "" do _remove_dir(j.dir)
-	delete(j.dir)
-	delete(j.name)
-	delete(j.stage)
-	free(j)
-}
-
-@(private = "file")
-_job_drop :: proc(i: int) {
-	j := _jobs.queue[i]
-	ordered_remove(&_jobs.queue, i)
-	_job_free(j)
-}
-
-@(private = "file")
-_job_cancel_key :: proc(key: _Key, record := false) {
-	for r, i in _jobs.running do if r.key == key {
-		_job_cancel_running(i, record)
-		return
-	}
-	for j, i in _jobs.queue do if j.key == key {
-		if record do _outcome_set(j.key, j.source_hash, .Cancelled, "")
-		_job_drop(i)
-		return
-	}
-}
-
-@(private = "file")
-_job_cancel_running :: proc(i: int, record: bool) {
-	j := _jobs.running[i]
-	ordered_remove(&_jobs.running, i)
-	_ = os.process_kill(j.process)
-	_, _ = os.process_wait(j.process)
-	if record {
-		_outcome_set(j.key, j.source_hash, .Cancelled, "")
-		log.infof("[Physics3D] the convex decomposition of %s (%d hulls) is cancelled", j.name, j.set.max_hulls)
-	}
-	_job_free(j)
-}
-
-@(private = "file")
-_outcome_set :: proc(key: _Key, source_hash: u64, state: Hull_Set_State, error: string) {
-	context.allocator = runtime.default_allocator()
-	if o, has := _jobs.outcomes[key]; has do delete(o.error)
-	_jobs.outcomes[key] = {source_hash, state, strings.clone(error)}
-}
-
-// Takes in the finished jobs, reads the running ones' stages and starts
-// queued ones up to the settings' limit. Called every frame from the status
-// bar.
-@(private = "file")
-_poll :: proc() {
-	context.allocator = runtime.default_allocator()
-	for i := len(_jobs.running) - 1; i >= 0; i -= 1 {
-		j := _jobs.running[i]
-		state, werr := os.process_wait(j.process, 0)
-		if werr == nil && state.exited {
-			ordered_remove(&_jobs.running, i)
-			_job_finish(j, state.exit_code)
-			_job_free(j)
-		} else {
-			_read_stage(j)
-		}
-	}
-	limit := physics3d.decompositions_at_once()
-	for len(_jobs.running) < limit && len(_jobs.queue) > 0 {
-		j := _jobs.queue[0]
-		ordered_remove(&_jobs.queue, 0)
-		if _job_start(j) {
-			append(&_jobs.running, j)
-		} else {
-			_job_free(j)
-		}
-	}
-}
-
-// Writes the mesh as OBJ into a work folder in the library and starts CoACD
-// on it. False, with an outcome recorded, when it cannot start.
-@(private = "file")
-_job_start :: proc(j: ^_Job) -> bool {
-	context.allocator = runtime.default_allocator()
-	geom, ok := engine.mesh_geometry_of(engine.PPtr{guid = j.key.guid, local_id = j.set.part})
-	if !ok {
-		_outcome_set(j.key, j.source_hash, .Failed, "the mesh cannot be loaded")
-		return false
-	}
-	// The model or its settings changed since the job queued: the reimport's
-	// reconcile queues the current one.
-	if h, hok := _source_hash_now(j.key.guid, j.set); !hok || h != j.source_hash do return false
-	if !os.exists(coacd_exe) {
-		_outcome_set(j.key, j.source_hash, .Failed, "CoACD is not built, run mh setup")
-		log.errorf("[Physics3D] the convex decomposition needs CoACD, which mh setup builds: %s is missing", coacd_exe)
-		return false
-	}
-
-	j.dir = fmt.aprintf("%s/hull_jobs/%v_%d", engine.library_dir(), j.key.guid, j.key.set)
-	_remove_dir(j.dir)
-	engine._ensure_artifact_dir(strings.concatenate({j.dir, "/in.obj"}, context.temp_allocator))
-	obj := strings.builder_make(context.temp_allocator)
-	for p in geom.positions do fmt.sbprintf(&obj, "v %v %v %v\n", p.x, p.y, p.z)
-	for t := 0; t + 2 < len(geom.indices); t += 3 {
-		fmt.sbprintf(&obj, "f %d %d %d\n", geom.indices[t] + 1, geom.indices[t + 1] + 1, geom.indices[t + 2] + 1)
-	}
-	in_path := strings.concatenate({j.dir, "/in.obj"}, context.temp_allocator)
-	if os.write_entire_file(in_path, transmute([]byte)strings.to_string(obj)) != nil {
-		_outcome_set(j.key, j.source_hash, .Failed, "cannot write the mesh for CoACD")
-		return false
-	}
-	// Inheritable: CoACD writes its stdout and stderr to this handle. Windows
-	// gives a child only inheritable handles, and without it CoACD's log stays
-	// empty and the status bar shows no stage.
-	log_file, lerr := os.open(strings.concatenate({j.dir, "/log.txt"}, context.temp_allocator), {.Write, .Create, .Trunc, .Inheritable})
-	if lerr != nil {
-		_outcome_set(j.key, j.source_hash, .Failed, "cannot write CoACD's log")
-		return false
-	}
-	defer os.close(log_file)
-	exe, _ := filepath.abs(coacd_exe, context.temp_allocator)
-    command := make([dynamic]string, context.temp_allocator)
-
-    if strings.has_suffix(coacd_exe, ".ps1") {
-        append(&command,
-            "powershell.exe",
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy", "Bypass",
-            "-File", exe,
-        )
-    } else {
-        append(&command, exe)
-    }
-
-    append(&command,
-        "-i", "in.obj",
-        "-o", "out.obj",
-        "-ro", "remesh.obj",
-        "-c", fmt.tprintf("%d", j.set.max_hulls),
-        "-t", fmt.tprintf("%v", j.set.concavity),
-        "-pr", fmt.tprintf("%d", j.set.remesh_resolution),
-        "-d", "--max-ch-vertex", fmt.tprintf("%d", physics3d.HULL_MAX_VERTICES),
-        "--seed", _SEED,
-    )
-
-    p, serr := os.process_start({
-        command = command[:],
-        working_dir = j.dir,
-        stdout = log_file,
-        stderr = log_file,
-    })
-	if serr != nil {
-		_outcome_set(j.key, j.source_hash, .Failed, fmt.tprintf("cannot start CoACD: %v", serr))
-		return false
-	}
-	j.process = p
-	j.started = time.tick_now()
-	j.stage = strings.clone("starting")
-	log.infof("[Physics3D] decomposing %s into at most %d hulls", j.name, j.set.max_hulls)
-	return true
-}
-
-// Saves a finished job's hulls under the model's current artifact, or
-// records why it failed.
-@(private = "file")
-_job_finish :: proc(j: ^_Job, exit_code: int) {
-	elapsed := time.tick_since(j.started)
-	if exit_code != 0 {
-		_outcome_set(j.key, j.source_hash, .Failed, fmt.tprintf("CoACD exited with %d, see %s/log.txt", exit_code, j.dir))
-		log.errorf("[Physics3D] the convex decomposition of %s failed: CoACD exited with %d", j.name, exit_code)
-		// The log stays for reading.
-		delete(j.dir)
-		j.dir = ""
-		return
-	}
-	hulls, ok := _read_obj_hulls(strings.concatenate({j.dir, "/out.obj"}, context.temp_allocator))
-	if !ok || len(hulls) == 0 {
-		_outcome_set(j.key, j.source_hash, .Failed, "CoACD wrote no hulls")
-		log.errorf("[Physics3D] the convex decomposition of %s wrote no hulls", j.name)
-		return
-	}
-	data := physics3d.mesh_hulls_encode(j.source_hash, hulls)
-	target, tok := physics3d.mesh_hulls_path(j.key.guid, j.key.set)
-	if !tok || !physics3d.mesh_hulls_write(target, data) {
-		_outcome_set(j.key, j.source_hash, .Failed, "cannot save the hulls")
-		log.errorf("[Physics3D] cannot save the convex decomposition of %s", j.name)
-		return
-	}
-	engine.artifact_written(j.key.guid, j.key.set)
-	if source, sok := engine.asset_db_get_path(uuid.Identifier(j.key.guid)); sok do _meta_hulls_put(source, j.key.set, data)
-	log.infof("[Physics3D] %s decomposed into %d hulls in %.0f s", j.name, len(hulls), time.duration_seconds(elapsed))
-}
-
-// The vertices of each "o" block of CoACD's OBJ output, temp-allocated.
-@(private = "file")
-_read_obj_hulls :: proc(path: string) -> ([][][3]f32, bool) {
-	data, err := os.read_entire_file(path, context.temp_allocator)
-	if err != nil do return nil, false
-	out := make([dynamic][][3]f32, context.temp_allocator)
-	cur: [dynamic][3]f32
-	text := string(data)
-	for line in strings.split_lines_iterator(&text) {
-		if strings.has_prefix(line, "o ") {
-			if cur != nil do append(&out, cur[:])
-			cur = make([dynamic][3]f32, context.temp_allocator)
-		} else if strings.has_prefix(line, "v ") {
-			if cur == nil do cur = make([dynamic][3]f32, context.temp_allocator)
-			fields := strings.fields(line[2:], context.temp_allocator)
-			if len(fields) < 3 do return nil, false
-			p: [3]f32
-			for k in 0 ..< 3 {
-				v, vok := strconv.parse_f32(fields[k])
-				if !vok do return nil, false
-				p[k] = v
-			}
-			append(&cur, p)
-		}
-	}
-	if cur != nil do append(&out, cur[:])
-	return out[:], true
-}
+// --- Progress --------------------------------------------------------------------
 
 // The running job's stage from the new lines of CoACD's log, read four
 // times a second. CoACD knows no total, so this is a stage, not a fraction.
@@ -762,7 +937,7 @@ _task_source :: proc() -> []tasks.Status {
 	if len(_jobs.running) == 0 do return nil
 	out := make([]tasks.Status, len(_jobs.running), context.temp_allocator)
 	for j, i in _jobs.running {
-		detail := fmt.tprintf("%s, %d hulls, %s", j.name, j.set.max_hulls, _running_detail(j))
+		detail := fmt.tprintf("%s, %d hulls, %s", j.name, j.source.settings.max_hulls, _running_detail(j))
 		if i == 0 && len(_jobs.queue) > 0 do detail = fmt.tprintf("%s (%d queued)", detail, len(_jobs.queue))
 		out[i] = {
 			title    = "Convex decomposition",

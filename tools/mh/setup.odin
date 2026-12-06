@@ -7,7 +7,8 @@ package mh
 // which is exactly the split this tool exists to avoid, so setup picks the one
 // that matches the host. stb and cgltf are plain makefiles; box2d needs cmake;
 // box3d needs clang. A plugin's own native library (CoACD for physics3d)
-// builds into the plugin's folder instead.
+// builds into the plugin's folder instead, and only on request: its flag
+// (--coacd) names it.
 //
 // Already-built libraries are skipped, so this is safe to re-run.
 
@@ -27,6 +28,9 @@ Vendor_Lib :: struct {
 	unix_cmd: []string,
 	win_cmd:  []string,
 	note:     string,
+	// Built only when `--<name>` is given: a tool few need, which the
+	// editor, the tests and a game do without.
+	on_request: bool,
 }
 
 // A command for the table below. A `{"sh", "build.sh"}` slice literal in a
@@ -86,9 +90,10 @@ vendor_libs :: proc() -> []Vendor_Lib {
                 EXE,
             ),
 			in_repo = true,
+			on_request = true,
 			dir = "plugins/physics3d/external",
 			unix_cmd = _cmd("sh", "build_coacd.sh"),
-			note = "physics3d convex decomposition in the editor, needs cmake, downloads about 1 GB into builds/coacd the first time",
+			note = "physics3d hull files, computed in the editor, needs cmake, downloads about 1 GB into builds/coacd the first time",
 		},
 	)
 	return libs[:]
@@ -106,6 +111,14 @@ cmd_setup :: proc(args: []string) -> int {
 	fmt.printfln("mh: vendored libraries under %s", odin_vendor())
 	for lib in vendor_libs() {
 		artifact := lib.artifact if lib.in_repo else odin_vendor(lib.artifact)
+		if lib.on_request && !has_flag(args, fmt.tprintf("--%s", lib.name)) {
+			if os.exists(artifact) {
+				fmt.printfln("  %-7s already built", lib.name)
+			} else {
+				fmt.printfln("  %-7s not built, mh setup --%s builds it (%s)", lib.name, lib.name, lib.note)
+			}
+			continue
+		}
 		if !force && os.exists(artifact) {
 			fmt.printfln("  %-7s already built", lib.name)
 			continue

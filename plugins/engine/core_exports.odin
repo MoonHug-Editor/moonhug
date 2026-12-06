@@ -293,7 +293,6 @@ artifact_file                     :: assets.artifact_file
 artifact_read                     :: assets.artifact_read
 artifact_load                     :: assets.artifact_load
 artifact_fail                     :: assets.artifact_fail
-artifact_written                  :: assets.artifact_written
 asset_pipeline_set_import_request :: assets.asset_pipeline_set_import_request
 asset_pipeline_request_import     :: assets.asset_pipeline_request_import
 

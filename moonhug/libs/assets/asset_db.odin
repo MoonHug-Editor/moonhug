@@ -69,8 +69,8 @@ Asset_Sub_Info :: struct {
     id:      core.Local_ID,
     name:    string,
     // What the sub-asset is, spelled like a file extension without the dot:
-    // "mat" and "noise" in a scene file, "mesh", "anim" and "hulls" in a
-    // model, "sprite" in a texture. A search's "t:" word matches it.
+    // "mat" and "noise" in a scene file, "mesh" and "anim" in a model,
+    // "sprite" in a texture. A search's "t:" word matches it.
     kind:    string,
 }
 

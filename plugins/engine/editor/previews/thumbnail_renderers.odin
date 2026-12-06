@@ -61,7 +61,7 @@ _thumb_render_model_sub :: proc(path: string, guid: engine.Asset_GUID, sub: engi
 	case "mat": return _thumb_render_material(path, key, 0, target)
 	case:       return _thumb_render_image(path, key, 0, target)
 	}
-	// The skeleton or a convex decomposition: no picture of its own, the
+	// The skeleton: no picture of its own, the
 	// Project window draws its glyph.
 	return false
 }

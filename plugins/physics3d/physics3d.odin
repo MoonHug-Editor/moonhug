@@ -52,11 +52,6 @@ _state: struct {
 	contact_end:   [dynamic]Contact,
 	sensor_begin:  [dynamic]Contact,
 	sensor_end:    [dynamic]Contact,
-	// A MeshCollider waits for its convex decomposition this step, and the
-	// world waited last step (physics_step).
-	hulls_pending:      bool,
-	hulls_pending_name: string,
-	hulls_waiting:      bool,
 }
 
 // --- Public API ---------------------------------------------------------------
@@ -105,20 +100,7 @@ physics_step :: proc(fixed_dt: f32) {
 	w := engine.ctx_world()
 	_sync_bodies(w, fixed_dt)
 	_sync_controllers(w, fixed_dt)
-	_state.hulls_pending = false
 	_sync_colliders(w)
-	// A MeshCollider whose decomposition the editor still computes holds the
-	// whole world still until it can build: one body falling through the
-	// others would be worse than a pause. The editor keeps running.
-	if _state.hulls_pending != _state.hulls_waiting {
-		_state.hulls_waiting = _state.hulls_pending
-		if _state.hulls_waiting {
-			log.infof("[Physics3D] physics waits for the convex decomposition of %q, see the status bar", _state.hulls_pending_name)
-		} else {
-			log.info("[Physics3D] physics resumes, the convex decompositions are ready")
-		}
-	}
-	if _state.hulls_waiting do return
 	_sync_mass(w)
 	_sync_joints(w)
 	b3.World_Step(_state.world, fixed_dt, _SUB_STEPS)
@@ -532,27 +514,9 @@ _sync_mesh_colliders :: proc(w: ^engine.World) {
 		if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
 		ref, has := mesh_collider_ref(c)
 		if !has do continue
-		// A convex decomposition has its hulls and needs no geometry. It must
-		// be of the collider's mesh: the hulls are in that mesh's space.
-		is_set := c.convex && c.hulls.local_id != 0
-		if is_set {
-			if c.hulls.guid != ref.guid {
-				c.build_failed = true
-				log.errorf("[Physics3D] MeshCollider on %q: its convex decomposition belongs to another model than its mesh, pick one of the mesh's model in Hulls", _owner_name(w, c.owner))
-				continue
-			}
-			set, found := engine.mesh_hull_set_of(c.hulls)
-			if !found {
-				c.build_failed = true
-				log.errorf("[Physics3D] MeshCollider on %q: its model has no convex decomposition %d any more, pick another in Hulls", _owner_name(w, c.owner), c.hulls.local_id)
-				continue
-			}
-			if set.part != ref.local_id {
-				c.build_failed = true
-				log.errorf("[Physics3D] MeshCollider on %q: its convex decomposition is of another mesh of the model, pick one in Hulls", _owner_name(w, c.owner))
-				continue
-			}
-		}
+		// A hull file has its hulls and needs no geometry of the mesh
+		// (mesh_hulls.odin).
+		is_set := c.convex && !engine.asset_guid_is_empty(c.hulls.guid)
 		geom: ^engine.Mesh_Geometry
 		if !is_set {
 			gok: bool
@@ -568,18 +532,10 @@ _sync_mesh_colliders :: proc(w: ^engine.World) {
 		if !ok do continue
 		def := _shape_def(c.density, c.material, c.is_trigger, c.layers, _collider_mask(w, c.owner, c.layers, c.layer_overrides))
 		if is_set {
-			hulls, state := mesh_hulls(c.hulls.guid, c.hulls.local_id)
-			if state == .Pending {
-				// The editor is still computing it: the world waits, so the
-				// body never falls without its collider.
-				_state.hulls_pending = true
-				_state.hulls_pending_name = _owner_name(w, c.owner)
-				continue
-			}
-			if state == .Missing {
-				// mesh_hulls reported the file through [Artifact] already,
-				// naming the model and the set.
+			hulls, hok := mesh_hulls(c.hulls.guid)
+			if !hok {
 				c.build_failed = true
+				log.errorf("[Physics3D] MeshCollider on %q: its hull file cannot be loaded, pick another in Hulls", _owner_name(w, c.owner))
 				continue
 			}
 			if c.shapes == nil do c.shapes = make([dynamic]b3.ShapeId, runtime.default_allocator())
@@ -600,7 +556,7 @@ _sync_mesh_colliders :: proc(w: ^engine.World) {
 			if flat > 0 do log.warningf("[Physics3D] MeshCollider on %q: %d of %d hulls are flat and left out", _owner_name(w, c.owner), flat, len(hulls))
 			if len(c.shapes) == 0 {
 				c.build_failed = true
-				log.errorf("[Physics3D] MeshCollider on %q: box3d built no hull from the decomposition", _owner_name(w, c.owner))
+				log.errorf("[Physics3D] MeshCollider on %q: box3d built no hull from its hull file", _owner_name(w, c.owner))
 			}
 			continue
 		}

@@ -29,7 +29,7 @@ Sub_Asset :: struct {
 	name: string, // borrowed from the provider's cache — use within the frame
 	// What a reference field's `ext:` tag matches, spelled like a file
 	// extension without the dot: "anim" for a model's clip. "" for a
-	// sub-asset no field takes (a part, a convex decomposition).
+	// sub-asset no field takes (a part).
 	kind: string,
 	// Optional grid-cell preview: an imgui texture id plus this sub-asset's
 	// uv rect within it, and its pixel size for aspect-fit. nil image = the

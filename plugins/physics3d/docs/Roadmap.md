@@ -11,7 +11,7 @@ What the physics3d plugin does not do yet. How it works is in [Bodies](concepts/
 
 - **Slider, ball and wheel joints**, and an event when a joint breaks.
 - **Buoyancy**: an area that floats bodies.
-- **Faster convex decompositions.** A mesh that is not closed is slow: the DamagedHelmet takes about 2 minutes for 8 hulls and 5 for 44. Settings worth trying for speed, a decimation setting for the source mesh, and a list of decimations in the set, for an extra set of models with fewer polygons.
+- **Faster hull computing.** A mesh that is not closed is slow: the DamagedHelmet takes about 2 minutes for 8 hulls at the default remesh resolution. Settings worth trying for speed, and a decimation setting for the source mesh.
 
 ## Open
 

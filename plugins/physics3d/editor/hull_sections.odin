@@ -1,148 +1,119 @@
 package physics3d_editor
 
-// The inspector rows of convex decompositions (hull_jobs.odin):
-// - the model's Convex Decompositions section under its import settings,
-//   where sets are added, edited and removed, then applied with the import
-//   settings' Apply, and where a running or queued set is cancelled and a
-//   failed or cancelled one is computed again;
-// - a convex MeshCollider's Hulls dropdown, which picks the single convex
-//   hull or one of its model's sets for the collider's mesh, with the set's
-//   state beneath while it is not ready.
-//
-// A set is a sub-asset of its model (engine.Mesh_Hull_Set): the project
-// window lists it under the model, and selecting it shows its own entry.
+// The inspector rows of hull files (hull_jobs.odin):
+// - a convex MeshCollider's Hulls row: the single convex hull of its mesh,
+//   or a hull file. Its list offers the hull files computed from the
+//   collider's mesh and Compute, which makes a new one with CoACD and points
+//   the collider at it. Any model dropped on the row is taken as a hull file,
+//   a hand-made one included. Beneath it, the jobs for the mesh and a note
+//   when the picked file is stale.
+// - a hull file's Convex Hulls section: what it was computed from, its
+//   settings, whether it is stale, and Recompute.
+// - a model's Hull Files section: the hull files computed from its meshes.
 
 import "base:runtime"
 import "core:fmt"
+import "core:path/filepath"
 import "core:strings"
+import "core:encoding/uuid"
 import im "moonhug:external/odin-imgui"
 import "moonhug:packages/engine"
 import "moonhug:editor/inspector"
 import "moonhug:editor/widgets"
-import "moonhug:packages/engine/editor/mesh_editor"
 import physics3d "moonhug:packages/physics3d"
 
-// --- The model's section ---------------------------------------------------------
-
-@(property_drawer={type=engine.MeshSettings, order="middle"})
-property_drawer_MeshSettings_hulls :: proc(ctx: ^inspector.Ctx) {
-	inspector.draw(ctx)
-	if !ctx.asset.settings do return
-	ms := cast(^engine.MeshSettings)ctx.ptr
-	// The model shows every set, a selected set only itself.
-	only := engine.Local_ID(0)
-	if ctx.asset.sub != 0 {
-		for s in ms.hull_sets do if s.id == ctx.asset.sub do only = s.id
-		if only == 0 do return // a part or a clip
-	}
-
-	im.Separator()
-	im.SeparatorText("Convex Decompositions")
-	widgets.tooltip("Hull sets a convex MeshCollider can pick, so a Rigidbody carries a concave mesh. Each set is computed in the background after Apply, and only sets whose mesh or values changed are computed again.")
-
-	applied := hull_sets_applied(ctx.asset.guid)
-	remove := -1
-	for &s, i in ms.hull_sets {
-		if only != 0 && s.id != only do continue
-		im.PushID(strings.clone_to_cstring(fmt.tprintf("%d", s.id), context.temp_allocator))
-		defer im.PopID()
-
-		if im.BeginCombo(inspector.field_row("Mesh"), strings.clone_to_cstring(_mesh_name(ctx.asset.guid, s.part), context.temp_allocator)) {
-			if im.Selectable("Whole model", s.part == 0) && s.part != 0 {
-				s.part = 0
-				inspector.mark_inspector_changed()
-			}
-			for p in engine.mesh_parts(ctx.asset.guid) {
-				if p.id == 0 do continue
-				if im.Selectable(strings.clone_to_cstring(p.name, context.temp_allocator), s.part == p.id) && s.part != p.id {
-					s.part = p.id
-					inspector.mark_inspector_changed()
-				}
-			}
-			im.EndCombo()
-		}
-		if im.DragInt(inspector.field_row("Max Hulls"), &s.max_hulls, 0.2, 2, 256) do inspector.mark_inspector_changed()
-		widgets.tooltip("The most hulls the mesh is split into.")
-		if im.DragFloat(inspector.field_row("Concavity"), &s.concavity, 0.002, 0.01, 1, "%.3f") do inspector.mark_inspector_changed()
-		widgets.tooltip("How far, as a fraction of the mesh's size, a hull may stray from the surface before it is cut. Lower is closer and slower.")
-		if im.DragInt(inspector.field_row("Remesh Resolution"), &s.remesh_resolution, 0.2, engine.MESH_HULL_REMESH_MIN, engine.MESH_HULL_REMESH_MAX) do inspector.mark_inspector_changed()
-		widgets.tooltip("For a mesh that is not closed, which most game meshes are: it is first rebuilt as a closed surface on a grid of this many cells along its longest side. Finer keeps thin parts and costs time, coarser is faster and may close up thin parts. A closed mesh skips this.")
-
-		// The state of what is applied for this set.
-		applied_same := false
-		for a in applied do if a == s { applied_same = true; break }
-		im.AlignTextToFramePadding()
-		if !applied_same {
-			im.TextDisabled("Apply to compute")
-		} else {
-			state, detail := hull_set_state(ctx.asset.guid, s.id)
-			im.TextDisabled("%s", strings.clone_to_cstring(fmt.tprintf("%v: %s", state, detail), context.temp_allocator))
-			#partial switch state {
-			case .Queued, .Running:
-				im.SameLine()
-				if im.SmallButton("Cancel") do hull_set_cancel(ctx.asset.guid, s.id)
-			case .Failed, .Cancelled:
-				im.SameLine()
-				if im.SmallButton("Compute") do hull_set_compute(ctx.asset.guid, s.id)
-			}
-		}
-		im.SameLine()
-		if im.SmallButton("Remove") do remove = i
-		im.Spacing()
-	}
-	if remove >= 0 {
-		ordered_remove(&ms.hull_sets, remove)
-		inspector.mark_inspector_changed()
-	}
-	if only == 0 && im.Button("Add Convex Decomposition") {
-		context.allocator = runtime.default_allocator()
-		// Random, and unused by the applied sets and the unapplied ones.
-		taken := make([dynamic]engine.Local_ID, context.temp_allocator)
-		for s in ms.hull_sets do append(&taken, s.id)
-		id := engine.mesh_new_sub_id(ctx.asset.guid, taken[:])
-		append(&ms.hull_sets, engine.Mesh_Hull_Set{id = id, part = 0, max_hulls = 8, concavity = 0.05, remesh_resolution = engine.MESH_HULL_REMESH_DEFAULT})
-		inspector.mark_inspector_changed()
-	}
-}
-
+// The settings the Compute popup shows, kept between uses.
 @(private = "file")
-_mesh_name :: proc(guid: engine.Asset_GUID, part: engine.Local_ID) -> string {
-	if part == 0 do return "Whole model"
-	for p in engine.mesh_parts(guid) do if p.id == part do return p.name
-	return "(missing part)"
-}
+_compute_settings := HULL_SETTINGS_DEFAULT
+
+// A hull file's settings as its section edits them, until Recompute.
+@(private = "file")
+_edits: map[engine.Asset_GUID]Hull_Settings
 
 // --- The collider's row ----------------------------------------------------------
 
-// The Hulls dropdown of a convex MeshCollider: the single convex hull, or a
-// set its model lists for the collider's mesh. A set that is not ready says
-// why beneath.
-hull_set_row :: proc(c: ^physics3d.MeshCollider) {
+hull_file_row :: proc(c: ^physics3d.MeshCollider) {
 	ref, has := physics3d.mesh_collider_ref(c)
-	current := "Convex Hull"
-	if c.hulls.local_id != 0 {
-		current = "(not in the model)"
-		if has && c.hulls.guid == ref.guid do if s, ok := engine.mesh_hull_set_of(c.hulls); ok do current = mesh_editor.hull_set_name(ref.guid, s)
+	if has {
+		if file, made := hull_file_made(c.owner, ref, c.hulls); made do _set_hulls(c, {guid = file})
 	}
-	if im.BeginCombo(inspector.field_row("Hulls"), strings.clone_to_cstring(current, context.temp_allocator)) {
-		if im.Selectable("Convex Hull", c.hulls.local_id == 0) do _set_hulls(c, {})
-		listed := 0
-		if has do for s in engine.mesh_hull_sets(ref.guid) {
-			if s.part != ref.local_id do continue
-			listed += 1
-			label := strings.clone_to_cstring(fmt.tprintf("%s##%d", mesh_editor.hull_set_name(ref.guid, s), s.id), context.temp_allocator)
-			set := engine.PPtr{guid = ref.guid, local_id = s.id}
-			if im.Selectable(label, c.hulls == set) do _set_hulls(c, set)
+	has_value := !engine.asset_guid_is_empty(c.hulls.guid)
+	display := "Convex Hull"
+	if has_value do display = _file_name(c.hulls.guid)
+
+	clicked, cleared, dropped_ok: bool
+	dropped: string
+	dropped_ref: engine.PPtr
+	if inspector.picker_field_row("Hulls", display, has_value, &clicked, &cleared, nil, &dropped, &dropped_ref, &dropped_ok) {
+		im.OpenPopup("hull_picker")
+	}
+	widgets.tooltip("The single convex hull of the mesh, or a hull file: a model whose every mesh is one hull, made from the mesh with Compute or by hand. Several hulls follow a concave shape, for a Rigidbody.")
+	if clicked && has_value do engine.inspector_request_ping_asset(c.hulls.guid)
+	if cleared do _set_hulls(c, {})
+	if dropped != "" && _is_model_file(dropped) {
+		if guid, gok := engine.asset_db_get_guid(dropped); gok do _set_hulls(c, {guid = engine.Asset_GUID(guid)})
+	}
+	if dropped_ok && dropped_ref.local_id == 0 {
+		if path, pok := engine.asset_db_get_path(uuid.Identifier(dropped_ref.guid)); pok && _is_model_file(path) do _set_hulls(c, {guid = dropped_ref.guid})
+	}
+
+	open_compute := false
+	if im.BeginPopup("hull_picker") {
+		if im.Selectable("Convex Hull", !has_value) do _set_hulls(c, {})
+		if has {
+			for file in hull_files_of(ref) {
+				label := _file_name(file)
+				if src, ok := hull_source(file); ok {
+					if stale, sok := hull_source_stale(src); sok && stale do label = fmt.tprintf("%s (stale)", label)
+				}
+				if im.Selectable(strings.clone_to_cstring(fmt.tprintf("%s##%v", label, file), context.temp_allocator), c.hulls.guid == file) {
+					_set_hulls(c, {guid = file})
+				}
+			}
+			im.Separator()
+			if im.Selectable("Compute...") do open_compute = true
+		} else {
+			im.TextDisabled("Pick a mesh to compute hulls from it")
 		}
-		if listed == 0 do im.TextDisabled("Add convex decompositions in the model's import settings")
-		im.EndCombo()
+		im.EndPopup()
 	}
-	widgets.tooltip("The single convex hull of the mesh, or one of the convex decompositions its model lists in its import settings: several hulls that follow a concave shape, for a Rigidbody.")
-	if c.hulls.local_id == 0 || !has || c.hulls.guid != ref.guid do return
-	state, detail := hull_set_state(ref.guid, c.hulls.local_id)
-	if state == .Ready do return
-	inspector.field_row("")
-	im.TextDisabled("%s", strings.clone_to_cstring(fmt.tprintf("%v: %s", state, detail), context.temp_allocator))
+	if open_compute do im.OpenPopup("hull_compute")
+	if im.BeginPopup("hull_compute") {
+		im.TextDisabled("Hulls of %s", strings.clone_to_cstring(_mesh_name(ref), context.temp_allocator))
+		_settings_rows(&_compute_settings)
+		if !coacd_available() {
+			im.TextDisabled("CoACD is not built, run mh setup --coacd")
+		}
+		im.BeginDisabled(!coacd_available())
+		if im.Button("Compute") {
+			hull_compute(ref, _compute_settings, requester = c.owner, was = c.hulls)
+			im.CloseCurrentPopup()
+		}
+		im.EndDisabled()
+		im.EndPopup()
+	}
+
+	if has {
+		for line in hull_jobs_of(ref) do _job_line(line)
+	}
+	if !has_value do return
+	src, known := hull_source(c.hulls.guid)
+	if !known do return
+	if has && src.mesh != ref {
+		inspector.field_row("")
+		im.TextDisabled("Computed from another mesh, %s: the hulls are in its space", strings.clone_to_cstring(_mesh_name(src.mesh), context.temp_allocator))
+	}
+	path, pok := engine.asset_db_get_path(uuid.Identifier(c.hulls.guid))
+	if !pok do return
+	if _, _, busy := hull_job_of_target(path); busy do return
+	if stale, sok := hull_source_stale(src); sok && stale {
+		inspector.field_row("")
+		im.TextDisabled("Stale: the mesh or its import changed")
+		im.SameLine()
+		im.BeginDisabled(!coacd_available())
+		if im.SmallButton("Recompute") do hull_compute(src.mesh, src.settings, target = path)
+		im.EndDisabled()
+	}
 }
 
 @(private = "file")
@@ -151,4 +122,138 @@ _set_hulls :: proc(c: ^physics3d.MeshCollider, hulls: engine.PPtr) {
 	c.hulls = hulls
 	inspector.mark_inspector_changed()
 	inspector.record_nested_override(&c.hulls, typeid_of(engine.PPtr), "hulls", true)
+}
+
+// One job or failure: the file it writes, its state, and Cancel or Dismiss.
+@(private = "file")
+_job_line :: proc(line: Hull_Job_Line) {
+	im.PushID(strings.clone_to_cstring(line.target, context.temp_allocator))
+	defer im.PopID()
+	inspector.field_row("")
+	im.TextDisabled("%s", strings.clone_to_cstring(fmt.tprintf("%s: %v, %s", filepath.base(line.target), line.state, line.detail), context.temp_allocator))
+	im.SameLine()
+	switch line.state {
+	case .Queued, .Running:
+		if im.SmallButton("Cancel") do hull_job_cancel(line.target)
+	case .Failed, .Cancelled:
+		if im.SmallButton("Dismiss") do hull_job_dismiss(line.target)
+	}
+}
+
+@(private = "file")
+_settings_rows :: proc(s: ^Hull_Settings) -> (changed: bool) {
+	if im.DragInt(inspector.field_row("Max Hulls"), &s.max_hulls, 0.2, 2, 256) do changed = true
+	widgets.tooltip("The most hulls the mesh is split into.")
+	if im.DragFloat(inspector.field_row("Concavity"), &s.concavity, 0.002, 0.01, 1, "%.3f") do changed = true
+	widgets.tooltip("How far, as a fraction of the mesh's size, a hull may stray from the surface before it is cut. Lower is closer and slower.")
+	if im.DragInt(inspector.field_row("Remesh Resolution"), &s.remesh_resolution, 0.2, HULL_REMESH_MIN, HULL_REMESH_MAX) do changed = true
+	widgets.tooltip("For a mesh that is not closed, which most game meshes are: it is first rebuilt as a closed surface on a grid of this many cells along its longest side. Finer keeps thin parts and costs time, coarser is faster and may close up thin parts. A closed mesh skips this.")
+	s.max_hulls = clamp(s.max_hulls, 2, 256)
+	s.concavity = clamp(s.concavity, 0.01, 1)
+	s.remesh_resolution = clamp(s.remesh_resolution, HULL_REMESH_MIN, HULL_REMESH_MAX)
+	return
+}
+
+// --- The model's sections --------------------------------------------------------
+
+@(property_drawer={type=engine.MeshSettings, order="middle"})
+property_drawer_MeshSettings_hulls :: proc(ctx: ^inspector.Ctx) {
+	inspector.draw(ctx)
+	if !ctx.asset.settings || ctx.asset.sub != 0 do return
+	if src, ok := hull_source(ctx.asset.guid); ok {
+		_hull_file_section(ctx.asset.guid, ctx.asset.path, src)
+		return
+	}
+	files := hull_files_of_model(ctx.asset.guid)
+	if len(files) == 0 do return
+	im.Separator()
+	im.SeparatorText("Hull Files")
+	widgets.tooltip("The hull files computed from this model's meshes. Click one to find it in the Project window.")
+	for file in files {
+		label := _file_name(file)
+		if src, ok := hull_source(file); ok {
+			label = fmt.tprintf("%s, %s", label, _mesh_name(src.mesh))
+			if stale, sok := hull_source_stale(src); sok && stale do label = fmt.tprintf("%s (stale)", label)
+		}
+		if im.Selectable(strings.clone_to_cstring(fmt.tprintf("%s##%v", label, file), context.temp_allocator)) {
+			engine.inspector_request_ping_asset(file)
+		}
+	}
+}
+
+// A hull file's source, settings and state, and Recompute.
+@(private = "file")
+_hull_file_section :: proc(guid: engine.Asset_GUID, path: string, src: Hull_Source) {
+	im.Separator()
+	im.SeparatorText("Convex Hulls")
+	widgets.tooltip("This model is a hull file: each of its meshes is one convex hull, computed by CoACD from the source mesh. A convex MeshCollider of that mesh picks it in Hulls.")
+
+	inspector.field_row("Source")
+	if im.Selectable(strings.clone_to_cstring(fmt.tprintf("%s##source", _mesh_name(src.mesh)), context.temp_allocator), false, {}, {0, 0}) {
+		engine.inspector_request_ping_asset(src.mesh.guid, src.mesh.local_id)
+	}
+	widgets.tooltip("The mesh the hulls were computed from, in whose space they are. Click to find it in the Project window.")
+	inspector.field_row("Hulls")
+	im.Text("%d", i32(len(engine.mesh_parts(guid))))
+
+	edit, editing := _edits[guid]
+	if !editing do edit = src.settings
+	if _settings_rows(&edit) {
+		if _edits == nil do _edits = make(map[engine.Asset_GUID]Hull_Settings, runtime.default_allocator())
+		_edits[guid] = edit
+	}
+
+	inspector.field_row("")
+	if state, detail, busy := hull_job_of_target(path); busy {
+		im.TextDisabled("%s", strings.clone_to_cstring(fmt.tprintf("%v, %s", state, detail), context.temp_allocator))
+		im.SameLine()
+		if state == .Queued || state == .Running {
+			if im.SmallButton("Cancel") do hull_job_cancel(path)
+			return
+		}
+		if im.SmallButton("Dismiss") do hull_job_dismiss(path)
+		inspector.field_row("")
+	}
+	stale, sok := hull_source_stale(src)
+	switch {
+	case !sok:          im.TextDisabled("The source mesh cannot be read")
+	case edit != src.settings: im.TextDisabled("Recompute to apply the settings")
+	case stale:         im.TextDisabled("Stale: the mesh or its import changed")
+	case:               im.TextDisabled("Up to date")
+	}
+	if !coacd_available() {
+		inspector.field_row("")
+		im.TextDisabled("CoACD is not built, run mh setup --coacd")
+	}
+	inspector.field_row("")
+	im.BeginDisabled(!coacd_available() || !sok)
+	if im.Button("Recompute") {
+		hull_compute(src.mesh, edit, target = path)
+		delete_key(&_edits, guid)
+	}
+	im.EndDisabled()
+}
+
+// --- Names -------------------------------------------------------------------------
+
+@(private = "file")
+_file_name :: proc(guid: engine.Asset_GUID) -> string {
+	path, ok := engine.asset_db_get_path(uuid.Identifier(guid))
+	if !ok do return "(missing)"
+	return filepath.stem(path)
+}
+
+// A mesh as "model" or "model, part". Temp-allocated.
+@(private = "file")
+_mesh_name :: proc(mesh: engine.PPtr) -> string {
+	model := _file_name(mesh.guid)
+	if mesh.local_id == 0 do return model
+	for p in engine.mesh_parts(mesh.guid) do if p.id == mesh.local_id do return fmt.tprintf("%s, %s", model, p.name)
+	return fmt.tprintf("%s, (missing part)", model)
+}
+
+@(private = "file")
+_is_model_file :: proc(path: string) -> bool {
+	ext := strings.to_lower(filepath.ext(path), context.temp_allocator)
+	return ext == ".glb" || ext == ".gltf"
 }

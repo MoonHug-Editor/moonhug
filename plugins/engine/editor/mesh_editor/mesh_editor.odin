@@ -2,7 +2,7 @@ package mesh_editor
 
 // Editor half of the engine's mesh components: the MeshFilter mesh/part
 // picker and the model files' sub-asset provider (parts, clips, skeleton,
-// materials, images, convex decompositions, in the project window). This is
+// materials and images, in the project window). This is
 // the ONE provider for model files: the registry
 // keeps the last registration per extension, so a second provider for .glb
 // silently replaces whichever ran first. Compiled into the editor binary only.
@@ -85,7 +85,7 @@ _index_model_sub_assets :: proc(guid: engine.Asset_GUID, path: string, data: []b
 	if !ok do return
 	ms, is_mesh := settings.(engine.MeshSettings)
 	if !is_mesh do return
-	list := make([dynamic]assets.Asset_Sub_Info, 0, len(ms.parts) + len(ms.clips) + len(ms.hull_sets), context.temp_allocator)
+	list := make([dynamic]assets.Asset_Sub_Info, 0, len(ms.parts) + len(ms.clips), context.temp_allocator)
 	for p in ms.parts do append(&list, assets.Asset_Sub_Info{id = p.id, name = p.name, kind = "mesh"})
 	for c in ms.clips {
 		name := c.orphan ? fmt.tprintf("%s (missing)", c.name) : c.name
@@ -94,7 +94,6 @@ _index_model_sub_assets :: proc(guid: engine.Asset_GUID, path: string, data: []b
 	if ms.skeleton != 0 do append(&list, assets.Asset_Sub_Info{id = ms.skeleton, name = SKELETON_NAME, kind = "skeleton"})
 	for m in ms.materials do append(&list, assets.Asset_Sub_Info{id = m.id, name = m.name, kind = "mat"})
 	for t in ms.textures do append(&list, assets.Asset_Sub_Info{id = t.id, name = t.name, kind = t.ext})
-	for st in ms.hull_sets do append(&list, assets.Asset_Sub_Info{id = st.id, name = hull_set_name(guid, st), kind = "hulls"})
 	assets.asset_db_sub_assets_set(guid, list[:])
 }
 
@@ -103,8 +102,7 @@ SKELETON_NAME :: "Skeleton"
 
 // Parts first, then the clips baked from the model's animations
 // (engine.Mesh_Clip), then its skeleton, then its materials and the images
-// it holds (engine.Mesh_Looks), then its convex decompositions
-// (engine.Mesh_Hull_Set).
+// it holds (engine.Mesh_Looks).
 // An orphan clip, gone from the model but still referenced, stays listed so
 // its section can remap it.
 _model_sub_assets :: proc(path: string, allocator: runtime.Allocator) -> []subassets.Sub_Asset {
@@ -112,10 +110,9 @@ _model_sub_assets :: proc(path: string, allocator: runtime.Allocator) -> []subas
 	if !ok do return nil
 	parts := engine.mesh_parts(engine.Asset_GUID(guid))
 	clips := engine.mesh_clips(engine.Asset_GUID(guid))
-	sets := engine.mesh_hull_sets(engine.Asset_GUID(guid))
 	skeleton := engine.mesh_skeleton_id(engine.Asset_GUID(guid))
 	looks := engine.mesh_looks(engine.Asset_GUID(guid))
-	count := len(parts) + len(clips) + len(sets) + len(looks.materials) + len(looks.textures)
+	count := len(parts) + len(clips) + len(looks.materials) + len(looks.textures)
 	if count == 0 && skeleton == 0 do return nil
 	out := make([dynamic]subassets.Sub_Asset, 0, count + 1, allocator)
 	for p in parts do append(&out, subassets.Sub_Asset{id = p.id, name = p.name})
@@ -126,19 +123,7 @@ _model_sub_assets :: proc(path: string, allocator: runtime.Allocator) -> []subas
 	if skeleton != 0 do append(&out, subassets.Sub_Asset{id = skeleton, name = SKELETON_NAME, kind = "skeleton"})
 	for m in looks.materials do append(&out, subassets.Sub_Asset{id = m.id, name = m.name, kind = "mat"})
 	for t in looks.textures do append(&out, subassets.Sub_Asset{id = t.id, name = t.name, kind = t.ext})
-	for st in sets do append(&out, subassets.Sub_Asset{id = st.id, name = strings.clone(hull_set_name(engine.Asset_GUID(guid), st), allocator)})
 	return out[:]
-}
-
-// A convex decomposition's name, from what it is: "Hulls 8, 0.050", the
-// remesh resolution when it is not the default, and the part's name first
-// when it decomposes a part. Temp-allocated.
-hull_set_name :: proc(guid: engine.Asset_GUID, s: engine.Mesh_Hull_Set) -> string {
-	name := fmt.tprintf("Hulls %d, %.3f", s.max_hulls, s.concavity)
-	if s.remesh_resolution != engine.MESH_HULL_REMESH_DEFAULT do name = fmt.tprintf("%s, remesh %d", name, s.remesh_resolution)
-	if s.part == 0 do return name
-	for p in engine.mesh_parts(guid) do if p.id == s.part do return fmt.tprintf("%s %s", p.name, name)
-	return fmt.tprintf("(missing part) %s", name)
 }
 
 _mesh_display :: proc(ref: engine.PPtr) -> string {

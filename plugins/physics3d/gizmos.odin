@@ -46,15 +46,15 @@ draw_capsule_collider_wires :: proc(c: ^CapsuleCollider, color: [4]f32) {
 }
 
 // A mesh collider in the owner's space with its scale, the way the shape is
-// built: the edges of its hull or of each piece of its decomposition when
-// convex, the mesh's triangles otherwise.
+// built: the edges of its hull or of each hull of its hull file when convex,
+// the mesh's triangles otherwise.
 draw_mesh_collider_wires :: proc(c: ^MeshCollider, color: [4]f32) {
 	ref, has := mesh_collider_ref(c)
 	if !has do return
 	gizmos.with_color(color)
 	gizmos.in_local_space(c.owner)
-	if c.convex && c.hulls.local_id != 0 {
-		for e in _hull_wire(c.hulls, nil) do gizmos.line(e[0], e[1])
+	if c.convex && !engine.asset_guid_is_empty(c.hulls.guid) {
+		for e in _hull_wire(engine.PPtr{guid = c.hulls.guid, local_id = _HULL_FILE_KEY}, nil) do gizmos.line(e[0], e[1])
 		return
 	}
 	geom, ok := engine.mesh_geometry_of(ref)
@@ -73,10 +73,13 @@ draw_mesh_collider_wires :: proc(c: ^MeshCollider, color: [4]f32) {
 	}
 }
 
-// The edges of a mesh's hull, or of the hulls of a convex decomposition
-// (a reference to the set, with no geometry), built once per reference the way the shapes build them
-// and kept until the model is reimported. Mesh space, unscaled.
+// The edges of a mesh's hull, or of the hulls of a hull file (no geometry,
+// keyed by the file's guid and _HULL_FILE_KEY, since the file is a model
+// whose own hull a collider can also take), built once per reference the
+// way the shapes build them and kept until the model is reimported. Mesh
+// space, unscaled.
 @(private = "file") _hull_wires: map[engine.PPtr][][2][3]f32
+@(private = "file") _HULL_FILE_KEY :: engine.Local_ID(-1)
 
 @(private = "file")
 _hull_wire :: proc(ref: engine.PPtr, geom: ^engine.Mesh_Geometry) -> [][2][3]f32 {
@@ -85,10 +88,10 @@ _hull_wire :: proc(ref: engine.PPtr, geom: ^engine.Mesh_Geometry) -> [][2][3]f32
 	if _hull_wires == nil do _hull_wires = make(map[engine.PPtr][][2][3]f32)
 	list := make([dynamic][2][3]f32)
 	if geom == nil {
-		// Nothing to draw until the editor has computed the set, and nothing
-		// for a missing one, which builds no shape either.
-		hulls, state := mesh_hulls(ref.guid, ref.local_id)
-		if state != .Ready {
+		// Nothing for a hull file that cannot be loaded, which builds no
+		// shape either.
+		hulls, ok := mesh_hulls(ref.guid)
+		if !ok {
 			delete(list)
 			return nil
 		}

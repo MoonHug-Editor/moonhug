@@ -1,0 +1,202 @@
+{
+  "convex_hulls": {
+    "concavity": 0.05,
+    "max_hulls": 44,
+    "mesh": {
+      "guid": "eb28d9ed-803a-446b-bc76-1ff01e138527",
+      "local_id": 0
+    },
+    "remesh_resolution": 20,
+    "source_hash": "cbbc1792bc25e9cf"
+  },
+  "guid": "cec4725e-7bb8-49f4-873a-4b2f6c1f0d32",
+  "importer": "mesh",
+  "settings": {
+    "__type_guid": "fadd5659-ad40-4e00-95c7-908efc8e8631",
+    "clips": [],
+    "materials": [],
+    "next_id": 45,
+    "parts": [
+      {
+        "id": 1,
+        "name": "hull_0"
+      },
+      {
+        "id": 2,
+        "name": "hull_1"
+      },
+      {
+        "id": 3,
+        "name": "hull_2"
+      },
+      {
+        "id": 4,
+        "name": "hull_3"
+      },
+      {
+        "id": 5,
+        "name": "hull_4"
+      },
+      {
+        "id": 6,
+        "name": "hull_5"
+      },
+      {
+        "id": 7,
+        "name": "hull_6"
+      },
+      {
+        "id": 8,
+        "name": "hull_7"
+      },
+      {
+        "id": 9,
+        "name": "hull_8"
+      },
+      {
+        "id": 10,
+        "name": "hull_9"
+      },
+      {
+        "id": 11,
+        "name": "hull_10"
+      },
+      {
+        "id": 12,
+        "name": "hull_11"
+      },
+      {
+        "id": 13,
+        "name": "hull_12"
+      },
+      {
+        "id": 14,
+        "name": "hull_13"
+      },
+      {
+        "id": 15,
+        "name": "hull_14"
+      },
+      {
+        "id": 16,
+        "name": "hull_15"
+      },
+      {
+        "id": 17,
+        "name": "hull_16"
+      },
+      {
+        "id": 18,
+        "name": "hull_17"
+      },
+      {
+        "id": 19,
+        "name": "hull_18"
+      },
+      {
+        "id": 20,
+        "name": "hull_19"
+      },
+      {
+        "id": 21,
+        "name": "hull_20"
+      },
+      {
+        "id": 22,
+        "name": "hull_21"
+      },
+      {
+        "id": 23,
+        "name": "hull_22"
+      },
+      {
+        "id": 24,
+        "name": "hull_23"
+      },
+      {
+        "id": 25,
+        "name": "hull_24"
+      },
+      {
+        "id": 26,
+        "name": "hull_25"
+      },
+      {
+        "id": 27,
+        "name": "hull_26"
+      },
+      {
+        "id": 28,
+        "name": "hull_27"
+      },
+      {
+        "id": 29,
+        "name": "hull_28"
+      },
+      {
+        "id": 30,
+        "name": "hull_29"
+      },
+      {
+        "id": 31,
+        "name": "hull_30"
+      },
+      {
+        "id": 32,
+        "name": "hull_31"
+      },
+      {
+        "id": 33,
+        "name": "hull_32"
+      },
+      {
+        "id": 34,
+        "name": "hull_33"
+      },
+      {
+        "id": 35,
+        "name": "hull_34"
+      },
+      {
+        "id": 36,
+        "name": "hull_35"
+      },
+      {
+        "id": 37,
+        "name": "hull_36"
+      },
+      {
+        "id": 38,
+        "name": "hull_37"
+      },
+      {
+        "id": 39,
+        "name": "hull_38"
+      },
+      {
+        "id": 40,
+        "name": "hull_39"
+      },
+      {
+        "id": 41,
+        "name": "hull_40"
+      },
+      {
+        "id": 42,
+        "name": "hull_41"
+      },
+      {
+        "id": 43,
+        "name": "hull_42"
+      },
+      {
+        "id": 44,
+        "name": "hull_43"
+      }
+    ],
+    "scale": 1.0,
+    "skeleton": 0,
+    "strip_namespaces": 0,
+    "textures": []
+  }
+}

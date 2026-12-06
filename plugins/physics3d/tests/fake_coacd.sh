@@ -1,6 +1,6 @@
 #!/bin/sh
 # A stand-in for CoACD in the tests of the editor's decomposition jobs
-# (mesh_decomposition_tests.odin): writes the U fixture's three hulls, its
+# (hull_file_tests.odin): writes the U fixture's three hulls, its
 # bar and two posts, to the -o file at once, and one log line the stage
 # reader knows. The real tool runs in one test only.
 out=""

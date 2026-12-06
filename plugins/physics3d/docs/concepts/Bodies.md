@@ -18,7 +18,6 @@ How the plugin turns components into box3d bodies. The code is `physics3d.odin`.
 
 - The physics step runs on the engine's fixed tick, at `@(fixed_update)` order 1000. In the editor it runs in play mode only.
 - Each step builds the bodies and shapes that are new, moves each kinematic body to its transform, writes changed collision layers and materials into the live shapes, steps the box3d world, writes each dynamic body's position and rotation back to its transform, and collects the step's events.
-- While a convex decomposition a collider uses is still being computed, the step holds the whole world still.
 
 ## Contact events
 

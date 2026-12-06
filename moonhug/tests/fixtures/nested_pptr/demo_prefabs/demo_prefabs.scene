@@ -1136,8 +1136,8 @@
       "convex": true,
       "density": 3.83,
       "hulls": {
-        "guid": "eb28d9ed-803a-446b-bc76-1ff01e138527",
-        "local_id": 3737427108111913568
+        "guid": "cec4725e-7bb8-49f4-873a-4b2f6c1f0d32",
+        "local_id": 0
       },
       "is_trigger": false,
       "layer_overrides": {

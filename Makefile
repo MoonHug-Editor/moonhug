@@ -10,6 +10,7 @@
 # make test NAME=pkg.test_name runs a single test. make deps NAME=<plugin>
 # gathers one plugin's dependencies. make build DEBUG=1 builds with -debug,
 # make setup FORCE=1 rebuilds vendored libraries that are already built.
+# make setup COACD=1 also builds CoACD, which only computing hull files needs.
 # make build PROF=zones (or all) builds with the Tracy profiler, also for run
 # and debug (docs/core/Profiling.md).
 
@@ -53,7 +54,7 @@ $(MH_BIN): $(wildcard tools/mh/*.odin) $(ODIN_STAMP)
 .PHONY: help setup run debug build check-noplugins play test test-scenarios prebuild deps shaders docs mcp clean distclean
 
 help:      $(MH_BIN) ; @$(MH) help
-setup:     $(MH_BIN) ; @$(MH) setup $(if $(FORCE),--force,)
+setup:     $(MH_BIN) ; @$(MH) setup $(if $(FORCE),--force,) $(if $(COACD),--coacd,)
 run:       $(MH_BIN) ; @$(MH) run $(if $(PROF),--prof=$(PROF),) $(if $(OPT),--opt=$(OPT),)
 debug:     $(MH_BIN) ; @$(MH) debug $(if $(PROF),--prof=$(PROF),) $(if $(OPT),--opt=$(OPT),)
 build:     $(MH_BIN) ; @$(MH) build $(if $(DEBUG),--debug,) $(if $(NOPLUGINS),--no-plugins,) $(if $(PROF),--prof=$(PROF),) $(if $(OPT),--opt=$(OPT),)

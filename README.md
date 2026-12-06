@@ -157,10 +157,9 @@ For more details see [Architecture](docs/core/Architecture.md)
 
 - physics3d follow-ups:
   - MeshCollider
-    - convex decompositions:
-      - hulls as ordinary mesh files: CoACD writes a model's convex decomposition as a normal mesh file next to it (for example `Helmet_hulls.glb`, one mesh per hull), committed like any model and read with no CoACD. A convex MeshCollider on such a file builds one hull per mesh, so hand-made hulls from Blender work the same way. CoACD becomes a tool only (Compute), and `mh setup` builds it only when asked. The hull file's `.meta` keeps its source (model guid and mesh), the CoACD settings and a hash of the source geometry. The MeshCollider's Hulls dropdown lists only the hull files made from its own mesh, with a Compute entry and a stale note with a Recompute button. The hull file's inspector shows its source, settings, hull count and staleness, with editable settings, Recompute and a preview over the source mesh. The model's inspector lists the hull files made from each of its meshes. Removes the hull set type, its loader, the pending state that holds physics still, the `library/` hull files and the import-time CoACD jobs
-      - open meshes are slow (the helmet: about 2 minutes for 8 hulls, 5 for 44). Come up with settings to try for speed
-      - a decimation setting for the original mesh, and a list of decimations in the hull set struct, for an extra set of models with fewer polygons
+    - hull files:
+      - open meshes are slow (the helmet: about 2 minutes for 8 hulls at the default remesh resolution). Come up with settings to try for speed
+      - a decimation setting for the source mesh
 
 - bulk entity tier for mass simulation (100k-scale sprite battles): SoA arrays + fixed-tick sim + GPU instancing, see [Components](plugins/engine/docs/Components.md) "Two data regimes"
 

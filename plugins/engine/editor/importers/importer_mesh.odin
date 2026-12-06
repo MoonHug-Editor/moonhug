@@ -229,11 +229,9 @@ _mesh_refresh_ids :: proc(ms: ^engine.MeshSettings, data: ^cgltf.data) {
     ms.parts = make([dynamic]engine.Mesh_Part, context.temp_allocator)
     ms.clips = make([dynamic]engine.Mesh_Clip, context.temp_allocator)
     first_import := len(old) == 0 && len(old_clips) == 0 && ms.next_id == 0
-    // Parts, clips, hull sets and the skeleton share one id space (a sub-asset id must be
+    // Parts, clips and the skeleton share one id space (a sub-asset id must be
     // unique within its model, and it names the sub-asset's file). A meta
     // from before next_id starts it above every part and clip id it lists.
-    // Hull set ids are random (engine.mesh_new_sub_id), so new ids skip them
-    // instead of climbing above them.
     for p in old do ms.next_id = max(ms.next_id, p.id + 1)
     for c in old_clips do ms.next_id = max(ms.next_id, c.id + 1)
     ms.next_id = max(ms.next_id, ms.skeleton + 1)
@@ -241,13 +239,9 @@ _mesh_refresh_ids :: proc(ms: ^engine.MeshSettings, data: ^cgltf.data) {
     for t in ms.textures do ms.next_id = max(ms.next_id, t.id + 1)
     ms.next_id = max(ms.next_id, 1)
     next :: proc(ms: ^engine.MeshSettings) -> engine.Local_ID {
-        for {
-            id := ms.next_id
-            ms.next_id += 1
-            taken := false
-            for h in ms.hull_sets do if h.id == id do taken = true
-            if !taken do return id
-        }
+        id := ms.next_id
+        ms.next_id += 1
+        return id
     }
     matched_parts := make([]bool, len(old), context.temp_allocator)
     for &mesh, mi in data.meshes {
