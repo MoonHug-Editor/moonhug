@@ -10,7 +10,8 @@ A hull file is an ordinary model, a `.glb` whose every mesh is one convex hull. 
 ## Making one
 
 - **Compute.** A convex MeshCollider's Hulls list offers Compute. It asks for the settings below and runs CoACD on the collider's mesh. The file is written beside the model as `<model>_hulls.glb`, with the part's name for a part and a number when the name is taken, and the collider picks it once it is made.
-- **By hand.** Any model works: one mesh per hull, in the space of the collider's mesh. Drop it on the Hulls row.
+- **By hand.** Any model works: one mesh per hull, in the space of the collider's mesh. Drop it on the Hulls row, or pick it with Pick a mesh in the Hulls list. Each mesh's node transform is not applied, so apply the transforms before export.
+- **One part.** A single part of any model, picked or dropped the same way, is one hull, such as a low-poly collision mesh beside the visible one.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -27,7 +28,7 @@ The hull file's `.meta` keeps what it was computed from under the key `convex_hu
 - The file's inspector shows the source mesh (click it to find it in the Project window), the number of hulls and the settings, with Recompute.
 - The file is stale when its mesh or the mesh's import changed since. The inspectors say so, with Recompute.
 - Recompute writes the same file, so it keeps its guid and every collider that picks it takes the new hulls. Changed settings apply on Recompute.
-- The source model's inspector lists its hull files.
+- The source model's inspector lists its hull files. The editor reads every model's `.meta` once, at the first lookup, and after that only the `.meta` of a model that changes, arrives or goes.
 
 ## Computing
 

@@ -144,15 +144,15 @@ _install_hull_jobs :: proc() {
 
 // --- Hull files and what they came from ----------------------------------------
 
-// Every hull file's source, by its guid, read from the metas. Rebuilt when a
-// model changes, goes or arrives.
+// Every hull file's source, by its guid, read from the metas: all of them at
+// the first lookup, then one model's when it changes, arrives or goes.
 @(private = "file")
 _index: struct {
 	files: map[engine.Asset_GUID]Hull_Source,
 	built: bool,
 }
 
-// The current hash of a mesh and settings, by both, until the model reimports.
+// The current hash of a mesh and settings, by both, until its model changes.
 @(private = "file")
 _Hash_Key :: struct {
 	mesh:     engine.PPtr,
@@ -162,11 +162,32 @@ _Hash_Key :: struct {
 @(private = "file")
 _hashes: map[_Hash_Key]u64
 
+// A model that changes updates its own entry and drops its meshes' hashes.
+// Its .meta may have gained or lost a source: a hull file written, or a
+// commit pulled.
 @(asset_on_changed)
 asset_on_changed_hull_files :: proc(guid: engine.Asset_GUID, path: string, change: engine.Asset_Change) {
 	if !_is_model_path(path) do return
-	_index.built = false
-	if change != .Modified do clear(&_hashes)
+	context.allocator = runtime.default_allocator()
+	gone := make([dynamic]_Hash_Key, context.temp_allocator)
+	for key in _hashes do if key.mesh.guid == guid do append(&gone, key)
+	for key in gone do delete_key(&_hashes, key)
+	if !_index.built do return
+	if change == .Removed {
+		delete_key(&_index.files, guid)
+		return
+	}
+	_index_update(guid, path)
+}
+
+@(private = "file")
+_index_update :: proc(guid: engine.Asset_GUID, path: string) {
+	context.allocator = runtime.default_allocator()
+	if src, ok := _meta_source_read(path); ok {
+		_index.files[guid] = src
+	} else {
+		delete_key(&_index.files, guid)
+	}
 }
 
 @(private = "file")
@@ -181,8 +202,7 @@ _index_ensure :: proc() {
 	context.allocator = runtime.default_allocator()
 	clear(&_index.files)
 	for path, guid in assets.asset_db.path_to_guid {
-		if !_is_model_path(path) do continue
-		if src, ok := _meta_source_read(path); ok do _index.files[engine.Asset_GUID(guid)] = src
+		if _is_model_path(path) do _index_update(engine.Asset_GUID(guid), path)
 	}
 	_index.built = true
 }
@@ -288,6 +308,15 @@ _meta_source_read :: proc(path: string) -> (src: Hull_Source, ok: bool) {
 	if !hok do return {}, false
 	src.source_hash = h
 	return src, true
+}
+
+// An asset's guid from its .meta, before the asset db has registered it.
+@(private = "file")
+_meta_guid :: proc(path: string) -> (guid: engine.Asset_GUID, ok: bool) {
+	v := asset_pipeline.asset_meta_value(path, "guid", context.temp_allocator) or_return
+	text := v.(json.String) or_return
+	id, err := uuid.read(string(text))
+	return engine.Asset_GUID(id), err == nil
 }
 
 @(private = "file")
@@ -646,16 +675,18 @@ _job_finish :: proc(j: ^_Job, exit_code: int) {
 	// one also imports then, so its meshes are listed at once.
 	asset_pipeline.asset_db_refresh_later()
 	if is_new do asset_pipeline.asset_pipeline_reimport_later(j.target)
-	_index.built = false
+	file, fok := _meta_guid(j.target)
+	if !fok {
+		_outcome_set(j, .Failed, "the hull file's .meta has no guid")
+		return
+	}
+	if _index.built {
+		context.allocator = runtime.default_allocator()
+		_index.files[file] = j.source
+	}
 	if j.requester != {} {
-		if v, vok := asset_pipeline.asset_meta_value(j.target, "guid", context.temp_allocator); vok {
-			if text, is_text := v.(json.String); is_text {
-				if id, uerr := uuid.read(string(text)); uerr == nil {
-					context.allocator = runtime.default_allocator()
-					append(&_jobs.made, _Made{requester = j.requester, mesh = j.source.mesh, was = j.was, file = engine.Asset_GUID(id)})
-				}
-			}
-		}
+		context.allocator = runtime.default_allocator()
+		append(&_jobs.made, _Made{requester = j.requester, mesh = j.source.mesh, was = j.was, file = file})
 	}
 	if count < len(points) do log.warningf("[Physics3D] %s: %d of %d hulls are flat and left out", j.name, len(points) - count, len(points))
 	log.infof("[Physics3D] %s has %d hulls, computed in %.0f s", j.name, count, time.duration_seconds(elapsed))

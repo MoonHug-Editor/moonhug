@@ -189,7 +189,7 @@ mesh_ref_row :: proc(ref: ^engine.PPtr, label: cstring = "Mesh", tooltip: cstrin
 			_set_mesh(ref, {})
 		}
 		im.Separator()
-		if picked, ok := _mesh_picker_rows(search, ref^); ok {
+		if picked, ok := mesh_picker_rows(search, ref^); ok {
 			_set_mesh(ref, picked)
 		}
 		im.EndPopup()
@@ -198,7 +198,7 @@ mesh_ref_row :: proc(ref: ^engine.PPtr, label: cstring = "Mesh", tooltip: cstrin
 
 // Every model (whole) and every part, "model" or "model/part", name-filtered.
 // Row IDs scope by list order, never by the reference.
-_mesh_picker_rows :: proc(search: []string, current: engine.PPtr) -> (picked: engine.PPtr, ok: bool) {
+mesh_picker_rows :: proc(search: []string, current: engine.PPtr) -> (picked: engine.PPtr, ok: bool) {
 	row :: proc(label: string, ref: engine.PPtr, current: engine.PPtr, search: []string, shown: ^int, picked: ^engine.PPtr, ok: ^bool) {
 		if !widgets.search_match(label, search) do return
 		shown^ += 1

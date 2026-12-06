@@ -2,11 +2,12 @@ package physics3d_editor
 
 // The inspector rows of hull files (hull_jobs.odin):
 // - a convex MeshCollider's Hulls row: the single convex hull of its mesh,
-//   or a hull file. Its list offers the hull files computed from the
-//   collider's mesh and Compute, which makes a new one with CoACD and points
-//   the collider at it. Any model dropped on the row is taken as a hull file,
-//   a hand-made one included. Beneath it, the jobs for the mesh and a note
-//   when the picked file is stale.
+//   a hull file, or one part of any model. Its list offers the hull files
+//   computed from the collider's mesh, Compute, which makes a new one with
+//   CoACD and points the collider at it, and Pick a mesh, which takes any
+//   model (a hull file, a hand-made one included) or any part (one hull).
+//   Dropping a model or a part on the row does the same. Beneath it, the
+//   jobs for the mesh and a note when the picked file is stale.
 // - a hull file's Convex Hulls section: what it was computed from, its
 //   settings, whether it is stale, and Recompute.
 // - a model's Hull Files section: the hull files computed from its meshes.
@@ -20,6 +21,7 @@ import im "moonhug:external/odin-imgui"
 import "moonhug:packages/engine"
 import "moonhug:editor/inspector"
 import "moonhug:editor/widgets"
+import "moonhug:packages/engine/editor/mesh_editor"
 import physics3d "moonhug:packages/physics3d"
 
 // The settings the Compute popup shows, kept between uses.
@@ -39,7 +41,7 @@ hull_file_row :: proc(c: ^physics3d.MeshCollider) {
 	}
 	has_value := !engine.asset_guid_is_empty(c.hulls.guid)
 	display := "Convex Hull"
-	if has_value do display = _file_name(c.hulls.guid)
+	if has_value do display = _hulls_name(c.hulls)
 
 	clicked, cleared, dropped_ok: bool
 	dropped: string
@@ -47,17 +49,21 @@ hull_file_row :: proc(c: ^physics3d.MeshCollider) {
 	if inspector.picker_field_row("Hulls", display, has_value, &clicked, &cleared, nil, &dropped, &dropped_ref, &dropped_ok) {
 		im.OpenPopup("hull_picker")
 	}
-	widgets.tooltip("The single convex hull of the mesh, or a hull file: a model whose every mesh is one hull, made from the mesh with Compute or by hand. Several hulls follow a concave shape, for a Rigidbody.")
-	if clicked && has_value do engine.inspector_request_ping_asset(c.hulls.guid)
+	widgets.tooltip("The single convex hull of the mesh, a hull file (a model whose every mesh is one hull, made from the mesh with Compute or by hand), or one part of any model, which is one hull. Several hulls follow a concave shape, for a Rigidbody.")
+	if clicked && has_value do engine.inspector_request_ping_asset(c.hulls.guid, c.hulls.local_id)
 	if cleared do _set_hulls(c, {})
 	if dropped != "" && _is_model_file(dropped) {
 		if guid, gok := engine.asset_db_get_guid(dropped); gok do _set_hulls(c, {guid = engine.Asset_GUID(guid)})
 	}
-	if dropped_ok && dropped_ref.local_id == 0 {
-		if path, pok := engine.asset_db_get_path(uuid.Identifier(dropped_ref.guid)); pok && _is_model_file(path) do _set_hulls(c, {guid = dropped_ref.guid})
+	if dropped_ok {
+		// A model row carries parts and clips: only a part is a mesh.
+		_, is_part := engine.mesh_part_index(dropped_ref.guid, dropped_ref.local_id)
+		if path, pok := engine.asset_db_get_path(uuid.Identifier(dropped_ref.guid)); pok && _is_model_file(path) && (dropped_ref.local_id == 0 || is_part) {
+			_set_hulls(c, dropped_ref)
+		}
 	}
 
-	open_compute := false
+	open_compute, open_pick := false, false
 	if im.BeginPopup("hull_picker") {
 		if im.Selectable("Convex Hull", !has_value) do _set_hulls(c, {})
 		if has {
@@ -66,7 +72,7 @@ hull_file_row :: proc(c: ^physics3d.MeshCollider) {
 				if src, ok := hull_source(file); ok {
 					if stale, sok := hull_source_stale(src); sok && stale do label = fmt.tprintf("%s (stale)", label)
 				}
-				if im.Selectable(strings.clone_to_cstring(fmt.tprintf("%s##%v", label, file), context.temp_allocator), c.hulls.guid == file) {
+				if im.Selectable(strings.clone_to_cstring(fmt.tprintf("%s##%v", label, file), context.temp_allocator), c.hulls == {guid = file}) {
 					_set_hulls(c, {guid = file})
 				}
 			}
@@ -75,9 +81,19 @@ hull_file_row :: proc(c: ^physics3d.MeshCollider) {
 		} else {
 			im.TextDisabled("Pick a mesh to compute hulls from it")
 		}
+		if im.Selectable("Pick a mesh...") do open_pick = true
 		im.EndPopup()
 	}
 	if open_compute do im.OpenPopup("hull_compute")
+	if open_pick do im.OpenPopup("hull_mesh_picker")
+	if im.BeginPopup("hull_mesh_picker") {
+		search := inspector.picker_search_bar()
+		if picked, ok := mesh_editor.mesh_picker_rows(search, c.hulls); ok {
+			_set_hulls(c, picked)
+			im.CloseCurrentPopup()
+		}
+		im.EndPopup()
+	}
 	if im.BeginPopup("hull_compute") {
 		im.TextDisabled("Hulls of %s", strings.clone_to_cstring(_mesh_name(ref), context.temp_allocator))
 		_settings_rows(&_compute_settings)
@@ -96,7 +112,7 @@ hull_file_row :: proc(c: ^physics3d.MeshCollider) {
 	if has {
 		for line in hull_jobs_of(ref) do _job_line(line)
 	}
-	if !has_value do return
+	if !has_value || c.hulls.local_id != 0 do return
 	src, known := hull_source(c.hulls.guid)
 	if !known do return
 	if has && src.mesh != ref {
@@ -235,6 +251,14 @@ _hull_file_section :: proc(guid: engine.Asset_GUID, path: string, src: Hull_Sour
 }
 
 // --- Names -------------------------------------------------------------------------
+
+// A model as its file's name, a part as "model/part". Temp-allocated.
+@(private = "file")
+_hulls_name :: proc(ref: engine.PPtr) -> string {
+	if ref.local_id == 0 do return _file_name(ref.guid)
+	for p in engine.mesh_parts(ref.guid) do if p.id == ref.local_id do return fmt.tprintf("%s/%s", _file_name(ref.guid), p.name)
+	return fmt.tprintf("%s/(missing part)", _file_name(ref.guid))
+}
 
 @(private = "file")
 _file_name :: proc(guid: engine.Asset_GUID) -> string {

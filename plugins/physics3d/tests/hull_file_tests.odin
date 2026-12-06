@@ -109,7 +109,7 @@ physics3d_hull_file_carries_a_u :: proc(t: ^testing.T) {
 	file, fok := engine.asset_db_get_guid(_HULLS)
 	testing.expect(t, fok, "the hull file is beside the model and registered")
 	if !fok do return
-	hulls, hok := physics3d.mesh_hulls(engine.Asset_GUID(file))
+	hulls, hok := physics3d.mesh_hulls({guid = engine.Asset_GUID(file)})
 	testing.expect(t, hok, "the hull file loads as a model")
 	for h in hulls {
 		lo, hi := h[0], h[0]
@@ -166,7 +166,7 @@ physics3d_hull_file_jobs :: proc(t: ^testing.T) {
 	_, again := physics3d_editor.hull_file_made(asker, {guid = guid}, {})
 	testing.expect(t, !again, "once")
 
-	hulls, hok := physics3d.mesh_hulls(file)
+	hulls, hok := physics3d.mesh_hulls({guid = file})
 	testing.expectf(t, hok && len(hulls) == 3, "one hull per mesh, got %d", len(hulls))
 	if len(hulls) == 3 {
 		// The bar, as the stand-in writes it, through the file and its import.
@@ -189,6 +189,35 @@ physics3d_hull_file_jobs :: proc(t: ^testing.T) {
 	src, _ = physics3d_editor.hull_source(file)
 	testing.expect(t, src.settings == more, "and takes the new settings")
 	testing.expect(t, len(physics3d_editor.hull_files_of({guid = guid})) == 1, "no second file")
+
+	// A deleted hull file leaves the list at the next refresh.
+	os.remove(_HULLS)
+	os.remove(_HULLS + ".meta")
+	asset_pipeline.asset_db_refresh()
+	testing.expect(t, len(physics3d_editor.hull_files_of({guid = guid})) == 0, "a deleted hull file is no longer listed")
+}
+
+// A part of any model is one hull: here the U's own part, the U's convex
+// hull, which a Rigidbody carries without any file.
+@(test)
+physics3d_hull_part :: proc(t: ^testing.T) {
+	tc := new(common.TestCtx)
+	defer free(tc)
+	common.setup(tc)
+	context.user_ptr = &tc.uc
+	defer common.teardown(tc)
+	guid, ok := _u_setup(t)
+	defer _u_teardown()
+	if !ok do return
+	parts := engine.mesh_parts(guid)
+	if !testing.expect(t, len(parts) == 1, "the U has one part") do return
+
+	_, mc := _drop_u(tc, guid, guid)
+	mc.hulls.local_id = parts[0].id
+	hulls, hok := physics3d.mesh_hulls(mc.hulls)
+	testing.expectf(t, hok && len(hulls) == 1, "a part is one hull, got %d", len(hulls))
+	for _ in 0 ..< 10 do physics3d.physics_step(1.0 / 60.0)
+	testing.expectf(t, len(mc.shapes) == 1 && !mc.build_failed, "it builds one hull shape, got %d", len(mc.shapes))
 }
 
 // A changed import of the model makes its hull file stale.

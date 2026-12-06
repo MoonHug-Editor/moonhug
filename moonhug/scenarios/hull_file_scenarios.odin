@@ -13,22 +13,27 @@ import "core:time"
 @(private = "file")
 _U_GUID :: "6b1f3c52-2d0e-4c55-9a43-7b9e8d2f4a10"
 
-// One object with a convex MeshCollider of the U, its Hulls unset.
+// Two objects with a convex MeshCollider of the U each, their Hulls unset.
 @(private = "file")
 _SCENE :: `{
   "root": 1, "next_local_id": 20,
   "transforms": [
     {"local_id": 1, "name": "Root", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1,
      "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}},
-     "children": [{"pptr": {"local_id": 2, "guid": "00000000-0000-0000-0000-000000000000"}}],
+     "children": [{"pptr": {"local_id": 2, "guid": "00000000-0000-0000-0000-000000000000"}}, {"pptr": {"local_id": 3, "guid": "00000000-0000-0000-0000-000000000000"}}],
      "components": []},
     {"local_id": 2, "name": "U", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1,
      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
-     "children": [], "components": [{"local_id": 10}]}
+     "children": [], "components": [{"local_id": 10}]},
+    {"local_id": 3, "name": "V", "is_active": true, "position": [4,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1,
+     "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+     "children": [], "components": [{"local_id": 11}]}
   ],
   "nested_scenes": [], "breadcrumbs": [],
   "components": [
     {"__type": "d6e5cf75-88a6-45e3-ac22-93aaa6b21a05", "base": {"enabled": true, "local_id": 10}, "convex": true, "density": 1.0, "layers": 1,
+     "mesh": {"guid": "` + _U_GUID + `", "local_id": 0}, "hulls": {"guid": "00000000-0000-0000-0000-000000000000", "local_id": 0}},
+    {"__type": "d6e5cf75-88a6-45e3-ac22-93aaa6b21a05", "base": {"enabled": true, "local_id": 11}, "convex": true, "density": 1.0, "layers": 1,
      "mesh": {"guid": "` + _U_GUID + `", "local_id": 0}, "hulls": {"guid": "00000000-0000-0000-0000-000000000000", "local_id": 0}}
   ]
 }`
@@ -97,6 +102,26 @@ hull_file_computed_from_a_collider :: proc(t: ^testing.T) {
 	testing.expect(t, listed, "the model's inspector has a Hull Files section")
 	_, lists := item_rect(r, "Project Inspector", fmt.tprintf("u_shape_hulls, u_shape"))
 	testing.expect(t, lists, "which lists the file and its mesh")
+
+	// Pick a mesh... takes a part of any model as one hull, on the second
+	// collider: the U's own part.
+	call(r, "select", `{"name":"V"}`)
+	window_open(r, "Inspector")
+	frames(r, 3)
+	value, has_value = item_rect(r, "Inspector", "Convex Hull")
+	if !testing.expect(t, has_value, "the second collider's Hulls reads Convex Hull") do return
+	click(r, value.x + value[2] / 2, value.y + value[3] / 2)
+	frames(r, 2)
+	pick, offers_pick := item_rect(r, "popup", "Pick a mesh...")
+	if !testing.expect(t, offers_pick, "the list offers Pick a mesh") do return
+	click(r, pick.x + pick[2] / 2, pick.y + pick[3] / 2)
+	frames(r, 2)
+	part, lists_part := item_rect(r, "popup", "u_shape/U")
+	if !testing.expect(t, lists_part, "the picker lists the U's part") do return
+	click(r, part.x + part[2] / 2, part.y + part[3] / 2)
+	frames(r, 3)
+	_, shows_part := item_rect(r, "Inspector", "u_shape/U")
+	testing.expect(t, shows_part, "the Hulls row names the part")
 
 	for message in log_errors(r) do testing.expectf(t, false, "the editor reported: %s", message)
 	editor_quit(r)

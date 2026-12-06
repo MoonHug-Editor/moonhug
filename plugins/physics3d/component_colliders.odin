@@ -129,7 +129,8 @@ type_cleanup_CapsuleCollider :: proc(comp: ^CapsuleCollider) {
 // holds (HULL_MAX_VERTICES): the shape a Rigidbody can carry. A convex
 // collider can take a hull file instead (`hulls`, a model, mesh_hulls.odin):
 // several hulls that follow a concave shape, one hull shape per mesh of the
-// file. Its hulls are in the space of the collider's mesh. Not convex, the
+// file. Or one part of any model, one hull. The hulls are in the space of
+// the collider's mesh. Not convex, the
 // triangles collide as they are, which box3d allows on a static body only,
 // so it needs no Rigidbody above it. Transform scale applies per axis.
 @(component={menu="Physics/MeshCollider", icon="POLYLINE"})
@@ -150,7 +151,7 @@ MeshCollider :: struct {
 
 	shape:       b3.ShapeId `json:"-" inspect:"-"`,
 	static_body: b3.BodyId `json:"-" inspect:"-"`,
-	// One hull shape per mesh of the hull file, `shape` unused.
+	// One hull shape per hull `hulls` names, `shape` unused.
 	shapes:      [dynamic]b3.ShapeId `json:"-" inspect:"-"`,
 	// The triangles a non-convex shape reads for as long as it lives, owned:
 	// one mesh, or a compound of mesh chunks (MESH_CHUNK_TRIANGLES).

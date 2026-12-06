@@ -514,8 +514,8 @@ _sync_mesh_colliders :: proc(w: ^engine.World) {
 		if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
 		ref, has := mesh_collider_ref(c)
 		if !has do continue
-		// A hull file has its hulls and needs no geometry of the mesh
-		// (mesh_hulls.odin).
+		// A hull file or a hull part has its hulls and needs no geometry of
+		// the mesh (mesh_hulls.odin).
 		is_set := c.convex && !engine.asset_guid_is_empty(c.hulls.guid)
 		geom: ^engine.Mesh_Geometry
 		if !is_set {
@@ -532,10 +532,10 @@ _sync_mesh_colliders :: proc(w: ^engine.World) {
 		if !ok do continue
 		def := _shape_def(c.density, c.material, c.is_trigger, c.layers, _collider_mask(w, c.owner, c.layers, c.layer_overrides))
 		if is_set {
-			hulls, hok := mesh_hulls(c.hulls.guid)
+			hulls, hok := mesh_hulls(c.hulls)
 			if !hok {
 				c.build_failed = true
-				log.errorf("[Physics3D] MeshCollider on %q: its hull file cannot be loaded, pick another in Hulls", _owner_name(w, c.owner))
+				log.errorf("[Physics3D] MeshCollider on %q: its hulls cannot be loaded, pick others in Hulls", _owner_name(w, c.owner))
 				continue
 			}
 			if c.shapes == nil do c.shapes = make([dynamic]b3.ShapeId, runtime.default_allocator())
@@ -556,7 +556,7 @@ _sync_mesh_colliders :: proc(w: ^engine.World) {
 			if flat > 0 do log.warningf("[Physics3D] MeshCollider on %q: %d of %d hulls are flat and left out", _owner_name(w, c.owner), flat, len(hulls))
 			if len(c.shapes) == 0 {
 				c.build_failed = true
-				log.errorf("[Physics3D] MeshCollider on %q: box3d built no hull from its hull file", _owner_name(w, c.owner))
+				log.errorf("[Physics3D] MeshCollider on %q: box3d built no hull from its hulls", _owner_name(w, c.owner))
 			}
 			continue
 		}
