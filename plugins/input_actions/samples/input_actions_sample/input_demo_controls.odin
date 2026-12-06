@@ -60,9 +60,6 @@ _ui: struct {
 	tab:   actions.Scheme,
 	// The picked row, as its place on the open tab.
 	pick:  int,
-	// The key that opens the screen also closes it: after either, it is
-	// let go once before it counts again.
-	let_go: bool,
 	// The mapping a listen is for, and in a conflict the control heard and
 	// the mapping that reads it.
 	slot:  actions.Mapping_Slot,
@@ -147,7 +144,6 @@ _show_children :: proc(owner: engine.Transform_Handle, on: bool) {
 @(private = "file")
 _open :: proc() {
 	actions.context_push(INPUT_DEMO_MENU)
-	_ui.let_go = false
 	_ui.mode = .List
 	_ui.tab = .Gamepad if actions.scheme_active() == .Gamepad else .Keyboard_Mouse
 	_ui.pick = 0
@@ -160,7 +156,6 @@ _open :: proc() {
 @(private = "file")
 _close :: proc() {
 	actions.context_pop(INPUT_DEMO_MENU)
-	_ui.let_go = false
 	_ui.mode = .List
 	engine.transform_set_active(_ui.screen, false)
 	engine.transform_set_active(_ui.stick, true)
@@ -285,13 +280,12 @@ comp_awake_InputDemoScreen :: proc(s: ^InputDemoScreen) {
 // The open and close keys and the list's keys.
 @(comp_update={component=InputDemoScreen, order=0})
 comp_update_InputDemoScreen :: proc(dt: f32, s: ^InputDemoScreen) {
+	// The key that opens the screen also closes it: the push and the pop
+	// leave a held key silent until it is up, so one press does one of them.
 	open := actions.context_pushed(INPUT_DEMO_MENU)
-	toggle := _act.menu.close if open else _act.player.controls
-	if !actions.down(toggle) do _ui.let_go = true
-
 	switch {
 	case !open:
-		if _ui.let_go && actions.pressed(_act.player.controls) do _open()
+		if actions.pressed(_act.player.controls) do _open()
 	case _ui.mode == .List:
 		rows := _rows(_ui.tab)
 		n := len(rows)
@@ -304,7 +298,7 @@ comp_update_InputDemoScreen :: proc(dt: f32, s: ^InputDemoScreen) {
 		case n > 0 && actions.pressed(_act.menu.confirm): _listen(rows[_ui.pick].slot)
 		case n > 0 && actions.pressed(_act.menu.reset):   _reset(rows[_ui.pick].slot)
 		case actions.pressed(_act.menu.reset_all):        _reset_all()
-		case _ui.let_go && actions.pressed(_act.menu.close): _close()
+		case actions.pressed(_act.menu.close):            _close()
 		}
 	}
 	_draw_prompts(s)

@@ -241,6 +241,9 @@ _Binding :: struct {
 	default_key: Control,
 	modifier:    Modifier,
 	scalar:   f32,
+	// By player: the control was held when a context push or pop changed
+	// what it drives, so this mapping reads nothing until the control is up.
+	muted: [MAX_PLAYERS]bool,
 }
 
 @(private)
@@ -484,13 +487,20 @@ action_id :: proc(map_name, action_name: string) -> Action_Id {
 // Pushes a map on a player's stack: its actions resolve from now on for that
 // player, and it takes its controls from the maps below it. Pushing a pushed
 // map does nothing. Panics for a player that has not joined.
-context_push :: proc(name: string, player := Player(0)) {
+//
+// With `ignore_held`, a control held at the push drives none of the map's
+// Digital actions until it is up, so the key that opened a menu does not
+// also press the menu's action on the same key. Axis actions read a held
+// control at once: a stick held while a vehicle map is pushed keeps
+// steering.
+context_push :: proc(name: string, player := Player(0), ignore_held := true) {
 	_ensure_built()
 	_player_check(player)
 	context.allocator = runtime.default_allocator()
 	for &m, i in _rt.contexts {
 		if m.name != name do continue
 		if m.pushed[player] do return
+		if ignore_held do for &a in m.actions do _mute_held(&a, player, nil)
 		m.pushed[player] = true
 		append(&_rt.stack[player], i)
 		_stack_sort(player)
@@ -501,13 +511,52 @@ context_push :: proc(name: string, player := Player(0)) {
 
 // Pops a map from a player's stack: its actions read as released and zero
 // for that player, the maps below see their controls again.
-context_pop :: proc(name: string, player := Player(0)) {
+//
+// With `ignore_held`, a control the map took from the maps below and that is
+// held at the pop drives none of their Digital actions until it is up, so
+// the key that closed a menu does not also press the action below it.
+context_pop :: proc(name: string, player := Player(0), ignore_held := true) {
 	_ensure_built()
 	for &m, i in _rt.contexts {
 		if m.name != name || !m.pushed[player] do continue
+		if ignore_held {
+			below := false
+			for s in _rt.stack[player] {
+				if s == i {
+					below = true
+					continue
+				}
+				if !below do continue
+				for &a in _rt.contexts[s].actions do _mute_held(&a, player, &m)
+			}
+		}
 		_map_pop(i, player)
 		return
 	}
+}
+
+// Mutes for `player` each mapping of a Digital action whose control is held
+// now. With `taken_by`, only the controls that map takes from the maps below
+// it.
+@(private = "file")
+_mute_held :: proc(a: ^_Action, player: Player, taken_by: ^_Map) {
+	if a.value_type != .Digital do return
+	devices := player_devices(player)
+	for &b in a.mappings {
+		if taken_by != nil && !_map_takes(taken_by, b.key) do continue
+		if _, down := _control_read(b.key, false, devices, player == 0); down do b.muted[player] = true
+	}
+}
+
+// Whether a pushed map takes `c` from the maps below it.
+@(private = "file")
+_map_takes :: proc(m: ^_Map, c: Control) -> bool {
+	if m.consume == .All do return true
+	for &a in m.actions {
+		if !a.consume_input do continue
+		for b in a.mappings do if b.key == c do return true
+	}
+	return false
 }
 
 @(private)
@@ -523,6 +572,7 @@ _map_pop :: proc(index: int, player: Player) {
 	for &a in m.actions {
 		a.frame[player] = {}
 		a.fixed[player] = {}
+		for &b in a.mappings do b.muted[player] = false
 	}
 }
 
@@ -736,10 +786,17 @@ _resolve_player :: proc(player: Player, silent, fixed: bool, dt: f32) {
 			any_down := false
 			// Every mapping taken by a context above: the action is covered.
 			covered := len(a.mappings) > 0
-			for b in a.mappings {
+			for &b in a.mappings {
+				// A control held at a push or pop reads nothing until it is
+				// up (context_push). The frame's resolve sees it go up, also
+				// while a context above takes it.
+				if b.muted[player] && !fixed {
+					if _, d := _control_read(b.key, false, devices, player == 0); !d do b.muted[player] = false
+				}
 				if _consumed(&consumed, b.key) do continue
 				covered = false
 				raw, d := _control_read(b.key, fixed, devices, player == 0)
+				if b.muted[player] do continue
 				any_down ||= d
 				switch b.modifier {
 				case .Whole:

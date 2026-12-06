@@ -113,8 +113,11 @@ test_actions_resolve_and_stack :: proc(t: ^testing.T) {
 	_key_event(.SPACE, true)
 	actions.actions_resolve_frame(0)
 	testing.expect(t, !actions.down(jump), "an unpushed map reads nothing")
+	_key_event(.SPACE, false)
+	actions.actions_resolve_frame(0)
 
 	actions.context_push("Player")
+	_key_event(.SPACE, true)
 	actions.actions_resolve_frame(0)
 	testing.expect(t, actions.down(jump) && actions.pressed(jump), "the first frame down is a press")
 	actions.actions_resolve_frame(0)
@@ -140,10 +143,16 @@ test_actions_resolve_and_stack :: proc(t: ^testing.T) {
 	testing.expect(t, !actions.down(jump), "a listed consume takes only that control")
 	testing.expect_value(t, actions.value2(move), [2]f32{1, 1})
 
-	// Menu over everything: it takes every control.
+	// Menu over everything: it takes every control. SPACE was held at the
+	// push, so it presses Confirm only once it is up and down again.
 	actions.context_push("Menu")
 	actions.actions_resolve_frame(0)
-	testing.expect(t, actions.down(confirm))
+	testing.expect(t, !actions.down(confirm), "a control held at the push does not press the pushed map's action")
+	_key_event(.SPACE, false)
+	actions.actions_resolve_frame(0)
+	_key_event(.SPACE, true)
+	actions.actions_resolve_frame(0)
+	testing.expect(t, actions.down(confirm) && actions.pressed(confirm), "a new press after the release does")
 	testing.expect(t, !actions.down(fire) && !actions.down(jump), "consume all blocks the maps below")
 	testing.expect_value(t, actions.value2(move), [2]f32{0, 0})
 	pushed := actions.contexts_pushed()
@@ -151,19 +160,36 @@ test_actions_resolve_and_stack :: proc(t: ^testing.T) {
 	testing.expect_value(t, pushed[0], "Menu")
 	testing.expect_value(t, pushed[1], "Gun")
 
-	// Pop Menu: the maps below see their controls again, with a fresh press.
+	// Pop Menu: the maps below see their controls again. SPACE was held at
+	// the pop, so Fire waits for a new press.
 	actions.context_pop("Menu")
 	actions.actions_resolve_frame(0)
 	testing.expect(t, !actions.down(confirm), "a popped map reads nothing")
-	testing.expect(t, actions.down(fire) && actions.pressed(fire), "the control comes back as a new press")
-	actions.context_pop("Gun")
+	testing.expect(t, !actions.down(fire), "a control held at the pop does not press the action below")
+	_key_event(.SPACE, false)
 	actions.actions_resolve_frame(0)
-	testing.expect(t, actions.down(jump), "Jump sees SPACE again")
+	_key_event(.SPACE, true)
+	actions.actions_resolve_frame(0)
+	testing.expect(t, actions.down(fire) && actions.pressed(fire), "the control comes back as a new press")
+	// Without ignore_held, the held control answers below at once.
+	actions.context_pop("Gun", ignore_held = false)
+	actions.actions_resolve_frame(0)
+	testing.expect(t, actions.down(jump) && actions.pressed(jump), "Jump sees SPACE again")
+
+	// Player pushed again with SPACE, W and D held: the axis reads at once,
+	// the button waits for SPACE to be up.
+	actions.context_pop("Player")
+	actions.context_push("Player")
+	actions.actions_resolve_frame(0)
+	testing.expect_value(t, actions.value2(move), [2]f32{1, 1})
+	testing.expect(t, !actions.down(jump), "a button held at the push waits for its release")
 
 	// The fixed view: a tap between ticks still reads as a press on the tick.
 	// The press from above is still pending for the fixed view: one tick
-	// consumes it, the next reads the key up.
+	// consumes it, the next reads the key up. The frame's resolve sees SPACE
+	// up, which ends Jump's wait.
 	_key_event(.SPACE, false)
+	actions.actions_resolve_frame(0)
 	input.fixed_latch()
 	actions.actions_resolve_fixed(0)
 	input.fixed_latch()
@@ -540,14 +566,15 @@ test_trigger_hold :: proc(t: ^testing.T) {
 	}
 
 	// A context pushed over a hold in progress, then popped: the time
-	// starts again.
+	// starts again. The pop keeps the held key live (ignore_held), so the
+	// hold restarts at once.
 	_key_event(.H, true)
 	for _ in 0 ..< 3 do actions.actions_resolve_frame(STEP)
 	testing.expect_value(t, actions.progress(hold), f32(0.5))
 	actions.context_push("Over")
 	actions.actions_resolve_frame(STEP)
 	testing.expect_value(t, actions.progress(hold), f32(0))
-	actions.context_pop("Over")
+	actions.context_pop("Over", ignore_held = false)
 	actions.actions_resolve_frame(STEP)
 	testing.expect_value(t, actions.progress(hold), f32(0))
 	actions.actions_resolve_frame(STEP)
