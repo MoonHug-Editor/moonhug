@@ -18,6 +18,8 @@ The physics2d plugin simulates 2D physics with box2d. Add a Rigidbody2D and coll
 - [EdgeCollider2D](components/EdgeCollider2D.md): an open line, for ground.
 - [HingeJoint2D](components/HingeJoint2D.md), [DistanceJoint2D](components/DistanceJoint2D.md) and [FixedJoint2D](components/FixedJoint2D.md): joints between two bodies or a body and the world.
 - [AreaEffector2D](components/AreaEffector2D.md) and [PointEffector2D](components/PointEffector2D.md): areas that push the bodies inside, in one direction or toward and away from a point.
+- [BuoyancyEffector2D](components/BuoyancyEffector2D.md): a box of fluid that floats the bodies inside, slows them and carries them along its flow.
+- [PlatformEffector2D](components/PlatformEffector2D.md): makes the colliders on its object one-way, so bodies jump up through and land on top.
 
 **Assets**
 

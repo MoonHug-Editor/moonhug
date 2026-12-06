@@ -121,6 +121,35 @@ draw_point_effector_2d_wires :: proc(e: ^PointEffector2D, color: [4]f32) {
 	}
 }
 
+// A buoyancy effector's fluid box in world axes at the owner's z (its top
+// is the surface), and an arrow from its center along the flow.
+draw_buoyancy_effector_2d_wires :: proc(e: ^BuoyancyEffector2D, color: [4]f32) {
+	gizmos.with_color(color)
+	gizmos.in_world_space()
+	center, half := buoyancy_effector_2d_box(e)
+	z := engine.transform_world(e.owner).position.z
+	gizmos.wire_rect({center.x, center.y, z}, half * 2)
+	dir := linalg.normalize0(e.flow)
+	if dir == {} do return
+	tip := center + dir * max(min(half.x, half.y), 0.1)
+	gizmos.line_arrow({center.x, center.y, z}, {tip.x, tip.y, z})
+}
+
+// A platform effector's up as an arrow from the owner's position, and its
+// surface arc around it.
+draw_platform_effector_2d_wires :: proc(e: ^PlatformEffector2D, color: [4]f32) {
+	gizmos.with_color(color)
+	gizmos.in_world_space()
+	p := engine.transform_world(e.owner).position
+	up := platform_effector_2d_up(e)
+	RADIUS :: 0.5
+	gizmos.line_arrow(p, p + {up.x, up.y, 0} * RADIUS)
+	arc := math.to_radians(clamp(e.surface_arc, 1, 360))
+	c, s := math.cos(-arc * 0.5), math.sin(-arc * 0.5)
+	from := [3]f32{up.x * c - up.y * s, up.x * s + up.y * c, 0}
+	gizmos.wire_arc(p, {0, 0, 1}, from, arc, RADIUS)
+}
+
 // Every enabled collider and effector as an outline (the physics debug view, there is
 // no selection in the app).
 @(phase={key=DebugDraw, mode=App})
@@ -157,5 +186,13 @@ debug_draw :: proc() {
 	it8 := engine.pool_iterator(point_effector2_ds(w))
 	for e, _ in engine.pool_next(&it8) {
 		if e.enabled do draw_point_effector_2d_wires(e, COLLIDER_GIZMO_COLOR)
+	}
+	it9 := engine.pool_iterator(buoyancy_effector2_ds(w))
+	for e, _ in engine.pool_next(&it9) {
+		if e.enabled do draw_buoyancy_effector_2d_wires(e, COLLIDER_GIZMO_COLOR)
+	}
+	it10 := engine.pool_iterator(platform_effector2_ds(w))
+	for e, _ in engine.pool_next(&it10) {
+		if e.enabled do draw_platform_effector_2d_wires(e, COLLIDER_GIZMO_COLOR)
 	}
 }

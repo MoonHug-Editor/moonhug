@@ -153,13 +153,12 @@ For more details see [Architecture](docs/core/Architecture.md)
 - input_actions generated names: an Input Actions asset with Generate Names on, in a folder outside every plugin (such as `moonhug/assets`), gets no generated file and the build reports nothing. Decide what happens there once the fate of `moonhug/assets` is decided
 
 - physics2d follow-ups:
-  - effectors: buoyancy and one-way platforms
+  - CharacterController2D collides with a PlatformEffector2D platform from every side: box2d's mover queries take no per-shape callback, so its moves skip the one-way rule
 
 - physics3d follow-ups:
-  - effectors: buoyancy
   - MeshCollider
     - convex decompositions:
-      - hulls as standard parts: a model's hull sets are a committed project file next to the model (for example `Helmet.glb.hulls`), read with no CoACD. CoACD only produces them, through Compute, so only the person who changes the hulls needs it installed, and `mh setup` builds CoACD only when asked. The file keeps the hash of the geometry and settings it came from: when the model changes, the hulls are still used, and the inspector and the console say they are stale. Physics never waits for hulls. Today hull sets are generated files in `library/`, so every machine runs CoACD on import
+      - hulls as ordinary mesh files: CoACD writes a model's convex decomposition as a normal mesh file next to it (for example `Helmet_hulls.glb`, one mesh per hull), committed like any model and read with no CoACD. A convex MeshCollider on such a file builds one hull per mesh, so hand-made hulls from Blender work the same way. CoACD becomes a tool only (Compute), and `mh setup` builds it only when asked. The hull file's `.meta` keeps its source (model guid and mesh), the CoACD settings and a hash of the source geometry. The MeshCollider's Hulls dropdown lists only the hull files made from its own mesh, with a Compute entry and a stale note with a Recompute button. The hull file's inspector shows its source, settings, hull count and staleness, with editable settings, Recompute and a preview over the source mesh. The model's inspector lists the hull files made from each of its meshes. Removes the hull set type, its loader, the pending state that holds physics still, the `library/` hull files and the import-time CoACD jobs
       - open meshes are slow (the helmet: about 2 minutes for 8 hulls, 5 for 44). Come up with settings to try for speed
       - a decimation setting for the original mesh, and a list of decimations in the hull set struct, for an extra set of models with fewer polygons
 

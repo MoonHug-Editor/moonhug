@@ -44,6 +44,8 @@ _state: struct {
 	world_ready:   bool,
 	gravity:       [2]f32,
 	shape_owner:   map[u64]engine.Transform_Handle,
+	// The shapes of one-way platforms, by shape key (platform_effector.odin).
+	platforms:     map[u64]_Platform,
 	// The static body a joint with no connected body holds to (joints.odin).
 	ground:        b2.BodyId,
 	contact_begin: [dynamic]Contact,
@@ -101,6 +103,7 @@ physics_step :: proc(fixed_dt: f32) {
 	_sync_bodies(w, fixed_dt)
 	_sync_controllers(w, fixed_dt)
 	_sync_colliders(w)
+	_sync_platforms(w)
 	_sync_mass(w)
 	_sync_joints(w)
 	b2.World_Step(_state.world, fixed_dt, _SUB_STEPS)
@@ -128,6 +131,8 @@ _ensure_world :: proc() {
 	def.frictionCallback = _combine_friction
 	def.restitutionCallback = _combine_bounce
 	_state.world = b2.CreateWorld(def)
+	// One-way platforms (platform_effector.odin).
+	b2.World_SetPreSolveCallback(_state.world, _platform_pre_solve, _platform_pre_continuous, nil)
 	_state.world_ready = true
 }
 
@@ -139,6 +144,7 @@ _ensure_world :: proc() {
 engine_shutdown_physics2d :: proc() {
 	if _state.world_ready do b2.DestroyWorld(_state.world)
 	delete(_state.shape_owner)
+	delete(_state.platforms)
 	delete(_state.contact_begin)
 	delete(_state.contact_end)
 	delete(_state.sensor_begin)

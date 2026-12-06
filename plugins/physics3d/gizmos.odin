@@ -140,6 +140,18 @@ draw_area_effector_wires :: proc(e: ^AreaEffector, color: [4]f32) {
 	gizmos.line_arrow(center, center + dir * max(min(half.x, half.y, half.z), 0.1))
 }
 
+// A buoyancy effector's fluid box in world axes (its top is the surface),
+// and an arrow from its center along the flow.
+draw_buoyancy_effector_wires :: proc(e: ^BuoyancyEffector, color: [4]f32) {
+	gizmos.with_color(color)
+	gizmos.in_world_space()
+	center, half := buoyancy_effector_box(e)
+	gizmos.wire_box(center, half * 2)
+	dir := linalg.normalize0(e.flow)
+	if dir == {} do return
+	gizmos.line_arrow(center, center + dir * max(min(half.x, half.y, half.z), 0.1))
+}
+
 // A point effector's sphere at the owner's position, and six arrows that
 // point out when it pushes and in when it pulls.
 draw_point_effector_wires :: proc(e: ^PointEffector, color: [4]f32) {
@@ -188,5 +200,9 @@ debug_draw :: proc() {
 	it7 := engine.pool_iterator(point_effectors(w))
 	for e, _ in engine.pool_next(&it7) {
 		if e.enabled do draw_point_effector_wires(e, COLLIDER_GIZMO_COLOR)
+	}
+	it8 := engine.pool_iterator(buoyancy_effectors(w))
+	for e, _ in engine.pool_next(&it8) {
+		if e.enabled do draw_buoyancy_effector_wires(e, COLLIDER_GIZMO_COLOR)
 	}
 }

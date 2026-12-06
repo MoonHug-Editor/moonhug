@@ -171,9 +171,11 @@ ICON_MD_TOGGLE_ON               :: "\ue9f6" // toggle_on
 ICON_MD_TONALITY                :: "\ue427" // tonality
 ICON_MD_TOUCH_APP               :: "\ue913" // touch_app
 ICON_MD_UNFOLD_MORE             :: "\ue5d7" // unfold_more
+ICON_MD_VERTICAL_ALIGN_TOP      :: "\ue25a" // vertical_align_top
 ICON_MD_VIEW_IN_AR              :: "\uefc9" // view_in_ar
 ICON_MD_VIEW_QUILT              :: "\ue8f1" // view_quilt
 ICON_MD_VIEW_STREAM             :: "\ue8f2" // view_stream
+ICON_MD_WATER                   :: "\uf084" // water
 ICON_MD_WAVES                   :: "\ue176" // waves
 ICON_MD_WEB_ASSET               :: "\ue069" // web_asset
 ICON_MD_WEIGHT                  :: "\ue13d" // weight

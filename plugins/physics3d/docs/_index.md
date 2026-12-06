@@ -17,6 +17,7 @@ The physics3d plugin simulates 3D physics with box3d. Add a Rigidbody and collid
 - [MeshCollider](components/MeshCollider.md): a mesh's own shape, as one convex hull, a convex decomposition, or its triangles.
 - [HingeJoint](components/HingeJoint.md), [DistanceJoint](components/DistanceJoint.md) and [FixedJoint](components/FixedJoint.md): joints between two bodies or a body and the world.
 - [AreaEffector](components/AreaEffector.md) and [PointEffector](components/PointEffector.md): areas that push the bodies inside, in one direction or toward and away from a point.
+- [BuoyancyEffector](components/BuoyancyEffector.md): a box of fluid that floats the bodies inside, slows them and carries them along its flow.
 
 **Assets**
 
