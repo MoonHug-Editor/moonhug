@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Writes assets/demo_input.scene, the input actions sample's scene.
 
-The scene: a camera, a sun, the sky, a floor and the capsule the player moves,
-and one overlay canvas laid out in a 1920 x 1080 reference space (a
-CanvasScaler that matches the height). On the canvas: the prompts at the top
-left, the on-screen stick and Jump button, and the controls screen, which
+The scene: a camera, a sun, the sky, a floor, the capsule the player moves and
+a second capsule, inactive until a second player joins, and one overlay
+canvas laid out in a 1920 x 1080 reference space (a CanvasScaler that matches
+the height). On the canvas: the prompts at the top left, the join line at the
+top right, the on-screen stick and Jump button, and the controls screen, which
 starts hidden: a dim rect, the panel (title, two tabs, a pool of 8 rows, the
 status line, Reset all and Back, the listen box and the conflict box) and the
 hint line under it.
@@ -58,10 +59,14 @@ G_BUTTON = type_guid(CONTROLS, "InputDemoButton")
 G_LISTEN = type_guid(CONTROLS, "InputDemoListen")
 G_CONFLICT = type_guid(CONTROLS, "InputDemoConflict")
 G_HINT = type_guid(CONTROLS, "InputDemoHint")
+G_JOIN = type_guid(f"{SAMPLE}/input_demo_join.odin", "InputDemoJoin")
 
 FONT = "22073e17-4d3a-44ab-a230-03bea296e8b7"           # plugins/text/assets/Roboto-Medium.ttf
 TEXT_MATERIAL = "57209af0-8443-465e-ab7b-cd1deec09ec6"  # plugins/text/assets/materials/TextSDF.mat
 ACTIONS_ASSET = "fac7640b-8bb2-4ed4-be7a-980072d86bc7"  # assets/InputDemo.asset
+CAPSULE = "6902c2a5-44a4-4a0e-b2f5-e2c65d22835f"        # plugins/essentials/assets/meshes/Capsule.glb
+PLAYER_MATERIAL = "c53e0e16-b50b-4b0b-95e9-be4c0b555cd7"   # assets/materials/Player.mat
+PLAYER2_MATERIAL = "34586a7f-e2df-4cf2-a22e-88e78c941d24"  # assets/materials/Player2.mat
 
 # The canvas's reference space and colours. One accent marks the pick, the
 # open tab and a changed control. input_demo_controls.odin recolours the
@@ -169,10 +174,15 @@ obj("Environment", root, [(7, {"__type": G_ENV, "ambient_intensity": 1.0, "draw_
 obj("Floor", root, [(9, {"__type": G_MESH, "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"}),
                     (10, {"__type": G_MESH_RENDERER, "cast_shadows": 0, "materials": ["ff0d9376-c0f5-4937-bfd7-6f69f45166cc"], "reflections": 0})],
     lid=8, pos=(0.0, -0.15, 0.0), scale=(7.5, 0.1, 7.5))
-obj("Player", root, [(113, {"__type": G_MESH, "mesh": "6902c2a5-44a4-4a0e-b2f5-e2c65d22835f"}),
-                     (114, {"__type": G_MESH_RENDERER, "cast_shadows": 0, "materials": ["c53e0e16-b50b-4b0b-95e9-be4c0b555cd7"], "reflections": 0}),
-                     (115, {"__type": G_PLAYER, "speed": 4.0, "jump_speed": 6.0, "gravity": 18.0, "reach": 3.4})],
+obj("Player", root, [(113, {"__type": G_MESH, "mesh": CAPSULE}),
+                     (114, {"__type": G_MESH_RENDERER, "cast_shadows": 0, "materials": [PLAYER_MATERIAL], "reflections": 0}),
+                     (115, {"__type": G_PLAYER, "player": 0, "speed": 4.0, "jump_speed": 6.0, "gravity": 18.0, "reach": 3.4})],
     lid=112, pos=(0.0, 0.65, 0.0), scale=(0.6, 0.6, 0.6))
+# The second player's capsule: InputDemoJoin activates it when a player joins.
+player2 = obj("Player 2", root, [{"__type": G_MESH, "mesh": CAPSULE},
+                                 {"__type": G_MESH_RENDERER, "cast_shadows": 0, "materials": [PLAYER2_MATERIAL], "reflections": 0},
+                                 {"__type": G_PLAYER, "player": 1, "speed": 4.0, "jump_speed": 6.0, "gravity": 18.0, "reach": 3.4}],
+              active=False, pos=(1.5, 0.65, 0.0), scale=(0.6, 0.6, 0.6))
 
 # --- The canvas ------------------------------------------------------------------
 
@@ -184,6 +194,11 @@ canvas = obj("Canvas", root, [(117, {"__type": G_CANVAS, "plane_distance": 100.0
              lid=116)
 prompts = obj("Prompts", canvas, [(119, rect(pos=(44, -32), size=(1200, 220), anchor_min=(0, 1), anchor_max=(0, 1), pivot=(0, 1))),
                                   (120, RENDERER), (121, text("", 36, color=(1, 1, 1, 1), align=0, valign=0))], lid=118)
+join = obj("Join Hint", canvas, [rect(pos=(-44, -32), size=(600, 100), anchor_min=(1, 1), anchor_max=(1, 1), pivot=(1, 1)), RENDERER,
+                                 text("Press a button on another device to join", 36, color=(1, 1, 1, 1), align=2, valign=0)])
+root["components"].append({"local_id": new_id()})
+scene["components"].append({"__type": G_JOIN, "base": {"enabled": True, "local_id": root["components"][-1]["local_id"]},
+                            "capsule": ref(player2), "hint": ref(join)})
 
 # The on-screen stick and button: they drive the gamepad's left stick and
 # south button. The stick's range is in canvas units.

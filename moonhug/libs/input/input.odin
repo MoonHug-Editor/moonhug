@@ -25,8 +25,11 @@ Mouse_Button :: enum u8 {
 }
 
 // The gamepad's buttons and axes in SDL's layout names (SOUTH is the bottom
-// face button on every pad). One gamepad is read: the first one connected,
-// the next one when it goes.
+// face button on every pad). Up to MAX_GAMEPADS pads are read, each in a
+// slot: a pad takes the lowest free slot when it connects and frees it when
+// it disconnects. A pad that connects while every slot is taken waits and
+// takes the next slot that frees. The gamepad procs read slot 0 unless they
+// are given another `pad`.
 Gamepad_Button :: sdl.GamepadButton
 Gamepad_Axis :: sdl.GamepadAxis
 
@@ -53,6 +56,7 @@ _Touch_State :: struct {
 }
 MAX_PAD_BUTTONS :: 32
 MAX_PAD_AXES :: 8
+MAX_GAMEPADS :: 4
 
 _input: struct {
 	key_down:       [MAX_KEYS]bool,
@@ -69,16 +73,17 @@ _input: struct {
 	touches:        [MAX_TOUCHES]_Touch_State, // the fingers on a touch screen
 	touch_count:    int,
 	mouse_touch:    bool, // the last mouse event was made by the system from a finger
-	pad:            ^sdl.Gamepad,  // the gamepad read, nil when none is connected
-	pad_down:       [MAX_PAD_BUTTONS]bool,
-	pad_pressed:    [MAX_PAD_BUTTONS]bool,
-	pad_released:   [MAX_PAD_BUTTONS]bool,
-	pad_axis:       [MAX_PAD_AXES]f32, // sticks -1..1, triggers 0..1
-	fixed_pad_down:          [MAX_PAD_BUTTONS]bool,
-	fixed_pad_pressed:       [MAX_PAD_BUTTONS]bool,
-	fixed_pad_released:      [MAX_PAD_BUTTONS]bool,
-	fixed_pad_pressed_accum: [MAX_PAD_BUTTONS]bool,
-	fixed_pad_released_accum: [MAX_PAD_BUTTONS]bool,
+	// The gamepads by slot, nil for a free slot.
+	pads:           [MAX_GAMEPADS]^sdl.Gamepad,
+	pad_down:       [MAX_GAMEPADS][MAX_PAD_BUTTONS]bool,
+	pad_pressed:    [MAX_GAMEPADS][MAX_PAD_BUTTONS]bool,
+	pad_released:   [MAX_GAMEPADS][MAX_PAD_BUTTONS]bool,
+	pad_axis:       [MAX_GAMEPADS][MAX_PAD_AXES]f32, // sticks -1..1, triggers 0..1
+	fixed_pad_down:          [MAX_GAMEPADS][MAX_PAD_BUTTONS]bool,
+	fixed_pad_pressed:       [MAX_GAMEPADS][MAX_PAD_BUTTONS]bool,
+	fixed_pad_released:      [MAX_GAMEPADS][MAX_PAD_BUTTONS]bool,
+	fixed_pad_pressed_accum: [MAX_GAMEPADS][MAX_PAD_BUTTONS]bool,
+	fixed_pad_released_accum: [MAX_GAMEPADS][MAX_PAD_BUTTONS]bool,
 	is_focused:     bool,
 	focus_edge:     bool, // gained focus this frame — drives the editor asset refresh
 
@@ -134,25 +139,22 @@ _window: ^sdl.Window
 //
 // With `adopted` the window and SDL were running before this session (a
 // reloaded editor, gfx.Kept), so no event reports what is already true: the
-// focus is read from SDL and a connected gamepad is opened here.
+// focus is read from SDL and the connected gamepads are opened here.
 attach_window :: proc(window: ^sdl.Window, adopted := false) {
 	_window = window
 	if !adopted do return
 	_input.is_focused = sdl.GetKeyboardFocus() != nil
-	count: i32
-	if ids := sdl.GetGamepads(&count); ids != nil {
-		if count > 0 do _input.pad = sdl.OpenGamepad(ids[0])
-		sdl.free(ids)
-	}
+	for slot in 0 ..< MAX_GAMEPADS do _pad_fill(slot, 0)
 }
 
 // detach_window ends the session's use of the window, before gfx destroys it
-// or keeps it for the next session: the gamepad is closed and the mouse is
+// or keeps it for the next session: the gamepads are closed and the mouse is
 // free again.
 detach_window :: proc() {
-	if _input.pad != nil {
-		sdl.CloseGamepad(_input.pad)
-		_input.pad = nil
+	for &pad in _input.pads {
+		if pad == nil do continue
+		sdl.CloseGamepad(pad)
+		pad = nil
 	}
 	if _window != nil && _input.relative do _ = sdl.SetWindowRelativeMouseMode(_window, false)
 	_window = nil
@@ -391,38 +393,29 @@ apply_event :: proc(e: ^sdl.Event) {
 	case .MOUSE_WHEEL:
 		_input.wheel_y += e.wheel.y
 	case .GAMEPAD_ADDED:
-		if _input.pad == nil do _input.pad = sdl.OpenGamepad(e.gdevice.which)
+		if _pad_slot(e.gdevice.which) >= 0 do return
+		for pad, slot in _input.pads {
+			if pad != nil do continue
+			_input.pads[slot] = sdl.OpenGamepad(e.gdevice.which)
+			break
+		}
 	case .GAMEPAD_REMOVED:
-		if _input.pad != nil && sdl.GetGamepadID(_input.pad) == e.gdevice.which {
-			sdl.CloseGamepad(_input.pad)
-			_input.pad = nil
-			_input.pad_down = {}
-			_input.pad_axis = {}
-			// The next pad still connected takes over.
-			count: i32
-			if ids := sdl.GetGamepads(&count); ids != nil {
-				if count > 0 do _input.pad = sdl.OpenGamepad(ids[0])
-				sdl.free(ids)
-			}
-		}
+		slot := _pad_slot(e.gdevice.which)
+		if slot < 0 do return
+		sdl.CloseGamepad(_input.pads[slot])
+		_input.pads[slot] = nil
+		_input.pad_down[slot] = {}
+		_input.pad_axis[slot] = {}
+		// A pad still connected and in no slot takes the slot.
+		_pad_fill(slot, e.gdevice.which)
 	case .GAMEPAD_BUTTON_DOWN, .GAMEPAD_BUTTON_UP:
-		if _input.pad == nil || sdl.GetGamepadID(_input.pad) != e.gbutton.which do return
-		b := int(e.gbutton.button)
-		if b < 0 || b >= MAX_PAD_BUTTONS do return
-		if e.gbutton.down {
-			_input.pad_down[b] = true
-			_input.pad_pressed[b] = true
-			if core.application_is_focused() do _input.fixed_pad_pressed_accum[b] = true
-		} else {
-			_input.pad_down[b] = false
-			_input.pad_released[b] = true
-			if core.application_is_focused() do _input.fixed_pad_released_accum[b] = true
-		}
+		slot := _pad_slot(e.gbutton.which)
+		if slot < 0 do return
+		_pad_button(slot, int(e.gbutton.button), e.gbutton.down)
 	case .GAMEPAD_AXIS_MOTION:
-		if _input.pad == nil || sdl.GetGamepadID(_input.pad) != e.gaxis.which do return
-		a := int(e.gaxis.axis)
-		if a < 0 || a >= MAX_PAD_AXES do return
-		_input.pad_axis[a] = f32(e.gaxis.value) / 32767
+		slot := _pad_slot(e.gaxis.which)
+		if slot < 0 do return
+		_pad_axis(slot, int(e.gaxis.axis), f32(e.gaxis.value) / 32767)
 	case .TEXT_INPUT:
 		// Kept for the process, whatever context the event comes in with.
 		if _input.text_runes.allocator.procedure == nil do _input.text_runes = make([dynamic]rune, runtime.default_allocator())
@@ -444,29 +437,91 @@ apply_event :: proc(e: ^sdl.Event) {
 	}
 }
 
+// The slot of the open gamepad with SDL id `id`, -1 when none holds it.
+@(private = "file")
+_pad_slot :: proc(id: sdl.JoystickID) -> int {
+	for pad, slot in _input.pads do if pad != nil && sdl.GetGamepadID(pad) == id do return slot
+	return -1
+}
+
+// Opens into the free `slot` the first connected gamepad that is in no slot,
+// other than `gone` (a pad being removed, 0 for none). The slot stays free
+// when there is none.
+@(private = "file")
+_pad_fill :: proc(slot: int, gone: sdl.JoystickID) {
+	if _input.pads[slot] != nil do return
+	count: i32
+	ids := sdl.GetGamepads(&count)
+	if ids == nil do return
+	defer sdl.free(ids)
+	for id in ids[:count] {
+		if id == gone || _pad_slot(id) >= 0 do continue
+		_input.pads[slot] = sdl.OpenGamepad(id)
+		return
+	}
+}
+
+@(private = "file")
+_pad_button :: proc(slot, b: int, down: bool) {
+	if b < 0 || b >= MAX_PAD_BUTTONS do return
+	if down {
+		_input.pad_down[slot][b] = true
+		_input.pad_pressed[slot][b] = true
+		if core.application_is_focused() do _input.fixed_pad_pressed_accum[slot][b] = true
+	} else {
+		_input.pad_down[slot][b] = false
+		_input.pad_released[slot][b] = true
+		if core.application_is_focused() do _input.fixed_pad_released_accum[slot][b] = true
+	}
+}
+
+@(private = "file")
+_pad_axis :: proc(slot, a: int, value: f32) {
+	if a < 0 || a >= MAX_PAD_AXES do return
+	_input.pad_axis[slot][a] = value
+}
+
+// For tests: a button of gamepad slot `pad` goes down or up, as the pad's
+// event would make it. No pad needs to be connected.
+test_gamepad_button :: proc(pad: int, b: Gamepad_Button, down: bool) {
+	_pad_button(pad, int(b), down)
+}
+
+// For tests: an axis of gamepad slot `pad` moves to `value` (-1..1 for a
+// stick, 0..1 for a trigger), as the pad's event would make it.
+test_gamepad_axis :: proc(pad: int, a: Gamepad_Axis, value: f32) {
+	_pad_axis(pad, int(a), value)
+}
+
 // --- Per-frame reads -----------------------------------------------------------
 
+// Whether gamepad slot 0 holds a pad.
 gamepad_connected :: proc() -> bool {
-	return _input.pad != nil
+	return _input.pads[0] != nil
 }
 
-gamepad_down :: proc(b: Gamepad_Button) -> bool {
-	return !_hidden() && int(b) >= 0 && _input.pad_down[int(b)]
+// Whether gamepad slot `pad` (0 ..< MAX_GAMEPADS) holds a pad.
+gamepad_slot_connected :: proc(pad: int) -> bool {
+	return _input.pads[pad] != nil
 }
 
-gamepad_pressed :: proc(b: Gamepad_Button) -> bool {
-	return !_hidden() && int(b) >= 0 && _input.pad_pressed[int(b)]
+gamepad_down :: proc(b: Gamepad_Button, pad := 0) -> bool {
+	return !_hidden() && int(b) >= 0 && _input.pad_down[pad][int(b)]
 }
 
-gamepad_released :: proc(b: Gamepad_Button) -> bool {
-	return !_hidden() && int(b) >= 0 && _input.pad_released[int(b)]
+gamepad_pressed :: proc(b: Gamepad_Button, pad := 0) -> bool {
+	return !_hidden() && int(b) >= 0 && _input.pad_pressed[pad][int(b)]
+}
+
+gamepad_released :: proc(b: Gamepad_Button, pad := 0) -> bool {
+	return !_hidden() && int(b) >= 0 && _input.pad_released[pad][int(b)]
 }
 
 // A stick axis in -1..1 (SDL's Y is down-positive), a trigger in 0..1. Raw:
 // no dead zone.
-gamepad_axis :: proc(a: Gamepad_Axis) -> f32 {
+gamepad_axis :: proc(a: Gamepad_Axis, pad := 0) -> f32 {
 	if _hidden() || int(a) < 0 do return 0
-	return _input.pad_axis[int(a)]
+	return _input.pad_axis[pad][int(a)]
 }
 
 key_down :: proc(k: Key) -> bool {
@@ -643,8 +698,10 @@ fixed_latch :: proc() {
 	}
 	_input.fixed_pad_pressed = _input.fixed_pad_pressed_accum
 	_input.fixed_pad_released = _input.fixed_pad_released_accum
-	for i in 0 ..< MAX_PAD_BUTTONS {
-		_input.fixed_pad_down[i] = _input.pad_down[i] || _input.fixed_pad_pressed_accum[i]
+	for slot in 0 ..< MAX_GAMEPADS {
+		for i in 0 ..< MAX_PAD_BUTTONS {
+			_input.fixed_pad_down[slot][i] = _input.pad_down[slot][i] || _input.fixed_pad_pressed_accum[slot][i]
+		}
 	}
 	_input.fixed_key_pressed_accum = {}
 	_input.fixed_key_released_accum = {}
@@ -654,16 +711,16 @@ fixed_latch :: proc() {
 	_input.fixed_pad_released_accum = {}
 }
 
-gamepad_down_fixed :: proc(b: Gamepad_Button) -> bool {
-	return !_hidden() && int(b) >= 0 && _input.fixed_pad_down[int(b)]
+gamepad_down_fixed :: proc(b: Gamepad_Button, pad := 0) -> bool {
+	return !_hidden() && int(b) >= 0 && _input.fixed_pad_down[pad][int(b)]
 }
 
-gamepad_pressed_fixed :: proc(b: Gamepad_Button) -> bool {
-	return !_hidden() && int(b) >= 0 && _input.fixed_pad_pressed[int(b)]
+gamepad_pressed_fixed :: proc(b: Gamepad_Button, pad := 0) -> bool {
+	return !_hidden() && int(b) >= 0 && _input.fixed_pad_pressed[pad][int(b)]
 }
 
-gamepad_released_fixed :: proc(b: Gamepad_Button) -> bool {
-	return !_hidden() && int(b) >= 0 && _input.fixed_pad_released[int(b)]
+gamepad_released_fixed :: proc(b: Gamepad_Button, pad := 0) -> bool {
+	return !_hidden() && int(b) >= 0 && _input.fixed_pad_released[pad][int(b)]
 }
 
 key_down_fixed :: proc(k: Key) -> bool {

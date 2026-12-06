@@ -7,7 +7,10 @@ package input_actions_sample
 // - InputDemoActions installs the sample's own Input Actions asset
 //   (assets/InputDemo.asset), so the demo plays whatever the project's Input
 //   setting names, and pushes the Player context.
-// - InputDemoPlayer reads Move and Jump.
+// - InputDemoPlayer reads Move and Jump for its player.
+// - A button on another device joins a second player (input_demo_join.odin):
+//   the second capsule shows and that device drives it. Player 0 keeps the
+//   device it used first.
 // - The rebinds are kept by the plugin's engine folder: they are back on the
 //   next run.
 // - An on-screen stick and button at the bottom (the plugin's mhgui folder)
@@ -46,10 +49,12 @@ comp_awake_InputDemoActions :: proc(c: ^InputDemoActions) {
 
 // --- The capsule ---------------------------------------------------------------
 
-@(component={max=1, menu="Input Actions Sample/Player"})
+@(component={max=2, menu="Input Actions Sample/Player"})
 @(typ_guid={guid = "5d211421-3c57-46d5-a6b2-3dd7585a84ce"})
 InputDemoPlayer :: struct {
 	using base: engine.CompData `inspect:"-"`,
+	// The player whose actions move this capsule.
+	player:     actions.Player,
 	// Metres per second on the floor.
 	speed:      f32 `decor:min(0)`,
 	// Metres per second upward at the start of a jump.
@@ -80,12 +85,12 @@ comp_awake_InputDemoPlayer :: proc(p: ^InputDemoPlayer) {
 comp_update_InputDemoPlayer :: proc(dt: f32, p: ^InputDemoPlayer) {
 	t := engine.pool_get(&engine.ctx_world().transforms, engine.Handle(p.owner))
 	// Up on the stick is away from the camera.
-	move := actions.value2(_act.player.move)
+	move := actions.value2(_act.player.move, p.player)
 	t.position.x = clamp(t.position.x + move.x * p.speed * dt, -p.reach, p.reach)
 	t.position.z = clamp(t.position.z - move.y * p.speed * dt, -p.reach, p.reach)
 
 	on_floor := t.position.y <= p.floor
-	if on_floor && actions.pressed(_act.player.jump) do p.rise = p.jump_speed
+	if on_floor && actions.pressed(_act.player.jump, p.player) do p.rise = p.jump_speed
 	if !on_floor || p.rise > 0 {
 		p.rise -= p.gravity * dt
 		t.position.y += p.rise * dt

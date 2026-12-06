@@ -13,6 +13,7 @@ Which mapping context answers for a key.
 - `context_push(name)` and `context_pop(name)` keep a stack ordered by priority, and a later push sits above an earlier one of the same priority.
 - The game pushes Player at start, Vehicle when the player enters a car, Menu when a menu opens, and pops them on the way out. Nothing re-enables the context below, because it was never disabled.
 - A popped context's actions read as released and zero.
+- Each player has its own stack. `context_push`, `context_pop`, `context_pushed` and `contexts_pushed` take a trailing `player`, player 0 by default, and a context pushed for one player changes nothing for another ([Players](Players.md)).
 
 ## Who answers
 

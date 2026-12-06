@@ -726,3 +726,150 @@ test_virtual_controls :: proc(t: ^testing.T) {
 	actions.rebind_listen_cancel()
 	actions.virtual_clear_all()
 }
+
+// Releases what the player tests hold, and ends the run: player 0 alone again.
+@(private = "file")
+_players_end :: proc() {
+	_key_event(.SPACE, false)
+	for pad in 0 ..< input.MAX_GAMEPADS {
+		input.test_gamepad_button(pad, .SOUTH, false)
+		input.test_gamepad_axis(pad, .LEFTX, 0)
+	}
+	input.fixed_latch()
+	input.frame_reset()
+	actions._stop()
+}
+
+// Two players with different devices read different values for the same
+// action, in the frame and the tick, and a context pushed for one does not
+// change the other.
+@(test)
+test_players_read_their_own_devices :: proc(t: ^testing.T) {
+	actions._stop()
+	a := _asset()
+	defer actions.type_cleanup_Input_Actions(&a)
+	actions.actions_install(a)
+	defer _players_end()
+	input.set_app_focused(true)
+	defer input.set_app_focused(false)
+	input.frame_reset()
+
+	jump := actions.action_id("Player", "Jump")
+	move := actions.action_id("Player", "Move")
+	two := actions.player_join({gamepad = 1})
+	testing.expect_value(t, two, actions.Player(1))
+	testing.expect_value(t, actions.player_count(), 2)
+	testing.expect_value(t, actions.player_devices(0), actions.Player_Devices{keyboard_mouse = true, gamepad = 0})
+	testing.expect_value(t, actions.scheme_active(two), actions.Scheme.Gamepad)
+	actions.context_push("Player")
+	actions.context_push("Player", two)
+
+	_key_event(.SPACE, true)
+	actions.actions_resolve_frame(0)
+	testing.expect(t, actions.pressed(jump) && !actions.down(jump, two), "Space is player 0's only")
+	_key_event(.SPACE, false)
+	input.test_gamepad_button(1, .SOUTH, true)
+	input.test_gamepad_axis(1, .LEFTX, 1)
+	input.frame_reset()
+	actions.actions_resolve_frame(0)
+	testing.expect(t, actions.pressed(jump, two) && !actions.down(jump), "slot 1's south button is player 1's only")
+	testing.expect_value(t, actions.value2(move, two), [2]f32{1, 0})
+	testing.expect_value(t, actions.value2(move), [2]f32{0, 0})
+	input.fixed_latch()
+	actions.actions_resolve_fixed(0)
+	testing.expect(t, actions.pressed_fixed(jump, two), "and in the tick")
+	testing.expect_value(t, actions.value2_fixed(move, two), [2]f32{1, 0})
+	testing.expect_value(t, actions.value2_fixed(move), [2]f32{0, 0})
+
+	// Menu for player 1 takes all of its controls, and none of player 0's.
+	actions.context_push("Menu", two)
+	_key_event(.SPACE, true)
+	input.frame_reset()
+	actions.actions_resolve_frame(0)
+	testing.expect(t, actions.context_pushed("Menu", two) && !actions.context_pushed("Menu"), "the push is player 1's")
+	testing.expect_value(t, len(actions.contexts_pushed(player = two)), 2)
+	testing.expect_value(t, len(actions.contexts_pushed()), 1)
+	testing.expect(t, !actions.down(jump, two) && actions.value2(move, two) == {}, "Menu covers player 1's Player context")
+	testing.expect(t, actions.pressed(jump), "player 0 still jumps")
+	testing.expect_value(t, len(actions.debug_rows(player = two)), 4)
+}
+
+// player_join_heard reports a button of a device no player holds, once.
+// Before a join, player 0 holds the device it used first. A player that
+// leaves frees its devices and its place, and the end of the run leaves player 0
+// alone.
+@(test)
+test_players_join_heard_and_leave :: proc(t: ^testing.T) {
+	actions._stop()
+	a := _asset()
+	defer actions.type_cleanup_Input_Actions(&a)
+	actions.actions_install(a)
+	defer _players_end()
+	input.set_app_focused(true)
+	defer input.set_app_focused(false)
+	input.frame_reset()
+
+	// The keyboard is used first: it stays player 0's.
+	_key_event(.SPACE, true)
+	actions.actions_resolve_frame(0)
+	_, heard := actions.player_join_heard()
+	testing.expect(t, !heard, "the device used first is player 0's")
+	_key_event(.SPACE, false)
+
+	input.frame_reset()
+	input.test_gamepad_button(0, .SOUTH, true)
+	actions.actions_resolve_frame(0)
+	devices, ok := actions.player_join_heard()
+	testing.expect(t, ok && devices == actions.Player_Devices{gamepad = 0}, "slot 0 asks to join")
+	input.frame_reset()
+	actions.actions_resolve_frame(0)
+	_, heard = actions.player_join_heard()
+	testing.expect(t, !heard, "a held button asks once")
+
+	two := actions.player_join(devices)
+	testing.expect_value(t, actions.player_devices(0), actions.Player_Devices{keyboard_mouse = true, gamepad = -1})
+	testing.expect_value(t, actions.scheme_active(), actions.Scheme.Keyboard_Mouse)
+	input.test_gamepad_button(0, .SOUTH, false)
+	input.frame_reset()
+	input.test_gamepad_button(0, .SOUTH, true)
+	actions.actions_resolve_frame(0)
+	_, heard = actions.player_join_heard()
+	testing.expect(t, !heard, "slot 0 is player 1's now")
+	_key_event(.SPACE, true)
+	input.frame_reset()
+	_key_event(.SPACE, false)
+	_key_event(.SPACE, true)
+	actions.actions_resolve_frame(0)
+	_, heard = actions.player_join_heard()
+	testing.expect(t, !heard, "the keyboard is player 0's")
+	input.test_gamepad_button(2, .SOUTH, true)
+	input.frame_reset()
+	input.test_gamepad_button(2, .SOUTH, false)
+	input.test_gamepad_button(2, .SOUTH, true)
+	actions.actions_resolve_frame(0)
+	devices, ok = actions.player_join_heard()
+	testing.expect(t, ok && devices == actions.Player_Devices{gamepad = 2}, "slot 2 asks to join")
+	input.test_gamepad_button(2, .SOUTH, false)
+
+	// Player 1 leaves: its contexts go, slot 0 is free, and the next join
+	// takes its place.
+	actions.context_push("Player", two)
+	actions.player_leave(two)
+	testing.expect(t, !actions.player_joined(two) && actions.player_count() == 1, "player 1 is gone")
+	testing.expect(t, !actions.context_pushed("Player", two), "with its contexts")
+	input.test_gamepad_button(0, .SOUTH, false)
+	input.frame_reset()
+	input.test_gamepad_button(0, .SOUTH, true)
+	actions.actions_resolve_frame(0)
+	devices, ok = actions.player_join_heard()
+	testing.expect(t, ok && devices == actions.Player_Devices{gamepad = 0}, "slot 0 is free again")
+	testing.expect_value(t, actions.player_join(devices), actions.Player(1))
+	actions.player_join({gamepad = 3})
+	testing.expect_value(t, actions.player_count(), 3)
+
+	// The run ends: player 0 alone, on its default devices.
+	actions._stop()
+	testing.expect_value(t, actions.player_count(), 1)
+	testing.expect(t, !actions.player_joined(1) && !actions.player_joined(2), "every other player left")
+	testing.expect_value(t, actions.player_devices(0), actions.Player_Devices{keyboard_mouse = true, gamepad = 0})
+}

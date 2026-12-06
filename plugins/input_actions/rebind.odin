@@ -13,6 +13,7 @@ package input_actions
 import "base:runtime"
 import "core:fmt"
 import "core:strings"
+import "moonhug:libs/input"
 
 // One rebound mapping: `key` in place of the asset's control.
 Rebind :: struct {
@@ -238,10 +239,21 @@ _rebind_listen_tick :: proc(fixed: bool) -> bool {
 				_listen.active = false
 			}
 		} else if _listen.held.kind != .None {
-			if _, down := _control_read(_listen.held, false); !down do _listen.held = {}
+			if !_down_anywhere(_listen.held) do _listen.held = {}
 		}
 	}
 	return _listen.active || _listen.held.kind != .None
+}
+
+// Whether a control is down on any device: the keyboard and mouse with the
+// virtual controls, or any gamepad slot.
+@(private = "file")
+_down_anywhere :: proc(c: Control) -> bool {
+	if _, down := _control_read(c, false, {keyboard_mouse = true, gamepad = -1}, true); down do return true
+	for pad in 0 ..< input.MAX_GAMEPADS {
+		if _, down := _control_read(c, false, {gamepad = pad}, false); down do return true
+	}
+	return false
 }
 
 // --- Keeping the rebinds -------------------------------------------------------------

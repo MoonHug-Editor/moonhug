@@ -12,6 +12,10 @@ package input_actions
 // update) and once per fixed tick, from moonhug:libs/input's frame and fixed
 // views. An action's pressed and released are edges of its own down state,
 // so a tap between two ticks still reads as one press on the next tick.
+//
+// Each player (player.odin) has its own stack, action states and active
+// scheme, and reads only its own devices. The procs that read or change
+// those take a trailing `player`, player 0 by default.
 
 import "base:runtime"
 import "core:fmt"
@@ -158,7 +162,7 @@ key_names :: proc(allocator := context.temp_allocator) -> []string {
 }
 
 // The control pressed this frame, for the picker's Listen: a key, a mouse
-// button or a gamepad button, "" when none.
+// button or a gamepad button of any slot, "" when none.
 key_pressed_now :: proc(allocator := context.temp_allocator) -> string {
 	for i in 0 ..< input.MAX_KEYS {
 		if input.key_pressed(input.Key(i)) do return fmt.aprintf("key:%s", reflect.enum_string(input.Key(i)), allocator = allocator)
@@ -166,8 +170,10 @@ key_pressed_now :: proc(allocator := context.temp_allocator) -> string {
 	for b in input.Mouse_Button {
 		if input.mouse_pressed(b) do return fmt.aprintf("mouse:%s", reflect.enum_string(b), allocator = allocator)
 	}
-	for i in 0 ..< input.MAX_PAD_BUTTONS {
-		if input.gamepad_pressed(input.Gamepad_Button(i)) do return fmt.aprintf("pad:%s", reflect.enum_string(input.Gamepad_Button(i)), allocator = allocator)
+	for pad in 0 ..< input.MAX_GAMEPADS {
+		for i in 0 ..< input.MAX_PAD_BUTTONS {
+			if input.gamepad_pressed(input.Gamepad_Button(i), pad) do return fmt.aprintf("pad:%s", reflect.enum_string(input.Gamepad_Button(i)), allocator = allocator)
+		}
 	}
 	return ""
 }
@@ -246,8 +252,9 @@ _Action :: struct {
 	trigger:      Trigger,
 	trigger_time: f32,
 	mappings:  []_Binding,
-	frame:     _Value,
-	fixed:     _Value,
+	// The values by player.
+	frame:     [MAX_PLAYERS]_Value,
+	fixed:     [MAX_PLAYERS]_Value,
 }
 
 @(private)
@@ -269,7 +276,7 @@ _Map :: struct {
 	priority: int,
 	consume:  Consume_Input,
 	actions:  []_Action,
-	pushed:   bool,
+	pushed:   [MAX_PLAYERS]bool,
 }
 
 @(private)
@@ -277,10 +284,9 @@ _rt: struct {
 	contexts:   []_Map,
 	built:  bool,
 	guid:   core.Asset_GUID,
-	// The pushed maps in resolution order: priority descending, a later push
-	// first among equals.
-	stack:  [dynamic]int,
-	pushes: int,
+	// Each player's pushed maps in resolution order: priority descending, a
+	// later push first among equals. Default allocator.
+	stack:  [MAX_PLAYERS][dynamic]int,
 }
 
 // An action, resolved once from its map and action names (action_id).
@@ -323,18 +329,21 @@ actions_install :: proc(src: Input_Actions) {
 	// Ahead of the build: the runtime counts as the setting's asset (below),
 	// so a setting read after it would replace what the game installed.
 	_settings_ensure()
-	pushed := make([dynamic]string, context.temp_allocator)
-	for s in _rt.stack do append(&pushed, strings.clone(_rt.contexts[s].name, context.temp_allocator))
+	_Pushed :: struct { player: Player, name: string }
+	pushed := make([dynamic]_Pushed, context.temp_allocator)
+	for stack, p in _rt.stack {
+		for s in stack do append(&pushed, _Pushed{Player(p), strings.clone(_rt.contexts[s].name, context.temp_allocator)})
+	}
 	// The actions' states survive by name, so an edit during play is no
 	// release and press of every held action.
-	_Saved :: struct { context_name, action: string, frame, fixed: _Value }
+	_Saved :: struct { context_name, action: string, frame, fixed: [MAX_PLAYERS]_Value }
 	saved := make([dynamic]_Saved, context.temp_allocator)
 	for &m in _rt.contexts {
 		for &a in m.actions do append(&saved, _Saved{strings.clone(m.name, context.temp_allocator), strings.clone(a.name, context.temp_allocator), a.frame, a.fixed})
 	}
 	defer {
-		for name in pushed {
-			for &m in _rt.contexts do if m.name == name { context_push(name); break }
+		for pp in pushed {
+			for &m in _rt.contexts do if m.name == pp.name { context_push(pp.name, pp.player); break }
 		}
 		for sv in saved {
 			for &m in _rt.contexts {
@@ -387,7 +396,10 @@ _rt_destroy :: proc() {
 	}
 	delete(_rt.contexts)
 	_rt.contexts = nil
-	clear(&_rt.stack)
+	for &stack in _rt.stack {
+		delete(stack)
+		stack = nil
+	}
 	_rt.built = false
 }
 
@@ -443,10 +455,11 @@ asset_on_changed_input_actions :: proc(guid: core.Asset_GUID, path: string, chan
 	actions_install(src)
 }
 
-// The game stops: no map stays pushed into the next run, no rebind and no
-// virtual control.
+// The game stops: no map stays pushed into the next run, no rebind, no
+// virtual control and no player but player 0.
 @(phase={key=core.Phase.ExitingPlayMode, mode=Editor})
 _stop :: proc() {
+	_players_forget()
 	_rebinds_forget()
 	_scheme_forget()
 	_virtual_forget()
@@ -468,58 +481,67 @@ action_id :: proc(map_name, action_name: string) -> Action_Id {
 	fmt.panicf("input_actions: the Input Actions asset has no map %q", map_name)
 }
 
-// Pushes a map: its actions resolve from now on, and it takes its controls
-// from the maps below it. Pushing a pushed map does nothing.
-context_push :: proc(name: string) {
+// Pushes a map on a player's stack: its actions resolve from now on for that
+// player, and it takes its controls from the maps below it. Pushing a pushed
+// map does nothing. Panics for a player that has not joined.
+context_push :: proc(name: string, player := Player(0)) {
 	_ensure_built()
+	_player_check(player)
 	context.allocator = runtime.default_allocator()
 	for &m, i in _rt.contexts {
 		if m.name != name do continue
-		if m.pushed do return
-		m.pushed = true
-		append(&_rt.stack, i)
-		_stack_sort()
+		if m.pushed[player] do return
+		m.pushed[player] = true
+		append(&_rt.stack[player], i)
+		_stack_sort(player)
 		return
 	}
 	fmt.panicf("input_actions: the Input Actions asset has no map %q", name)
 }
 
-// Pops a map: its actions read as released and zero, the maps below see
-// their controls again.
-context_pop :: proc(name: string) {
+// Pops a map from a player's stack: its actions read as released and zero
+// for that player, the maps below see their controls again.
+context_pop :: proc(name: string, player := Player(0)) {
 	_ensure_built()
 	for &m, i in _rt.contexts {
-		if m.name != name || !m.pushed do continue
-		m.pushed = false
-		for s, k in _rt.stack {
-			if s == i {
-				ordered_remove(&_rt.stack, k)
-				break
-			}
-		}
-		for &a in m.actions {
-			a.frame = {}
-			a.fixed = {}
-		}
+		if m.name != name || !m.pushed[player] do continue
+		_map_pop(i, player)
 		return
 	}
 }
 
-context_pushed :: proc(name: string) -> bool {
+@(private)
+_map_pop :: proc(index: int, player: Player) {
+	m := &_rt.contexts[index]
+	m.pushed[player] = false
+	for s, k in _rt.stack[player] {
+		if s == index {
+			ordered_remove(&_rt.stack[player], k)
+			break
+		}
+	}
+	for &a in m.actions {
+		a.frame[player] = {}
+		a.fixed[player] = {}
+	}
+}
+
+context_pushed :: proc(name: string, player := Player(0)) -> bool {
 	_ensure_built()
-	for &m in _rt.contexts do if m.name == name do return m.pushed
+	for &m in _rt.contexts do if m.name == name do return m.pushed[player]
 	return false
 }
 
-// The pushed maps from the top down, for a debug window.
-contexts_pushed :: proc(allocator := context.temp_allocator) -> []string {
+// A player's pushed maps from the top down, for a debug window.
+contexts_pushed :: proc(allocator := context.temp_allocator, player := Player(0)) -> []string {
 	_ensure_built()
-	out := make([]string, len(_rt.stack), allocator)
-	for s, i in _rt.stack do out[i] = _rt.contexts[s].name
+	out := make([]string, len(_rt.stack[player]), allocator)
+	for s, i in _rt.stack[player] do out[i] = _rt.contexts[s].name
 	return out
 }
 
-// Every mapping context of the asset, pushed or not, for a debug window.
+// Every mapping context of the asset, pushed on a player's stack or not, for
+// a debug window.
 Context_Info :: struct {
 	name:     string,
 	priority: int,
@@ -527,42 +549,44 @@ Context_Info :: struct {
 	pushed:   bool,
 }
 
-contexts_all :: proc(allocator := context.temp_allocator) -> []Context_Info {
+contexts_all :: proc(allocator := context.temp_allocator, player := Player(0)) -> []Context_Info {
 	_ensure_built()
 	out := make([]Context_Info, len(_rt.contexts), allocator)
-	for &m, i in _rt.contexts do out[i] = {m.name, m.priority, m.consume, m.pushed}
+	for &m, i in _rt.contexts do out[i] = {m.name, m.priority, m.consume, m.pushed[player]}
 	return out
 }
 
 @(private = "file")
-_stack_sort :: proc() {
+_stack_sort :: proc(player: Player) {
 	// Insertion sort by priority descending, stable so a later push of the
 	// same priority goes above an earlier one.
-	for i in 1 ..< len(_rt.stack) {
-		for j := i; j > 0 && _rt.contexts[_rt.stack[j]].priority >= _rt.contexts[_rt.stack[j - 1]].priority; j -= 1 {
-			if _rt.contexts[_rt.stack[j]].priority == _rt.contexts[_rt.stack[j - 1]].priority && j != i do break
-			_rt.stack[j], _rt.stack[j - 1] = _rt.stack[j - 1], _rt.stack[j]
+	stack := _rt.stack[player][:]
+	for i in 1 ..< len(stack) {
+		for j := i; j > 0 && _rt.contexts[stack[j]].priority >= _rt.contexts[stack[j - 1]].priority; j -= 1 {
+			if _rt.contexts[stack[j]].priority == _rt.contexts[stack[j - 1]].priority && j != i do break
+			stack[j], stack[j - 1] = stack[j - 1], stack[j]
 		}
 	}
 }
 
 // --- Reads --------------------------------------------------------------------------
 
-down :: proc(id: Action_Id) -> bool { return _rt.contexts[id.map_index].actions[id.action_index].frame.down }
-pressed :: proc(id: Action_Id) -> bool { return _rt.contexts[id.map_index].actions[id.action_index].frame.pressed }
-released :: proc(id: Action_Id) -> bool { return _rt.contexts[id.map_index].actions[id.action_index].frame.released }
-value :: proc(id: Action_Id) -> f32 { return _rt.contexts[id.map_index].actions[id.action_index].frame.value.x }
-value2 :: proc(id: Action_Id) -> [2]f32 { return _rt.contexts[id.map_index].actions[id.action_index].frame.value }
+// A player's values, player 0 by default.
+down :: proc(id: Action_Id, player := Player(0)) -> bool { return _rt.contexts[id.map_index].actions[id.action_index].frame[player].down }
+pressed :: proc(id: Action_Id, player := Player(0)) -> bool { return _rt.contexts[id.map_index].actions[id.action_index].frame[player].pressed }
+released :: proc(id: Action_Id, player := Player(0)) -> bool { return _rt.contexts[id.map_index].actions[id.action_index].frame[player].released }
+value :: proc(id: Action_Id, player := Player(0)) -> f32 { return _rt.contexts[id.map_index].actions[id.action_index].frame[player].value.x }
+value2 :: proc(id: Action_Id, player := Player(0)) -> [2]f32 { return _rt.contexts[id.map_index].actions[id.action_index].frame[player].value }
 // 0..1 of the way to a Hold while its control is actuated, 1 once the hold
 // is done, 0 otherwise and for other triggers. For a game's fill ring.
-progress :: proc(id: Action_Id) -> f32 { return _rt.contexts[id.map_index].actions[id.action_index].frame.progress }
+progress :: proc(id: Action_Id, player := Player(0)) -> f32 { return _rt.contexts[id.map_index].actions[id.action_index].frame[player].progress }
 
-down_fixed :: proc(id: Action_Id) -> bool { return _rt.contexts[id.map_index].actions[id.action_index].fixed.down }
-pressed_fixed :: proc(id: Action_Id) -> bool { return _rt.contexts[id.map_index].actions[id.action_index].fixed.pressed }
-released_fixed :: proc(id: Action_Id) -> bool { return _rt.contexts[id.map_index].actions[id.action_index].fixed.released }
-value_fixed :: proc(id: Action_Id) -> f32 { return _rt.contexts[id.map_index].actions[id.action_index].fixed.value.x }
-value2_fixed :: proc(id: Action_Id) -> [2]f32 { return _rt.contexts[id.map_index].actions[id.action_index].fixed.value }
-progress_fixed :: proc(id: Action_Id) -> f32 { return _rt.contexts[id.map_index].actions[id.action_index].fixed.progress }
+down_fixed :: proc(id: Action_Id, player := Player(0)) -> bool { return _rt.contexts[id.map_index].actions[id.action_index].fixed[player].down }
+pressed_fixed :: proc(id: Action_Id, player := Player(0)) -> bool { return _rt.contexts[id.map_index].actions[id.action_index].fixed[player].pressed }
+released_fixed :: proc(id: Action_Id, player := Player(0)) -> bool { return _rt.contexts[id.map_index].actions[id.action_index].fixed[player].released }
+value_fixed :: proc(id: Action_Id, player := Player(0)) -> f32 { return _rt.contexts[id.map_index].actions[id.action_index].fixed[player].value.x }
+value2_fixed :: proc(id: Action_Id, player := Player(0)) -> [2]f32 { return _rt.contexts[id.map_index].actions[id.action_index].fixed[player].value }
+progress_fixed :: proc(id: Action_Id, player := Player(0)) -> f32 { return _rt.contexts[id.map_index].actions[id.action_index].fixed[player].progress }
 
 // --- Debug window -----------------------------------------------------------------
 
@@ -579,12 +603,12 @@ Debug_Row :: struct {
 	blocked:      bool,
 }
 
-// The pushed contexts' actions from the top down. Temp-allocated.
-debug_rows :: proc(allocator := context.temp_allocator) -> []Debug_Row {
+// A player's pushed contexts' actions from the top down. Temp-allocated.
+debug_rows :: proc(allocator := context.temp_allocator, player := Player(0)) -> []Debug_Row {
 	_ensure_built()
 	out := make([dynamic]Debug_Row, allocator)
 	consumed: _Consumed
-	for s in _rt.stack {
+	for s in _rt.stack[player] {
 		m := &_rt.contexts[s]
 		for &a in m.actions {
 			keys := make([dynamic]string, allocator)
@@ -595,7 +619,7 @@ debug_rows :: proc(allocator := context.temp_allocator) -> []Debug_Row {
 			for b in a.mappings do append(&keys, _key_string(b.key, allocator))
 			append(&out, Debug_Row{
 				context_name = m.name, action = a.name, value_type = a.value_type,
-				down = a.frame.down, pressed = a.frame.pressed, released = a.frame.released, value = a.frame.value,
+				down = a.frame[player].down, pressed = a.frame[player].pressed, released = a.frame[player].released, value = a.frame[player].value,
 				keys = strings.join(keys[:], ", ", allocator), blocked = blocked,
 			})
 		}
@@ -628,9 +652,11 @@ _key_string :: proc(c: Control, allocator: runtime.Allocator) -> string {
 
 // --- Resolution ---------------------------------------------------------------------
 
-// Before every game update: the frame values.
+// Before every game update: the frame values. The join heard and the schemes
+// are taken first, from this frame's presses.
 @(update={order=-10000})
 actions_resolve_frame :: proc(dt: f32) {
+	_players_tick()
 	_scheme_tick()
 	_resolve(false, dt)
 }
@@ -687,13 +713,24 @@ _consume :: proc(c: ^_Consumed, ctl: Control) {
 @(private = "file")
 _resolve :: proc(fixed: bool, dt: f32) {
 	_ensure_built()
+	// While a rebind listens for a control, no action of any player answers
+	// (rebind.odin).
+	silent := _rebind_listen_tick(fixed)
+	for p in 0 ..< MAX_PLAYERS {
+		if !player_joined(Player(p)) do continue
+		_resolve_player(Player(p), silent, fixed, dt)
+	}
+}
+
+@(private = "file")
+_resolve_player :: proc(player: Player, silent, fixed: bool, dt: f32) {
+	devices := player_devices(player)
 	consumed: _Consumed
-	// While a rebind listens for a control, no action answers (rebind.odin).
-	consumed.all = _rebind_listen_tick(fixed)
-	for s in _rt.stack {
+	consumed.all = silent
+	for s in _rt.stack[player] {
 		m := &_rt.contexts[s]
 		for &a in m.actions {
-			v := fixed ? &a.fixed : &a.frame
+			v := fixed ? &a.fixed[player] : &a.frame[player]
 			was_down := v.down
 			sum: [2]f32
 			any_down := false
@@ -702,7 +739,7 @@ _resolve :: proc(fixed: bool, dt: f32) {
 			for b in a.mappings {
 				if _consumed(&consumed, b.key) do continue
 				covered = false
-				raw, d := _control_read(b.key, fixed)
+				raw, d := _control_read(b.key, fixed, devices, player == 0)
 				any_down ||= d
 				switch b.modifier {
 				case .Whole:
@@ -779,13 +816,14 @@ _trigger_apply :: proc(a: ^_Action, v: ^_Value, actuated: bool, value: [2]f32, c
 	if actuated do v.last = value
 }
 
-// A control's value and whether it counts as down: a key or button by its
-// state, an axis beyond half travel, the mouse delta and wheel when moving.
-// A virtual control (virtual.odin) joins the device: the larger magnitude
-// wins, and it is down when either is.
+// A control's value on `devices` and whether it counts as down: a key or
+// button by its state, an axis beyond half travel, the mouse delta and wheel
+// when moving. With `virtual` a virtual control (virtual.odin) joins the
+// device: the larger magnitude wins, and it is down when either is.
 @(private)
-_control_read :: proc(c: Control, fixed: bool) -> (v: [2]f32, down: bool) {
-	v, down = _device_read(c, fixed)
+_control_read :: proc(c: Control, fixed: bool, devices: Player_Devices, virtual: bool) -> (v: [2]f32, down: bool) {
+	v, down = _device_read(c, fixed, devices)
+	if !virtual do return
 	vv := _virtual_read(c)
 	if vv == {} do return
 	vdown := _virtual_down(c, vv)
@@ -799,9 +837,17 @@ _control_read :: proc(c: Control, fixed: bool) -> (v: [2]f32, down: bool) {
 	return
 }
 
-// A control's value from its device alone.
+// A control's value from its device alone: zero when `devices` lacks the
+// device.
 @(private = "file")
-_device_read :: proc(c: Control, fixed: bool) -> (v: [2]f32, down: bool) {
+_device_read :: proc(c: Control, fixed: bool, devices: Player_Devices) -> (v: [2]f32, down: bool) {
+	switch c.kind {
+	case .None, .Key, .Mouse_Button, .Mouse_Delta, .Mouse_Wheel:
+		if !devices.keyboard_mouse do return
+	case .Pad_Button, .Pad_Axis, .Pad_Stick:
+		if devices.gamepad < 0 do return
+	}
+	pad := devices.gamepad
 	switch c.kind {
 	case .None:
 	case .Key:
@@ -817,15 +863,15 @@ _device_read :: proc(c: Control, fixed: bool) -> (v: [2]f32, down: bool) {
 		v.x = input.wheel()
 		down = v.x != 0
 	case .Pad_Button:
-		down = fixed ? input.gamepad_down_fixed(c.pad_button) : input.gamepad_down(c.pad_button)
+		down = fixed ? input.gamepad_down_fixed(c.pad_button, pad) : input.gamepad_down(c.pad_button, pad)
 		v.x = down ? 1 : 0
 	case .Pad_Axis:
-		v.x = input.gamepad_axis(c.pad_axis)
+		v.x = input.gamepad_axis(c.pad_axis, pad)
 		down = math.abs(v.x) > 0.5
 	case .Pad_Stick:
 		// SDL's Y is down-positive: up is positive here, as the key
 		// composites and the engine's Y.
-		v = {input.gamepad_axis(c.pad_axis), -input.gamepad_axis(input.Gamepad_Axis(int(c.pad_axis) + 1))}
+		v = {input.gamepad_axis(c.pad_axis, pad), -input.gamepad_axis(input.Gamepad_Axis(int(c.pad_axis) + 1), pad)}
 		down = math.abs(v.x) > 0.5 || math.abs(v.y) > 0.5
 	}
 	return

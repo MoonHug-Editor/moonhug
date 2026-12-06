@@ -4,7 +4,8 @@ package input_actions_editor
 // contexts from the top down, and under each its actions with their live
 // frame values and keys. An action whose keys a context above consumes shows
 // greyed out: it cannot answer. The values are the game's, so the window
-// shows something only while the game runs.
+// shows something only while the game runs. With more than one player
+// joined, a picker says whose contexts and values the window shows.
 
 import "core:encoding/uuid"
 import "core:fmt"
@@ -22,11 +23,37 @@ input_actions_window_open :: proc() {
 	window.open("input_actions_debug")
 }
 
+// Per window: the player shown.
+@(private = "file")
+_Debug_State :: struct {
+	player: actions.Player,
+}
+
 @(editor_window={id="input_actions_debug", title="Input Actions", icon="SPORTS_ESPORTS", width=620, height=400})
 input_actions_window_draw :: proc(w: ^window.Window) {
+	st := window.state(w, _Debug_State{})
 	im.TextDisabledUnformatted(simulate.is_active() ? "Live values of the running game" : "The values update while the game runs")
 	im.SameLine()
-	im.TextDisabledUnformatted(input.gamepad_connected() ? "  gamepad connected" : "  no gamepad")
+	pads := ""
+	for pad in 0 ..< input.MAX_GAMEPADS do if input.gamepad_slot_connected(pad) do pads = fmt.tprintf("%s %d", pads, pad)
+	im.TextDisabledUnformatted(pads != "" ? fmt.ctprintf("  gamepad slots:%s", pads) : "  no gamepad")
+
+	// The player whose contexts and values show: a picker once a second
+	// player joins. A player that left falls back to player 0.
+	if !actions.player_joined(st.player) do st.player = 0
+	player := st.player
+	if actions.player_count() > 1 {
+		for p in 0 ..< actions.MAX_PLAYERS {
+			if !actions.player_joined(actions.Player(p)) do continue
+			if p > 0 do im.SameLine()
+			d := actions.player_devices(actions.Player(p))
+			if im.RadioButton(fmt.ctprintf("Player %d##player%d", p + 1, p), player == actions.Player(p)) do st.player = actions.Player(p)
+			devices := d.keyboard_mouse ? "keyboard and mouse" : ""
+			if d.gamepad >= 0 do devices = fmt.tprintf("%s%sgamepad slot %d", devices, devices != "" ? ", " : "", d.gamepad)
+			widgets.tooltip(fmt.ctprintf("Show player %d's contexts and actions. Devices: %s", p + 1, devices != "" ? devices : "none"))
+		}
+		player = st.player
+	}
 
 	// The asset behind the runtime, one click away: the Input setting's.
 	guid := actions.input_settings.actions
@@ -49,7 +76,7 @@ input_actions_window_draw :: proc(w: ^window.Window) {
 		im.TableSetupColumn("Consume Input", {}, 1.2)
 		im.TableSetupColumn("", {.WidthFixed}, 0)
 		im.TableHeadersRow()
-		for c in actions.contexts_all() {
+		for c in actions.contexts_all(player = player) {
 			im.PushIDInt(i32(uintptr(raw_data(c.name))))
 			im.TableNextRow()
 			im.TableSetColumnIndex(0)
@@ -64,10 +91,10 @@ input_actions_window_draw :: proc(w: ^window.Window) {
 			im.TextUnformatted(fmt.ctprintf("%v", c.consume))
 			im.TableSetColumnIndex(3)
 			if c.pushed {
-				if im.SmallButton("Pop") do actions.context_pop(c.name)
+				if im.SmallButton("Pop") do actions.context_pop(c.name, player)
 				widgets.tooltip("Pop this context: its actions read as released and zero")
 			} else {
-				if im.SmallButton("Push") do actions.context_push(c.name)
+				if im.SmallButton("Push") do actions.context_push(c.name, player)
 				widgets.tooltip("Push this context: it answers above the lower-priority ones")
 			}
 			im.PopID()
@@ -76,7 +103,7 @@ input_actions_window_draw :: proc(w: ^window.Window) {
 	}
 
 	im.SeparatorText("Actions")
-	rows := actions.debug_rows()
+	rows := actions.debug_rows(player = player)
 	if len(rows) == 0 {
 		im.TextDisabled("No mapping context is pushed")
 		return

@@ -6,7 +6,9 @@ package scenarios
 // a click on a row, through a conflict that swaps two controls, on both
 // tabs, with a reset of a row. The user file keeps the rebinds. A finger on
 // the on-screen stick walks the capsule and the prompts name the touch
-// screen. Left out when the sample is not installed.
+// screen. The second player's capsule waits, inactive, under a line that asks
+// for a button on another device: the runner sends no gamepad input, so no
+// second player joins. Left out when the sample is not installed.
 
 import "core:fmt"
 import "core:os"
@@ -24,7 +26,7 @@ input_demo_moves_and_rebinds_a_control :: proc(t: ^testing.T) {
 	for f in ([]string{"demo_input.scene", "demo_input.scene.meta", "InputDemo.asset", "InputDemo.asset.meta", "materials.meta"}) {
 		project_copy(r, fmt.tprintf("%s%s", sample, f), fmt.tprintf("assets/%s", f))
 	}
-	for m in ([]string{"Player", "Floor"}) {
+	for m in ([]string{"Player", "Player2", "Floor"}) {
 		project_copy(r, fmt.tprintf("%smaterials/%s.mat", sample, m), fmt.tprintf("assets/materials/%s.mat", m))
 		project_copy(r, fmt.tprintf("%smaterials/%s.mat.meta", sample, m), fmt.tprintf("assets/materials/%s.mat.meta", m))
 	}
@@ -87,6 +89,8 @@ input_demo_moves_and_rebinds_a_control :: proc(t: ^testing.T) {
 	testing.expect(t, strings.contains(text(r, "Prompts"), "Move: W S A D"), "the prompts list the keys of Move")
 	testing.expect(t, strings.contains(text(r, "Prompts"), "Jump: Space"), "the prompts name the key of Jump")
 	testing.expect(t, !active(r, "Controls Screen"), "the controls screen starts hidden")
+	testing.expect(t, !active(r, "Player 2"), "the second player's capsule waits inactive")
+	testing.expect_value(t, text(r, "Join Hint"), "Press a button on another device to join")
 
 	key(r, "D", 20)
 	testing.expectf(t, player_x(r) > 0.5, "D walks the capsule to the right: x is %v", player_x(r))
@@ -208,6 +212,9 @@ input_demo_moves_and_rebinds_a_control :: proc(t: ^testing.T) {
 	frames(r, 5)
 	testing.expect_value(t, player_x(r), x)
 
+	// The keyboard and mouse were used first: they stay player 0's, so nothing
+	// above joined a second player.
+	testing.expect(t, !active(r, "Player 2"), "no second player joined")
 	for message in log_errors(r) do testing.expectf(t, false, "the editor reported: %s", message)
 	call(r, "invoke_menu", `{"path":"Edit/Play"}`)
 	frames(r, 5)

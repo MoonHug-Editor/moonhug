@@ -56,3 +56,7 @@ comp_fixed_update_Hero :: proc(dt: f32, h: ^Hero) {
 - `pressed` and `released` are edges of the action's own down state. A Digital action is down while any of its mappings is. An axis is down while its value is not zero.
 - An action's trigger can make it down only after a hold or on a short tap, and `progress` reads how far a hold is ([Triggers](Triggers.md)).
 - An action's dead zone zeroes small values: an Axis1D below it in size, an Axis2D below it in length. Above it the value grows from zero and still reaches 1, so a stick leaving the dead zone does not jump.
+
+## Players
+
+Every read takes a trailing `player`, player 0 by default: `pressed(jump, p)` and `value2_fixed(move, p)` read player `p`'s values, from that player's devices only ([Players](Players.md)). A game with one player leaves it out.

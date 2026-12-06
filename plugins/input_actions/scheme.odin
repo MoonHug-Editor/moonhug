@@ -16,6 +16,9 @@ package input_actions
 // virtual control going down. Mouse movement does not count, so a nudge of
 // the desk changes no prompt, and neither does the mouse press the system
 // makes from a finger.
+//
+// Each player has its own active scheme, from the devices it holds
+// (player.odin). The virtual controls count for player 0 only.
 
 import "core:math"
 import "core:strings"
@@ -27,30 +30,31 @@ Scheme :: enum u8 {
 	Touch, // on-screen controls: no mapping is of this scheme
 }
 
+// By player.
 @(private = "file")
-_scheme: struct {
+_scheme: [MAX_PLAYERS]struct {
 	active:  Scheme,
 	changed: bool,
 }
 
 // The scheme of the device the player used last. Keyboard_Mouse until a
 // gamepad is used.
-scheme_active :: proc() -> Scheme {
-	return _scheme.active
+scheme_active :: proc(player := Player(0)) -> Scheme {
+	return _scheme[player].active
 }
 
-// Whether the active scheme changed in this frame: the moment to redraw the
-// prompts.
-scheme_changed :: proc() -> bool {
-	return _scheme.changed
+// Whether the player's active scheme changed in this frame: the moment to
+// redraw the prompts.
+scheme_changed :: proc(player := Player(0)) -> bool {
+	return _scheme[player].changed
 }
 
-// Makes a scheme the active one, for a game that picks it in its own
-// settings. The next device used changes it again.
-scheme_set :: proc(s: Scheme) {
-	if s == _scheme.active do return
-	_scheme.active = s
-	_scheme.changed = true
+// Makes a scheme the player's active one, for a game that picks it in its
+// own settings. The next device used changes it again.
+scheme_set :: proc(s: Scheme, player := Player(0)) {
+	if s == _scheme[player].active do return
+	_scheme[player].active = s
+	_scheme[player].changed = true
 }
 
 // The scheme a control belongs to, by its name ("key:SPACE"). false for a
@@ -107,12 +111,13 @@ key_label :: proc(key: string, allocator := context.temp_allocator) -> string {
 }
 
 // The text of an action's prompt now: the label of its first mapping of the
-// active scheme, else of its first mapping of any. "" for an action with no
-// mapping. On Touch it is the first mapping's: a game hides its prompts there.
-prompt :: proc(id: Action_Id, allocator := context.temp_allocator) -> string {
+// player's active scheme, else of its first mapping of any. "" for an action
+// with no mapping. On Touch it is the first mapping's: a game hides its
+// prompts there.
+prompt :: proc(id: Action_Id, allocator := context.temp_allocator, player := Player(0)) -> string {
 	a := &_rt.contexts[id.map_index].actions[id.action_index]
 	if len(a.mappings) == 0 do return ""
-	mapping, _ := mapping_of_scheme(id, _scheme.active)
+	mapping, _ := mapping_of_scheme(id, _scheme[player].active)
 	return key_label(_key_string(a.mappings[mapping].key, context.temp_allocator), allocator)
 }
 
@@ -125,21 +130,43 @@ _control_scheme :: proc(c: Control) -> Scheme {
 	return .Keyboard_Mouse
 }
 
-// Once per frame's resolve: the device used in this frame becomes the active
-// scheme.
+// Once per frame's resolve: the device a player used in this frame, of the
+// ones it holds, becomes its active scheme.
 @(private)
 _scheme_tick :: proc() {
-	_scheme.changed = false
-	used := _scheme.active
-	switch {
-	case _virtual_used_take():   used = .Touch
-	case _pad_used():            used = .Gamepad
-	case _keyboard_mouse_used(): used = .Keyboard_Mouse
+	virtual := _virtual_used_take()
+	for p in 0 ..< MAX_PLAYERS {
+		_scheme[p].changed = false
+		if !player_joined(Player(p)) do continue
+		d := player_devices(Player(p))
+		used := _scheme[p].active
+		switch {
+		case p == 0 && virtual:                             used = .Touch
+		case d.gamepad >= 0 && _pad_used(d.gamepad):        used = .Gamepad
+		case d.keyboard_mouse && _keyboard_mouse_used():    used = .Keyboard_Mouse
+		}
+		scheme_set(used, Player(p))
 	}
-	scheme_set(used)
 }
 
-@(private = "file")
+// A player's devices changed: an active scheme of a device it no longer
+// holds becomes the scheme of one it holds. Touch stays.
+@(private)
+_scheme_fit :: proc(player: Player) {
+	d := player_devices(player)
+	#partial switch _scheme[player].active {
+	case .Keyboard_Mouse: if !d.keyboard_mouse && d.gamepad >= 0 do scheme_set(.Gamepad, player)
+	case .Gamepad:        if d.gamepad < 0 && d.keyboard_mouse do scheme_set(.Keyboard_Mouse, player)
+	}
+}
+
+// A player leaves: the next one in its place starts on Keyboard_Mouse.
+@(private)
+_scheme_drop :: proc(player: Player) {
+	_scheme[player] = {}
+}
+
+@(private)
 _keyboard_mouse_used :: proc() -> bool {
 	for i in 0 ..< input.MAX_KEYS do if input.key_pressed(input.Key(i)) do return true
 	// A mouse press the system makes from a finger is no mouse use.
@@ -150,9 +177,9 @@ _keyboard_mouse_used :: proc() -> bool {
 }
 
 @(private = "file")
-_pad_used :: proc() -> bool {
-	for i in 0 ..< input.MAX_PAD_BUTTONS do if input.gamepad_pressed(input.Gamepad_Button(i)) do return true
-	for i in 0 ..< input.MAX_PAD_AXES do if math.abs(input.gamepad_axis(input.Gamepad_Axis(i))) > 0.5 do return true
+_pad_used :: proc(pad: int) -> bool {
+	for i in 0 ..< input.MAX_PAD_BUTTONS do if input.gamepad_pressed(input.Gamepad_Button(i), pad) do return true
+	for i in 0 ..< input.MAX_PAD_AXES do if math.abs(input.gamepad_axis(input.Gamepad_Axis(i), pad)) > 0.5 do return true
 	return false
 }
 

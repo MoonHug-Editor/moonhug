@@ -24,17 +24,18 @@ Game code reads actions, not keys: `pressed(jump)`, `value2(move)`. An Input Act
 - [Control schemes](concepts/ControlSchemes.md): keyboard and mouse, gamepad or touch, by the device used last, and the prompt text of an action.
 - [Triggers](concepts/Triggers.md): an action down while its control is, after a hold, or on a short tap, and a hold's progress.
 - [Virtual controls](concepts/VirtualControls.md): code drives a device's control as if the device did, what on-screen controls are built on.
+- [Players](concepts/Players.md): several players on one machine, each with their own devices, stack and values, and a press-a-button-to-join screen.
 
 **Extends**
 
 - engine: [The rebinds file](extends/engine/concepts/RebindsFile.md), the player's rebinds are kept in a user file.
 - mhgui: [OnScreenButton](extends/mhgui/components/OnScreenButton.md) and [OnScreenStick](extends/mhgui/components/OnScreenStick.md), canvas controls a finger works, which drive a gamepad button and stick.
 
-[Roadmap](Roadmap.md): what is not built yet.
+[Roadmap](Roadmap.md): what is planned.
 
 ## What it needs
 
-- The engine plugin and its input library, `moonhug:libs/input`. The first connected gamepad is read, and the next one when it disconnects.
+- The engine plugin and its input library, `moonhug:libs/input`. It reads up to 4 gamepads, each in the lowest free slot when it connects. Player 0 reads slot 0 until devices are assigned ([Players](concepts/Players.md)).
 - Optional, the mhgui plugin. It adds the on-screen controls, in the plugin's `mhgui` subpackage, which builds only when the mhgui plugin is enabled.
 
 ## Project settings
@@ -55,6 +56,8 @@ Edit, Project Settings, Input. Saved in `ProjectSettings/input.json`.
 
 `input_actions_sample` (`plugins/input_actions/samples/input_actions_sample`) is a capsule on a floor. W, A, S and D or the left stick move it, and Space or the south button makes it jump. The text at the top names the controls of the device used last, so it changes when a gamepad is picked up. An on-screen stick at the bottom left and a Jump button at the bottom right drive the gamepad's left stick and south button, so a finger on a touch screen, or the mouse, moves the capsule and makes it jump. Once they are used, the text at the top says "Device: touch". The rebinds are kept from run to run.
 
+A second capsule, in orange, waits for a second player under the line "Press a button on another device to join" at the top right. A button on a device the first player does not hold joins a player with it: the capsule shows, that device moves it, and the line names the device. The first player keeps the device it used first, so a keyboard player and a gamepad player play together. `InputDemoJoin` (`input_demo_join.odin`) calls `player_join_heard`, joins the player, pushes Player for it and activates the capsule, and each `InputDemoPlayer` reads the actions of its `player`. The controls screen, the prompts and the on-screen controls stay the first player's.
+
 Tab or Start opens the controls screen, a panel drawn with UiShapes and Texts over a dim rect. The on-screen controls hide while it is open.
 
 - Two tabs, Keyboard and Mouse and Gamepad, each list the Player mappings of their device. The tab of the device used last opens first. Q and E, the shoulder buttons or a click switch them.
@@ -73,7 +76,8 @@ The plugin declares no attributes and has no registries. `debug_rows()` returns 
 
 ## Limits
 
-- One player and one gamepad at a time.
+- Up to 4 players and 4 gamepads.
+- Shared by all players: the installed asset, the rebinds and the rebind listen, and the virtual controls, which feed player 0 only.
 - Three control schemes: keyboard and mouse, gamepad, and touch for the on-screen controls. A game cannot add one.
 - Raw touch positions are not controls: there is no `touch:` name. The on-screen controls drive gamepad controls, and a game reads fingers with `input.touches()`.
 - The on-screen controls set their value in the pointer pass, after the actions resolve, so the actions read a finger one frame late.

@@ -12,6 +12,8 @@
           "value_type": 2,
           "consume_input": false,
           "dead_zone": 0.2,
+          "trigger": 0,
+          "trigger_time": 0.0,
           "mappings": [
             {
               "key": "key:W",
@@ -45,6 +47,8 @@
           "value_type": 0,
           "consume_input": false,
           "dead_zone": 0.0,
+          "trigger": 0,
+          "trigger_time": 0.0,
           "mappings": [
             {
               "key": "key:SPACE",
@@ -63,6 +67,8 @@
           "value_type": 0,
           "consume_input": false,
           "dead_zone": 0.0,
+          "trigger": 0,
+          "trigger_time": 0.0,
           "mappings": [
             {
               "key": "key:TAB",
@@ -88,6 +94,8 @@
           "value_type": 0,
           "consume_input": false,
           "dead_zone": 0.0,
+          "trigger": 0,
+          "trigger_time": 0.0,
           "mappings": [
             {
               "key": "key:UP",
@@ -106,6 +114,8 @@
           "value_type": 0,
           "consume_input": false,
           "dead_zone": 0.0,
+          "trigger": 0,
+          "trigger_time": 0.0,
           "mappings": [
             {
               "key": "key:DOWN",
@@ -124,6 +134,8 @@
           "value_type": 0,
           "consume_input": false,
           "dead_zone": 0.0,
+          "trigger": 0,
+          "trigger_time": 0.0,
           "mappings": [
             {
               "key": "key:LEFT",
@@ -142,6 +154,8 @@
           "value_type": 0,
           "consume_input": false,
           "dead_zone": 0.0,
+          "trigger": 0,
+          "trigger_time": 0.0,
           "mappings": [
             {
               "key": "key:RIGHT",
@@ -160,6 +174,8 @@
           "value_type": 0,
           "consume_input": false,
           "dead_zone": 0.0,
+          "trigger": 0,
+          "trigger_time": 0.0,
           "mappings": [
             {
               "key": "key:RETURN",
@@ -178,6 +194,8 @@
           "value_type": 0,
           "consume_input": false,
           "dead_zone": 0.0,
+          "trigger": 0,
+          "trigger_time": 0.0,
           "mappings": [
             {
               "key": "key:BACKSPACE",
@@ -216,6 +234,8 @@
           "value_type": 0,
           "consume_input": false,
           "dead_zone": 0.0,
+          "trigger": 0,
+          "trigger_time": 0.0,
           "mappings": [
             {
               "key": "key:Q",
@@ -234,6 +254,8 @@
           "value_type": 0,
           "consume_input": false,
           "dead_zone": 0.0,
+          "trigger": 0,
+          "trigger_time": 0.0,
           "mappings": [
             {
               "key": "key:E",
@@ -252,6 +274,8 @@
           "value_type": 0,
           "consume_input": false,
           "dead_zone": 0.0,
+          "trigger": 0,
+          "trigger_time": 0.0,
           "mappings": [
             {
               "key": "key:TAB",
@@ -260,6 +284,11 @@
             },
             {
               "key": "pad:START",
+              "modifier": 0,
+              "scalar": 0.0
+            },
+            {
+              "key": "key:ESCAPE",
               "modifier": 0,
               "scalar": 0.0
             }
