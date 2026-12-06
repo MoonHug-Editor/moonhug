@@ -69,6 +69,7 @@ clean:     $(MH_BIN) ; @$(MH) clean
 distclean: $(MH_BIN) ; @$(MH) clean --all
 test:      $(MH_BIN) ; @$(MH) test $(if $(NAME),--name=$(NAME),)
 test-asan: $(MH_BIN) ; @$(MH) test-asan $(if $(NAME),--name=$(NAME),)
-# make test-scenarios NAME=<test> runs one scenario, SHOW=1 gives the editor a
-# window on screen, SOAK=1 runs the soak alone, which takes minutes.
-test-scenarios: $(MH_BIN) ; @$(MH) test-scenarios $(if $(NAME),--name=$(NAME),) $(if $(SHOW),--show,) $(if $(SOAK),--soak,)
+# make test-scenarios NAME=<test> runs one scenario, JOBS=<n> runs n at once
+# (4 by default), SHOW=1 gives the editor a window on screen, SOAK=1 runs the
+# soak alone, which takes minutes.
+test-scenarios: $(MH_BIN) ; @$(MH) test-scenarios $(if $(NAME),--name=$(NAME),) $(if $(JOBS),--jobs=$(JOBS),) $(if $(SHOW),--show,) $(if $(SOAK),--soak,)

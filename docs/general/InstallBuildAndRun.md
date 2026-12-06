@@ -80,7 +80,7 @@ The editor is a library that a small loader runs, so Relaunch reloads it inside 
 Options:
 
 - `make test NAME=pkg.test_name` runs a single test, and `make test-asan NAME=...` the same under AddressSanitizer.
-- `make test-scenarios NAME=<test>` runs one scenario, and `SHOW=1` puts the editor's window on screen. `SOAK=1` runs the soak alone: one editor plays every demo scene and reloads after each, twice over, in about 3 minutes.
+- `make test-scenarios NAME=<test>` runs one scenario, `JOBS=<n>` runs n at once (4 by default), and `SHOW=1` puts the editor's window on screen. `SOAK=1` runs the soak alone: one editor plays every demo scene and reloads after each, twice over, in about 3 minutes.
 - `make build DEBUG=1` builds the editor with `-debug`, and `make build NOPLUGINS=1` proves the shell builds with no plugin installed.
 - A debug editor tracks every allocation and prints what was not freed when it quits, one line per place (`leak 3 x 120 B  moonhug/editor/window.odin:97 ...`), nothing when all is freed. A place inside a library (a line of `core:encoding/json`) names that library's line: start the editor with `MH_LEAK_TRACE=1` and the report names the repo's line behind it, from a stack trace kept per allocation. That makes the editor slower while it runs, opening a scene several times over.
 - `make play PKG=<pkg>:<config> FLAGS=--dev|--run-only|--build-only` are the Play button's modifier keys Alt, Shift and Alt+Shift.

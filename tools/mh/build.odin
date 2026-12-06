@@ -382,14 +382,20 @@ cmd_test_asan :: proc(args: []string) -> int {
 // The editor scenarios (moonhug/scenarios, docs/core/Scenarios.md): tests that
 // start the built editor, so the editor builds first. It is the debug build:
 // its tracking allocator stops the editor on a free through the wrong
-// allocator, which a scenario then reports as a crash. They run one at a time,
-// as the tests do. `--name=<test>` runs one (the package name is added when
-// it is left out), `--show` puts the editor's window on screen.
+// allocator, which a scenario then reports as a crash. They run up to
+// four at a time: each has its own project and its own editor, which takes
+// the first free bridge port. `--jobs=<n>` sets how many run at once.
+// `--name=<test>` runs one (the package name is added when it is left out),
+// `--show` puts the editor's window on screen.
 cmd_test_scenarios :: proc(args: []string) -> int {
 	if !build_editor(true) do return 1
     if !stage_sdl_runtime() do return 1
 	cmd := make([dynamic]string, context.temp_allocator)
-	append(&cmd, "odin", "test", "moonhug/scenarios", "-define:ODIN_TEST_THREADS=1")
+	jobs := flag_value(args, "--jobs")
+	if jobs == "" do jobs = "4"
+	// The soak runs alone, so it keeps the machine to itself.
+	if has_flag(args, "--soak") do jobs = "1"
+	append(&cmd, "odin", "test", "moonhug/scenarios", fmt.tprintf("-define:ODIN_TEST_THREADS=%s", jobs))
 	append_repo_flags(&cmd)
 	if name := flag_value(args, "--name"); name != "" {
 		if !strings.contains(name, ".") do name = fmt.tprintf("scenarios.%s", name)
