@@ -243,15 +243,13 @@ comp_fixed_update_MachineCannon :: proc(dt: f32, c: ^MachineCannon) {
 // Pushes every dynamic body inside a box, each fixed step. It blows for
 // `blow` seconds, rests for `rest` seconds, and so on. With a MachineSwitch
 // on the object, only while that is on.
+// Blows in bursts: an AreaEffector2D on the same object pushes the bodies in
+// its box, and the fan turns it on for `blow` seconds and off for `rest`.
 @(component={menu="Demo/MachineFan"})
 @(typ_guid={guid = "5f0c7c2e-3b0f-4a52-9d53-2d4f1c1a7e08"})
 MachineFan :: struct {
 	using base: engine.CompData `inspect:"-"`,
-	// The box, from the object's position, in world axes.
-	offset:     [2]f32,
-	size:       [2]f32,
-	// Newtons on each body.
-	force:      [2]f32,
+	// Seconds the effector is on, then off.
 	blow:       f32 `decor:min(0)`,
 	rest:       f32 `decor:min(0)`,
 
@@ -260,24 +258,21 @@ MachineFan :: struct {
 
 type_reset_MachineFan :: proc(c: ^MachineFan) {
 	engine.comp_zero(c)
-	c.size = {1, 2}
-	c.offset = {0, 1}
-	c.force = {0, 2}
 	c.blow = 2
 }
 
 @(comp_fixed_update={component=MachineFan})
 comp_fixed_update_MachineFan :: proc(dt: f32, c: ^MachineFan) {
-	if _, s := engine.transform_get_comp(c.owner, MachineSwitch); s != nil && !s.on do return
-	c.clock += dt
-	if c.clock >= c.blow + c.rest do c.clock = 0
-	blowing := c.clock < c.blow
-	if _, sprite := engine.transform_get_comp(c.owner, sprites.SpriteRenderer); sprite != nil do sprite.color.a = 1 if blowing else 0.35
-	if !blowing do return
-	center := engine.transform_world(c.owner).position.xy + c.offset
-	for tH in physics2d.overlap_box(center, c.size * 0.5, ignore = c.owner) {
-		if body, ok := _dynamic_body(tH); ok do b2.Body_ApplyForceToCenter(body, c.force, true)
+	_, effector := engine.transform_get_comp(c.owner, physics2d.AreaEffector2D)
+	if effector == nil do panic("MachineFan needs an AreaEffector2D on its object")
+	blowing := false
+	if _, s := engine.transform_get_comp(c.owner, MachineSwitch); s == nil || s.on {
+		c.clock += dt
+		if c.clock >= c.blow + c.rest do c.clock = 0
+		blowing = c.clock < c.blow
 	}
+	if effector.enabled != blowing do engine.comp_set_enabled(&effector.base, blowing)
+	if _, sprite := engine.transform_get_comp(c.owner, sprites.SpriteRenderer); sprite != nil do sprite.color.a = 1 if blowing else 0.35
 }
 
 // A CharacterController2D that walks out when its switch goes on, kicks
