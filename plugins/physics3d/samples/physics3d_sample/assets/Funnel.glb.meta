@@ -1,0 +1,16 @@
+{
+  "guid": "ab551f19-0696-4e88-ad5a-b35a456d903d",
+  "importer": "mesh",
+  "settings": {
+    "__type_guid": "fadd5659-ad40-4e00-95c7-908efc8e8631",
+    "clips": [],
+    "next_id": 2,
+    "parts": [
+      {
+        "id": 1,
+        "name": "Funnel"
+      }
+    ],
+    "scale": 1.0
+  }
+}

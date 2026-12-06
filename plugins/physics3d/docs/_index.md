@@ -69,13 +69,42 @@ The plugin declares no attributes and has no registries.
 - `raycast` asks what a ray hits, `sphere_cast`, `box_cast` and `capsule_cast` what a moving shape hits, and `overlap_sphere`, `overlap_box` and `overlap_capsule` what a shape touches ([Queries](concepts/Queries.md)).
 - `body_of(handle)` returns an object's live box3d body, and `world()` the box3d world, so forces and the rest of box3d work from game code.
 
+## Sample
+
+Open `physics3d_sample.scene` from the `physics3d_sample` plugin and press Play. A ball goes around a machine on the back board, and each station shows one part of the plugin. Exhibits on the floor in front show the rest. In the running game, F3 shows every collider's wireframe.
+
+| Station | What it shows |
+|---|---|
+| Ice chute | A chain of [BoxCollider](components/BoxCollider.md) slabs with a frictionless [Physics Material](assets/PhysicsMaterial.md) |
+| Ball | A [Rigidbody](components/Rigidbody.md) with its z position frozen, so it stays on the board |
+| Trampoline | A bouncy material |
+| Funnel | A non-convex [MeshCollider](components/MeshCollider.md) on a static body |
+| Roller | A [HingeJoint](components/HingeJoint.md) motor turns a drum, a convex [MeshCollider](components/MeshCollider.md), that grips the ball against the deck and throws it on |
+| Eye and trapdoor | `raycast` sees the ball, and a hinge with limits opens the door by its motor |
+| Weak bridge | A [FixedJoint](components/FixedJoint.md) that breaks under the ball, and a [DistanceJoint](components/DistanceJoint.md) rope that keeps the plank |
+| Pit and walker | A trigger collider with a trigger hook, and a [CharacterController](components/CharacterController.md) that finds the ball with `sphere_cast` and kicks it |
+| Canal | A [BuoyancyEffector](components/BuoyancyEffector.md) with a flow that floats the ball to the elevator |
+| Elevator | A kinematic Rigidbody of several colliders, moved and tipped by its script |
+| Cannon and bell | A shell with continuous collision and no gravity, a collision hook on the bell, and a distance joint as a spring |
+| Fan cage | An [AreaEffector](components/AreaEffector.md) that a script turns on and off, damping, frozen rotation, and a layer some balloons leave out ([Collision layers](concepts/CollisionLayers.md)) |
+
+| Exhibit | What it shows |
+|---|---|
+| Pool | Crates, a stone and a raft of different masses in a BuoyancyEffector: the light ones float at their own depth, the stone sinks |
+| Magnet | A [PointEffector](components/PointEffector.md) that pulls steel balls in |
+| Bullets | Two fast shells at thin walls: the one with `continuous` stops, the other passes through |
+| Shapes ramp | A box, a sphere, a [CapsuleCollider](components/CapsuleCollider.md) and a convex MeshCollider rock sliding and rolling down a slope |
+| Clicking a body | A [PhysicsRaycaster](components/PhysicsRaycaster.md) on the camera lets the pointer reach colliders: a balloon, a pool body or a ramp shape lights under the pointer and a click pushes it, through `@(comp_on_pointer)` ([Pointer events](/plugins/engine/docs/Pointer.md)) |
+
+The scripts are in the sample's `machine.odin`, one component per station. When the elevator tips the ball out, a lap ends and every station goes back to its start.
+
 ## Limits
 
-- No buoyancy, and no slider, ball or wheel joints ([Roadmap](Roadmap.md)).
+- No slider, ball or wheel joints ([Roadmap](Roadmap.md)).
 - A non-convex MeshCollider works on a static body only.
 - After a body is built, moving or scaling a child collider does not rebuild its shape, and runtime edits of collider fields other than the layers do not reach the live shape.
 
 ## Reference
 
 - [API reference](/docs/reference/packages/physics3d/physics3d.md) of the `physics3d` package.
-- Sample: `physics3d_sample`, `physics3d_sample.scene`: bodies falling onto a ground and a ramp. In the running game, F3 shows every collider's wireframe.
+- Sample: `physics3d_sample`, `physics3d_sample.scene`, described in [Sample](#sample).

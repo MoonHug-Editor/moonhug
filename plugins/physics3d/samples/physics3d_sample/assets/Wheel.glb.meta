@@ -1,0 +1,16 @@
+{
+  "guid": "9492d4ed-ab03-4fb8-bb9d-85fff07b1a64",
+  "importer": "mesh",
+  "settings": {
+    "__type_guid": "fadd5659-ad40-4e00-95c7-908efc8e8631",
+    "clips": [],
+    "next_id": 2,
+    "parts": [
+      {
+        "id": 1,
+        "name": "Wheel"
+      }
+    ],
+    "scale": 1.0
+  }
+}
