@@ -68,6 +68,8 @@ player_join :: proc(devices: Player_Devices) -> Player {
 		_players.devices[p] = devices
 		_scheme_drop(Player(p))
 		_scheme_fit(Player(p))
+		// Each slot belongs to a player now: no pad moves into a freed slot 0.
+		input.gamepad_slots_pinned(true)
 		return Player(p)
 	}
 	fmt.panicf("input_actions: player_join with all %d players joined", MAX_PLAYERS)
@@ -83,6 +85,7 @@ player_leave :: proc(p: Player) {
 	_players.joined[p] = false
 	_players.devices[p] = {}
 	_scheme_drop(p)
+	input.gamepad_slots_pinned(player_count() > 1)
 }
 
 // Whether a player has joined. Player 0 always has.
@@ -188,4 +191,5 @@ _keyboard_mouse_pressed :: proc() -> bool {
 @(private)
 _players_forget :: proc() {
 	_players = {}
+	input.gamepad_slots_pinned(false)
 }

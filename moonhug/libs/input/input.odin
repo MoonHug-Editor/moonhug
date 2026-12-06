@@ -30,6 +30,11 @@ Mouse_Button :: enum u8 {
 // it disconnects. A pad that connects while every slot is taken waits and
 // takes the next slot that frees. The gamepad procs read slot 0 unless they
 // are given another `pad`.
+//
+// When slot 0's pad disconnects and no waiting pad takes the slot, the pad
+// of the lowest other slot moves into slot 0, so a one-player game keeps
+// reading the pad left. gamepad_slots_pinned turns this off for games where
+// each slot belongs to a player.
 Gamepad_Button :: sdl.GamepadButton
 Gamepad_Axis :: sdl.GamepadAxis
 
@@ -75,6 +80,8 @@ _input: struct {
 	mouse_touch:    bool, // the last mouse event was made by the system from a finger
 	// The gamepads by slot, nil for a free slot.
 	pads:           [MAX_GAMEPADS]^sdl.Gamepad,
+	// No pad moves into a freed slot 0 (gamepad_slots_pinned).
+	pads_pinned:    bool,
 	pad_down:       [MAX_GAMEPADS][MAX_PAD_BUTTONS]bool,
 	pad_pressed:    [MAX_GAMEPADS][MAX_PAD_BUTTONS]bool,
 	pad_released:   [MAX_GAMEPADS][MAX_PAD_BUTTONS]bool,
@@ -408,6 +415,7 @@ apply_event :: proc(e: ^sdl.Event) {
 		_input.pad_axis[slot] = {}
 		// A pad still connected and in no slot takes the slot.
 		_pad_fill(slot, e.gdevice.which)
+		if slot == 0 && _input.pads[0] == nil && !_input.pads_pinned do _pad_move_to_first()
 	case .GAMEPAD_BUTTON_DOWN, .GAMEPAD_BUTTON_UP:
 		slot := _pad_slot(e.gbutton.which)
 		if slot < 0 do return
@@ -459,6 +467,30 @@ _pad_fill :: proc(slot: int, gone: sdl.JoystickID) {
 		_input.pads[slot] = sdl.OpenGamepad(id)
 		return
 	}
+}
+
+// Moves the pad of the lowest occupied slot above 0 into the free slot 0,
+// with its held buttons and axes. A button held across the move reads as
+// still held, with no new press.
+@(private = "file")
+_pad_move_to_first :: proc() {
+	for from in 1 ..< MAX_GAMEPADS {
+		if _input.pads[from] == nil do continue
+		_input.pads[0] = _input.pads[from]
+		_input.pad_down[0] = _input.pad_down[from]
+		_input.pad_axis[0] = _input.pad_axis[from]
+		_input.pads[from] = nil
+		_input.pad_down[from] = {}
+		_input.pad_axis[from] = {}
+		return
+	}
+}
+
+// With `pinned`, a pad stays in its slot when slot 0's pad disconnects, for
+// a game where each slot belongs to a player. Off by default: the pad left
+// moves into slot 0.
+gamepad_slots_pinned :: proc(pinned: bool) {
+	_input.pads_pinned = pinned
 }
 
 @(private = "file")

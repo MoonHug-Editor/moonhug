@@ -10,7 +10,8 @@ Several players on one machine, each with their own devices: local multiplayer. 
 ## One player by default
 
 - Player 0 always exists. A game that never joins a player reads the keyboard, the mouse and gamepad slot 0 for it, and needs no code for players.
-- The gamepad slots come from `moonhug:libs/input`: up to 4 pads, each in the lowest free slot when it connects. A pad keeps its slot until it disconnects.
+- The gamepad slots come from `moonhug:libs/input`: up to 4 pads, each in the lowest free slot when it connects.
+- While only player 0 plays, the pad of the lowest other slot moves into slot 0 when slot 0's pad disconnects, so a one-player game keeps reading the pad left. Once a second player joins, every pad keeps its slot until it disconnects, so no player's pad moves to another player. The plugin sets this with `input.gamepad_slots_pinned`.
 - Every read and every stack proc takes a trailing `player`, player 0 by default: `pressed(jump)` is `pressed(jump, 0)`.
 
 ## What each player has
