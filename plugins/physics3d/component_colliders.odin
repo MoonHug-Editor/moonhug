@@ -5,10 +5,11 @@ package physics3d
 // rule, or, with no rigidbody anywhere above, to its own implicit STATIC
 // body. Sizes are in world units (1 unit = 1 m).
 //
-// Runtime ids are created by the fixed step and never serialized. Inspector
-// edits don't live-sync (the editor doesn't simulate), except `layers` and
-// `layer_overrides`: the fixed step pushes those into the live shape's filter. Runtime
-// code mutates the rest through body_of(tH) + vendor:box3d.
+// Runtime ids are created by the fixed step and never serialized. An edit of
+// a collider's fields or of its place on its body, at runtime or from the
+// inspector while the game runs, builds its shape again on the next step
+// (physics3d.odin, _collider_sig). `layers` and `layer_overrides` go into the
+// live shape's filter without a rebuild.
 //
 // `layers` is the layers the collider is on, bits of this plugin's layer
 // domain (layers.odin). The Physics 3D Layers asset the Physics 3D settings
@@ -35,6 +36,7 @@ BoxCollider :: struct {
 
 	shape:       b3.ShapeId `json:"-" inspect:"-"`,
 	static_body: b3.BodyId `json:"-" inspect:"-"`, // only when no ancestor RB
+	built:       u64 `json:"-" inspect:"-"`, // _collider_sig of what the shape was built from
 }
 
 type_reset_BoxCollider :: proc(comp: ^BoxCollider) {
@@ -68,6 +70,7 @@ SphereCollider :: struct {
 
 	shape:       b3.ShapeId `json:"-" inspect:"-"`,
 	static_body: b3.BodyId `json:"-" inspect:"-"`,
+	built:       u64 `json:"-" inspect:"-"`, // _collider_sig of what the shape was built from
 }
 
 type_reset_SphereCollider :: proc(comp: ^SphereCollider) {
@@ -107,6 +110,7 @@ CapsuleCollider :: struct {
 
 	shape:       b3.ShapeId `json:"-" inspect:"-"`,
 	static_body: b3.BodyId `json:"-" inspect:"-"`,
+	built:       u64 `json:"-" inspect:"-"`, // _collider_sig of what the shape was built from
 }
 
 type_reset_CapsuleCollider :: proc(comp: ^CapsuleCollider) {
@@ -151,6 +155,7 @@ MeshCollider :: struct {
 
 	shape:       b3.ShapeId `json:"-" inspect:"-"`,
 	static_body: b3.BodyId `json:"-" inspect:"-"`,
+	built:       u64 `json:"-" inspect:"-"`, // _collider_sig of what the shape was built from
 	// One hull shape per hull `hulls` names, `shape` unused.
 	shapes:      [dynamic]b3.ShapeId `json:"-" inspect:"-"`,
 	// The triangles a non-convex shape reads for as long as it lives, owned:
@@ -172,15 +177,24 @@ type_reset_MeshCollider :: proc(comp: ^MeshCollider) {
 }
 
 type_cleanup_MeshCollider :: proc(comp: ^MeshCollider) {
+	_mesh_collider_free(comp)
+	delete(comp.shapes)
+	engine.comp_zero(comp)
+}
+
+// Takes down a MeshCollider's shapes, its static body and the triangles they
+// read, and keeps its fields, for a rebuild.
+_mesh_collider_free :: proc(comp: ^MeshCollider) {
 	for &s in comp.shapes {
 		no_body: b3.BodyId // the static body goes once, with `shape` below
 		_destroy_shape(&s, &no_body)
 	}
-	delete(comp.shapes)
+	clear(&comp.shapes)
 	_destroy_shape(&comp.shape, &comp.static_body)
 	if comp.mesh_data != nil do b3.DestroyMesh(comp.mesh_data)
+	comp.mesh_data = nil
 	if comp.compound != nil do b3.DestroyCompound(comp.compound)
-	engine.comp_zero(comp)
+	comp.compound = nil
 }
 
 // The mesh a MeshCollider collides as: its own, else the MeshFilter's on the

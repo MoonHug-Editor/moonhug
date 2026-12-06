@@ -17,6 +17,13 @@ package physics2d
 //   ask for one category, MOVER_QUERY_BIT, which every solid collider's mask
 //   has. Triggers and the controllers' own capsules leave it out, so they
 //   never stop a controller.
+// - One-way platforms (PlatformEffector2D) answer PLATFORM_QUERY_BIT instead,
+//   so the mover's cast passes them from every side. The planes a move
+//   gathers keep a platform's plane when the controller is not moving along
+//   the platform's up, the plane faces within its arc, and the touch is at
+//   the capsule's foot. A move against the platform's up also casts the
+//   capsule at the platforms (_platform_cast_fcn) and stops on one it hits
+//   from above, so a fast fall lands.
 // - In the world the capsule is a kinematic body moved to its object by
 //   velocity: dynamic bodies bump into it and rays hit it.
 // - With no physics world, in the editor while the game does not run, a
@@ -33,6 +40,11 @@ import "moonhug:libs/gizmos"
 // CharacterController2D's queries ask for. No layer is this bit, so it
 // changes no collision between shapes.
 MOVER_QUERY_BIT :: u64(1) << 63
+
+// In the mask of every solid shape of a one-way platform (PlatformEffector2D)
+// in place of MOVER_QUERY_BIT: the mover's cast passes it, and a controller's
+// own queries decide when it stands on one.
+PLATFORM_QUERY_BIT :: u64(1) << 62
 
 Collision_Flag :: enum u8 {
 	Sides, // something across, a wall or a too steep slope
@@ -103,6 +115,8 @@ character_move :: proc(cc: ^CharacterController2D, motion: [2]f32) -> Collision_
 	m.a, m.b, m.radius = character_capsule_2d(cc)
 	// The query category every solid collider's mask has (MOVER_QUERY_BIT).
 	m.filter = b2.QueryFilter{categoryBits = MOVER_QUERY_BIT, maskBits = u64(collision_mask(cc.layers, cc.layer_overrides, {}))}
+	m.platform_filter = b2.QueryFilter{categoryBits = PLATFORM_QUERY_BIT, maskBits = m.filter.maskBits}
+	m.motion = motion
 
 	pos := start
 	across := [2]f32{motion.x, 0}
@@ -171,6 +185,14 @@ _Move2 :: struct {
 	a, b:       [2]f32,
 	radius:     f32,
 	filter:     b2.QueryFilter,
+	// The platform queries' filter, and the move asked for.
+	platform_filter: b2.QueryFilter,
+	motion:     [2]f32,
+	// Where the planes are gathered, for the platforms' foot rule.
+	at:         [2]f32,
+	// A platform cast's delta and the fraction it stops at.
+	cast_delta: [2]f32,
+	platform_f: f32,
 	min_ground: f32,
 	inflate:    f32,
 	planes:     [_MAX_PLANES2]b2.CollisionPlane,
@@ -203,8 +225,17 @@ _slide2 :: proc(m: ^_Move2, pos: ^[2]f32, delta: [2]f32, mode: _Mode2) {
 _cast2 :: proc(m: ^_Move2, pos: [2]f32, delta: [2]f32) -> [2]f32 {
 	if delta == {} do return {}
 	mover := b2.Capsule{center1 = pos + m.a, center2 = pos + m.b, radius = m.radius}
-	f := b2.World_CastMover(_state.world, {}, mover, delta, m.filter)
-	return delta * clamp(f, 0, 1)
+	f := clamp(b2.World_CastMover(_state.world, {}, mover, delta, m.filter), 0, 1)
+	if len(_state.platforms) > 0 {
+		m.cast_delta = delta
+		m.platform_f = 1
+		points := [2][2]f32{pos + m.a, pos + m.b}
+		proxy := b2.MakeProxy(points[:], m.radius)
+		_ = b2.World_CastShape(_state.world, {}, proxy, delta, m.platform_filter, _platform_cast_fcn, m)
+		// Stop a little short, the way the mover's cast does.
+		if m.platform_f < 1 do f = min(f, max(m.platform_f - _SKIN2 * 0.25 / linalg.length(delta), 0))
+	}
+	return delta * f
 }
 
 @(private = "file")
@@ -224,7 +255,10 @@ _planes2 :: proc(m: ^_Move2, pos: [2]f32, mode: _Mode2, inflate := _SKIN2) {
 	m.count = 0
 	m.inflate = inflate
 	mover := b2.Capsule{center1 = pos + m.a, center2 = pos + m.b, radius = m.radius + inflate}
-	b2.World_CollideMover(_state.world, {}, mover, m.filter, _plane_fcn2, m)
+	m.at = pos
+	gather := m.filter
+	gather.categoryBits |= PLATFORM_QUERY_BIT
+	b2.World_CollideMover(_state.world, {}, mover, gather, _plane_fcn2, m)
 	for &p, i in m.planes[:m.count] {
 		p.plane.offset -= inflate
 		n := p.plane.normal
@@ -251,11 +285,33 @@ _plane_fcn2 :: proc "c" (shape: b2.ShapeId, r: ^b2.PlaneResult, ctx: rawptr) -> 
 	context = m.ctx
 	if !r.hit do return true
 	if owner, known := _owner_of_shape(engine.ctx_world(), shape); known && engine.transform_is_under(owner, m.cc.owner) do return true
+	if p, is_platform := _state.platforms[_shape_key(shape)]; is_platform {
+		if linalg.dot(m.motion, p.up) > 0 || linalg.dot(r.plane.normal, p.up) < p.cos_half do return true
+		// The touch must be at the capsule's foot, the lower end along the
+		// platform's up: one passing up through the platform touches it higher.
+		foot := m.at + (m.a if linalg.dot(m.a, p.up) < linalg.dot(m.b, p.up) else m.b) - p.up * m.radius
+		if linalg.dot(r.point - foot, p.up) > _SKIN2 * 3 do return true
+	}
 	if m.count >= _MAX_PLANES2 do return false
 	m.planes[m.count] = {plane = r.plane, pushLimit = max(f32), clipVelocity = true}
 	m.ups[m.count] = r.plane.normal.y
 	m.count += 1
 	return true
+}
+
+// A platform the capsule's cast hits from above, moving against its up,
+// stops the cast. A hit at the start is a capsule already in the platform,
+// which goes on through.
+@(private = "file")
+_platform_cast_fcn :: proc "c" (shape: b2.ShapeId, point: b2.Pos, normal: b2.Vec2, fraction: f32, ctx: rawptr) -> f32 {
+	m := cast(^_Move2)ctx
+	context = m.ctx
+	p, is_platform := _state.platforms[_shape_key(shape)]
+	if !is_platform || fraction <= 0 do return -1
+	if linalg.dot(m.cast_delta, p.up) >= 0 || linalg.dot(normal, p.up) < p.cos_half do return -1
+	if owner, known := _owner_of_shape(engine.ctx_world(), shape); known && engine.transform_is_under(owner, m.cc.owner) do return -1
+	m.platform_f = min(m.platform_f, fraction)
+	return fraction
 }
 
 // The controllers' capsules in the world: made on the first step, then moved

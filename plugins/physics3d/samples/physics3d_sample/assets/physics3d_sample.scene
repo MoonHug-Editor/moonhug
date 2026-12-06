@@ -84,7 +84,21 @@
         {"pptr": {"local_id": 485, "guid": "00000000-0000-0000-0000-000000000000"}},
         {"pptr": {"local_id": 493, "guid": "00000000-0000-0000-0000-000000000000"}},
         {"pptr": {"local_id": 501, "guid": "00000000-0000-0000-0000-000000000000"}},
-        {"pptr": {"local_id": 509, "guid": "00000000-0000-0000-0000-000000000000"}}
+        {"pptr": {"local_id": 509, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 517, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 522, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 527, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 532, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 537, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 542, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 547, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 554, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 561, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 567, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 578, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 589, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 600, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 611, "guid": "00000000-0000-0000-0000-000000000000"}}
       ],
       "components": []
     },
@@ -2866,6 +2880,539 @@
       "components": [
         {"local_id": 513},
         {"local_id": 514}
+      ]
+    },
+    {
+      "local_id": 517,
+      "name": "Track Wall Left",
+      "is_active": true,
+      "position": [-6.1, -7.1, 8.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 519, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 518}
+      ]
+    },
+    {
+      "local_id": 519,
+      "name": "Look",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.2, 1.0, 1.6],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 517, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 520},
+        {"local_id": 521}
+      ]
+    },
+    {
+      "local_id": 522,
+      "name": "Track Wall Right",
+      "is_active": true,
+      "position": [1.5, -7.1, 8.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 524, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 523}
+      ]
+    },
+    {
+      "local_id": 524,
+      "name": "Look",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.2, 1.0, 1.6],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 522, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 525},
+        {"local_id": 526}
+      ]
+    },
+    {
+      "local_id": 527,
+      "name": "Bump 1",
+      "is_active": true,
+      "position": [-3.3, -7.6, 8.0],
+      "rotation": [0.0, 0.0, 0.3826834323650898, 0.9238795325112867],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 529, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 528}
+      ]
+    },
+    {
+      "local_id": 529,
+      "name": "Look",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.24, 0.24, 1.6],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 527, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 530},
+        {"local_id": 531}
+      ]
+    },
+    {
+      "local_id": 532,
+      "name": "Bump 2",
+      "is_active": true,
+      "position": [-1.3, -7.6, 8.0],
+      "rotation": [0.0, 0.0, 0.3826834323650898, 0.9238795325112867],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 534, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 533}
+      ]
+    },
+    {
+      "local_id": 534,
+      "name": "Look",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.24, 0.24, 1.6],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 532, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 535},
+        {"local_id": 536}
+      ]
+    },
+    {
+      "local_id": 537,
+      "name": "Track Curb Back",
+      "is_active": true,
+      "position": [-2.3, -7.5249999999999995, 7.05],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 539, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 538}
+      ]
+    },
+    {
+      "local_id": 539,
+      "name": "Look",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [7.4, 0.15, 0.1],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 537, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 540},
+        {"local_id": 541}
+      ]
+    },
+    {
+      "local_id": 542,
+      "name": "Track Curb Front",
+      "is_active": true,
+      "position": [-2.3, -7.5249999999999995, 8.95],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 544, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 543}
+      ]
+    },
+    {
+      "local_id": 544,
+      "name": "Look",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [7.4, 0.15, 0.1],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 542, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 545},
+        {"local_id": 546}
+      ]
+    },
+    {
+      "local_id": 547,
+      "name": "Bumper Left",
+      "is_active": true,
+      "position": [-5.5, -7.05, 8.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 550, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 548},
+        {"local_id": 549},
+        {"local_id": 553}
+      ]
+    },
+    {
+      "local_id": 550,
+      "name": "Look",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.3, 0.6, 1.2],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 547, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 551},
+        {"local_id": 552}
+      ]
+    },
+    {
+      "local_id": 554,
+      "name": "Bumper Right",
+      "is_active": true,
+      "position": [0.8999999999999999, -7.05, 8.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 557, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 555},
+        {"local_id": 556},
+        {"local_id": 560}
+      ]
+    },
+    {
+      "local_id": 557,
+      "name": "Look",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.3, 0.6, 1.2],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 554, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 558},
+        {"local_id": 559}
+      ]
+    },
+    {
+      "local_id": 561,
+      "name": "Car",
+      "is_active": true,
+      "position": [-2.6, -7.0, 8.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 564, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 562},
+        {"local_id": 563}
+      ]
+    },
+    {
+      "local_id": 564,
+      "name": "Look",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [2.0, 0.3, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 561, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 565},
+        {"local_id": 566}
+      ]
+    },
+    {
+      "local_id": 567,
+      "name": "Wheel Back Left",
+      "is_active": true,
+      "position": [-3.25, -7.3, 7.35],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 570, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 573, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 568},
+        {"local_id": 569},
+        {"local_id": 576},
+        {"local_id": 577}
+      ]
+    },
+    {
+      "local_id": 570,
+      "name": "Look",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.5, 0.5, 0.25],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 567, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 571},
+        {"local_id": 572}
+      ]
+    },
+    {
+      "local_id": 573,
+      "name": "Spoke",
+      "is_active": true,
+      "position": [0.0, 0.0, -0.11],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.51, 0.06, 0.02],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 567, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 574},
+        {"local_id": 575}
+      ]
+    },
+    {
+      "local_id": 578,
+      "name": "Wheel Back Right",
+      "is_active": true,
+      "position": [-3.25, -7.3, 8.65],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 581, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 584, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 579},
+        {"local_id": 580},
+        {"local_id": 587},
+        {"local_id": 588}
+      ]
+    },
+    {
+      "local_id": 581,
+      "name": "Look",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.5, 0.5, 0.25],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 578, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 582},
+        {"local_id": 583}
+      ]
+    },
+    {
+      "local_id": 584,
+      "name": "Spoke",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.11],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.51, 0.06, 0.02],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 578, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 585},
+        {"local_id": 586}
+      ]
+    },
+    {
+      "local_id": 589,
+      "name": "Wheel Front Left",
+      "is_active": true,
+      "position": [-1.9500000000000002, -7.3, 7.35],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 592, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 595, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 590},
+        {"local_id": 591},
+        {"local_id": 598},
+        {"local_id": 599}
+      ]
+    },
+    {
+      "local_id": 592,
+      "name": "Look",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.5, 0.5, 0.25],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 589, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 593},
+        {"local_id": 594}
+      ]
+    },
+    {
+      "local_id": 595,
+      "name": "Spoke",
+      "is_active": true,
+      "position": [0.0, 0.0, -0.11],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.51, 0.06, 0.02],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 589, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 596},
+        {"local_id": 597}
+      ]
+    },
+    {
+      "local_id": 600,
+      "name": "Wheel Front Right",
+      "is_active": true,
+      "position": [-1.9500000000000002, -7.3, 8.65],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 603, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 606, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 601},
+        {"local_id": 602},
+        {"local_id": 609},
+        {"local_id": 610}
+      ]
+    },
+    {
+      "local_id": 603,
+      "name": "Look",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.5, 0.5, 0.25],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 600, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 604},
+        {"local_id": 605}
+      ]
+    },
+    {
+      "local_id": 606,
+      "name": "Spoke",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.11],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.51, 0.06, 0.02],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 600, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 607},
+        {"local_id": 608}
+      ]
+    },
+    {
+      "local_id": 611,
+      "name": "Antenna",
+      "is_active": true,
+      "position": [-3.3, -6.3999999999999995, 8.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 614, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 617, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 612},
+        {"local_id": 613},
+        {"local_id": 620}
+      ]
+    },
+    {
+      "local_id": 614,
+      "name": "Look",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.08, 0.45, 0.08],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 611, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 615},
+        {"local_id": 616}
+      ]
+    },
+    {
+      "local_id": 617,
+      "name": "Tip",
+      "is_active": true,
+      "position": [0.0, 0.45, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.18, 0.18, 0.18],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 611, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 618},
+        {"local_id": 619}
       ]
     }
   ],
@@ -8008,6 +8555,1291 @@
         "6588c915-b8df-4a06-8b1a-439464de20d7"
       ],
       "reflections": 0
+    },
+    {
+      "__type": "13101cd5-e0a6-49d4-a310-953001ebae6b",
+      "base": {
+        "enabled": true,
+        "local_id": 518
+      },
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "density": 1.0,
+      "is_trigger": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "layers": 1,
+      "material": "00000000-0000-0000-0000-000000000000",
+      "size": [
+        0.2,
+        1.0,
+        1.6
+      ]
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 520
+      },
+      "mesh": {
+        "guid": "9b978885-12f8-4d30-be4d-d9c2c2074477",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 521
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "6588c915-b8df-4a06-8b1a-439464de20d7"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "13101cd5-e0a6-49d4-a310-953001ebae6b",
+      "base": {
+        "enabled": true,
+        "local_id": 523
+      },
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "density": 1.0,
+      "is_trigger": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "layers": 1,
+      "material": "00000000-0000-0000-0000-000000000000",
+      "size": [
+        0.2,
+        1.0,
+        1.6
+      ]
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 525
+      },
+      "mesh": {
+        "guid": "9b978885-12f8-4d30-be4d-d9c2c2074477",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 526
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "6588c915-b8df-4a06-8b1a-439464de20d7"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "13101cd5-e0a6-49d4-a310-953001ebae6b",
+      "base": {
+        "enabled": true,
+        "local_id": 528
+      },
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "density": 1.0,
+      "is_trigger": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "layers": 1,
+      "material": "00000000-0000-0000-0000-000000000000",
+      "size": [
+        0.24,
+        0.24,
+        1.6
+      ]
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 530
+      },
+      "mesh": {
+        "guid": "9b978885-12f8-4d30-be4d-d9c2c2074477",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 531
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "6588c915-b8df-4a06-8b1a-439464de20d7"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "13101cd5-e0a6-49d4-a310-953001ebae6b",
+      "base": {
+        "enabled": true,
+        "local_id": 533
+      },
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "density": 1.0,
+      "is_trigger": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "layers": 1,
+      "material": "00000000-0000-0000-0000-000000000000",
+      "size": [
+        0.24,
+        0.24,
+        1.6
+      ]
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 535
+      },
+      "mesh": {
+        "guid": "9b978885-12f8-4d30-be4d-d9c2c2074477",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 536
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "6588c915-b8df-4a06-8b1a-439464de20d7"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "13101cd5-e0a6-49d4-a310-953001ebae6b",
+      "base": {
+        "enabled": true,
+        "local_id": 538
+      },
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "density": 1.0,
+      "is_trigger": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "layers": 1,
+      "material": "00000000-0000-0000-0000-000000000000",
+      "size": [
+        7.4,
+        0.15,
+        0.1
+      ]
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 540
+      },
+      "mesh": {
+        "guid": "9b978885-12f8-4d30-be4d-d9c2c2074477",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 541
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "6588c915-b8df-4a06-8b1a-439464de20d7"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "13101cd5-e0a6-49d4-a310-953001ebae6b",
+      "base": {
+        "enabled": true,
+        "local_id": 543
+      },
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "density": 1.0,
+      "is_trigger": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "layers": 1,
+      "material": "00000000-0000-0000-0000-000000000000",
+      "size": [
+        7.4,
+        0.15,
+        0.1
+      ]
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 545
+      },
+      "mesh": {
+        "guid": "9b978885-12f8-4d30-be4d-d9c2c2074477",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 546
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "6588c915-b8df-4a06-8b1a-439464de20d7"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "82976d39-c450-4464-87e2-c260c430c157",
+      "angular_damping": 0.0,
+      "base": {
+        "enabled": true,
+        "local_id": 548
+      },
+      "continuous": false,
+      "freeze_position": [
+        false,
+        false,
+        false
+      ],
+      "freeze_rotation": [
+        false,
+        false,
+        false
+      ],
+      "is_kinematic": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "linear_damping": 0.0,
+      "mass": 0.3,
+      "use_gravity": true
+    },
+    {
+      "__type": "13101cd5-e0a6-49d4-a310-953001ebae6b",
+      "base": {
+        "enabled": true,
+        "local_id": 549
+      },
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "density": 1.0,
+      "is_trigger": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "layers": 1,
+      "material": "00000000-0000-0000-0000-000000000000",
+      "size": [
+        0.3,
+        0.6,
+        1.2
+      ]
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 551
+      },
+      "mesh": {
+        "guid": "9b978885-12f8-4d30-be4d-d9c2c2074477",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 552
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "c0793c49-10e7-44b1-b2a7-a15b026543dd"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "92731846-d7c2-4246-951c-9b7df9bcd0f4",
+      "anchor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "base": {
+        "enabled": true,
+        "local_id": 553
+      },
+      "break_force": 0.0,
+      "break_torque": 0.0,
+      "connected": {
+        "local_id": 0
+      },
+      "damping_ratio": 0.3,
+      "enable_collision": false,
+      "lower_translation": -0.3,
+      "max_motor_force": 10000.0,
+      "motor_speed": 0.0,
+      "spring_frequency": 1.5,
+      "upper_translation": 0.0,
+      "use_limits": true,
+      "use_motor": false
+    },
+    {
+      "__type": "82976d39-c450-4464-87e2-c260c430c157",
+      "angular_damping": 0.0,
+      "base": {
+        "enabled": true,
+        "local_id": 555
+      },
+      "continuous": false,
+      "freeze_position": [
+        false,
+        false,
+        false
+      ],
+      "freeze_rotation": [
+        false,
+        false,
+        false
+      ],
+      "is_kinematic": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "linear_damping": 0.0,
+      "mass": 0.3,
+      "use_gravity": true
+    },
+    {
+      "__type": "13101cd5-e0a6-49d4-a310-953001ebae6b",
+      "base": {
+        "enabled": true,
+        "local_id": 556
+      },
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "density": 1.0,
+      "is_trigger": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "layers": 1,
+      "material": "00000000-0000-0000-0000-000000000000",
+      "size": [
+        0.3,
+        0.6,
+        1.2
+      ]
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 558
+      },
+      "mesh": {
+        "guid": "9b978885-12f8-4d30-be4d-d9c2c2074477",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 559
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "c0793c49-10e7-44b1-b2a7-a15b026543dd"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "92731846-d7c2-4246-951c-9b7df9bcd0f4",
+      "anchor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "base": {
+        "enabled": true,
+        "local_id": 560
+      },
+      "break_force": 0.0,
+      "break_torque": 0.0,
+      "connected": {
+        "local_id": 0
+      },
+      "damping_ratio": 0.3,
+      "enable_collision": false,
+      "lower_translation": 0.0,
+      "max_motor_force": 10000.0,
+      "motor_speed": 0.0,
+      "spring_frequency": 1.5,
+      "upper_translation": 0.3,
+      "use_limits": true,
+      "use_motor": false
+    },
+    {
+      "__type": "82976d39-c450-4464-87e2-c260c430c157",
+      "angular_damping": 0.0,
+      "base": {
+        "enabled": true,
+        "local_id": 562
+      },
+      "continuous": false,
+      "freeze_position": [
+        false,
+        false,
+        false
+      ],
+      "freeze_rotation": [
+        false,
+        false,
+        false
+      ],
+      "is_kinematic": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "linear_damping": 0.0,
+      "mass": 1.0,
+      "use_gravity": true
+    },
+    {
+      "__type": "13101cd5-e0a6-49d4-a310-953001ebae6b",
+      "base": {
+        "enabled": true,
+        "local_id": 563
+      },
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "density": 1.0,
+      "is_trigger": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "layers": 1,
+      "material": "00000000-0000-0000-0000-000000000000",
+      "size": [
+        2.0,
+        0.3,
+        1.0
+      ]
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 565
+      },
+      "mesh": {
+        "guid": "9b978885-12f8-4d30-be4d-d9c2c2074477",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 566
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "02c26a12-b528-4970-b027-dc320616c5ef"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "82976d39-c450-4464-87e2-c260c430c157",
+      "angular_damping": 0.0,
+      "base": {
+        "enabled": true,
+        "local_id": 568
+      },
+      "continuous": false,
+      "freeze_position": [
+        false,
+        false,
+        false
+      ],
+      "freeze_rotation": [
+        false,
+        false,
+        false
+      ],
+      "is_kinematic": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "linear_damping": 0.0,
+      "mass": 0.2,
+      "use_gravity": true
+    },
+    {
+      "__type": "8295fbf3-a792-4f02-9bea-b63fc056b99f",
+      "base": {
+        "enabled": true,
+        "local_id": 569
+      },
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "density": 1.0,
+      "is_trigger": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "layers": 1,
+      "material": "00000000-0000-0000-0000-000000000000",
+      "radius": 0.3
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 571
+      },
+      "mesh": {
+        "guid": "9492d4ed-ab03-4fb8-bb9d-85fff07b1a64",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 572
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "6588c915-b8df-4a06-8b1a-439464de20d7"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 574
+      },
+      "mesh": {
+        "guid": "9b978885-12f8-4d30-be4d-d9c2c2074477",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 575
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "67a16075-a18e-453a-aca5-313837f69da8"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "69f4428a-2b6b-4bf1-8ef1-c890f6ce2e4a",
+      "anchor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "base": {
+        "enabled": true,
+        "local_id": 576
+      },
+      "break_force": 0.0,
+      "break_torque": 0.0,
+      "connected": {
+        "local_id": 562
+      },
+      "damping_ratio": 0.7,
+      "enable_collision": false,
+      "lower_translation": -0.15,
+      "max_motor_torque": 3.0,
+      "max_steering_torque": 10000.0,
+      "motor_speed": 0.0,
+      "spring_frequency": 4.0,
+      "steer_angle": 0.0,
+      "suspension_axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "upper_translation": 0.15,
+      "use_limits": true,
+      "use_motor": true,
+      "use_steering": false
+    },
+    {
+      "__type": "9fae796e-1d1f-4046-845f-3406962e0f0f",
+      "base": {
+        "enabled": true,
+        "local_id": 577
+      },
+      "car": {
+        "local_id": 561
+      },
+      "left": -4.47,
+      "right": -0.13,
+      "speed": 300.0
+    },
+    {
+      "__type": "82976d39-c450-4464-87e2-c260c430c157",
+      "angular_damping": 0.0,
+      "base": {
+        "enabled": true,
+        "local_id": 579
+      },
+      "continuous": false,
+      "freeze_position": [
+        false,
+        false,
+        false
+      ],
+      "freeze_rotation": [
+        false,
+        false,
+        false
+      ],
+      "is_kinematic": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "linear_damping": 0.0,
+      "mass": 0.2,
+      "use_gravity": true
+    },
+    {
+      "__type": "8295fbf3-a792-4f02-9bea-b63fc056b99f",
+      "base": {
+        "enabled": true,
+        "local_id": 580
+      },
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "density": 1.0,
+      "is_trigger": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "layers": 1,
+      "material": "00000000-0000-0000-0000-000000000000",
+      "radius": 0.3
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 582
+      },
+      "mesh": {
+        "guid": "9492d4ed-ab03-4fb8-bb9d-85fff07b1a64",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 583
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "6588c915-b8df-4a06-8b1a-439464de20d7"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 585
+      },
+      "mesh": {
+        "guid": "9b978885-12f8-4d30-be4d-d9c2c2074477",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 586
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "67a16075-a18e-453a-aca5-313837f69da8"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "69f4428a-2b6b-4bf1-8ef1-c890f6ce2e4a",
+      "anchor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "base": {
+        "enabled": true,
+        "local_id": 587
+      },
+      "break_force": 0.0,
+      "break_torque": 0.0,
+      "connected": {
+        "local_id": 562
+      },
+      "damping_ratio": 0.7,
+      "enable_collision": false,
+      "lower_translation": -0.15,
+      "max_motor_torque": 3.0,
+      "max_steering_torque": 10000.0,
+      "motor_speed": 0.0,
+      "spring_frequency": 4.0,
+      "steer_angle": 0.0,
+      "suspension_axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "upper_translation": 0.15,
+      "use_limits": true,
+      "use_motor": true,
+      "use_steering": false
+    },
+    {
+      "__type": "9fae796e-1d1f-4046-845f-3406962e0f0f",
+      "base": {
+        "enabled": true,
+        "local_id": 588
+      },
+      "car": {
+        "local_id": 561
+      },
+      "left": -4.47,
+      "right": -0.13,
+      "speed": 300.0
+    },
+    {
+      "__type": "82976d39-c450-4464-87e2-c260c430c157",
+      "angular_damping": 0.0,
+      "base": {
+        "enabled": true,
+        "local_id": 590
+      },
+      "continuous": false,
+      "freeze_position": [
+        false,
+        false,
+        false
+      ],
+      "freeze_rotation": [
+        false,
+        false,
+        false
+      ],
+      "is_kinematic": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "linear_damping": 0.0,
+      "mass": 0.2,
+      "use_gravity": true
+    },
+    {
+      "__type": "8295fbf3-a792-4f02-9bea-b63fc056b99f",
+      "base": {
+        "enabled": true,
+        "local_id": 591
+      },
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "density": 1.0,
+      "is_trigger": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "layers": 1,
+      "material": "00000000-0000-0000-0000-000000000000",
+      "radius": 0.3
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 593
+      },
+      "mesh": {
+        "guid": "9492d4ed-ab03-4fb8-bb9d-85fff07b1a64",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 594
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "6588c915-b8df-4a06-8b1a-439464de20d7"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 596
+      },
+      "mesh": {
+        "guid": "9b978885-12f8-4d30-be4d-d9c2c2074477",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 597
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "67a16075-a18e-453a-aca5-313837f69da8"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "69f4428a-2b6b-4bf1-8ef1-c890f6ce2e4a",
+      "anchor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "base": {
+        "enabled": true,
+        "local_id": 598
+      },
+      "break_force": 0.0,
+      "break_torque": 0.0,
+      "connected": {
+        "local_id": 562
+      },
+      "damping_ratio": 0.7,
+      "enable_collision": false,
+      "lower_translation": -0.15,
+      "max_motor_torque": 3.0,
+      "max_steering_torque": 10000.0,
+      "motor_speed": 0.0,
+      "spring_frequency": 4.0,
+      "steer_angle": 0.0,
+      "suspension_axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "upper_translation": 0.15,
+      "use_limits": true,
+      "use_motor": true,
+      "use_steering": false
+    },
+    {
+      "__type": "9fae796e-1d1f-4046-845f-3406962e0f0f",
+      "base": {
+        "enabled": true,
+        "local_id": 599
+      },
+      "car": {
+        "local_id": 561
+      },
+      "left": -4.47,
+      "right": -0.13,
+      "speed": 300.0
+    },
+    {
+      "__type": "82976d39-c450-4464-87e2-c260c430c157",
+      "angular_damping": 0.0,
+      "base": {
+        "enabled": true,
+        "local_id": 601
+      },
+      "continuous": false,
+      "freeze_position": [
+        false,
+        false,
+        false
+      ],
+      "freeze_rotation": [
+        false,
+        false,
+        false
+      ],
+      "is_kinematic": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "linear_damping": 0.0,
+      "mass": 0.2,
+      "use_gravity": true
+    },
+    {
+      "__type": "8295fbf3-a792-4f02-9bea-b63fc056b99f",
+      "base": {
+        "enabled": true,
+        "local_id": 602
+      },
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "density": 1.0,
+      "is_trigger": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "layers": 1,
+      "material": "00000000-0000-0000-0000-000000000000",
+      "radius": 0.3
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 604
+      },
+      "mesh": {
+        "guid": "9492d4ed-ab03-4fb8-bb9d-85fff07b1a64",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 605
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "6588c915-b8df-4a06-8b1a-439464de20d7"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 607
+      },
+      "mesh": {
+        "guid": "9b978885-12f8-4d30-be4d-d9c2c2074477",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 608
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "67a16075-a18e-453a-aca5-313837f69da8"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "69f4428a-2b6b-4bf1-8ef1-c890f6ce2e4a",
+      "anchor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "base": {
+        "enabled": true,
+        "local_id": 609
+      },
+      "break_force": 0.0,
+      "break_torque": 0.0,
+      "connected": {
+        "local_id": 562
+      },
+      "damping_ratio": 0.7,
+      "enable_collision": false,
+      "lower_translation": -0.15,
+      "max_motor_torque": 3.0,
+      "max_steering_torque": 10000.0,
+      "motor_speed": 0.0,
+      "spring_frequency": 4.0,
+      "steer_angle": 0.0,
+      "suspension_axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "upper_translation": 0.15,
+      "use_limits": true,
+      "use_motor": true,
+      "use_steering": false
+    },
+    {
+      "__type": "9fae796e-1d1f-4046-845f-3406962e0f0f",
+      "base": {
+        "enabled": true,
+        "local_id": 610
+      },
+      "car": {
+        "local_id": 561
+      },
+      "left": -4.47,
+      "right": -0.13,
+      "speed": 300.0
+    },
+    {
+      "__type": "82976d39-c450-4464-87e2-c260c430c157",
+      "angular_damping": 0.0,
+      "base": {
+        "enabled": true,
+        "local_id": 612
+      },
+      "continuous": false,
+      "freeze_position": [
+        false,
+        false,
+        false
+      ],
+      "freeze_rotation": [
+        false,
+        false,
+        false
+      ],
+      "is_kinematic": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "linear_damping": 0.0,
+      "mass": 0.05,
+      "use_gravity": true
+    },
+    {
+      "__type": "91ddc047-6a91-4142-bc9c-d219570192b6",
+      "base": {
+        "enabled": true,
+        "local_id": 613
+      },
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "density": 1.0,
+      "direction": 1,
+      "height": 0.9,
+      "is_trigger": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "layers": 1,
+      "material": "00000000-0000-0000-0000-000000000000",
+      "radius": 0.04
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 615
+      },
+      "mesh": {
+        "guid": "6902c2a5-44a4-4a0e-b2f5-e2c65d22835f",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 616
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "4c85c7a9-17f2-44be-92b5-9f7d4038adcb"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 618
+      },
+      "mesh": {
+        "guid": "833ce54b-c6d8-4d84-b927-edd0ec2cee7b",
+        "local_id": 0
+      }
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 619
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "d3b996e5-54e9-4b3d-8c84-a1b6cb64f559"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "54930155-8e99-488a-bcd1-d47cd4a8c449",
+      "anchor": [
+        0.0,
+        -0.45,
+        0.0
+      ],
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "base": {
+        "enabled": true,
+        "local_id": 620
+      },
+      "break_force": 0.0,
+      "break_torque": 0.0,
+      "cone_angle": 35.0,
+      "connected": {
+        "local_id": 562
+      },
+      "damping_ratio": 0.1,
+      "enable_collision": false,
+      "lower_twist_angle": -45.0,
+      "spring_frequency": 3.0,
+      "upper_twist_angle": 45.0,
+      "use_cone_limit": true,
+      "use_twist_limit": false
     }
   ]
 }

@@ -16,7 +16,7 @@ The physics2d plugin simulates 2D physics with box2d. Add a Rigidbody2D and coll
 - [BoxCollider2D](components/BoxCollider2D.md), [CircleCollider2D](components/CircleCollider2D.md) and [CapsuleCollider2D](components/CapsuleCollider2D.md): primitive shapes.
 - [PolygonCollider2D](components/PolygonCollider2D.md): any simple polygon, concave included, taken from a sprite's outline when it has one.
 - [EdgeCollider2D](components/EdgeCollider2D.md): an open line, for ground.
-- [HingeJoint2D](components/HingeJoint2D.md), [DistanceJoint2D](components/DistanceJoint2D.md) and [FixedJoint2D](components/FixedJoint2D.md): joints between two bodies or a body and the world.
+- [HingeJoint2D](components/HingeJoint2D.md), [SliderJoint2D](components/SliderJoint2D.md), [WheelJoint2D](components/WheelJoint2D.md), [DistanceJoint2D](components/DistanceJoint2D.md) and [FixedJoint2D](components/FixedJoint2D.md): joints between two bodies or a body and the world.
 - [AreaEffector2D](components/AreaEffector2D.md) and [PointEffector2D](components/PointEffector2D.md): areas that push the bodies inside, in one direction or toward and away from a point.
 - [BuoyancyEffector2D](components/BuoyancyEffector2D.md): a box of fluid that floats the bodies inside, slows them and carries them along its flow.
 - [PlatformEffector2D](components/PlatformEffector2D.md): makes the colliders on its object one-way, so bodies jump up through and land on top.
@@ -37,7 +37,7 @@ The physics2d plugin simulates 2D physics with box2d. Add a Rigidbody2D and coll
 
 - sprites: [Sprite outline](extends/sprites/concepts/SpriteOutline.md), a PolygonCollider2D on a sprite starts as its outline.
 
-[Roadmap](Roadmap.md): joints, buoyancy, one-way platforms and what does not re-sync yet.
+[Roadmap](Roadmap.md): an event when a joint breaks.
 
 ## What it needs
 
@@ -86,14 +86,10 @@ Open `physics2d_sample.scene` from the `physics2d_sample` plugin and press Play.
 | Fan and balloons | an [AreaEffector2D](components/AreaEffector2D.md) that a script turns on and off, gravity scale, damping, fixed rotation, and a layer a body leaves out ([Collision layers](concepts/CollisionLayers.md)) |
 | Pool | Beside the machine, a [BuoyancyEffector2D](components/BuoyancyEffector2D.md): a light and a heavy crate float at their own depths, a stone sinks, a raft floats flat |
 | Hopper | Beside the machine, a box hops up through two one-way ledges, [PlatformEffector2D](components/PlatformEffector2D.md), and lands on each. It slides off the icy top ledge and back to the start |
+| Car | Above the machine, a car on two [WheelJoint2D](components/WheelJoint2D.md) wheels drives over two bumps on its springs. It pushes in a bumper on a [SliderJoint2D](components/SliderJoint2D.md) spring at each end and turns back |
 | Clicking a body | A [Physics2DRaycaster](components/Physics2DRaycaster.md) on the camera lets the pointer reach colliders: a balloon or a pool body lights under the pointer and a click pushes it up, through `@(comp_on_pointer)` ([Pointer events](/plugins/engine/docs/Pointer.md)) |
 
 The scripts are in the sample's `machine.odin`, one component per station. When the elevator tips the marble out, a lap ends and every station goes back to its start.
-
-## Limits
-
-- No slider or wheel joints ([Roadmap](Roadmap.md)).
-- After a body is built, moving or scaling a child collider does not rebuild its shape, and runtime edits of collider fields other than the layers do not reach the live shape.
 
 ## Reference
 

@@ -5,7 +5,7 @@ weight: 25
 tags: ["physics2d", "joints"]
 ---
 
-A joint holds the Rigidbody2D on its own object to another body, or to a point in the world. Three components do it: [HingeJoint2D](../components/HingeJoint2D.md) turns about a shared point, [DistanceJoint2D](../components/DistanceJoint2D.md) keeps two anchors apart, [FixedJoint2D](../components/FixedJoint2D.md) holds two bodies as one. The code is `joints.odin`.
+A joint holds the Rigidbody2D on its own object to another body, or to a point in the world. Five components do it: [HingeJoint2D](../components/HingeJoint2D.md) turns about a shared point, [SliderJoint2D](../components/SliderJoint2D.md) slides along an axis, [WheelJoint2D](../components/WheelJoint2D.md) holds a wheel to a chassis on a spring, [DistanceJoint2D](../components/DistanceJoint2D.md) keeps two anchors apart, [FixedJoint2D](../components/FixedJoint2D.md) holds two bodies as one. The code is `joints.odin`.
 
 ```
 Chain          Rigidbody2D body_type Static
@@ -25,7 +25,7 @@ Each link hangs from the one above it by its top edge.
 
 - The fixed step builds a joint once both bodies exist, from the pose they have at that moment. An anchor is where it is then, and a hinge's angle then is its zero.
 - Motor, limit, spring and distance fields reach the live joint every step: game code drives a motor by setting `motor_speed`.
-- The anchors, `connected` and `enable_collision` apply when the joint is built. Disabling the component removes the joint, and enabling it builds a new one from the pose of that moment.
+- The anchors, the axis, `connected` and `enable_collision` apply when the joint is built. Disabling the component removes the joint, and enabling it builds a new one from the pose of that moment.
 
 ## Breaking
 
@@ -34,4 +34,4 @@ Each link hangs from the one above it by its top edge.
 
 ## Angles
 
-Angles are in degrees, and a positive one turns counterclockwise. A hinge's angle, limits and motor are its own object's turn relative to the connected body.
+Angles are in degrees, and a positive one turns counterclockwise. A hinge's angle, limits and motor are its own object's turn relative to the connected body. A wheel's motor is its own spin. A slider's translation and a wheel's suspension travel are in meters along the axis, from where the joint was built.

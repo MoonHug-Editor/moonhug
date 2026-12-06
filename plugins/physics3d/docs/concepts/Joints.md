@@ -5,7 +5,7 @@ weight: 25
 tags: ["physics3d", "joints"]
 ---
 
-A joint holds the Rigidbody on its own object to another body, or to a point in the world. Three components do it: [HingeJoint](../components/HingeJoint.md) turns about an axis through a shared point, [DistanceJoint](../components/DistanceJoint.md) keeps two anchors apart, [FixedJoint](../components/FixedJoint.md) holds two bodies as one. The code is `joints.odin`.
+A joint holds the Rigidbody on its own object to another body, or to a point in the world. Six components do it: [HingeJoint](../components/HingeJoint.md) turns about an axis through a shared point, [SliderJoint](../components/SliderJoint.md) slides along an axis, [WheelJoint](../components/WheelJoint.md) holds a wheel to a chassis on a spring and steers it, [BallJoint](../components/BallJoint.md) turns any way about a shared point, [DistanceJoint](../components/DistanceJoint.md) keeps two anchors apart, [FixedJoint](../components/FixedJoint.md) holds two bodies as one. The code is `joints.odin`.
 
 ```
 Frame          Rigidbody is_kinematic, BoxCollider
@@ -33,4 +33,4 @@ The door turns about a vertical axis through its left edge, on the frame.
 
 ## Angles
 
-Angles are in degrees. A hinge's angle, limits and motor are its own object's turn about the axis relative to the connected body, positive counterclockwise seen from where the axis points.
+Angles are in degrees. A hinge's angle, limits and motor are its own object's turn about the axis relative to the connected body, positive counterclockwise seen from where the axis points. A wheel's motor is its own spin about the axle, and its steering a turn about the suspension axis. A ball joint's cone and twist are measured from the turn it was built at. A slider's translation and a wheel's suspension travel are in meters along the axis, from where the joint was built.

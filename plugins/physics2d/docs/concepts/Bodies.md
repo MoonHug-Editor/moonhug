@@ -10,14 +10,15 @@ How the plugin turns components into box2d bodies. The code is `physics2d.odin`.
 ## How bodies form
 
 - A collider with no [Rigidbody2D](../components/Rigidbody2D.md) on or above its object is a static body of its own.
-- A collider on or below a Rigidbody2D attaches to that body as one of its shapes, so one body can have many. Its place relative to the body is baked when the body is built.
+- A collider on or below a Rigidbody2D attaches to that body as one of its shapes, so one body can have many.
+- A live shape follows its collider. When a collider's fields, its material, its place on its body or a scale above it change, at runtime or from the inspector while the game runs, the next step builds its shape again. A disabled collider has no shape. A collider with no Rigidbody2D above it carries its static body along when its object moves.
 - A trigger collider is a sensor: it reports overlaps and does not collide.
 - Bodies move in the XY plane and turn around Z. A collider's shape is scaled by its object's scale.
 
 ## The fixed step
 
 - The physics step runs on the engine's fixed tick, at `@(fixed_update)` order 1000. In the editor it runs in play mode only.
-- Each step builds the bodies and shapes that are new, moves each kinematic body to its transform, writes changed collision layers and materials into the live shapes, steps the box2d world, writes each dynamic body's position and rotation back to its transform, and collects the step's events.
+- Each step builds the bodies and shapes that are new or changed, moves each kinematic body to its transform, writes changed collision layers and materials into the live shapes, steps the box2d world, writes each dynamic body's position and rotation back to its transform, and collects the step's events.
 - The world's gravity comes from the Physics 2D project settings, and an edit applies on the next step.
 
 ## Contact events

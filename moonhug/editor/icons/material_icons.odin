@@ -162,11 +162,14 @@ ICON_MD_RADIO_BUTTON_CHECKED    :: "\ue837" // radio_button_checked
 ICON_MD_REBASE                  :: "\uf845" // rebase
 ICON_MD_SHAPES                  :: "\ue602" // shapes
 ICON_MD_SMART_BUTTON            :: "\uf1c1" // smart_button
+ICON_MD_SPORTS_BASEBALL         :: "\uea51" // sports_baseball
+ICON_MD_SWAP_HORIZ              :: "\ue8d4" // swap_horiz
 ICON_MD_SWIPE_VERTICAL          :: "\ueb51" // swipe_vertical
 ICON_MD_SYNC                    :: "\ue627" // sync
 ICON_MD_TABLE_CHART             :: "\ue265" // table_chart
 ICON_MD_TEXT_FIELDS             :: "\ue262" // text_fields
 ICON_MD_TIMELINE                :: "\ue922" // timeline
+ICON_MD_TIRE_REPAIR             :: "\uebc8" // tire_repair
 ICON_MD_TOGGLE_ON               :: "\ue9f6" // toggle_on
 ICON_MD_TONALITY                :: "\ue427" // tonality
 ICON_MD_TOUCH_APP               :: "\ue913" // touch_app

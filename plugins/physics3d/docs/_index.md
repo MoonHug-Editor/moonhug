@@ -15,7 +15,7 @@ The physics3d plugin simulates 3D physics with box3d. Add a Rigidbody and collid
 - [PhysicsRaycaster](components/PhysicsRaycaster.md) lets the pointer reach colliders, so an object is clicked like a UI node.
 - [BoxCollider](components/BoxCollider.md), [SphereCollider](components/SphereCollider.md) and [CapsuleCollider](components/CapsuleCollider.md): primitive shapes.
 - [MeshCollider](components/MeshCollider.md): a mesh's own shape, as one convex hull, the hulls of a hull file, or its triangles.
-- [HingeJoint](components/HingeJoint.md), [DistanceJoint](components/DistanceJoint.md) and [FixedJoint](components/FixedJoint.md): joints between two bodies or a body and the world.
+- [HingeJoint](components/HingeJoint.md), [SliderJoint](components/SliderJoint.md), [WheelJoint](components/WheelJoint.md), [BallJoint](components/BallJoint.md), [DistanceJoint](components/DistanceJoint.md) and [FixedJoint](components/FixedJoint.md): joints between two bodies or a body and the world.
 - [AreaEffector](components/AreaEffector.md) and [PointEffector](components/PointEffector.md): areas that push the bodies inside, in one direction or toward and away from a point.
 - [BuoyancyEffector](components/BuoyancyEffector.md): a box of fluid that floats the bodies inside, slows them and carries them along its flow.
 
@@ -36,7 +36,7 @@ The physics3d plugin simulates 3D physics with box3d. Add a Rigidbody and collid
 
 - essentials: [Physics primitives](extends/essentials/concepts/PhysicsPrimitives.md), a cube, sphere or capsule with a Rigidbody and a matching collider.
 
-[Roadmap](Roadmap.md): joints, buoyancy, faster hull computing and what does not re-sync yet.
+[Roadmap](Roadmap.md): an event when a joint breaks, faster hull computing and CoACD progress.
 
 ## What it needs
 
@@ -94,15 +94,14 @@ Open `physics3d_sample.scene` from the `physics3d_sample` plugin and press Play.
 | Magnet | A [PointEffector](components/PointEffector.md) that pulls steel balls in |
 | Bullets | Two fast shells at thin walls: the one with `continuous` stops, the other passes through |
 | Shapes ramp | A box, a sphere, a [CapsuleCollider](components/CapsuleCollider.md) and a convex MeshCollider rock sliding and rolling down a slope |
+| Car | A car on four [WheelJoint](components/WheelJoint.md) wheels drives over two bumps on its springs. It pushes in a bumper on a [SliderJoint](components/SliderJoint.md) spring at each end and turns back. Its antenna stands on a [BallJoint](components/BallJoint.md) spring with a cone limit and whips on every bump |
 | Clicking a body | A [PhysicsRaycaster](components/PhysicsRaycaster.md) on the camera lets the pointer reach colliders: a balloon, a pool body or a ramp shape lights under the pointer and a click pushes it, through `@(comp_on_pointer)` ([Pointer events](/plugins/engine/docs/Pointer.md)) |
 
 The scripts are in the sample's `machine.odin`, one component per station. When the elevator tips the ball out, a lap ends and every station goes back to its start.
 
 ## Limits
 
-- No slider, ball or wheel joints ([Roadmap](Roadmap.md)).
 - A non-convex MeshCollider works on a static body only.
-- After a body is built, moving or scaling a child collider does not rebuild its shape, and runtime edits of collider fields other than the layers do not reach the live shape.
 
 ## Reference
 

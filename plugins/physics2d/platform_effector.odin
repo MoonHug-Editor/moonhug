@@ -23,8 +23,10 @@ package physics2d
 //   up.
 // - The callbacks run on box2d's worker threads. They only read the map,
 //   which nothing changes during the step, and allocate nothing.
-// - CharacterController2D moves with box2d's mover queries, which have no
-//   such callback: a controller collides with a platform from every side.
+// - A CharacterController2D does not collide: its queries keep the same
+//   rule (character_controller_2d.odin). A platform's solid shapes answer
+//   PLATFORM_QUERY_BIT instead of MOVER_QUERY_BIT, so the mover's cast
+//   passes them, and the controller lands on one by a cast of its own.
 
 import "base:runtime"
 import "core:math"
@@ -82,6 +84,13 @@ _sync_platforms :: proc(w: ^engine.World) {
 		// Contacts read the flag when they begin, so it stays on for good.
 		b2.Shape_EnablePreSolveEvents(shape, true)
 		_state.platforms[key] = p
+		// The controllers' mover cast cannot skip a platform from below, so
+		// a solid platform shape leaves MOVER_QUERY_BIT for
+		// PLATFORM_QUERY_BIT, which their one-way queries ask for.
+		if f := b2.Shape_GetFilter(shape); f.maskBits & MOVER_QUERY_BIT != 0 {
+			f.maskBits = (f.maskBits & ~MOVER_QUERY_BIT) | PLATFORM_QUERY_BIT
+			b2.Shape_SetFilter(shape, f)
+		}
 	}
 }
 

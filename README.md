@@ -152,9 +152,6 @@ For more details see [Architecture](docs/core/Architecture.md)
 
 - input_actions generated names: an Input Actions asset with Generate Names on, in a folder outside every plugin (such as `moonhug/assets`), gets no generated file and the build reports nothing. Decide what happens there once the fate of `moonhug/assets` is decided
 
-- physics2d follow-ups:
-  - CharacterController2D collides with a PlatformEffector2D platform from every side: box2d's mover queries take no per-shape callback, so its moves skip the one-way rule
-
 - physics3d follow-ups:
   - MeshCollider
     - hull files:

@@ -13,7 +13,7 @@ Makes the colliders on its object one-way. A body that comes from below passes t
 - A body that is moving up through the platform passes it even past the middle. A body that lands fast sinks in for a step and is held. A body that stops inside a platform is pushed out on top.
 - A moving platform (a kinematic body) works the same: the rule reads the body's velocity against the platform's.
 - A Rigidbody2D with `continuous` on lands on a platform from above and passes through from below.
-- A [CharacterController2D](CharacterController2D.md) collides with a platform from every side: its moves do not go through the platform's rule.
+- A [CharacterController2D](CharacterController2D.md) keeps the same rule: it jumps up through a platform and lands on it, and walks through its sides. Moving down onto a platform, it stops on top even from a fast fall. A controller whose jump ends inside a platform falls on through.
 
 ## Example
 

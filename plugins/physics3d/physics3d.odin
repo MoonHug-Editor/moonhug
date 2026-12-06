@@ -20,14 +20,18 @@ package physics3d
 // - Escape hatch: body_of(tH) returns the live b3.BodyId — use vendor:box3d
 //   directly for forces, mass overrides, shape casts, runtime mutation.
 //
-// Transform scale affects shapes (see collider_scale). The
-// whole relative transform, scale included, is BAKED at shape creation:
-// moving or rescaling a child collider afterwards doesn't re-bake, and
-// component field edits at runtime don't re-sync (use the escape hatch).
-// The exception is a collider's `layers` and `layer_overrides`, its body's `layer_overrides` and the project's collision matrix: each step writes them
-// into the live shape's filter when they differ.
+// Transform scale affects shapes (see collider_scale). A live shape follows
+// its collider: each step compares what the shape was built from (the
+// collider's fields, its place on its body, the scales above it) with the
+// collider now, and builds it again when they differ (_collider_sig). A
+// disabled collider has no shape. A collider's `layers` and
+// `layer_overrides`, its body's `layer_overrides` and the project's collision
+// matrix go into the live shape's filter without a rebuild. A collider with
+// no Rigidbody above it moves its implicit static body to its object each
+// step.
 
 import "base:runtime"
+import "core:hash"
 import "core:math"
 import "core:math/linalg"
 import b3 "vendor:box3d"
@@ -397,6 +401,53 @@ _sync_filter :: proc(shape: b3.ShapeId, layer, mask: u32) {
 	b3.Shape_SetFilter(shape, f, invokeContacts = true)
 }
 
+// --- Live shapes follow their colliders ------------------------------------------
+
+// What a collider's shapes are built from, as one hash: `fields`, the bytes
+// of the collider's shape fields, its material, the body it attaches to, the
+// local position and rotation of each object from the collider up to that
+// body, and the scale of each object up to the root. Local values, not world
+// ones: a child of a moving body keeps its locals exactly, while its world
+// pose moves by float error each step. With no body above, positions and
+// rotations are left out: _follow_static moves the implicit static body
+// instead.
+_collider_sig :: proc(w: ^engine.World, owner: engine.Transform_Handle, material: engine.Asset_GUID, fields: []byte) -> u64 {
+	h := hash.fnv64a(fields)
+	mat := material
+	h = hash.fnv64a(([^]byte)(&mat)[:size_of(mat)], h)
+	_, body_tH, has_body := _ancestor_body(w, owner)
+	h = hash.fnv64a(([^]byte)(&body_tH)[:size_of(body_tH)], h)
+	below_body := has_body
+	cur := owner
+	for engine.pool_valid(&w.transforms, engine.Handle(cur)) {
+		if has_body && cur == body_tH do below_body = false
+		t := engine.pool_get(&w.transforms, engine.Handle(cur))
+		h = hash.fnv64a(([^]byte)(&t.scale)[:size_of(t.scale)], h)
+		if below_body {
+			h = hash.fnv64a(([^]byte)(&t.position)[:size_of(t.position)], h)
+			h = hash.fnv64a(([^]byte)(&t.rotation)[:size_of(t.rotation)], h)
+		}
+		cur = engine.Transform_Handle(t.parent.handle)
+	}
+	return h
+}
+
+// The bytes of a value, for _collider_sig's `fields`.
+_bytes :: proc(v: ^$T) -> []byte {
+	return ([^]byte)(v)[:size_of(T)]
+}
+
+// An implicit static body sits where its collider's object is.
+_follow_static :: proc(body: b3.BodyId, owner: engine.Transform_Handle) {
+	if !b3.Body_IsValid(body) do return
+	tw := engine.transform_world(owner)
+	want_q := _world_quat(tw.rotation)
+	d := tw.position - b3.Body_GetPosition(body)
+	q := b3.Body_GetRotation(body)
+	if abs(d.x) < 1e-5 && abs(d.y) < 1e-5 && abs(d.z) < 1e-5 && abs(linalg.dot(q, want_q)) > 1 - 1e-9 do return
+	b3.Body_SetTransform(body, tw.position, want_q)
+}
+
 _shape_key :: proc(s: b3.ShapeId) -> u64 {
 	return transmute(u64)s
 }
@@ -429,12 +480,19 @@ _sync_colliders :: proc(w: ^engine.World) {
 	{
 		it := engine.pool_iterator(box_colliders(w))
 		for c, _ in engine.pool_next(&it) {
+			if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
+			fields := struct #packed { size, center: [3]f32, density: f32, trigger: bool }{c.size, c.center, c.density, c.is_trigger}
+			sig := _collider_sig(w, c.owner, c.material, _bytes(&fields))
 			if b3.Shape_IsValid(c.shape) {
-				_sync_filter(c.shape, c.layers, _collider_mask(w, c.owner, c.layers, c.layer_overrides))
-				continue
+				if c.enabled && sig == c.built {
+					_follow_static(c.static_body, c.owner)
+					_sync_filter(c.shape, c.layers, _collider_mask(w, c.owner, c.layers, c.layer_overrides))
+					continue
+				}
+				_destroy_shape(&c.shape, &c.static_body)
 			}
 			if !c.enabled do continue
-			if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
+			c.built = sig
 			size, center := box_scaled(c, collider_scale(c.owner))
 			target, ok := _shape_target(w, c.owner, center, &c.static_body)
 			if !ok do continue
@@ -448,12 +506,19 @@ _sync_colliders :: proc(w: ^engine.World) {
 	{
 		it := engine.pool_iterator(sphere_colliders(w))
 		for c, _ in engine.pool_next(&it) {
+			if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
+			fields := struct #packed { center: [3]f32, radius, density: f32, trigger: bool }{c.center, c.radius, c.density, c.is_trigger}
+			sig := _collider_sig(w, c.owner, c.material, _bytes(&fields))
 			if b3.Shape_IsValid(c.shape) {
-				_sync_filter(c.shape, c.layers, _collider_mask(w, c.owner, c.layers, c.layer_overrides))
-				continue
+				if c.enabled && sig == c.built {
+					_follow_static(c.static_body, c.owner)
+					_sync_filter(c.shape, c.layers, _collider_mask(w, c.owner, c.layers, c.layer_overrides))
+					continue
+				}
+				_destroy_shape(&c.shape, &c.static_body)
 			}
 			if !c.enabled do continue
-			if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
+			c.built = sig
 			radius, center := sphere_scaled(c, collider_scale(c.owner))
 			target, ok := _shape_target(w, c.owner, center, &c.static_body)
 			if !ok do continue
@@ -466,12 +531,19 @@ _sync_colliders :: proc(w: ^engine.World) {
 	{
 		it := engine.pool_iterator(capsule_colliders(w))
 		for c, _ in engine.pool_next(&it) {
+			if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
+			fields := struct #packed { center: [3]f32, radius, height, density: f32, direction: Capsule_Direction, trigger: bool }{c.center, c.radius, c.height, c.density, c.direction, c.is_trigger}
+			sig := _collider_sig(w, c.owner, c.material, _bytes(&fields))
 			if b3.Shape_IsValid(c.shape) {
-				_sync_filter(c.shape, c.layers, _collider_mask(w, c.owner, c.layers, c.layer_overrides))
-				continue
+				if c.enabled && sig == c.built {
+					_follow_static(c.static_body, c.owner)
+					_sync_filter(c.shape, c.layers, _collider_mask(w, c.owner, c.layers, c.layer_overrides))
+					continue
+				}
+				_destroy_shape(&c.shape, &c.static_body)
 			}
 			if !c.enabled do continue
-			if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
+			c.built = sig
 			radius, height, center := capsule_scaled(c, collider_scale(c.owner))
 			target, ok := _shape_target(w, c.owner, center, &c.static_body)
 			if !ok do continue
@@ -504,16 +576,24 @@ HULL_MAX_VERTICES :: 44
 _sync_mesh_colliders :: proc(w: ^engine.World) {
 	it := engine.pool_iterator(mesh_colliders(w))
 	for c, _ in engine.pool_next(&it) {
-		if b3.Shape_IsValid(c.shape) || len(c.shapes) > 0 {
-			mask := _collider_mask(w, c.owner, c.layers, c.layer_overrides)
-			if b3.Shape_IsValid(c.shape) do _sync_filter(c.shape, c.layers, mask)
-			for sh in c.shapes do _sync_filter(sh, c.layers, mask)
-			continue
-		}
-		if !c.enabled || c.build_failed do continue
 		if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
 		ref, has := mesh_collider_ref(c)
-		if !has do continue
+		fields := struct #packed { mesh, hulls: engine.PPtr, density: f32, convex, trigger: bool }{ref, c.hulls, c.density, c.convex, c.is_trigger}
+		sig := _collider_sig(w, c.owner, c.material, _bytes(&fields))
+		if b3.Shape_IsValid(c.shape) || len(c.shapes) > 0 || c.build_failed {
+			if c.enabled && sig == c.built {
+				_follow_static(c.static_body, c.owner)
+				mask := _collider_mask(w, c.owner, c.layers, c.layer_overrides)
+				if b3.Shape_IsValid(c.shape) do _sync_filter(c.shape, c.layers, mask)
+				for sh in c.shapes do _sync_filter(sh, c.layers, mask)
+				continue
+			}
+			// An edit: build again, and try again a mesh that failed.
+			_mesh_collider_free(c)
+			c.build_failed = false
+		}
+		if !c.enabled || !has do continue
+		c.built = sig
 		// A hull file or a hull part has its hulls and needs no geometry of
 		// the mesh (mesh_hulls.odin).
 		is_set := c.convex && !engine.asset_guid_is_empty(c.hulls.guid)
@@ -765,8 +845,13 @@ _collect_events :: proc(w: ^engine.World) {
 
 // --- Teardown (component cleanup/on_destroy hooks) --------------------------------
 
+// The body's shapes go with it, so their owner entries go too: a stale entry
+// names a shape id that box3d hands out again.
 _destroy_body :: proc(body: ^b3.BodyId) {
 	if _state.world_ready && b3.Body_IsValid(body^) {
+		shapes := make([]b3.ShapeId, b3.Body_GetShapeCount(body^), context.temp_allocator)
+		n := b3.Body_GetShapes(body^, raw_data(shapes), i32(len(shapes)))
+		for sh in shapes[:n] do delete_key(&_state.shape_owner, _shape_key(sh))
 		b3.DestroyBody(body^)
 	}
 	body^ = {}

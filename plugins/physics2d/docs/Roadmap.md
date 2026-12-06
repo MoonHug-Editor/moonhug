@@ -9,9 +9,4 @@ What the physics2d plugin does not do yet. How it works is in [Bodies](concepts/
 
 ## Next
 
-- **Slider and wheel joints**, and an event when a joint breaks.
-
-## Open
-
-- After a body is built, moving or scaling a child collider does not rebuild its shape.
-- At runtime, edits of collider fields other than `layers` and `layer_overrides` do not reach the live shape. `body_of` gives the box2d body to change directly.
+- **An event when a joint breaks.** Game code sees a break only as the component's `enabled` turning off.

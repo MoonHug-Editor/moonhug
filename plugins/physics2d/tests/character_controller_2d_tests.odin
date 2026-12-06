@@ -146,3 +146,55 @@ test_character_2d_capsule_is_in_the_world :: proc(t: ^testing.T) {
 	hit, ok := physics2d.raycast({-5, 1}, {1, 0}, 10)
 	testing.expectf(t, ok && hit.object == cc.owner && abs(hit.point.x + 0.5) < 0.02, "a ray hits the controller's capsule: %v", hit)
 }
+
+// A static box with a PlatformEffector2D: bodies and controllers pass up
+// through it and stand on it.
+@(private = "file")
+_platform :: proc(name: string, pos, size: [2]f32) {
+	tH := _block(name, pos, size)
+	_, raw := engine.transform_add_comp(tH, .PlatformEffector2D)
+	e := cast(^physics2d.PlatformEffector2D)raw
+	physics2d.type_reset_PlatformEffector2D(e)
+	e.enabled = true
+}
+
+@(test)
+test_character_2d_jumps_up_through_a_platform_and_lands_on_it :: proc(t: ^testing.T) {
+	tc := new(common.TestCtx)
+	defer free(tc)
+	common.setup(tc)
+	context.user_ptr = &tc.uc
+	defer common.teardown(tc)
+	_floor()
+	_platform("Ledge", {0, 2.1}, {4, 0.2}) // top at 2.2
+	_platform("Low Ledge", {4, 0.6}, {1, 1.2}) // a block 1.2 high in the way, x 3.5 to 4.5
+	cc := _player({0, 0.05})
+	physics2d.physics_step(1.0 / 60)
+	_walk(cc, 0, 10)
+	testing.expectf(t, cc.is_grounded && abs(_at(cc).y) < 0.05, "stands on the floor under the ledge: %v", _at(cc))
+
+	for _ in 0 ..< 30 do physics2d.character_move(cc, {0, 0.15})
+	testing.expectf(t, _at(cc).y > 4, "jumps up through the ledge: %v", _at(cc))
+	_walk(cc, 0, 40)
+	testing.expectf(t, cc.is_grounded && abs(_at(cc).y - 2.2) < 0.05, "lands on the ledge: %v", _at(cc))
+
+	// Off the ledge's right end, down to the floor, and on through the low ledge's side.
+	_walk(cc, 0.1, 80)
+	testing.expectf(t, cc.is_grounded && _at(cc).x > 7 && abs(_at(cc).y) < 0.05, "walks off and through the low ledge's side: %v", _at(cc))
+}
+
+@(test)
+test_character_2d_lands_on_a_platform_from_a_fast_fall :: proc(t: ^testing.T) {
+	tc := new(common.TestCtx)
+	defer free(tc)
+	common.setup(tc)
+	context.user_ptr = &tc.uc
+	defer common.teardown(tc)
+	_floor()
+	_platform("Ledge", {0, 2.1}, {4, 0.2}) // top at 2.2, 0.2 thick
+	cc := _player({0, 8})
+	physics2d.physics_step(1.0 / 60)
+	// 1.5 a frame: far more than the ledge is thick.
+	for _ in 0 ..< 6 do physics2d.character_move(cc, {0, -1.5})
+	testing.expectf(t, cc.is_grounded && abs(_at(cc).y - 2.2) < 0.05, "lands on the ledge: %v", _at(cc))
+}

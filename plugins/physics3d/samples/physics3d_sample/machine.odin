@@ -481,6 +481,44 @@ comp_fixed_update_Machine3DElevator :: proc(dt: f32, c: ^Machine3DElevator) {
 	engine.transform_set_world_rotation(c.owner, engine.quat_from_euler_xyz(0, 0, c.angle))
 }
 
+// --- The car -------------------------------------------------------------------
+
+// On a wheel with a WheelJoint: drives its motor to take `car` toward +X until
+// it is past `right`, then toward -X until it is past `left`. Each wheel reads
+// the same car, so all turn the same way.
+@(component={menu="Demo/Machine3DDrive"})
+@(typ_guid={guid = "9fae796e-1d1f-4046-845f-3406962e0f0f"})
+Machine3DDrive :: struct {
+	using base: engine.CompData `inspect:"-"`,
+	car:        engine.Ref_Local `ref:"Transform"`,
+	// The car's x, in the world, where it turns back.
+	left:       f32,
+	right:      f32,
+	// How fast the wheel turns, degrees per second.
+	speed:      f32 `decor:min(0)`,
+
+	going_left: bool `json:"-" inspect:"-"`,
+}
+
+type_reset_Machine3DDrive :: proc(c: ^Machine3DDrive) {
+	engine.comp_zero(c)
+	c.speed = 360
+}
+
+@(comp_fixed_update={component=Machine3DDrive})
+comp_fixed_update_Machine3DDrive :: proc(dt: f32, c: ^Machine3DDrive) {
+	w := engine.ctx_world()
+	_, wheel := engine.transform_get_comp(c.owner, physics3d.WheelJoint)
+	if wheel == nil || !engine.pool_valid(&w.transforms, c.car.handle) do return
+	x := engine.transform_world(engine.Transform_Handle(c.car.handle)).position.x
+	if x > c.right do c.going_left = true
+	if x < c.left do c.going_left = false
+	// With the axle along +Z, a clockwise wheel seen from +Z, a negative
+	// speed, rolls toward +X.
+	wheel.use_motor = true
+	wheel.motor_speed = c.speed if c.going_left else -c.speed
+}
+
 // --- The pointer ---------------------------------------------------------------
 
 // On a body with a collider: the pointer over it gives `look` another

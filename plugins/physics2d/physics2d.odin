@@ -19,14 +19,18 @@ package physics2d
 // - Escape hatch: body_of(tH) returns the live b2.BodyId — use vendor:box2d
 //   directly for forces, filter groups, shape casts and runtime mutation.
 //
-// Transform scale affects shapes (see collider_scale). The
-// whole relative transform, scale included, is BAKED at shape creation:
-// moving or rescaling a child collider afterwards doesn't re-bake, and
-// component field edits at runtime don't re-sync (use the escape hatch).
-// The exception is a collider's `layers` and `layer_overrides`, its body's `layer_overrides` and the project's collision matrix: each step writes them
-// into the live shape's filter when they differ.
+// Transform scale affects shapes (see collider_scale). A live shape follows
+// its collider: each step compares what the shape was built from (the
+// collider's fields, its material, its place on its body, the scales above
+// it) with the collider now, and builds it again when they differ
+// (_collider_sig). A disabled collider has no shape. A collider's `layers`
+// and `layer_overrides`, its body's `layer_overrides` and the project's
+// collision matrix go into the live shape's filter without a rebuild. A
+// collider with no Rigidbody2D above it moves its implicit static body to
+// its object each step.
 
 import "base:runtime"
+import "core:hash"
 import "core:math"
 import b2 "vendor:box2d"
 import "moonhug:packages/engine"
@@ -383,17 +387,73 @@ _shape_def :: proc(density: f32, material: engine.Asset_GUID, is_trigger: bool, 
 }
 
 // Writes a collider's layers and computed mask into its live shape, with
-// MOVER_QUERY_BIT when the shape is solid and `stops_movers`. A filter change
+// MOVER_QUERY_BIT when the shape is solid and `stops_movers`, or
+// PLATFORM_QUERY_BIT for a one-way platform's shape. A filter change
 // costs box2d about as much as a new shape, so the call happens only when the
 // bits differ. The group index stays as the shape has it.
 _sync_filter :: proc(shape: b2.ShapeId, layer, mask: u32, stops_movers := true) {
 	want := u64(mask)
-	if stops_movers && !b2.Shape_IsSensor(shape) do want |= MOVER_QUERY_BIT
+	// A one-way platform's solid shape answers the controllers' platform
+	// queries instead (character_controller_2d.odin).
+	if stops_movers && !b2.Shape_IsSensor(shape) do want |= PLATFORM_QUERY_BIT if _shape_key(shape) in _state.platforms else MOVER_QUERY_BIT
 	f := b2.Shape_GetFilter(shape)
 	if f.categoryBits == u64(layer) && f.maskBits == want do return
 	f.categoryBits = u64(layer)
 	f.maskBits = want
 	b2.Shape_SetFilter(shape, f)
+}
+
+// --- Live shapes follow their colliders ------------------------------------------
+
+// What a collider's shapes are built from, as one hash: `fields`, the bytes
+// of the collider's shape fields, its material after the Rigidbody2D's, the
+// body it attaches to, the local position and rotation of each object from
+// the collider up to that body, and the scale of each object up to the root.
+// Local values, not world ones: a child of a moving body keeps its locals
+// exactly, while its world pose moves by float error each step. With no body
+// above, positions and rotations are left out: _follow_static moves the
+// implicit static body instead.
+_collider_sig :: proc(w: ^engine.World, owner: engine.Transform_Handle, material: engine.Asset_GUID, fields: []byte) -> u64 {
+	h := hash.fnv64a(fields)
+	mat := _collider_material(w, owner, material)
+	h = hash.fnv64a(([^]byte)(&mat)[:size_of(mat)], h)
+	_, body_tH, has_body := _ancestor_body(w, owner)
+	h = hash.fnv64a(([^]byte)(&body_tH)[:size_of(body_tH)], h)
+	below_body := has_body
+	cur := owner
+	for engine.pool_valid(&w.transforms, engine.Handle(cur)) {
+		if has_body && cur == body_tH do below_body = false
+		t := engine.pool_get(&w.transforms, engine.Handle(cur))
+		h = hash.fnv64a(([^]byte)(&t.scale)[:size_of(t.scale)], h)
+		if below_body {
+			h = hash.fnv64a(([^]byte)(&t.position)[:size_of(t.position)], h)
+			h = hash.fnv64a(([^]byte)(&t.rotation)[:size_of(t.rotation)], h)
+		}
+		cur = engine.Transform_Handle(t.parent.handle)
+	}
+	return h
+}
+
+// The bytes of a value, for _collider_sig's `fields`.
+_bytes :: proc(v: ^$T) -> []byte {
+	return ([^]byte)(v)[:size_of(T)]
+}
+
+// The bytes of a list of points, for _collider_sig's `fields`.
+_point_bytes :: proc(points: [][2]f32) -> []byte {
+	return ([^]byte)(raw_data(points))[:len(points) * size_of([2]f32)]
+}
+
+// An implicit static body sits where its collider's object is.
+_follow_static :: proc(body: b2.BodyId, owner: engine.Transform_Handle) {
+	if !b2.Body_IsValid(body) do return
+	tw := engine.transform_world(owner)
+	want := [2]f32{tw.position.x, tw.position.y}
+	want_angle := _world_z_angle(tw.rotation)
+	pos := b2.Body_GetPosition(body)
+	angle := b2.Rot_GetAngle(b2.Body_GetRotation(body))
+	if abs(pos.x - want.x) < 1e-5 && abs(pos.y - want.y) < 1e-5 && abs(angle - want_angle) < 1e-5 do return
+	b2.Body_SetTransform(body, want, b2.MakeRot(want_angle))
 }
 
 _shape_key :: proc(s: b2.ShapeId) -> u64 {
@@ -419,12 +479,19 @@ _sync_colliders :: proc(w: ^engine.World) {
 	{
 		it := engine.pool_iterator(box_collider2_ds(w))
 		for c, _ in engine.pool_next(&it) {
+			if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
+			fields := struct #packed { size, offset: [2]f32, density: f32, trigger: bool }{c.size, c.offset, c.density, c.is_trigger}
+			sig := _collider_sig(w, c.owner, c.material, _bytes(&fields))
 			if b2.Shape_IsValid(c.shape) {
-				_sync_filter(c.shape, c.layers, _collider_mask(w, c.owner, c.layers, c.layer_overrides))
-				continue
+				if c.enabled && sig == c.built {
+					_follow_static(c.static_body, c.owner)
+					_sync_filter(c.shape, c.layers, _collider_mask(w, c.owner, c.layers, c.layer_overrides))
+					continue
+				}
+				_destroy_shape(&c.shape, &c.static_body)
 			}
 			if !c.enabled do continue
-			if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
+			c.built = sig
 			size, offset := box_scaled(c, collider_scale(c.owner))
 			target, ok := _shape_target(w, c.owner, offset, &c.static_body)
 			if !ok do continue
@@ -437,12 +504,19 @@ _sync_colliders :: proc(w: ^engine.World) {
 	{
 		it := engine.pool_iterator(circle_collider2_ds(w))
 		for c, _ in engine.pool_next(&it) {
+			if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
+			fields := struct #packed { offset: [2]f32, radius, density: f32, trigger: bool }{c.offset, c.radius, c.density, c.is_trigger}
+			sig := _collider_sig(w, c.owner, c.material, _bytes(&fields))
 			if b2.Shape_IsValid(c.shape) {
-				_sync_filter(c.shape, c.layers, _collider_mask(w, c.owner, c.layers, c.layer_overrides))
-				continue
+				if c.enabled && sig == c.built {
+					_follow_static(c.static_body, c.owner)
+					_sync_filter(c.shape, c.layers, _collider_mask(w, c.owner, c.layers, c.layer_overrides))
+					continue
+				}
+				_destroy_shape(&c.shape, &c.static_body)
 			}
 			if !c.enabled do continue
-			if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
+			c.built = sig
 			radius, offset := circle_scaled(c, collider_scale(c.owner))
 			target, ok := _shape_target(w, c.owner, offset, &c.static_body)
 			if !ok do continue
@@ -455,12 +529,19 @@ _sync_colliders :: proc(w: ^engine.World) {
 	{
 		it := engine.pool_iterator(capsule_collider2_ds(w))
 		for c, _ in engine.pool_next(&it) {
+			if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
+			fields := struct #packed { size, offset: [2]f32, density: f32, direction: Capsule_Direction, trigger: bool }{c.size, c.offset, c.density, c.direction, c.is_trigger}
+			sig := _collider_sig(w, c.owner, c.material, _bytes(&fields))
 			if b2.Shape_IsValid(c.shape) {
-				_sync_filter(c.shape, c.layers, _collider_mask(w, c.owner, c.layers, c.layer_overrides))
-				continue
+				if c.enabled && sig == c.built {
+					_follow_static(c.static_body, c.owner)
+					_sync_filter(c.shape, c.layers, _collider_mask(w, c.owner, c.layers, c.layer_overrides))
+					continue
+				}
+				_destroy_shape(&c.shape, &c.static_body)
 			}
 			if !c.enabled do continue
-			if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
+			c.built = sig
 			size, offset := capsule_scaled(c, collider_scale(c.owner))
 			target, ok := _shape_target(w, c.owner, offset, &c.static_body)
 			if !ok do continue
@@ -496,13 +577,22 @@ _sync_colliders :: proc(w: ^engine.World) {
 _sync_polygon_colliders :: proc(w: ^engine.World) {
 	it := engine.pool_iterator(polygon_collider2_ds(w))
 	for c, _ in engine.pool_next(&it) {
-		if len(c.shapes) > 0 {
-			mask := _collider_mask(w, c.owner, c.layers, c.layer_overrides)
-			for sh in c.shapes do _sync_filter(sh, c.layers, mask)
-			continue
-		}
-		if !c.enabled || c.build_failed do continue
 		if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
+		fields := struct #packed { offset: [2]f32, density: f32, trigger: bool, points: u64 }{c.offset, c.density, c.is_trigger, hash.fnv64a(_point_bytes(c.points[:]))}
+		sig := _collider_sig(w, c.owner, c.material, _bytes(&fields))
+		if len(c.shapes) > 0 || c.build_failed {
+			if c.enabled && sig == c.built {
+				_follow_static(c.static_body, c.owner)
+				mask := _collider_mask(w, c.owner, c.layers, c.layer_overrides)
+				for sh in c.shapes do _sync_filter(sh, c.layers, mask)
+				continue
+			}
+			// An edit: build again, and try again a path that failed.
+			_destroy_shapes(&c.shapes, &c.static_body)
+			c.build_failed = false
+		}
+		if !c.enabled do continue
+		c.built = sig
 		scale := collider_scale(c.owner)
 		scaled := make([][2]f32, len(c.points), context.temp_allocator)
 		for p, i in c.points do scaled[i] = p * scale
@@ -537,13 +627,20 @@ _sync_polygon_colliders :: proc(w: ^engine.World) {
 _sync_edge_colliders :: proc(w: ^engine.World) {
 	it := engine.pool_iterator(edge_collider2_ds(w))
 	for c, _ in engine.pool_next(&it) {
+		if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
+		fields := struct #packed { offset: [2]f32, two_sided: bool, points: u64 }{c.offset, c.two_sided, hash.fnv64a(_point_bytes(c.points[:]))}
+		sig := _collider_sig(w, c.owner, c.material, _bytes(&fields))
 		if b2.Chain_IsValid(c.chain) || len(c.segments) > 0 {
-			mask := _collider_mask(w, c.owner, c.layers, c.layer_overrides)
-			for sh in c.segments do _sync_filter(sh, c.layers, mask)
-			continue
+			if c.enabled && sig == c.built {
+				_follow_static(c.static_body, c.owner)
+				mask := _collider_mask(w, c.owner, c.layers, c.layer_overrides)
+				for sh in c.segments do _sync_filter(sh, c.layers, mask)
+				continue
+			}
+			_destroy_chain(&c.chain, &c.segments, &c.static_body)
 		}
 		if !c.enabled || len(c.points) < 2 do continue
-		if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
+		c.built = sig
 		scale := collider_scale(c.owner)
 		target, ok := _shape_target(w, c.owner, c.offset * scale, &c.static_body)
 		if !ok do continue
@@ -646,8 +743,13 @@ _collect_events :: proc(w: ^engine.World) {
 
 // --- Teardown (component cleanup/on_destroy hooks) --------------------------------
 
+// The body's shapes go with it, so their owner entries go too: a stale entry
+// names a shape id that box2d hands out again, and _sync_platforms reaches
+// every shape in the map.
 _destroy_body :: proc(body: ^b2.BodyId) {
 	if _state.world_ready && b2.Body_IsValid(body^) {
+		shapes := make([]b2.ShapeId, b2.Body_GetShapeCount(body^), context.temp_allocator)
+		for sh in b2.Body_GetShapes(body^, shapes) do delete_key(&_state.shape_owner, _shape_key(sh))
 		b2.DestroyBody(body^)
 	}
 	body^ = {}

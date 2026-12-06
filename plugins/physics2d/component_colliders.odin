@@ -5,10 +5,11 @@ package physics2d
 // rule, or, with no rigidbody anywhere above, to its own implicit STATIC
 // body. Sizes are in world units (1 unit = 1 m = 100 px, plugins/engine/docs/FixedTick.md).
 //
-// Runtime ids are created by the fixed step and never serialized. Inspector
-// edits don't live-sync (the editor doesn't simulate), except `layers` and
-// `layer_overrides`: the fixed step pushes those into the live shape's filter. Runtime
-// code mutates the rest through body_of(tH) + vendor:box2d.
+// Runtime ids are created by the fixed step and never serialized. An edit of
+// a collider's fields or of its place on its body, at runtime or from the
+// inspector while the game runs, builds its shape again on the next step
+// (physics2d.odin, _collider_sig). `layers` and `layer_overrides` go into the
+// live shape's filter without a rebuild.
 //
 // `layers` is the layers the collider is on, bits of this plugin's layer
 // domain (layers.odin). The Physics 2D Layers asset the Physics 2D settings
@@ -35,6 +36,7 @@ BoxCollider2D :: struct {
 
 	shape:       b2.ShapeId `json:"-" inspect:"-"`,
 	static_body: b2.BodyId `json:"-" inspect:"-"`, // only when no ancestor RB
+	built:       u64 `json:"-" inspect:"-"`,       // _collider_sig of what the shape was built from
 }
 
 type_reset_BoxCollider2D :: proc(comp: ^BoxCollider2D) {
@@ -68,6 +70,7 @@ CircleCollider2D :: struct {
 
 	shape:       b2.ShapeId `json:"-" inspect:"-"`,
 	static_body: b2.BodyId `json:"-" inspect:"-"`,
+	built:       u64 `json:"-" inspect:"-"`,
 }
 
 type_reset_CircleCollider2D :: proc(comp: ^CircleCollider2D) {
@@ -104,6 +107,7 @@ CapsuleCollider2D :: struct {
 
 	shape:       b2.ShapeId `json:"-" inspect:"-"`,
 	static_body: b2.BodyId `json:"-" inspect:"-"`,
+	built:       u64 `json:"-" inspect:"-"`,
 }
 
 type_reset_CapsuleCollider2D :: proc(comp: ^CapsuleCollider2D) {
@@ -140,6 +144,7 @@ PolygonCollider2D :: struct {
 
 	shapes:      [dynamic]b2.ShapeId `json:"-" inspect:"-"`, // one per convex piece
 	static_body: b2.BodyId `json:"-" inspect:"-"`,
+	built:       u64 `json:"-" inspect:"-"`,
 	// The sync logged why the shapes cannot be built and stops trying, until
 	// a Reset or an undo write clears the component.
 	build_failed: bool `json:"-" inspect:"-"`,
@@ -189,6 +194,7 @@ EdgeCollider2D :: struct {
 	// The segment shapes: the chain's, or one per edge when two-sided.
 	segments:    [dynamic]b2.ShapeId `json:"-" inspect:"-"`,
 	static_body: b2.BodyId `json:"-" inspect:"-"`,
+	built:       u64 `json:"-" inspect:"-"`,
 }
 
 type_reset_EdgeCollider2D :: proc(comp: ^EdgeCollider2D) {

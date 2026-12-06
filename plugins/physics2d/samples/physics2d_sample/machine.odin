@@ -484,6 +484,43 @@ comp_fixed_update_MachineHop :: proc(dt: f32, c: ^MachineHop) {
 	b2.Body_SetAwake(body, true)
 }
 
+// --- The car -------------------------------------------------------------------
+
+// On a wheel with a WheelJoint2D: drives its motor to take `car` right until
+// it is past `right`, then left until it is past `left`. Each wheel reads the
+// same car, so both turn the same way.
+@(component={menu="Demo/MachineDrive"})
+@(typ_guid={guid = "5f0c7c2e-3b0f-4a52-9d53-2d4f1c1a7e0f"})
+MachineDrive :: struct {
+	using base: engine.CompData `inspect:"-"`,
+	car:        engine.Ref_Local `ref:"Transform"`,
+	// The car's x, in the world, where it turns back.
+	left:       f32,
+	right:      f32,
+	// How fast the wheel turns, degrees per second.
+	speed:      f32 `decor:min(0)`,
+
+	going_left: bool `json:"-" inspect:"-"`,
+}
+
+type_reset_MachineDrive :: proc(c: ^MachineDrive) {
+	engine.comp_zero(c)
+	c.speed = 360
+}
+
+@(comp_fixed_update={component=MachineDrive})
+comp_fixed_update_MachineDrive :: proc(dt: f32, c: ^MachineDrive) {
+	w := engine.ctx_world()
+	_, wheel := engine.transform_get_comp(c.owner, physics2d.WheelJoint2D)
+	if wheel == nil || !engine.pool_valid(&w.transforms, c.car.handle) do return
+	x := engine.transform_world(engine.Transform_Handle(c.car.handle)).position.x
+	if x > c.right do c.going_left = true
+	if x < c.left do c.going_left = false
+	// A clockwise wheel, a negative speed, rolls right.
+	wheel.use_motor = true
+	wheel.motor_speed = c.speed if c.going_left else -c.speed
+}
+
 // --- The pointer ---------------------------------------------------------------
 
 // On a body with a collider: the pointer over it lights `look`, and a click

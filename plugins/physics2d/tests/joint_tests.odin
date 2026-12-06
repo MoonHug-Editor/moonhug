@@ -3,10 +3,14 @@ package physics2d_tests
 // Joints (physics2d/joints.odin): a hinge swings about its pivot and turns
 // by its motor within its limits, a distance joint keeps its anchors apart as
 // a rod or a rope, a fixed joint holds two bodies as one and breaks above its
-// force, and a joint on an object with no Rigidbody2D does nothing.
+// force, a slider slides along its axis within its limits and by its motor, a
+// wheel sags on its spring and spins by its motor, and a joint on an object
+// with no Rigidbody2D does nothing.
 
+import "core:math"
 import "core:math/linalg"
 import "core:testing"
+import b2 "vendor:box2d"
 import "moonhug:packages/engine"
 import common "moonhug:tests/common"
 import physics2d ".."
@@ -190,4 +194,69 @@ test_joint_2d_needs_a_rigidbody :: proc(t: ^testing.T) {
 	_steps(2)
 	testing.expect(t, hinge.joint == {}, "no joint without a body")
 	testing.expect(t, hinge.warned, "the console says why, once")
+}
+
+@(test)
+test_slider_2d_slides_along_its_axis_within_its_limits :: proc(t: ^testing.T) {
+	tc := new(common.TestCtx)
+	defer free(tc)
+	common.setup(tc)
+	context.user_ptr = &tc.uc
+	defer common.teardown(tc)
+
+	// A slider up a 45 degree rail held to the world: gravity slides the box
+	// down the rail to the lower limit, and it does not turn.
+	box := _box("Box", {0, 0})
+	_, raw := engine.transform_add_comp(box, .SliderJoint2D)
+	slider := cast(^physics2d.SliderJoint2D)raw
+	physics2d.type_reset_SliderJoint2D(slider)
+	slider.enabled = true
+	slider.axis = {1, 1}
+	slider.use_limits = true
+	slider.lower_translation = -0.5
+	slider.upper_translation = 1
+	_steps(90)
+	d := f32(0.5 / 1.41421356)
+	p := _pos(box)
+	testing.expectf(t, linalg.length(p - [2]f32{-d, -d}) < 0.02, "it rests at the lower limit down the rail, at %v", p)
+	testing.expectf(t, abs(_angle(box)) < 0.5, "and does not turn, at %v degrees", _angle(box))
+
+	// The motor drives it up the rail to the upper limit. A force far above
+	// the box's weight would push it through the limit, which is soft.
+	slider.use_motor = true
+	slider.motor_speed = 2
+	slider.max_motor_force = 50
+	_steps(90)
+	p = _pos(box)
+	testing.expectf(t, linalg.length(p - [2]f32{2 * d, 2 * d}) < 0.02, "the motor takes it to the upper limit, at %v", p)
+}
+
+@(test)
+test_wheel_2d_spins_on_its_suspension :: proc(t: ^testing.T) {
+	tc := new(common.TestCtx)
+	defer free(tc)
+	common.setup(tc)
+	context.user_ptr = &tc.uc
+	defer common.teardown(tc)
+
+	// A wheel held to the world on an upright spring: gravity sags it a
+	// little along the spring, never sideways.
+	wheel := _box("Wheel", {0, 0})
+	_, raw := engine.transform_add_comp(wheel, .WheelJoint2D)
+	joint := cast(^physics2d.WheelJoint2D)raw
+	physics2d.type_reset_WheelJoint2D(joint)
+	joint.enabled = true
+	joint.damping_ratio = 1
+	_steps(120)
+	p := _pos(wheel)
+	testing.expectf(t, p.y < -0.005 && p.y > -0.1 && abs(p.x) < 0.001, "it sags on its spring, at %v", p)
+
+	// The motor spins it in place, counterclockwise.
+	joint.use_motor = true
+	joint.motor_speed = 180
+	_steps(30)
+	body, _ := physics2d.body_of(wheel)
+	spin := math.to_degrees(b2.Body_GetAngularVelocity(body))
+	testing.expectf(t, abs(spin - 180) < 5, "it spins at 180 degrees a second, at %v", spin)
+	testing.expectf(t, abs(_pos(wheel).x) < 0.001, "on its axis, at %v", _pos(wheel))
 }

@@ -44,9 +44,11 @@ comp_update_PlayerMove :: proc(dt: f32, p: ^PlayerMove) {
 
 The same as the 3D [CharacterController](/plugins/physics3d/docs/components/CharacterController.md): upright capsule, slopes up to `slope_limit`, steps up to `step_offset`, still on gentle slopes and sliding down steep ones, following the ground down, never stopped by triggers or its own object's colliders, a kinematic capsule in the world, and a plain move with no physics world.
 
+A one-way platform ([PlatformEffector2D](PlatformEffector2D.md)) holds the controller as it holds a body: the controller jumps up through it, lands on it and walks through its sides.
+
 ## How it works
 
-box2d's mover cast takes no filter callback, so the controller asks the world for one query category, `MOVER_QUERY_BIT`. Every solid 2D collider has that bit in its mask, and triggers and controllers' own capsules do not. No layer is that bit, so it changes no collision between shapes.
+box2d's mover cast takes no filter callback, so the controller asks the world for one query category, `MOVER_QUERY_BIT`. Every solid 2D collider has that bit in its mask, and triggers and controllers' own capsules do not. No layer is that bit, so it changes no collision between shapes. A one-way platform's solid shapes have `PLATFORM_QUERY_BIT` instead, so the mover's cast passes them. The controller keeps a platform's touch when it is not moving along the platform's up, the touch faces within the platform's arc and lies at the capsule's foot, and a move down casts the capsule at the platforms to stop on one it hits from above.
 
 ## In the editor
 
