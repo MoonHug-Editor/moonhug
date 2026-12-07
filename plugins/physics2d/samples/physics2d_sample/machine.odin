@@ -153,6 +153,40 @@ comp_fixed_update_MachineBell :: proc(dt: f32, c: ^MachineBell) {
 	sprite.color = c.rest_color + (c.ring_color - c.rest_color) * c.ring
 }
 
+// On a body with a breakable joint: when the joint breaks, `look` takes
+// `broken_color` until the joint is enabled again (MachineReset welds it back
+// at the next lap).
+@(component={menu="Demo/MachineCrack"})
+@(typ_guid={guid = "5f0c7c2e-3b0f-4a52-9d53-2d4f1c1a7e10"})
+MachineCrack :: struct {
+	using base:   engine.CompData `inspect:"-"`,
+	look:         engine.Ref_Local `ref:"SpriteRenderer"`,
+	broken_color: [4]f32 `decor:color()`,
+
+	joint:      engine.Handle `json:"-" inspect:"-"`,
+	rest_color: [4]f32 `json:"-" inspect:"-"`,
+	broken:     bool `json:"-" inspect:"-"`,
+}
+
+@(comp_on_joint_break={component=MachineCrack})
+comp_on_joint_break_MachineCrack :: proc(c: ^MachineCrack, joint: engine.Handle) {
+	sprite := cast(^sprites.SpriteRenderer)engine.world_pool_get(engine.ctx_world(), c.look.handle)
+	if !c.enabled || c.broken || sprite == nil do return
+	c.broken = true
+	c.joint = joint
+	c.rest_color = sprite.color
+	sprite.color = c.broken_color
+}
+
+@(comp_fixed_update={component=MachineCrack})
+comp_fixed_update_MachineCrack :: proc(dt: f32, c: ^MachineCrack) {
+	if !c.broken do return
+	joint := cast(^engine.CompData)engine.world_pool_get(engine.ctx_world(), c.joint)
+	if joint != nil && !joint.enabled do return
+	c.broken = false
+	if sprite := cast(^sprites.SpriteRenderer)engine.world_pool_get(engine.ctx_world(), c.look.handle); sprite != nil do sprite.color = c.rest_color
+}
+
 // A ray along the object's own X axis: the marble crossing it turns the
 // target switch on. `beam` is stretched from the eye to what the ray hits.
 @(component={menu="Demo/MachineEye"})

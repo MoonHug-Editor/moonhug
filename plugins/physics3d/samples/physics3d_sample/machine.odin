@@ -171,6 +171,39 @@ comp_fixed_update_Machine3DBell :: proc(dt: f32, c: ^Machine3DBell) {
 	_set_material(c.look, c.ring_material if c.ring > 0 else c.rest_material)
 }
 
+// On a body with a breakable joint: when the joint breaks, `look` takes
+// `broken_material` until the joint is enabled again (Machine3DReset welds
+// it back at the next lap).
+@(component={menu="Demo/Machine3DCrack"})
+@(typ_guid={guid = "9fae796e-1d1f-4046-845f-3406962e0f10"})
+Machine3DCrack :: struct {
+	using base:      engine.CompData `inspect:"-"`,
+	look:            engine.Ref_Local `ref:"MeshRenderer"`,
+	broken_material: engine.PPtr `ext:"mat"`,
+
+	joint:         engine.Handle `json:"-" inspect:"-"`,
+	rest_material: engine.PPtr `json:"-" inspect:"-"`,
+	broken:        bool `json:"-" inspect:"-"`,
+}
+
+@(comp_on_joint_break={component=Machine3DCrack})
+comp_on_joint_break_Machine3DCrack :: proc(c: ^Machine3DCrack, joint: engine.Handle) {
+	if !c.enabled || c.broken do return
+	c.broken = true
+	c.joint = joint
+	c.rest_material = _material_of(c.look)
+	_set_material(c.look, c.broken_material)
+}
+
+@(comp_fixed_update={component=Machine3DCrack})
+comp_fixed_update_Machine3DCrack :: proc(dt: f32, c: ^Machine3DCrack) {
+	if !c.broken do return
+	joint := cast(^engine.CompData)engine.world_pool_get(engine.ctx_world(), c.joint)
+	if joint != nil && !joint.enabled do return
+	c.broken = false
+	_set_material(c.look, c.rest_material)
+}
+
 // A ray along the object's own X axis: the ball crossing it turns the target
 // switch on. `beam` is stretched along its X from the eye to what the ray
 // hits.

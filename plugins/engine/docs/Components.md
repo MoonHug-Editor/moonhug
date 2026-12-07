@@ -72,6 +72,7 @@ Four more hooks, `comp_on_collision_enter`, `comp_on_collision_exit`, `comp_on_t
 - A physics plugin polls its library's begin and end events after the solver step and calls `physics_contact_dispatch` for each, in the same fixed tick. A hook may destroy, spawn or push bodies freely: the step is over.
 - A hook runs on the components of the shape's own object only, not on its parents or children, with `other` the object of the other shape. Both objects of an event get their hooks.
 - There is no stay hook. A component that needs one keeps its own set from enter and exit.
+- `comp_on_joint_break` is `proc(c: ^T, joint: Handle)`. A physics plugin calls `physics_joint_break_dispatch` after the step for each joint it broke, and the components of the joint's object get it, with the joint component's handle.
 - `Transform.physics_hooked` skips objects without a hooked component: a component of a hooked type sets it at awake, and a dispatch that finds no hooked component clears it. A contact between two unhooked objects costs two bit tests.
 
 ### Destroying from game code

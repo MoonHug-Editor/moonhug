@@ -1,7 +1,7 @@
 package engine
 
-// The physics contact hooks: game logic on a component when a contact or a
-// trigger overlap of its object begins or ends. A physics plugin collects its
+// The physics hooks: game logic on a component when a contact or a trigger
+// overlap of its object begins or ends, or when a joint of its object breaks. A physics plugin collects its
 // library's begin and end events after the solver step and dispatches them
 // here in the same fixed tick, so a hook may destroy, spawn or push bodies
 // freely. There is no stay hook: a component that needs one keeps its own
@@ -42,7 +42,18 @@ component_on_trigger_enter_procs: [TypeKey]Physics_Hook_Proc
 @(extension_point={attribute="comp_on_trigger_exit", target="proc", fields="component"})
 component_on_trigger_exit_procs: [TypeKey]Physics_Hook_Proc
 
-// Whether a type has any physics contact hook: what sets Transform.physics_hooked.
+// `proc(c: ^T, joint: Handle)`: the component, and the joint component of its
+// object that broke, its handle carrying its type key.
+Joint_Break_Proc :: proc(c: rawptr, joint: Handle)
+
+// Runs a proc on a component when a joint of its object breaks: its force or
+// torque in a step went over its break_force or break_torque. `component = T`
+// names a @(component) type of the same package, and the proc is
+// `proc(c: ^T, joint: Handle)`, named `comp_on_joint_break_<T>`.
+@(extension_point={attribute="comp_on_joint_break", target="proc", fields="component"})
+component_on_joint_break_procs: [TypeKey]Joint_Break_Proc
+
+// Whether a type has any physics hook: what sets Transform.physics_hooked.
 component_physics_hooked: [TypeKey]bool
 
 Physics_Contact :: enum {
@@ -58,7 +69,8 @@ _physics_hooks_register :: proc(desc: Component_Desc) {
 	if desc.on_collision_exit != nil do component_on_collision_exit_procs[k] = desc.on_collision_exit
 	if desc.on_trigger_enter != nil do component_on_trigger_enter_procs[k] = desc.on_trigger_enter
 	if desc.on_trigger_exit != nil do component_on_trigger_exit_procs[k] = desc.on_trigger_exit
-	component_physics_hooked[k] = desc.on_collision_enter != nil || desc.on_collision_exit != nil || desc.on_trigger_enter != nil || desc.on_trigger_exit != nil
+	if desc.on_joint_break != nil do component_on_joint_break_procs[k] = desc.on_joint_break
+	component_physics_hooked[k] = desc.on_collision_enter != nil || desc.on_collision_exit != nil || desc.on_trigger_enter != nil || desc.on_trigger_exit != nil || desc.on_joint_break != nil
 }
 
 // Runs the hooks of one contact event on both objects: a's components with
@@ -97,5 +109,24 @@ _physics_contact_one :: proc(w: ^World, kind: Physics_Contact, self, other: Tran
 	// No hooked component is left on the object: the next contact skips it.
 	if !hooked {
 		if t = pool_get(&w.transforms, Handle(self)); t != nil do t.physics_hooked = false
+	}
+}
+
+// Runs the joint break hooks on the components of the joint's object. A
+// physics plugin calls it for every joint its step broke, after the step,
+// with the joint component's handle and its type key.
+physics_joint_break_dispatch :: proc(owner: Transform_Handle, joint: Handle) {
+	if !game_running() do return
+	w := ctx_world()
+	t := pool_get(&w.transforms, Handle(owner))
+	if t == nil || !t.physics_hooked do return
+	// A copy: a hook may add or remove components of its own object.
+	comps := make([]Owned, len(t.components), context.temp_allocator)
+	copy(comps, t.components[:])
+	for c in comps {
+		if !_type_key_valid(c.handle.type_key) do continue
+		fn := component_on_joint_break_procs[c.handle.type_key]
+		if fn == nil do continue
+		if ptr := world_pool_get(w, c.handle); ptr != nil do fn(ptr, joint)
 	}
 }

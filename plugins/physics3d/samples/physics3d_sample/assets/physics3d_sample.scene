@@ -824,7 +824,8 @@
         {"local_id": 125},
         {"local_id": 129},
         {"local_id": 130},
-        {"local_id": 131}
+        {"local_id": 131},
+        {"local_id": 621}
       ]
     },
     {
@@ -9840,6 +9841,20 @@
       "upper_twist_angle": 45.0,
       "use_cone_limit": true,
       "use_twist_limit": false
+    },
+    {
+      "__type": "9fae796e-1d1f-4046-845f-3406962e0f10",
+      "base": {
+        "enabled": true,
+        "local_id": 621
+      },
+      "broken_material": {
+        "guid": "d3b996e5-54e9-4b3d-8c84-a1b6cb64f559",
+        "local_id": 0
+      },
+      "look": {
+        "local_id": 128
+      }
     }
   ]
 }

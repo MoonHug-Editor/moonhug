@@ -64,7 +64,7 @@ Attributes are the main way to extend the engine. A proc or a struct declares on
 - [Components](attributes/Components.md): `@(component)` makes a struct a component.
 - [Lifecycle](attributes/Lifecycle.md): `@(comp_awake)`, `@(comp_on_enable)`, `@(comp_on_disable)` and `@(comp_on_destroy)`.
 - [Updates](attributes/Updates.md): `@(update)`, `@(fixed_update)` and `@(late_update)`, as systems or per component.
-- [Physics callbacks](attributes/PhysicsCallbacks.md): collision and trigger enter and exit.
+- [Physics callbacks](attributes/PhysicsCallbacks.md): collision and trigger enter and exit, and joint breaks.
 - [Pointer events](Pointer.md): `@(comp_on_pointer)`, a component takes the pointer events of its object, on UI or in the world, and `@(pointer_raycaster)`, a plugin's way to find the object under the pointer.
 - [Rendering](attributes/Rendering.md): `@(render_step)` and `@(render_collector)`.
 - [UI canvas](attributes/UICanvas.md): `@(canvas_graphic)` and `@(canvas_layout)`.

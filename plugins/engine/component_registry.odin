@@ -48,6 +48,7 @@ Component_Desc :: struct {
 	on_collision_exit:  Physics_Hook_Proc,
 	on_trigger_enter:   Physics_Hook_Proc,
 	on_trigger_exit:    Physics_Hook_Proc,
+	on_joint_break:     Joint_Break_Proc,
 
 	// Capability tags a reference field can name with `ref:"@Tag"` instead of
 	// a type: every registered component carrying the tag is a valid target.

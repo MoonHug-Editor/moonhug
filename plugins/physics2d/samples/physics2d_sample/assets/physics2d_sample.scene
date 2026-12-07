@@ -777,7 +777,8 @@
         {"local_id": 102},
         {"local_id": 105},
         {"local_id": 106},
-        {"local_id": 107}
+        {"local_id": 107},
+        {"local_id": 430}
       ]
     },
     {
@@ -6581,6 +6582,22 @@
       "left": 4.4,
       "right": 11.0,
       "speed": 300.0
+    },
+    {
+      "__type": "5f0c7c2e-3b0f-4a52-9d53-2d4f1c1a7e10",
+      "base": {
+        "enabled": true,
+        "local_id": 430
+      },
+      "broken_color": [
+        0.95,
+        0.3,
+        0.25,
+        1.0
+      ],
+      "look": {
+        "local_id": 104
+      }
     }
   ]
 }

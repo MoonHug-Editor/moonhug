@@ -732,40 +732,55 @@ _push_ball :: proc(j: ^BallJoint) {
 }
 
 // Breaks the joints whose force or torque in the step went over their
-// limits. After the world step.
+// limits, and keeps each for the joint break hooks. After the world step.
 _break_joints :: proc(w: ^engine.World) {
-	check :: proc(id: ^b3.JointId, enabled: ^bool, force, torque: f32) {
-		if !b3.Joint_IsValid(id^) || force <= 0 && torque <= 0 do return
+	clear(&_state.joint_breaks)
+	check :: proc(id: ^b3.JointId, enabled: ^bool, force, torque: f32) -> bool {
+		if !b3.Joint_IsValid(id^) || force <= 0 && torque <= 0 do return false
 		over := force > 0 && linalg.length(b3.Joint_GetConstraintForce(id^)) > force
 		over ||= torque > 0 && linalg.length(b3.Joint_GetConstraintTorque(id^)) > torque
-		if !over do return
+		if !over do return false
 		_destroy_joint(id)
 		enabled^ = false
+		return true
 	}
 	{
 		it := engine.pool_iterator(hinge_joints(w))
-		for j, _ in engine.pool_next(&it) do check(&j.joint, &j.enabled, j.break_force, j.break_torque)
+		for j, h in engine.pool_next(&it) do if check(&j.joint, &j.enabled, j.break_force, j.break_torque) do _joint_broke(j.owner, h, .HingeJoint)
 	}
 	{
 		it := engine.pool_iterator(distance_joints(w))
-		for j, _ in engine.pool_next(&it) do check(&j.joint, &j.enabled, j.break_force, 0)
+		for j, h in engine.pool_next(&it) do if check(&j.joint, &j.enabled, j.break_force, 0) do _joint_broke(j.owner, h, .DistanceJoint)
 	}
 	{
 		it := engine.pool_iterator(slider_joints(w))
-		for j, _ in engine.pool_next(&it) do check(&j.joint, &j.enabled, j.break_force, j.break_torque)
+		for j, h in engine.pool_next(&it) do if check(&j.joint, &j.enabled, j.break_force, j.break_torque) do _joint_broke(j.owner, h, .SliderJoint)
 	}
 	{
 		it := engine.pool_iterator(wheel_joints(w))
-		for j, _ in engine.pool_next(&it) do check(&j.joint, &j.enabled, j.break_force, j.break_torque)
+		for j, h in engine.pool_next(&it) do if check(&j.joint, &j.enabled, j.break_force, j.break_torque) do _joint_broke(j.owner, h, .WheelJoint)
 	}
 	{
 		it := engine.pool_iterator(ball_joints(w))
-		for j, _ in engine.pool_next(&it) do check(&j.joint, &j.enabled, j.break_force, j.break_torque)
+		for j, h in engine.pool_next(&it) do if check(&j.joint, &j.enabled, j.break_force, j.break_torque) do _joint_broke(j.owner, h, .BallJoint)
 	}
 	{
 		it := engine.pool_iterator(fixed_joints(w))
-		for j, _ in engine.pool_next(&it) do check(&j.joint, &j.enabled, j.break_force, j.break_torque)
+		for j, h in engine.pool_next(&it) do if check(&j.joint, &j.enabled, j.break_force, j.break_torque) do _joint_broke(j.owner, h, .FixedJoint)
 	}
+}
+
+// A joint the step broke, for the joint break hooks.
+Joint_Break :: struct {
+	owner: engine.Transform_Handle,
+	joint: engine.Handle,
+}
+
+@(private = "file")
+_joint_broke :: proc(owner: engine.Transform_Handle, h: engine.Handle, key: engine.TypeKey) {
+	joint := h
+	joint.type_key = key
+	append(&_state.joint_breaks, Joint_Break{owner, joint})
 }
 
 _destroy_joint :: proc(joint: ^b3.JointId) {

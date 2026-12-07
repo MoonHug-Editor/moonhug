@@ -29,7 +29,7 @@ The door turns about a vertical axis through its left edge, on the frame.
 ## Breaking
 
 - `break_force` and `break_torque`, when above 0, are the force in newtons and the torque in newton-meters the joint can take. A step whose joint force or torque goes above them breaks the joint: it is removed and the component is disabled.
-- Game code sees the break as the component's `enabled` turning off. No event fires.
+- After the step, the components of the joint's object get their [@(comp_on_joint_break)](/plugins/engine/docs/attributes/PhysicsCallbacks.md) proc, with the broken joint's handle. The component's `enabled` turning off shows the break too.
 
 ## Angles
 

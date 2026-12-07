@@ -213,6 +213,7 @@ Component_GenComp :: struct {
 	has_on_collision_exit:  bool,
 	has_on_trigger_enter:   bool,
 	has_on_trigger_exit:    bool,
+	has_on_joint_break:     bool, // @(comp_on_joint_break), named comp_on_joint_break_<T>
 	ref_tags:        []string,
 	icon:            string, // `icon="LIGHTBULB"`: the ICON_MD_ glyph of its inspector header, "" for the default
 	origin:          string,

@@ -36,7 +36,7 @@ The physics3d plugin simulates 3D physics with box3d. Add a Rigidbody and collid
 
 - essentials: [Physics primitives](extends/essentials/concepts/PhysicsPrimitives.md), a cube, sphere or capsule with a Rigidbody and a matching collider.
 
-[Roadmap](Roadmap.md): an event when a joint breaks, faster hull computing and CoACD progress.
+[Roadmap](Roadmap.md): faster hull computing and CoACD progress.
 
 ## What it needs
 
@@ -81,7 +81,7 @@ Open `physics3d_sample.scene` from the `physics3d_sample` plugin and press Play.
 | Funnel | A non-convex [MeshCollider](components/MeshCollider.md) on a static body |
 | Roller | A [HingeJoint](components/HingeJoint.md) motor turns a drum, a convex [MeshCollider](components/MeshCollider.md), that grips the ball against the deck and throws it on |
 | Eye and trapdoor | `raycast` sees the ball, and a hinge with limits opens the door by its motor |
-| Weak bridge | A [FixedJoint](components/FixedJoint.md) that breaks under the ball, and a [DistanceJoint](components/DistanceJoint.md) rope that keeps the plank |
+| Weak bridge | A [FixedJoint](components/FixedJoint.md) that breaks under the ball, and a [DistanceJoint](components/DistanceJoint.md) rope that keeps the plank. Machine3DCrack turns the plank red from `@(comp_on_joint_break)` until the lap welds it again |
 | Pit and walker | A trigger collider with a trigger hook, and a [CharacterController](components/CharacterController.md) that finds the ball with `sphere_cast` and kicks it |
 | Canal | A [BuoyancyEffector](components/BuoyancyEffector.md) with a flow that floats the ball to the elevator |
 | Elevator | A kinematic Rigidbody of several colliders, moved and tipped by its script |

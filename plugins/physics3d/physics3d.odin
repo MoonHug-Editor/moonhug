@@ -56,6 +56,8 @@ _state: struct {
 	contact_end:   [dynamic]Contact,
 	sensor_begin:  [dynamic]Contact,
 	sensor_end:    [dynamic]Contact,
+	// The joints the step broke (joints.odin).
+	joint_breaks:  [dynamic]Joint_Break,
 }
 
 // --- Public API ---------------------------------------------------------------
@@ -121,6 +123,7 @@ _dispatch_events :: proc() {
 	for c in _state.contact_end do engine.physics_contact_dispatch(.Collision_Exit, c.a, c.b)
 	for c in _state.sensor_begin do engine.physics_contact_dispatch(.Trigger_Enter, c.a, c.b)
 	for c in _state.sensor_end do engine.physics_contact_dispatch(.Trigger_Exit, c.a, c.b)
+	for b in _state.joint_breaks do engine.physics_joint_break_dispatch(b.owner, b.joint)
 }
 
 _ensure_world :: proc() {
@@ -147,6 +150,7 @@ engine_shutdown_physics3d :: proc() {
 	delete(_state.contact_end)
 	delete(_state.sensor_begin)
 	delete(_state.sensor_end)
+	delete(_state.joint_breaks)
 	_state = {}
 }
 

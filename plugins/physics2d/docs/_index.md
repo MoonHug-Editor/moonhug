@@ -37,7 +37,7 @@ The physics2d plugin simulates 2D physics with box2d. Add a Rigidbody2D and coll
 
 - sprites: [Sprite outline](extends/sprites/concepts/SpriteOutline.md), a PolygonCollider2D on a sprite starts as its outline.
 
-[Roadmap](Roadmap.md): an event when a joint breaks.
+[Roadmap](Roadmap.md): nothing planned right now.
 
 ## What it needs
 
@@ -79,7 +79,7 @@ Open `physics2d_sample.scene` from the `physics2d_sample` plugin and press Play.
 | Funnel | Two [PolygonCollider2D](components/PolygonCollider2D.md) wedges |
 | Roller | A [HingeJoint2D](components/HingeJoint2D.md) motor turning a [CircleCollider2D](components/CircleCollider2D.md) |
 | Eye and trapdoor | `raycast` sees the marble, and a hinge with limits opens a [CapsuleCollider2D](components/CapsuleCollider2D.md) door by its motor |
-| Weak bridge | A [FixedJoint2D](components/FixedJoint2D.md) that breaks under the marble, and a [DistanceJoint2D](components/DistanceJoint2D.md) rope that keeps the plank |
+| Weak bridge | A [FixedJoint2D](components/FixedJoint2D.md) that breaks under the marble, and a [DistanceJoint2D](components/DistanceJoint2D.md) rope that keeps the plank. MachineCrack turns the plank red from `@(comp_on_joint_break)` until the lap welds it again |
 | Pit and walker | A two-sided edge, a trigger collider with a trigger hook, and a [CharacterController2D](components/CharacterController2D.md) that finds the marble with `circle_cast` and kicks it |
 | Cannon and bell | A shell with continuous collision, a set mass and no gravity, a collision hook on the bell, and a distance joint as a spring |
 | Elevator | A kinematic [Rigidbody2D](components/Rigidbody2D.md) of two colliders, moved and tipped by its script |

@@ -34,6 +34,7 @@ ComponentEntry :: struct {
 	has_on_collision_exit:  bool,
 	has_on_trigger_enter:   bool,
 	has_on_trigger_exit:    bool,
+	has_on_joint_break:     bool, // comp_on_joint_break_<T> marked @(comp_on_joint_break={component=T})
 	ref_tags:        []string, // `ref_tags="A,B"` on the attribute: capability tags for `ref:"@A"` fields
 	icon:            string,   // `icon="LIGHTBULB"` on the attribute: the ICON_MD_ glyph of the inspector header
 	// Where the @(component) was declared, rendered by gen_facts.attr_origin.
@@ -147,6 +148,8 @@ components_provide :: proc(w: ^db.World) -> bool {
 	if !ok_te do return false
 	trigger_exit, ok_tx := _scan_comp_procs(w, "comp_on_trigger_exit")
 	if !ok_tx do return false
+	joint_break, ok_jb := _scan_comp_procs(w, "comp_on_joint_break")
+	if !ok_jb do return false
 	{
 		procs := db.get_comps(w, gen_facts.Proc_GenComp)
 		pm := db.all_of(db.r(decls), db.r(procs)); defer db.matcher_destroy(&pm)
@@ -216,6 +219,7 @@ components_provide :: proc(w: ^db.World) -> bool {
 				has_on_collision_exit  = key in collision_exit,
 				has_on_trigger_enter   = key in trigger_enter,
 				has_on_trigger_exit    = key in trigger_exit,
+				has_on_joint_break     = key in joint_break,
 				ref_tags        = _split_tags(args.fields["ref_tags"]),
 				icon            = args.fields["icon"],
 				origin          = gen_facts.attr_origin(args, gen_facts.decl_rel_path(decl), decl.decl.pos.line, type_name),
@@ -234,7 +238,7 @@ components_provide :: proc(w: ^db.World) -> bool {
 			})
 		}
 	}
-	for hooks in ([]map[string]string{awake, on_destroy, on_enable, on_disable, collision_enter, collision_exit, trigger_enter, trigger_exit}) {
+	for hooks in ([]map[string]string{awake, on_destroy, on_enable, on_disable, collision_enter, collision_exit, trigger_enter, trigger_exit, joint_break}) {
 		for key, proc_name in hooks {
 			if key in claimed do continue
 			fmt.eprintf("components_gen: %s names a component its package does not declare: no @(component) %s\n", proc_name, key)
@@ -309,6 +313,7 @@ _collect_data :: proc(w: ^db.World) -> _ComponentData {
 				has_on_collision_exit  = component.has_on_collision_exit,
 				has_on_trigger_enter   = component.has_on_trigger_enter,
 				has_on_trigger_exit    = component.has_on_trigger_exit,
+				has_on_joint_break     = component.has_on_joint_break,
 				ref_tags        = component.ref_tags,
 				icon            = component.icon,
 				origin          = component.origin,
@@ -453,6 +458,9 @@ _write_desc_registrations :: proc(b: ^strings.Builder, entries: []ComponentEntry
 		for hook, i in ([4]string{"on_collision_enter", "on_collision_exit", "on_trigger_enter", "on_trigger_exit"}) {
 			if !([4]bool{e.has_on_collision_enter, e.has_on_collision_exit, e.has_on_trigger_enter, e.has_on_trigger_exit})[i] do continue
 			fmt.sbprintf(b, "\t\t\t%s = proc(ptr: rawptr, other: %sTransform_Handle) {{ comp_%s_%s(cast(^%s)ptr, other) }},\n", hook, qual, hook, e.type_name, e.type_name)
+		}
+		if e.has_on_joint_break {
+			fmt.sbprintf(b, "\t\t\ton_joint_break = proc(ptr: rawptr, joint: %sHandle) {{ comp_on_joint_break_%s(cast(^%s)ptr, joint) }},\n", qual, e.type_name, e.type_name)
 		}
 		if len(e.ref_tags) > 0 {
 			strings.write_string(b, "\t\t\tref_tags = {")

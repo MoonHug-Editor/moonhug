@@ -318,3 +318,41 @@ test_ball_3d_swings_about_its_pivot_within_its_cone :: proc(t: ^testing.T) {
 	}
 	testing.expectf(t, widest > 25 && widest < 32, "the cone holds it at 30 degrees, widest %v", widest)
 }
+
+@(private = "file")
+_breaks: [dynamic]engine.Handle
+
+// A joint break runs the hook of its object's components once, with the
+// joint's handle, and only while the game runs.
+@(test)
+test_joint_3d_break_runs_the_hook :: proc(t: ^testing.T) {
+	tc := new(common.TestCtx)
+	defer free(tc)
+	common.setup(tc)
+	context.user_ptr = &tc.uc
+	defer common.teardown(tc)
+	defer delete(_breaks)
+	defer clear(&_breaks)
+
+	// The hook on the joint type itself, on this object only: the other
+	// tests of the package do not run the game, so they never reach it.
+	engine.component_on_joint_break_procs[.FixedJoint] = proc(c: rawptr, joint: engine.Handle) { append(&_breaks, joint) }
+	defer engine.component_on_joint_break_procs[.FixedJoint] = nil
+	tc.uc.is_playing = true
+	tc.uc.game_world = tc.uc.world
+	defer tc.uc.is_playing = false
+
+	c := _box("C", {10, 0, 0})
+	_, raw := engine.transform_add_comp(c, .FixedJoint)
+	weak := cast(^physics3d.FixedJoint)raw
+	weak.enabled = true
+	weak.break_force = 1 // newtons, the box weighs about 10
+	engine.pool_get(&engine.ctx_world().transforms, engine.Handle(c)).physics_hooked = true
+	_steps(1)
+	testing.expect(t, !weak.enabled, "the joint broke")
+	if !testing.expectf(t, len(_breaks) == 1, "the hook ran once, %d times", len(_breaks)) do return
+	testing.expect(t, _breaks[0].type_key == .FixedJoint, "with the joint's type key")
+	testing.expect(t, engine.world_pool_get(engine.ctx_world(), _breaks[0]) == raw, "and its handle")
+	_steps(10)
+	testing.expectf(t, len(_breaks) == 1, "a broken joint breaks once, %d", len(_breaks))
+}

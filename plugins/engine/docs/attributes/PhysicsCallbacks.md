@@ -1,12 +1,12 @@
 ---
 title: "Physics callbacks"
-description: "@(comp_on_collision_enter), exit, and the trigger pair: a component's procs when its object's colliders start or stop touching"
+description: "@(comp_on_collision_enter), exit, the trigger pair and @(comp_on_joint_break): a component's procs when its object's colliders start or stop touching, or its joint breaks"
 weight: 40
 tags: ["engine", "attributes", "physics"]
 path: engine/attributes
 ---
 
-Four attributes run a component's proc when a collider of its object starts or stops touching another. The engine declares them, and the physics2d and physics3d plugins call them.
+Four attributes run a component's proc when a collider of its object starts or stops touching another, and a fifth when a joint of its object breaks. The engine declares them, and the physics2d and physics3d plugins call them.
 
 | Attribute | Runs |
 |---|---|
@@ -14,6 +14,7 @@ Four attributes run a component's proc when a collider of its object starts or s
 | `@(comp_on_collision_exit)` | It stops touching it. |
 | `@(comp_on_trigger_enter)` | A trigger of the object starts overlapping a collider, or a collider of the object enters a trigger. |
 | `@(comp_on_trigger_exit)` | The overlap ends. |
+| `@(comp_on_joint_break)` | A joint of the object breaks: its force or torque in a step went over its `break_force` or `break_torque`. |
 
 ## Example
 
@@ -32,7 +33,19 @@ comp_on_trigger_enter_Pickup :: proc(c: ^Pickup, other: engine.Transform_Handle)
 - There is no stay callback. A component that needs one keeps its own set from enter and exit.
 - They run only while the game runs. A contact between two objects with no callbacks costs two bit tests.
 
+## Joint breaks
+
+```odin
+@(comp_on_joint_break={component=Crate})
+comp_on_joint_break_Crate :: proc(c: ^Crate, joint: engine.Handle) {
+    c.loose = true
+}
+```
+
+- The proc is `proc(c: ^T, joint: Handle)` named `comp_on_joint_break_T`. `joint` is the broken joint component, with its type key, so `world_pool_get` reaches it.
+- It runs once per break, after the step, on the components of the joint's object. The joint is removed and its component disabled by then. Enabling the component builds the joint again, and a later break runs the proc again.
+
 ## Reference
 
-- [@(comp_on_collision_enter)](/docs/reference/attributes/engine/comp_on_collision_enter.md), [@(comp_on_collision_exit)](/docs/reference/attributes/engine/comp_on_collision_exit.md), [@(comp_on_trigger_enter)](/docs/reference/attributes/engine/comp_on_trigger_enter.md), [@(comp_on_trigger_exit)](/docs/reference/attributes/engine/comp_on_trigger_exit.md)
+- [@(comp_on_collision_enter)](/docs/reference/attributes/engine/comp_on_collision_enter.md), [@(comp_on_collision_exit)](/docs/reference/attributes/engine/comp_on_collision_exit.md), [@(comp_on_trigger_enter)](/docs/reference/attributes/engine/comp_on_trigger_enter.md), [@(comp_on_trigger_exit)](/docs/reference/attributes/engine/comp_on_trigger_exit.md), [@(comp_on_joint_break)](/docs/reference/attributes/engine/comp_on_joint_break.md)
 - [Component data](../Components.md), "Physics contact hooks".
