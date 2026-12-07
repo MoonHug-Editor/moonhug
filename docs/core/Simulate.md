@@ -99,7 +99,7 @@ The game's own loop calls the same `engine.frame_tick` with the same `__ticks` (
 
 ## Which game gets ticked (the sim host)
 
-A **sim host** is a runnable package: one whose root declares `main` — a game. The toolbar's Sim Host dropdown, right of the Simulate controls, chooses which host's update code Simulate runs.
+A **sim host** is a runnable package: one whose root declares `main` — a game. The toolbar's dropdown labelled **Main:**, right of the Simulate controls, chooses which host's update code Simulate runs. It reads "No main" when no package has a `main` at its root.
 
 The list is generated, not configured. Prebuild emits one row per runnable package into `registration/sim_hosts_generated.odin`, each carrying that host's `__frame_tick`, and sim_world converts the rows and hands them to Simulate in `EditorInit`. Install a second game and it appears; there is nothing to register.
 

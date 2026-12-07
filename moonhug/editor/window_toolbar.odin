@@ -297,7 +297,7 @@ _toolbar_build_run_scene :: proc() {
         run_app_play(sel.id, sel.source, with_current_scene = true, mode = _run_mode_from_modifiers())
     }
     tip: cstring = "No run configs found (packages/*/run_configs/*.odin)"
-    if sel != nil do tip = fmt.ctprintf("Build & Run with current scene state (%s)" + MOD_HINT, sel.label)
+    if sel != nil do tip = fmt.ctprintf("Build & Run with current scene state\n[%s] is used" + MOD_HINT, sel.label)
     widgets.tooltip(tip)
 }
 

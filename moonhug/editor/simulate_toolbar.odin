@@ -4,7 +4,6 @@ package editor
 // machine lives in editor/simulate; this file is its toolbar plus the hooks that
 // give it access to editor-root state (selection, phases, settings).
 
-import "core:fmt"
 import "core:strings"
 import im "moonhug:external/odin-imgui"
 import core "moonhug:libs/core"
@@ -182,16 +181,21 @@ _draw_simulate_controls :: proc() {
     widgets.tooltip("Step Frame")
 }
 
-// Which game Simulate ticks. Always drawn, disabled below two hosts, where it
+// Which game Simulate ticks, labelled "Main:": a sim host is a package with
+// a main proc at its root. Always drawn, disabled below two hosts, where it
 // reads out the sole game's name.
 @(toolbar={zone="center", order=10})
 _draw_sim_host_combo :: proc() {
     host, has_host := sim.active_host()
     all := sim.hosts()
 
-    preview: cstring = "No sim host"
+    preview: cstring = "No main"
     if has_host do preview = strings.clone_to_cstring(host.name, context.temp_allocator)
 
+    im.AlignTextToFramePadding()
+    im.TextUnformatted("Main:")
+    widgets.tooltip("Pick package with main proc")
+    im.SameLine(0, im.GetStyle().ItemInnerSpacing.x)
     im.BeginDisabled(len(all) < 2)
     im.SetNextItemWidth(_sim_host_combo_width())
     if im.BeginCombo("##sim_host", preview, {}) {
@@ -204,19 +208,19 @@ _draw_sim_host_combo :: proc() {
         im.EndCombo()
     }
     im.EndDisabled()
-    host_tip: cstring
-    switch len(all) {
-    case 0: host_tip = "No runnable package found (a game is a package with main at its root)"
-    case 1: host_tip = fmt.ctprintf("Sim host: %s (only game installed)", host.name)
-    case:   host_tip = "Sim host: which game's code Simulate runs"
-    }
-    widgets.tooltip(host_tip, im.HoveredFlags_AllowWhenDisabled)
+    widgets.tooltip(_sim_host_tip(len(all)), im.HoveredFlags_AllowWhenDisabled)
+}
+
+// The dropdown's tooltip.
+_sim_host_tip :: proc(count: int) -> cstring {
+    if count == 0 do return "No package with a main proc"
+    return "Package whose update code runs in Play"
 }
 
 // Sized to the widest host name, so switching hosts does not shift the toolbar.
 _sim_host_combo_width :: proc() -> f32 {
     style := im.GetStyle()
-    w := im.CalcTextSize("No sim host", nil, false, -1).x
+    w := im.CalcTextSize("No main", nil, false, -1).x
     for h in sim.hosts() {
         name := strings.clone_to_cstring(h.name, context.temp_allocator)
         w = max(w, im.CalcTextSize(name, nil, false, -1).x)
