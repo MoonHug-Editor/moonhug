@@ -6,6 +6,7 @@ package scenarios
 // per frame, and the recording stops Play when it has its frames.
 
 import "core:encoding/endian"
+import "core:encoding/json"
 import "core:fmt"
 import "core:os"
 import "core:testing"
@@ -14,11 +15,14 @@ import "core:testing"
 // of the kind's settings struct, Image Sequence and Audio here.
 @(private = "file")
 _RECORDER_SETTINGS :: `{
-  "fps": 30, "width": 64, "height": 36, "length": 1, "frames": 10, "seconds": 10, "take": 1,
-  "recorders": [
-    {"kind": "781829fa-1706-46d5-b6ef-07ffe140a5ff", "enabled": true, "settings": {"path": "Recordings/frame_<frame>.png", "alpha": false}},
-    {"kind": "a4015789-bc89-4bca-aa91-222ea8b28075", "enabled": true, "settings": {"path": "Recordings/sound_<take>.wav", "format": 0}}
-  ]
+  "take": 1,
+  "recording": {
+    "fps": 30, "width": 64, "height": 36, "length": 1, "frames": 10, "seconds": 10,
+    "recorders": [
+      {"kind": "781829fa-1706-46d5-b6ef-07ffe140a5ff", "enabled": true, "settings": {"path": "Recordings/frame_<frame>.png", "alpha": false}},
+      {"kind": "a4015789-bc89-4bca-aa91-222ea8b28075", "enabled": true, "settings": {"path": "Recordings/sound_<take>.wav", "format": 0}}
+    ]
+  }
 }`
 
 @(test)
@@ -66,4 +70,68 @@ recorder_records_frames_and_sound :: proc(t: ^testing.T) {
 		testing.expectf(t, rate > 0 && size == want && len(wav) == 44 + int(want), "10 frames of sound at %d Hz, %d channels: %d bytes, the file says %d and holds %d", rate, channels, want, size, len(wav) - 44)
 	}
 	testing.expectf(t, len(log_errors(r)) == 0, "no errors: %v", log_errors(r))
+}
+
+// The Recorder window's changes are undo steps like any other edit: a
+// recorder added from the Add menu goes with Undo and comes back with Redo,
+// and a setting of a recorder changed in the window goes back with Undo. The
+// list saved at exit holds what the window showed.
+@(test)
+recorder_window_changes_undo :: proc(t: ^testing.T) {
+	r := begin(t)
+	project_write(r, "UserSettings/recorder.json", _RECORDER_SETTINGS)
+	editor_start(r)
+	window_open(r, "recorder")
+	undo_top :: proc(r: ^Run) -> i64 { return as_int(at(call(r, "undo_history"), "top")) }
+	shows :: proc(r: ^Run, text: string) -> bool {
+		_, ok := item_rect(r, "Recorder", text)
+		return ok
+	}
+	testing.expect(t, shows(r, "Image Sequence") && shows(r, "Audio"), "the saved list is shown")
+	testing.expect(t, !shows(r, "Movie"), "with no Movie recorder in it")
+	top := undo_top(r)
+
+	// Add Recorder, Movie: one undo step.
+	add, has_add := item_rect(r, "Recorder", "Add Recorder")
+	if !testing.expect(t, has_add, "the Add Recorder button") do return
+	click(r, add.x + add[2] / 2, add.y + add[3] / 2)
+	movie, has_movie := item_rect(r, "popup", "Movie")
+	if !testing.expect(t, has_movie, "the Add menu lists Movie") do return
+	click(r, movie.x + movie[2] / 2, movie.y + movie[3] / 2)
+	frames(r, 2)
+	testing.expect(t, shows(r, "Movie"), "the Movie recorder is added")
+	testing.expectf(t, undo_top(r) == top + 1, "in one undo step: %d, was %d", undo_top(r), top)
+
+	call(r, "invoke_menu", `{"path":"Edit/Undo"}`)
+	frames(r, 2)
+	testing.expect(t, !shows(r, "Movie"), "Undo takes the added recorder away")
+	testing.expect(t, shows(r, "Image Sequence") && shows(r, "Audio"), "and leaves the others")
+	call(r, "invoke_menu", `{"path":"Edit/Redo"}`)
+	frames(r, 2)
+	testing.expect(t, shows(r, "Movie"), "Redo brings it back")
+
+	// A setting of the Image Sequence recorder: on with a click, one more
+	// step, and off again with Undo.
+	row, has_row := item_rect(r, "Recorder", "Image Sequence")
+	if !testing.expect(t, has_row, "the Image Sequence row") do return
+	click(r, row.x + 10, row.y + row[3] / 2)
+	alpha, has_alpha := item_rect(r, "Recorder", "alpha")
+	if !testing.expect(t, has_alpha, "the selected recorder's Alpha row") do return
+	top = undo_top(r)
+	click(r, alpha.x + alpha[3] / 2, alpha.y + alpha[3] / 2)
+	frames(r, 2)
+	testing.expectf(t, undo_top(r) == top + 1, "the Alpha click is one undo step: %d, was %d", undo_top(r), top)
+	call(r, "invoke_menu", `{"path":"Edit/Undo"}`)
+	frames(r, 2)
+
+	for message in log_errors(r) do testing.expectf(t, false, "the editor reported: %s", message)
+	editor_quit(r)
+
+	saved, _ := at(project_json(r, "UserSettings/recorder.json"), "recording", "recorders").(json.Array)
+	if !testing.expectf(t, len(saved) == 3, "the saved list has the three recorders: %v", len(saved)) do return
+	testing.expectf(t, as_string(at(saved[0], "settings", "path")) == "Recordings/frame_<frame>.png", "the Image Sequence keeps its path: %v", at(saved[0], "settings"))
+	alpha_saved, _ := at(saved[0], "settings", "alpha").(json.Boolean)
+	testing.expect(t, !alpha_saved, "Undo turned its Alpha off again")
+	testing.expectf(t, as_string(at(saved[2], "kind")) == "692d4199-c176-4f3a-bede-56ea30685180", "the third is the Movie: %v", at(saved[2], "kind"))
+	testing.expectf(t, as_string(at(saved[2], "settings", "path")) == "Recordings/Movie_<take>.mp4", "saved with its settings: %v", at(saved[2], "settings"))
 }

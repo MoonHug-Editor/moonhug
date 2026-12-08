@@ -88,11 +88,21 @@ Shared pieces:
 
 ## The saved list
 
-`UserSettings/recorder.json` holds the list. Each recorder is its kind's guid, whether it is on, and its settings as an object:
+`UserSettings/recorder.json` holds the take number and the recording: the shared settings and the list. Each recorder is its kind's guid, whether it is on, and its settings as an object:
 
 ```json
-{"kind": "692d4199-c176-4f3a-bede-56ea30685180", "enabled": true, "settings": {"path": "Recordings/Movie_<take>.mp4", "sound": true, "quality": 18}}
+{
+  "take": 1,
+  "recording": {
+    "fps": 30, "width": 1920, "height": 1080, "length": 0, "frames": 300, "seconds": 10,
+    "recorders": [
+      {"kind": "692d4199-c176-4f3a-bede-56ea30685180", "enabled": true, "settings": {"path": "Recordings/Movie_<take>.mp4", "sound": true, "quality": 18}}
+    ]
+  }
+}
 ```
 
 - A field the file lacks keeps the kind's default from `type_reset_T`.
 - A recorder whose kind no installed package has keeps its settings as they are.
+- The recording is one value, `recorder.Recorder_Settings`: its JSON holds every recorder's settings, which is what lets the editor's undo record a change to it. A kind needs nothing for that beyond a settings struct that marshals to JSON and a `type_cleanup_T` that frees what it owns.
+- While a recording runs, the kind's procs get the recording's own copy of the settings struct, not the one the window edits.

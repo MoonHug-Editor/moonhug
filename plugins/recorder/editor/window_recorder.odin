@@ -3,12 +3,17 @@ package recorder_editor
 // The Recorder window: Start and Stop, the settings every recorder shares,
 // the list of recorders (add, turn on and off, reorder, remove) and the
 // selected recorder's settings.
+//
+// Undo: the window draws under one undo owner, recorder_settings.recording,
+// the way the Settings window draws a settings struct. A field row records
+// its own step, and a change to the list is a structural edit of the owner.
 
 import "core:fmt"
 import "core:strings"
 import im "moonhug:external/odin-imgui"
 import "moonhug:editor/icons"
 import "moonhug:editor/inspector"
+import "moonhug:editor/undo"
 import wnd "moonhug:editor/window"
 import recorder "moonhug:packages/recorder"
 
@@ -22,7 +27,7 @@ _cstr :: proc(format: string, args: ..any) -> cstring {
 
 @(editor_window={id="recorder", title="Recorder", icon="VIDEOCAM", width=520, height=560})
 recorder_window_draw :: proc(w: ^wnd.Window) {
-	s := &recorder_settings
+	s := &recorder_settings.recording
 	running := recorder.recording()
 
 	if running {
@@ -33,14 +38,21 @@ recorder_window_draw :: proc(w: ^wnd.Window) {
 	} else {
 		if im.Button(_cstr("%s Start Recording", icons.ICON_MD_RECORD)) do recording_start()
 		im.SameLine()
-		im.TextDisabled("%s", _cstr("take %d", s.take))
+		// The take counter is no part of the undo owner: an undo step never
+		// moves it back onto a take that is already written.
+		take := i32(recorder_settings.take)
+		im.SetNextItemWidth(110)
+		if im.InputInt("Take", &take) do recorder_settings.take = max(int(take), 1)
 	}
 	im.Separator()
 
 	im.BeginDisabled(running)
 	defer im.EndDisabled()
 
-	inspector.draw_inspector(any{s, typeid_of(recorder.Settings)})
+	undo.push_raw_owner(s, typeid_of(recorder.Recorder_Settings))
+	defer undo.pop_owner()
+
+	inspector.draw_inspector(any{s, typeid_of(recorder.Recorder_Settings)})
 	im.Separator()
 
 	im.TextUnformatted("Recorders")
@@ -49,7 +61,9 @@ recorder_window_draw :: proc(w: ^wnd.Window) {
 	if im.BeginPopup("##recorder_add") {
 		for &k in recorder.kinds() {
 			if im.MenuItem(strings.clone_to_cstring(k.name, context.temp_allocator)) {
+				sess := inspector.structural_edit_begin("Add Recorder")
 				_ = recorder.entry_add(s, &k)
+				inspector.structural_edit_end(&sess)
 				_selected = len(s.recorders) - 1
 			}
 		}
@@ -67,7 +81,12 @@ recorder_window_draw :: proc(w: ^wnd.Window) {
 	for &e, i in s.recorders {
 		im.PushIDInt(i32(i))
 		defer im.PopID()
-		_ = im.Checkbox("##enabled", &e.enabled)
+		enabled := e.enabled
+		if im.Checkbox("##enabled", &enabled) {
+			sess := inspector.structural_edit_begin(enabled ? "Enable Recorder" : "Disable Recorder")
+			e.enabled = enabled
+			inspector.structural_edit_end(&sess)
+		}
 		im.SameLine()
 		k := recorder.kind_find(e.kind)
 		label := k.name if k != nil else "Recorder of a package that is not installed"
@@ -84,12 +103,16 @@ recorder_window_draw :: proc(w: ^wnd.Window) {
 		if im.SmallButton(icons.ICON_MD_DELETE) do remove = i
 	}
 	if swap >= 0 {
+		sess := inspector.structural_edit_begin("Move Recorder")
 		s.recorders[swap], s.recorders[swap + 1] = s.recorders[swap + 1], s.recorders[swap]
+		inspector.structural_edit_end(&sess)
 		if _selected == swap do _selected = swap + 1
 		else if _selected == swap + 1 do _selected = swap
 	}
 	if remove >= 0 {
+		sess := inspector.structural_edit_begin("Remove Recorder")
 		recorder.entry_remove(s, remove)
+		inspector.structural_edit_end(&sess)
 		if _selected >= len(s.recorders) do _selected = len(s.recorders) - 1
 		if len(s.recorders) == 0 do return
 	}

@@ -16,9 +16,18 @@ import sim "moonhug:editor/simulate"
 import "moonhug:editor/viewport"
 import recorder "moonhug:packages/recorder"
 
-// The recorder list and the settings every recorder shares.
+// What the Recorder window keeps per developer.
+Recorder_User_Settings :: struct {
+	// The next recording's take number. Outside `recording`, so no undo step
+	// moves it back onto a take that is already written.
+	take:      int,
+	// The recorder list and the settings every recorder shares: the value
+	// the Recorder window edits, and the one its undo steps record.
+	recording: recorder.Recorder_Settings,
+}
+
 @(user_settings={name="Recorder"})
-recorder_settings := recorder.SETTINGS_DEFAULT
+recorder_settings := Recorder_User_Settings{take = 1, recording = recorder.SETTINGS_DEFAULT}
 
 @(private = "file")
 _drive: struct {
@@ -39,7 +48,7 @@ recorder_editor_shutdown :: proc() {
 	// Play is shut down by now: the recorders end, nothing stops.
 	_release()
 	recorder.shutdown()
-	recorder.settings_unload(&recorder_settings)
+	recorder.settings_unload(&recorder_settings.recording)
 }
 
 // Starts a recording of the enabled recorders, and Play with it. False, and
@@ -50,7 +59,9 @@ recording_start :: proc() -> bool {
 		log.error("Recorder: stop Play first, a recording starts Play itself")
 		return false
 	}
-	if !recorder.begin(&recorder_settings) do return false
+	recorder_settings.take = max(recorder_settings.take, 1)
+	if !recorder.begin(&recorder_settings.recording, recorder_settings.take) do return false
+	recorder_settings.take += 1
 	_drive = {}
 	if recorder.wants_picture() {
 		s := recorder.session()

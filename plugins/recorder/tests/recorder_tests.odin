@@ -6,6 +6,9 @@ package recorder_tests
 // sound has exactly sample_rate / fps samples per frame even when that is not
 // a whole number, and the built-in kinds write their files. A saved list
 // names its kinds by guid and keeps the settings of a kind nobody installs.
+// The list is one plain value for the editor's undo: a snapshot of it holds
+// what the live settings structs hold, and writing a snapshot back frees the
+// list it replaces.
 
 import "core:encoding/endian"
 import "core:encoding/json"
@@ -13,6 +16,8 @@ import "core:fmt"
 import "core:os"
 import "core:strings"
 import "core:testing"
+import "moonhug:editor/undo"
+import core "moonhug:libs/core"
 import "moonhug:libs/time"
 import recorder "moonhug:packages/recorder"
 
@@ -26,6 +31,11 @@ Counter :: struct {
 	began, ended: bool,
 }
 
+// What the run's Counter recorders counted: a run works on its own copies of
+// the list's settings, so the test reads the counts here.
+@(private = "file")
+_counted: Counter
+
 // A kind registered by hand, the way the recorder's generator registers a
 // @(recorder) struct: this package is not scanned for attributes.
 @(private = "file")
@@ -35,16 +45,16 @@ _COUNTER :: recorder.Kind{
 	settings = Counter,
 	inputs   = {.Picture, .Sound},
 	begin = proc(p: rawptr, s: ^recorder.Session) -> bool {
-		(^Counter)(p)^ = {began = true, order_ok = true}
+		_counted = {began = true, order_ok = true}
 		return true
 	},
 	sample = proc(p: rawptr, s: ^recorder.Session, frame: int) {
-		r := (^Counter)(p)
+		r := &_counted
 		if frame != r.sampled do r.order_ok = false
 		r.sampled += 1
 	},
 	frame = proc(p: rawptr, s: ^recorder.Session, f: ^recorder.Frame) {
-		r := (^Counter)(p)
+		r := &_counted
 		// Frames come in order from 0, each one after its own sample.
 		if f.index != r.frames || r.sampled <= f.index do r.order_ok = false
 		r.frames += 1
@@ -52,7 +62,7 @@ _COUNTER :: recorder.Kind{
 		r.samples += len(f.sound)
 	},
 	end = proc(p: rawptr, s: ^recorder.Session) {
-		(^Counter)(p).ended = true
+		_counted.ended = true
 	},
 }
 
@@ -89,6 +99,8 @@ test_recording_hands_every_frame_to_every_recorder :: proc(t: ^testing.T) {
 	defer os.remove_all(dir)
 
 	recorder.kind_add(_COUNTER)
+	// The generator registers this for a @(recorder) struct.
+	core.register_pointer_type(Counter)
 	counter_kind := recorder.kind_find(_COUNTER.guid)
 	saved_source := recorder.sound_source
 	recorder.sound_source = _fake_source
@@ -100,23 +112,25 @@ test_recording_hands_every_frame_to_every_recorder :: proc(t: ^testing.T) {
 	s.width, s.height = 8, 6
 	s.length = .Frames
 	s.frames = 10
-	defer recorder.settings_free(&s)
+	defer recorder.type_cleanup_Recorder_Settings(&s)
 
 	testing.expect(t, counter_kind != nil, "a registered kind is found by its guid")
 	_ = recorder.entry_add(&s, counter_kind)
 	_ = recorder.entry_add(&s, recorder.kind_of(recorder.Recorder_Audio))
 	_ = recorder.entry_add(&s, recorder.kind_of(recorder.Recorder_ImageSequence))
-	_ = recorder.entry_add(&s, counter_kind)
+	_ = recorder.entry_add(&s, recorder.kind_of(recorder.Recorder_Audio))
 	// The list is done growing: its entries stay where they are.
-	counter, wav, png, off := &s.recorders[0], &s.recorders[1], &s.recorders[2], &s.recorders[3]
+	wav, png, off := &s.recorders[1], &s.recorders[2], &s.recorders[3]
 	off.enabled = false
+	_set(&(^recorder.Recorder_Audio)(off.data).path, fmt.tprintf("%s/off.wav", dir))
 	testing.expect_value(t, (^recorder.Recorder_Audio)(wav.data).path, "Recordings/Audio_<take>.wav")
 	_set(&(^recorder.Recorder_Audio)(wav.data).path, fmt.tprintf("%s/take_<take>.wav", dir))
 	_set(&(^recorder.Recorder_ImageSequence)(png.data).path, fmt.tprintf("%s/frames/f_<frame>.png", dir))
 
-	testing.expect(t, recorder.begin(&s), "the recording begins")
+	testing.expect(t, recorder.begin(&s, 1), "the recording begins")
 	testing.expect_value(t, time.capture_dt(), 1 / f32(24))
-	testing.expect_value(t, s.take, 2)
+	// The run has its own copies: the list can change while it records.
+	_set(&(^recorder.Recorder_Audio)(wav.data).path, "nowhere/changed_<take>.wav")
 
 	pixels := make([]u8, 8 * 6 * 4, context.temp_allocator)
 	for !recorder.done() {
@@ -126,7 +140,7 @@ test_recording_hands_every_frame_to_every_recorder :: proc(t: ^testing.T) {
 	recorder.end()
 	testing.expect_value(t, time.capture_dt(), f32(0))
 
-	r := (^Counter)(counter.data)
+	r := &_counted
 	testing.expect(t, r.began && r.ended)
 	testing.expect_value(t, r.frames, 10)
 	testing.expect_value(t, r.sampled, 10)
@@ -135,7 +149,6 @@ test_recording_hands_every_frame_to_every_recorder :: proc(t: ^testing.T) {
 	// 10 frames at 24 fps hold 10 * 44100 / 24 = 18375 sample frames, stereo.
 	testing.expect_value(t, r.samples, 18375 * 2)
 	testing.expect_value(t, _mixed, 18375 * 2)
-	testing.expect_value(t, (^Counter)(off.data).frames, 0)
 
 	data, err := os.read_entire_file(fmt.tprintf("%s/take_001.wav", dir), context.temp_allocator)
 	testing.expect(t, err == nil, "the WAV is written")
@@ -146,6 +159,7 @@ test_recording_hands_every_frame_to_every_recorder :: proc(t: ^testing.T) {
 		testing.expect_value(t, rate, u32(44100))
 		testing.expect_value(t, size, u32(18375 * 2 * 2))
 	}
+	testing.expect(t, !os.exists(fmt.tprintf("%s/off.wav", dir)), "a recorder that is off records nothing")
 	testing.expect(t, os.exists(fmt.tprintf("%s/frames/f_00000.png", dir)), "the first frame is a PNG")
 	testing.expect(t, os.exists(fmt.tprintf("%s/frames/f_00009.png", dir)), "the last frame is a PNG")
 	testing.expect(t, !os.exists(fmt.tprintf("%s/frames/f_00010.png", dir)), "no frame past the length")
@@ -161,7 +175,7 @@ test_recorder_list_survives_a_save :: proc(t: ^testing.T) {
 	text: []u8
 	{
 		s := recorder.SETTINGS_DEFAULT
-		defer recorder.settings_free(&s)
+		defer recorder.type_cleanup_Recorder_Settings(&s)
 		wav := recorder.entry_add(&s, recorder.kind_of(recorder.Recorder_Audio))
 		(^recorder.Recorder_Audio)(wav.data).format = .Float_32
 		_set(&(^recorder.Recorder_Audio)(wav.data).path, "Recordings/mine.wav")
@@ -176,8 +190,8 @@ test_recorder_list_survives_a_save :: proc(t: ^testing.T) {
 		testing.expect(t, merr == nil, "the list marshals")
 	}
 
-	s: recorder.Settings
-	defer recorder.settings_free(&s)
+	s: recorder.Recorder_Settings
+	defer recorder.type_cleanup_Recorder_Settings(&s)
 	err := json.unmarshal(text, &s)
 	testing.expect(t, err == nil, "the saved list reads")
 	testing.expect_value(t, len(s.recorders), 3)
@@ -206,5 +220,55 @@ test_recorder_list_survives_a_save :: proc(t: ^testing.T) {
 		testing.expect_value(t, (^recorder.Recorder_Movie)(movie.data).quality, 30)
 		testing.expect_value(t, (^recorder.Recorder_Movie)(movie.data).path, "Recordings/Movie_<take>.mp4")
 		testing.expect(t, (^recorder.Recorder_Movie)(movie.data).sound, "a field the file lacks keeps the default")
+	}
+}
+
+// What an undo step of the Recorder window does: the window draws under one
+// undo owner, the whole Recorder_Settings, so a step is a snapshot of it
+// before and after. The snapshot holds the live settings structs' values,
+// and writing one back replaces the list and frees the old one.
+@(test)
+test_recorder_list_snapshot_goes_back_and_forth :: proc(t: ^testing.T) {
+	tid := typeid_of(recorder.Recorder_Settings)
+	s := recorder.SETTINGS_DEFAULT
+	defer recorder.type_cleanup_Recorder_Settings(&s)
+
+	empty := undo.capture_snapshot(&s, tid)
+	defer delete(empty)
+
+	wav := recorder.entry_add(&s, recorder.kind_of(recorder.Recorder_Audio))
+	s.fps = 60
+	added := undo.capture_snapshot(&s, tid)
+	defer delete(added)
+
+	// An edit of the live settings struct, the way an inspector row makes it.
+	_set(&(^recorder.Recorder_Audio)(wav.data).path, "Recordings/edited.wav")
+	(^recorder.Recorder_Audio)(wav.data).format = .Float_32
+	edited := undo.capture_snapshot(&s, tid)
+	defer delete(edited)
+	testing.expect(t, strings.contains(string(edited), "Recordings/edited.wav"), "a snapshot holds the live struct's values")
+
+	// Undo the edit: the recorder is there with its defaults.
+	testing.expect(t, undo.write_json_value(&s, tid, added, {}))
+	testing.expect_value(t, len(s.recorders), 1)
+	if len(s.recorders) == 1 {
+		recorder.entry_load(&s.recorders[0])
+		testing.expect_value(t, (^recorder.Recorder_Audio)(s.recorders[0].data).path, "Recordings/Audio_<take>.wav")
+		testing.expect_value(t, (^recorder.Recorder_Audio)(s.recorders[0].data).format, recorder.Sample_Format.PCM_16)
+	}
+	testing.expect_value(t, s.fps, 60)
+
+	// Undo the add: the list is empty and the frame rate is back.
+	testing.expect(t, undo.write_json_value(&s, tid, empty, {}))
+	testing.expect_value(t, len(s.recorders), 0)
+	testing.expect_value(t, s.fps, 30)
+
+	// Redo both.
+	testing.expect(t, undo.write_json_value(&s, tid, edited, {}))
+	testing.expect_value(t, len(s.recorders), 1)
+	if len(s.recorders) == 1 {
+		recorder.entry_load(&s.recorders[0])
+		testing.expect_value(t, (^recorder.Recorder_Audio)(s.recorders[0].data).path, "Recordings/edited.wav")
+		testing.expect_value(t, (^recorder.Recorder_Audio)(s.recorders[0].data).format, recorder.Sample_Format.Float_32)
 	}
 }
