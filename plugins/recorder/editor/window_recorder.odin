@@ -76,6 +76,15 @@ recorder_window_draw :: proc(w: ^wnd.Window) {
 	}
 	_selected = clamp(_selected, 0, len(s.recorders) - 1)
 
+	// The width of a row's three buttons with the gaps before them: the row's
+	// name takes what is left, so the last button ends where the window's
+	// content ends at any font size.
+	style := im.GetStyle()
+	buttons_w := f32(0)
+	for icon in ([]cstring{icons.ICON_MD_EXPAND_LESS, icons.ICON_MD_EXPAND_MORE, icons.ICON_MD_DELETE}) {
+		buttons_w += style.ItemSpacing.x + im.CalcTextSize(icon).x + style.FramePadding.x * 2
+	}
+
 	remove := -1
 	swap := -1
 	for &e, i in s.recorders {
@@ -90,7 +99,7 @@ recorder_window_draw :: proc(w: ^wnd.Window) {
 		im.SameLine()
 		k := recorder.kind_find(e.kind)
 		label := k.name if k != nil else "Recorder of a package that is not installed"
-		if im.Selectable(strings.clone_to_cstring(label, context.temp_allocator), _selected == i, {}, {im.GetContentRegionAvail().x - 90, 0}) do _selected = i
+		if im.Selectable(strings.clone_to_cstring(label, context.temp_allocator), _selected == i, {}, {max(im.GetContentRegionAvail().x - buttons_w, 1), 0}) do _selected = i
 		im.SameLine()
 		im.BeginDisabled(i == 0)
 		if im.SmallButton(icons.ICON_MD_EXPAND_LESS) do swap = i - 1

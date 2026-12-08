@@ -22,9 +22,9 @@ Recorder_Movie :: struct {
 	path:  string,
 	// Records the game's sound into the movie.
 	sound: bool,
-	// H.264 constant rate factor: 0 is lossless, 18 looks lossless, 23 is
-	// ffmpeg's default, each 6 more halves the size.
-	quality: int `decor:range(0, 51)`,
+	// 0 to 100, higher is better and larger. 100 is lossless, 90 looks
+	// lossless, and each 16 less about halves the file (movie_crf).
+	quality: int `decor:range(0, 100)`,
 	_out:     string `json:"-" inspect:"-"`, // the movie, while recording
 	_video:   string `json:"-" inspect:"-"`, // where the picture goes: the movie, or a file to mux
 	_wav:     string `json:"-" inspect:"-"`,
@@ -40,7 +40,7 @@ type_reset_Recorder_Movie :: proc(r: ^Recorder_Movie) {
 	type_cleanup_Recorder_Movie(r)
 	r.path = strings.clone("Recordings/Movie_<take>.mp4")
 	r.sound = true
-	r.quality = 18
+	r.quality = 90
 }
 
 type_cleanup_Recorder_Movie :: proc(r: ^Recorder_Movie) {
@@ -72,7 +72,7 @@ recorder_begin_Recorder_Movie :: proc(r: ^Recorder_Movie, s: ^Session) -> bool {
 	command := []string{
 		exe, "-y", "-loglevel", "error", "-nostdin",
 		"-f", "rawvideo", "-pix_fmt", "rgba", "-s", fmt.tprintf("%dx%d", s.width, s.height), "-r", fmt.tprintf("%d", s.fps), "-i", "pipe:0",
-		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", fmt.tprintf("%d", clamp(r.quality, 0, 51)), "-preset", "medium", "-movflags", "+faststart",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", fmt.tprintf("%d", movie_crf(r.quality)), "-preset", "medium", "-movflags", "+faststart",
 		"-an", r._video,
 	}
 	p, err := os.process_start({command = command, stdin = read, stderr = os.stderr})
@@ -149,6 +149,15 @@ _movie_close :: proc(r: ^Recorder_Movie, s: ^Session, keep: bool) {
 	}
 	if ok do log.infof("Recorder: %s written", r._out)
 	_movie_free(r)
+}
+
+// The H.264 constant rate factor for a quality of 0 to 100. The factor runs
+// the other way, 0 lossless to 51 worst, and 18 looks lossless: quality 100
+// is 0, 90 is 18, 0 is 51, in a straight line on each side of 90.
+movie_crf :: proc(quality: int) -> int {
+	q := f32(clamp(quality, 0, 100))
+	crf := (100 - q) * 1.8 if q >= 90 else 18 + (90 - q) * 33 / 90
+	return int(crf + 0.5)
 }
 
 // The picture and the sound into the movie, the picture as it is.

@@ -272,3 +272,16 @@ test_recorder_list_snapshot_goes_back_and_forth :: proc(t: ^testing.T) {
 		testing.expect_value(t, (^recorder.Recorder_Audio)(s.recorders[0].data).format, recorder.Sample_Format.Float_32)
 	}
 }
+
+// Movie quality runs 0 to 100, higher is better. ffmpeg's rate factor runs
+// the other way, 0 lossless to 51.
+@(test)
+test_movie_quality_is_higher_is_better :: proc(t: ^testing.T) {
+	testing.expect_value(t, recorder.movie_crf(100), 0)
+	testing.expect_value(t, recorder.movie_crf(90), 18)
+	testing.expect_value(t, recorder.movie_crf(95), 9)
+	testing.expect_value(t, recorder.movie_crf(0), 51)
+	testing.expect_value(t, recorder.movie_crf(250), 0)
+	testing.expect_value(t, recorder.movie_crf(-5), 51)
+	for q in 1 ..= 100 do testing.expectf(t, recorder.movie_crf(q) <= recorder.movie_crf(q - 1), "quality %d is no worse than %d", q, q - 1)
+}

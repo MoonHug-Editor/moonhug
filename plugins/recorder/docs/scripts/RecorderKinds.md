@@ -13,7 +13,7 @@ A kind of recorder is a settings struct and the procs named after it. The Record
 
 - Path: the mp4, `Recordings/Movie_<take>.mp4` by default.
 - Sound: records the game's sound into the movie as AAC.
-- Quality: H.264 constant rate factor, 0 lossless, 18 by default, which looks lossless. Each 6 more halves the size.
+- Quality: 0 to 100, higher is better and larger. 100 is lossless, 90 is the default and looks lossless, and each 16 less about halves the file.
 - The frames go to ffmpeg through a pipe as they come. The sound goes to a WAV beside the movie, and when the recording ends a second ffmpeg run puts the two together and the WAV goes.
 
 **Image Sequence** writes one PNG per frame.
@@ -96,7 +96,7 @@ Shared pieces:
   "recording": {
     "fps": 30, "width": 1920, "height": 1080, "length": 0, "frames": 300, "seconds": 10,
     "recorders": [
-      {"kind": "692d4199-c176-4f3a-bede-56ea30685180", "enabled": true, "settings": {"path": "Recordings/Movie_<take>.mp4", "sound": true, "quality": 18}}
+      {"kind": "692d4199-c176-4f3a-bede-56ea30685180", "enabled": true, "settings": {"path": "Recordings/Movie_<take>.mp4", "sound": true, "quality": 90}}
     ]
   }
 }

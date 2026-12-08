@@ -91,6 +91,19 @@ recorder_window_changes_undo :: proc(t: ^testing.T) {
 	testing.expect(t, !shows(r, "Movie"), "with no Movie recorder in it")
 	top := undo_top(r)
 
+	// A row's last button ends where the window's content ends, not past it.
+	// The icon's rectangle is the button's text: the button is 4 points of
+	// frame padding wider on each side, and the content ends 8 points of
+	// window padding before the window does.
+	REMOVE_ICON :: "\ue92e"
+	remove, has_remove := item_rect(r, "Recorder", REMOVE_ICON)
+	window, has_window := window_rect(r, "recorder")
+	if testing.expect(t, has_remove && has_window, "a row's Remove button, and the window") {
+		button_end := remove.x + remove[2] + 4
+		content_end := window.x + window[2] - 8
+		testing.expectf(t, button_end <= content_end + 0.5 && button_end >= content_end - 2, "the Remove button ends at %v, the window's content at %v", button_end, content_end)
+	}
+
 	// Add Recorder, Movie: one undo step.
 	add, has_add := item_rect(r, "Recorder", "Add Recorder")
 	if !testing.expect(t, has_add, "the Add Recorder button") do return
