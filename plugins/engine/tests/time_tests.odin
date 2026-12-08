@@ -94,3 +94,31 @@ test_time_scale_slows_frames_and_fixed_ticks :: proc(t: ^testing.T) {
 	testing.expect(t, !time.paused())
 	testing.expect_value(t, time.frame_count(), u64(0))
 }
+
+// A recording's capture step replaces the measured one: every frame moves
+// the game by exactly the capture step, however long it really took.
+@(test)
+test_time_capture_step_replaces_the_measured_one :: proc(t: ^testing.T) {
+	tc := new(TestCtx)
+	defer free(tc)
+	setup(tc)
+	context.user_ptr = &tc.uc
+	defer teardown(tc)
+	engine.fixed_reset()
+	defer engine.fixed_reset()
+	defer time.set_capture_dt(0)
+
+	fdt := engine.fixed_dt()
+	time.set_capture_dt(fdt)
+	_fixed_ticks = 0
+	engine.frame_tick(_time_hooks, 0.5) // a slow frame
+	engine.frame_tick(_time_hooks, 0)   // and one that took no time
+	testing.expect_value(t, _update_arg, fdt)
+	testing.expect_value(t, _fixed_ticks, 2)
+	testing.expect(t, abs(time.now() - f64(fdt * 2)) < 1e-6, "two frames, two capture steps")
+	testing.expect(t, abs(time.now(.Unscaled) - f64(fdt * 2)) < 1e-6, "Unscaled follows the capture step too")
+
+	time.set_capture_dt(0)
+	engine.frame_tick(_time_hooks, fdt * 3)
+	testing.expect_value(t, _update_arg, fdt * 3)
+}

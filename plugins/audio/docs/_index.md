@@ -38,6 +38,7 @@ The audio plugin plays sound. An audio file is imported into a clip with its gai
 - Optional, the sequencer plugin. It adds TrackAudio and ClipAudio, which play clips on a timeline. They live in the plugin's `sequencer` subpackage, which builds only when the sequencer plugin is enabled ([Plugins](/docs/core/Plugins.md)).
 - Optional, the tween plugin. It adds the one-line volume and pitch tweens. They live in the plugin's `tween` subpackage (`moonhug:packages/audio/tween`), which builds only when the tween plugin is enabled.
 - Optional, the physics3d plugin. It adds AudioOcclusion, in the plugin's `physics3d` subpackage, which builds only when the physics3d plugin is enabled.
+- Optional, the recorder plugin. A recording takes the game's sound from the audio plugin, mixed at game time, through the plugin's `recorder` subpackage, which builds only when the recorder plugin is enabled ([Recording](/plugins/recorder/docs/concepts/Recording.md)).
 
 ## Quick start
 

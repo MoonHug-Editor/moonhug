@@ -32,6 +32,12 @@
 
 - [ ] experiment: `using _:` blank embeds for fields shared by serialized structs. Odin's JSON flattens them into the parent object, so saved keys stay as they are. Check the inspector field walk, the prebuild generators and the prefab override paths before using it in a feature
 
+- [ ] networking: three plugins for multiplayer (state sync with prediction, rewind, rollback) on a transport interface, see [Networking Roadmap](docs/core/NetworkingRoadmap.md)
+
+- [ ] mhgui: the remaining tiers of the in-game UI (layouts, the full control set, scroll views, fewer draw calls), see [mhgui Roadmap](plugins/mhgui/docs/Roadmap.md)
+
+- [ ] animation: the Next list (script and audio outputs, a graph asset, 2D blends, avatar masks), see [animation Roadmap](plugins/animation/docs/Roadmap.md)
+
 ## Considered Features (Backlog)
 
 - preview section in hierarchy inspector (project inspector has one)

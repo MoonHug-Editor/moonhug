@@ -26,14 +26,16 @@ Tick_Hooks :: struct {
 // loads in progress (scene_load_async.odin), then the fixed
 // ticks the accumulator owes (each latching input first), then the frame
 // tick, then the late tick, then the objects transform_destroy_later queued.
-// `dt` is the frame's real delta time. The game's time scale
+// `dt` is the frame's real delta time, replaced by the capture step while a
+// recording sets one (time.frame_real_dt). The game's time scale
 // (moonhug/libs/time) applies here: the accumulator and the frame's procs get
 // the scaled step, and the clocks advance before the procs of each stage run.
 // `step` runs exactly one fixed tick and one frame tick at the fixed delta,
 // ignoring the accumulator and the time scale, for the editor's Step button.
-frame_tick :: proc(hooks: Tick_Hooks, dt: f32, step := false) {
+frame_tick :: proc(hooks: Tick_Hooks, measured_dt: f32, step := false) {
 	// A debug build checks that no writer bypassed the enable hooks.
 	when ODIN_DEBUG do enabled_verify()
+	dt := time.frame_real_dt(measured_dt)
 	scene_loads_step()
 	fdt := fixed_dt()
 	scaled_dt := time.scale_frame(dt)

@@ -1,0 +1,7 @@
+{
+  "name": "recorder",
+  "guid": "9f9c1f7b-0be2-485e-8890-1ab623c72eed",
+  "description": "Records the running game's picture and sound at a fixed frame rate: a list of recorders (movie, image sequence, audio) that code extends with new kinds",
+  "dependencies": [],
+  "dependencies_custom": []
+}

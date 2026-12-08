@@ -152,6 +152,31 @@ advance_frame :: proc "contextless" (scaled_dt, real_dt: f32) {
 	_follow(.Unscaled)
 }
 
+// The frame's real delta time: the capture step while one is set
+// (set_capture_dt), else `measured`, the time the frame really took. The
+// engine's frame_tick passes every frame through it.
+frame_real_dt :: proc "contextless" (measured: f32) -> f32 {
+	return _capture_dt if _capture_dt > 0 else measured
+}
+
+// --- Capture ---------------------------------------------------------------------------
+
+// A recording sets the step every frame takes, 1 / fps, so game time moves
+// by exactly one recorded frame per frame however long the frame really
+// takes (plugins/recorder). 0 turns it off. reset leaves it as it is: a
+// recording sets it before Play starts.
+set_capture_dt :: proc "contextless" (dt: f32) {
+	_capture_dt = max(dt, 0)
+}
+
+// The capture step, 0 when no recording runs.
+capture_dt :: proc "contextless" () -> f32 {
+	return _capture_dt
+}
+
+@(private = "file")
+_capture_dt: f32
+
 // Every clock back to 0, scale 1, not paused. Bases stay.
 reset :: proc "contextless" () {
 	_frame_count = 0

@@ -26,6 +26,15 @@ How the plugin plays sound. The code is `playback.odin`, `clip.odin`, `spatial.o
 
 Tests and tools have no audio device. The mixer then falls back to one with no device: clips load and decode, and nothing is audible. `audio_force_deviceless` forces that mode.
 
+## Recording
+
+A recording ([recorder plugin](/plugins/recorder/docs/_index.md)) moves the game's sound to a mixer with no device, at the playback device's rate (48000 Hz when none is open), before Play starts.
+
+- `capture_begin` switches to it, `capture_mix` mixes the next samples into a buffer, `capture_end` switches back. The recorder calls `capture_mix` once per recorded frame, so the sound follows game time.
+- The speakers are silent while it runs. The device mixer stays open and plays nothing new.
+- A switch lets go of the clip preview's track, the one-shot pool and the mixer groups made on the mixer before. Groups are made again on the next route.
+- The capture mixer stays for the next recording, and goes with the library at shutdown.
+
 ## One-shots
 
 Sounds with no component to own them:

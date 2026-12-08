@@ -383,6 +383,13 @@ game_window_draw :: proc(w: ^wnd.Window) {
 		im.EndGroup()
 
 		avail := game_target_rect(area)
+		// A recording draws the game at its own size (viewport.game_capture):
+		// its picture, fitted into the area, is what the window shows.
+		capture := viewport.game_capture()
+		if capture != nil {
+			fit := min(area.x / f32(capture.width), area.y / f32(capture.height))
+			avail = {f32(capture.width) * fit, f32(capture.height) * fit}
+		}
 		w := i32(avail.x)
 		h := i32(avail.y)
 
@@ -402,8 +409,13 @@ game_window_draw :: proc(w: ^wnd.Window) {
 				im.SetScrollY(max(avail.y - visible.y, 0) * 0.5)
 				gv.centered_for = avail
 			}
-			had_camera := render_game_rt(w, h)
-			tex_id := im.TextureID(uintptr(gfx.rt_imgui_id(game_rt)))
+			had_camera := true
+			shown := capture
+			if shown == nil {
+				had_camera = render_game_rt(w, h)
+				shown = game_rt
+			}
+			tex_id := im.TextureID(uintptr(gfx.rt_imgui_id(shown)))
 			// Centered on an axis that fits, scrolled on one that does not.
 			offset := im.Vec2{max((visible.x - avail.x) * 0.5, 0), max((visible.y - avail.y) * 0.5, 0)}
 			im.SetCursorPos(im.GetCursorPos() + offset)

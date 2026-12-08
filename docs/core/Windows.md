@@ -211,6 +211,8 @@ The Game window draws its own toolbar above its image (`editor/window_game.odin`
 
 The rendered rect is centered in the area under the toolbar. When the zoom makes it larger than the area, the area scrolls: a scrollbar appears on each axis that overflows, the rect stays centered on an axis that fits, and the mouse wheel stays the game's input, so the bars are dragged. The input viewport follows the rect as it scrolls, so game mouse coordinates stay correct at any size, scale or scroll. Size, flip, scale, the Gizmos toggle and Stats are the copy's saved state (see Saved state), so each Game copy keeps its own.
 
+While a recording runs ([recorder plugin](/plugins/recorder/docs/concepts/Recording.md)), the Game window shows the recorded picture fitted into the area instead of drawing the game at its own size, and the size, flip and scale do not apply. `viewport.game_capture_set` sets the target it shows.
+
 ## Search fields
 
 The Hierarchy's Filter and the Project window's Search take the same kind of query: words separated by spaces, and an item must match every word. Case does not matter, and neither do underscores, hyphens and spaces in a name: `playercontroller` finds Player_Controller and Player Controller, `player_con` finds PlayerController. The command palette's Scene Objects mode (`@`) takes the Hierarchy's words and its Assets mode (`#`) the Project window's ([Keymaps](Keymaps.md)): each pair asks one finder, so a word added to it works in both.

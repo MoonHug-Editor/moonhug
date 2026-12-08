@@ -93,10 +93,23 @@ time.set_base(.Cutscene, .Unscaled)
 - A `time.Clock` field saves as the clock's name, so scenes keep their meaning when a package that adds clocks comes or goes. A name no installed package declares reads as `Update`.
 - `plugins/plugin_example/plugin_example.odin` declares `Example_Slow` as the reference.
 
+## The capture step
+
+A recording ([recorder plugin](/plugins/recorder/docs/_index.md)) needs every frame to be exactly one recorded frame long, however long the machine takes to draw it.
+
+```odin
+time.set_capture_dt(1.0 / 30) // every frame is 1/30 s of game time
+time.set_capture_dt(0)        // frames take their real time again
+```
+
+- While a capture step is set, the engine's `frame_tick` uses it instead of the measured delta time. The time scale, the fixed ticks and every clock, `Unscaled` too, follow it.
+- `time.capture_dt()` is the step, 0 when no recording runs.
+- `time.reset` leaves it as it is: a recording sets it before Play starts.
+
 ## Who advances it
 
 The package only keeps the numbers. Whoever runs the frame advances it, before the procs of each stage run:
 
-- The engine's `frame_tick` calls `time.scale_frame` for the frame's scaled step, `time.advance_fixed` for each fixed tick and `time.advance_frame` once per frame ([Fixed tick](/plugins/engine/docs/FixedTick.md)).
+- The engine's `frame_tick` takes the frame's real step from `time.frame_real_dt`, the capture step while one is set, then calls `time.scale_frame` for the frame's scaled step, `time.advance_fixed` for each fixed tick and `time.advance_frame` once per frame ([Fixed tick](/plugins/engine/docs/FixedTick.md)).
 - `time.reset` starts every clock from 0 at scale 1. The engine calls it when Play ends.
 - An app without the engine drives it the same way from its own loop.

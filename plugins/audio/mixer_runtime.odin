@@ -272,6 +272,21 @@ _mixer_drop :: proc(mx: ^_Mixer) {
 	free(mx)
 }
 
+// Destroys every group's SDL group on the current mixer: the mixer is about
+// to change (capture.odin). A group is made again on the next route, and the
+// tracks routed before route again.
+@(private)
+_groups_drop :: proc() {
+	_lock()
+	defer _unlock()
+	for mx in _mixers do for n in mx.nodes {
+		if n.group == nil do continue
+		mix.DestroyGroup(n.group)
+		n.group = nil
+		_route_gen += 1
+	}
+}
+
 @(private)
 _node_free :: proc(n: ^_Node) {
 	// Its tracks go straight to the output.
