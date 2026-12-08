@@ -17,13 +17,13 @@ Starts and stops a recording and edits the list of recorders. Open it from Windo
   - Length: Until Stopped, Frames (the Frames field) or Seconds of game time (the Seconds field).
   - Take: the take number, written into output names as `<take>`. It goes up by one with each recording.
 - Recorders: one row per recorder, with a check box that turns it on or off, its kind, buttons to move it up and down, and one to remove it. A click on a row selects it.
-- Add Recorder lists every registered kind.
+- Add Recorder lists every kind an installed package declares.
 - Under the list, the selected recorder's settings, drawn by the inspector.
 
 ## Saving
 
 - The list and the shared settings are saved per project in `UserSettings/recorder.json`, which is not committed: each developer keeps their own.
-- A recorder whose kind is not registered (its package was removed) shows as not installed, keeps its settings and records nothing.
+- A recorder whose kind no installed package has (its package was removed) shows as not installed, keeps its settings and records nothing.
 
 ## Menu items
 

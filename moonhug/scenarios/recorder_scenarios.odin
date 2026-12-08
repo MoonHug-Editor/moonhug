@@ -10,12 +10,14 @@ import "core:fmt"
 import "core:os"
 import "core:testing"
 
+// The list as the editor saves it: each recorder names its kind by the guid
+// of the kind's settings struct, Image Sequence and Audio here.
 @(private = "file")
 _RECORDER_SETTINGS :: `{
   "fps": 30, "width": 64, "height": 36, "length": 1, "frames": 10, "seconds": 10, "take": 1,
   "recorders": [
-    {"kind": "Image Sequence", "enabled": true, "settings": "{\"path\":\"Recordings/frame_<frame>.png\",\"alpha\":false}"},
-    {"kind": "Audio", "enabled": true, "settings": "{\"path\":\"Recordings/sound_<take>.wav\",\"format\":0}"}
+    {"kind": "781829fa-1706-46d5-b6ef-07ffe140a5ff", "enabled": true, "settings": {"path": "Recordings/frame_<frame>.png", "alpha": false}},
+    {"kind": "a4015789-bc89-4bca-aa91-222ea8b28075", "enabled": true, "settings": {"path": "Recordings/sound_<take>.wav", "format": 0}}
   ]
 }`
 

@@ -21,6 +21,7 @@ import "core:math"
 import "core:math/linalg"
 import "moonhug:libs/log"
 import gfx "moonhug:libs/gfx"
+import "moonhug:libs/time"
 import "moonhug:packages/engine"
 
 Tonemap_Operator :: enum u8 {
@@ -192,8 +193,9 @@ postfx_exposure :: proc(ctx: ^engine.Render_Ctx) {
 	valid := state.frame == gfx.frame_index
 	write := gfx.pool_target(ctx.pool, fmt.tprintf("exposure_history_%d_%d", ctx.view.camera.index, state.parity), 1, 1, .HDR)
 	read := gfx.pool_target(ctx.pool, fmt.tprintf("exposure_history_%d_%d", ctx.view.camera.index, 1 - state.parity), 1, 1, .HDR)
+	// A recording moves time by its own step, however long the frame took.
 	params := _Adapt_Params{
-		params = {gfx.delta_time(), valid ? 1 : 0, math.log2(max(s.target, 0.01)) + s.compensation, 0},
+		params = {time.frame_real_dt(gfx.delta_time()), valid ? 1 : 0, math.log2(max(s.target, 0.01)) + s.compensation, 0},
 		limits = {min(s.min_ev, s.max_ev), max(s.min_ev, s.max_ev), max(s.speed_dark_to_light, 0), max(s.speed_light_to_dark, 0)},
 	}
 	avg_tex := gfx.rt_color_texture(prev)

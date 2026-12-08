@@ -2,8 +2,9 @@ package recorder_editor
 
 // Recording in the editor: a recording starts Play, and each frame the game
 // ticks, after its tick and before anything else moves it, the recorder
-// mixes the frame's sound and renders the game cameras into its own target
-// at the recording's size. The next frame, once that render is submitted,
+// samples the frame (its sound is mixed, and the recorders that read the
+// world read it) and renders the game cameras into its own target at the
+// recording's size. The next frame, once that render is submitted,
 // it reads the picture back and hands picture and sound to every recorder.
 // Then the game ticks again. Stopping Play, Stop Recording, or reaching the
 // recording's length ends it.
@@ -32,7 +33,7 @@ recorder_editor_init :: proc() {
 }
 
 // Before the user settings are saved: each live settings struct goes back to
-// its JSON, and the recording, if one runs, ends.
+// the saved settings, and the recording, if one runs, ends.
 @(phase={key=EditorShutdown, order=1, mode=Editor})
 recorder_editor_shutdown :: proc() {
 	// Play is shut down by now: the recorders end, nothing stops.
@@ -49,7 +50,6 @@ recording_start :: proc() -> bool {
 		log.error("Recorder: stop Play first, a recording starts Play itself")
 		return false
 	}
-	for &e in recorder_settings.recorders do recorder.entry_store(&e)
 	if !recorder.begin(&recorder_settings) do return false
 	_drive = {}
 	if recorder.wants_picture() {
@@ -94,7 +94,7 @@ _recording_frame :: proc() {
 	}
 	// Paused, or Play not started yet: no frame.
 	if !sim.is_ticking() do return
-	recorder.sound_mix()
+	recorder.sample()
 	if _drive.target != nil do _ = viewport.render_game(_drive.target, nil)
 	_drive.pending = true
 }

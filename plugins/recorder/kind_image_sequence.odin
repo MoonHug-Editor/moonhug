@@ -8,7 +8,9 @@ import "core:os"
 import "core:strings"
 import stbi "vendor:stb/image"
 
-Image_Sequence :: struct {
+@(recorder={name="Image Sequence", picture=true})
+@(typ_guid={guid="781829fa-1706-46d5-b6ef-07ffe140a5ff"})
+Recorder_ImageSequence :: struct {
 	// Where each frame goes, relative to the project folder. <take> is the
 	// take number, <frame> the frame number.
 	path: string,
@@ -17,18 +19,17 @@ Image_Sequence :: struct {
 	rgb: []u8 `json:"-" inspect:"-"`,
 }
 
-@(recorder={name="Image Sequence"})
-recorder_image_sequence :: proc() -> Kind {
-	return kind(Image_Sequence, {.Picture}, _image_sequence_defaults, _image_sequence_begin, _image_sequence_frame, _image_sequence_end)
+type_reset_Recorder_ImageSequence :: proc(r: ^Recorder_ImageSequence) {
+	type_cleanup_Recorder_ImageSequence(r)
+	r.path = strings.clone("Recordings/Frames_<take>/frame_<frame>.png")
 }
 
-@(private = "file")
-_image_sequence_defaults :: proc(r: ^Image_Sequence) {
-	r.path = "Recordings/Frames_<take>/frame_<frame>.png"
+type_cleanup_Recorder_ImageSequence :: proc(r: ^Recorder_ImageSequence) {
+	delete(r.path)
+	r.path = ""
 }
 
-@(private = "file")
-_image_sequence_begin :: proc(r: ^Image_Sequence, s: ^Session) -> bool {
+recorder_begin_Recorder_ImageSequence :: proc(r: ^Recorder_ImageSequence, s: ^Session) -> bool {
 	if !strings.contains(r.path, "<frame>") {
 		log.errorf("Recorder: the Image Sequence path %q has no <frame>, every frame would overwrite the last", r.path)
 		return false
@@ -36,8 +37,7 @@ _image_sequence_begin :: proc(r: ^Image_Sequence, s: ^Session) -> bool {
 	return make_parent_directory(output_path(s, r.path, 0))
 }
 
-@(private = "file")
-_image_sequence_frame :: proc(r: ^Image_Sequence, s: ^Session, f: ^Frame) {
+recorder_frame_Recorder_ImageSequence :: proc(r: ^Recorder_ImageSequence, s: ^Session, f: ^Frame) {
 	if f.pixels == nil do return
 	path := strings.clone_to_cstring(output_path(s, r.path, f.index), context.temp_allocator)
 	ok: c.int
@@ -59,8 +59,7 @@ _image_sequence_frame :: proc(r: ^Image_Sequence, s: ^Session, f: ^Frame) {
 	if ok == 0 do log.errorf("Recorder: frame %d could not be written to %s", f.index, path)
 }
 
-@(private = "file")
-_image_sequence_end :: proc(r: ^Image_Sequence, s: ^Session) {
+recorder_end_Recorder_ImageSequence :: proc(r: ^Recorder_ImageSequence, s: ^Session) {
 	delete(r.rgb)
 	r.rgb = nil
 }

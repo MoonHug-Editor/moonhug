@@ -47,9 +47,10 @@ recorder_window_draw :: proc(w: ^wnd.Window) {
 	im.SameLine()
 	if im.SmallButton(_cstr("%s Add Recorder", icons.ICON_MD_ADD)) do im.OpenPopup("##recorder_add")
 	if im.BeginPopup("##recorder_add") {
-		for k in recorder.kinds() {
+		for &k in recorder.kinds() {
 			if im.MenuItem(strings.clone_to_cstring(k.name, context.temp_allocator)) {
-				if recorder.entry_add(s, k.name) != nil do _selected = len(s.recorders) - 1
+				_ = recorder.entry_add(s, &k)
+				_selected = len(s.recorders) - 1
 			}
 		}
 		im.EndPopup()
@@ -68,8 +69,8 @@ recorder_window_draw :: proc(w: ^wnd.Window) {
 		defer im.PopID()
 		_ = im.Checkbox("##enabled", &e.enabled)
 		im.SameLine()
-		known := recorder.kind_find(e.kind) != nil
-		label := e.kind if known else fmt.tprintf("%s (not installed)", e.kind)
+		k := recorder.kind_find(e.kind)
+		label := k.name if k != nil else "Recorder of a package that is not installed"
 		if im.Selectable(strings.clone_to_cstring(label, context.temp_allocator), _selected == i, {}, {im.GetContentRegionAvail().x - 90, 0}) do _selected = i
 		im.SameLine()
 		im.BeginDisabled(i == 0)
@@ -97,13 +98,12 @@ recorder_window_draw :: proc(w: ^wnd.Window) {
 	e := &s.recorders[_selected]
 	k := recorder.kind_find(e.kind)
 	if k == nil {
-		im.TextDisabled("%s", _cstr("No package installs the %s recorder: its settings are kept as they are.", e.kind))
+		im.TextDisabled("%s", _cstr("No installed package has this kind of recorder (%s): its settings are kept as they are.", e.kind))
 		return
 	}
 	recorder.entry_load(e)
-	im.TextUnformatted(strings.clone_to_cstring(e.kind, context.temp_allocator))
+	im.TextUnformatted(strings.clone_to_cstring(k.name, context.temp_allocator))
 	inspector.draw_inspector(any{e.data, k.settings})
-	recorder.entry_store(e)
 }
 
 @(menu_item={path="Window/General/Recorder", help="Opens the Recorder: the list of recorders that record the running game's picture and sound"})

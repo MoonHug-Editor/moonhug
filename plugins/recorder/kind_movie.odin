@@ -15,7 +15,9 @@ import "core:strings"
 
 FFMPEG_ENV :: "MH_FFMPEG"
 
-Movie :: struct {
+@(recorder={name="Movie", picture=true, sound=true})
+@(typ_guid={guid="692d4199-c176-4f3a-bede-56ea30685180"})
+Recorder_Movie :: struct {
 	// The mp4 file, relative to the project folder. <take> is the take number.
 	path:  string,
 	// Records the game's sound into the movie.
@@ -34,20 +36,19 @@ Movie :: struct {
 	_broken:  bool `json:"-" inspect:"-"`,
 }
 
-@(recorder={name="Movie"})
-recorder_movie :: proc() -> Kind {
-	return kind(Movie, {.Picture, .Sound}, _movie_defaults, _movie_begin, _movie_frame, _movie_end)
-}
-
-@(private = "file")
-_movie_defaults :: proc(r: ^Movie) {
-	r.path = "Recordings/Movie_<take>.mp4"
+type_reset_Recorder_Movie :: proc(r: ^Recorder_Movie) {
+	type_cleanup_Recorder_Movie(r)
+	r.path = strings.clone("Recordings/Movie_<take>.mp4")
 	r.sound = true
 	r.quality = 18
 }
 
-@(private = "file")
-_movie_begin :: proc(r: ^Movie, s: ^Session) -> bool {
+type_cleanup_Recorder_Movie :: proc(r: ^Recorder_Movie) {
+	delete(r.path)
+	r.path = ""
+}
+
+recorder_begin_Recorder_Movie :: proc(r: ^Recorder_Movie, s: ^Session) -> bool {
 	exe := ffmpeg_find()
 	if exe == "" {
 		log.errorf("Recorder: the Movie recorder needs ffmpeg, which is not on PATH (install it, or set %s to its path)", FFMPEG_ENV)
@@ -89,7 +90,7 @@ _movie_begin :: proc(r: ^Movie, s: ^Session) -> bool {
 		f, ferr := os.create(r._wav)
 		if ferr != nil {
 			log.errorf("Recorder: %s cannot be written: %v", r._wav, ferr)
-			_movie_end(r, s)
+			_movie_close(r, s, false)
 			return false
 		}
 		r._audio = f
@@ -100,8 +101,7 @@ _movie_begin :: proc(r: ^Movie, s: ^Session) -> bool {
 	return true
 }
 
-@(private = "file")
-_movie_frame :: proc(r: ^Movie, s: ^Session, f: ^Frame) {
+recorder_frame_Recorder_Movie :: proc(r: ^Recorder_Movie, s: ^Session, f: ^Frame) {
 	if r._pipe != nil && !r._broken && f.pixels != nil {
 		if _, err := os.write(r._pipe, f.pixels); err != nil {
 			log.errorf("Recorder: ffmpeg stopped taking frames at frame %d: %v", f.index, err)
@@ -115,14 +115,20 @@ _movie_frame :: proc(r: ^Movie, s: ^Session, f: ^Frame) {
 	}
 }
 
+recorder_end_Recorder_Movie :: proc(r: ^Recorder_Movie, s: ^Session) {
+	_movie_close(r, s, true)
+}
+
+// Closes what begin opened. `keep` false throws the output away: the
+// recorder could not begin, so the movie would have no frame in it.
 @(private = "file")
-_movie_end :: proc(r: ^Movie, s: ^Session) {
-	ok := !r._broken
+_movie_close :: proc(r: ^Recorder_Movie, s: ^Session, keep: bool) {
+	ok := keep && !r._broken
 	if r._pipe != nil {
 		os.close(r._pipe)
 		r._pipe = nil
 		state, err := os.process_wait(r._ffmpeg)
-		if err != nil || state.exit_code != 0 {
+		if keep && (err != nil || state.exit_code != 0) {
 			log.errorf("Recorder: ffmpeg failed on %s (exit %d)", r._video, state.exit_code)
 			ok = false
 		}
@@ -133,7 +139,12 @@ _movie_end :: proc(r: ^Movie, s: ^Session) {
 		os.close(r._audio)
 		r._audio = nil
 		if ok do ok = _movie_mux(r)
+	}
+	if r._wav != "" {
+		// The two halves of a movie with sound.
 		os.remove(r._wav)
+		os.remove(r._video)
+	} else if !keep {
 		os.remove(r._video)
 	}
 	if ok do log.infof("Recorder: %s written", r._out)
@@ -142,7 +153,7 @@ _movie_end :: proc(r: ^Movie, s: ^Session) {
 
 // The picture and the sound into the movie, the picture as it is.
 @(private = "file")
-_movie_mux :: proc(r: ^Movie) -> bool {
+_movie_mux :: proc(r: ^Recorder_Movie) -> bool {
 	command := []string{
 		ffmpeg_find(), "-y", "-loglevel", "error", "-nostdin",
 		"-i", r._video, "-i", r._wav,
@@ -163,7 +174,7 @@ _movie_mux :: proc(r: ^Movie) -> bool {
 }
 
 @(private = "file")
-_movie_free :: proc(r: ^Movie) {
+_movie_free :: proc(r: ^Recorder_Movie) {
 	delete(r._out)
 	delete(r._video)
 	delete(r._wav)

@@ -11,7 +11,9 @@ A recording plays the open scene and hands every frame of it to each enabled rec
 
 - Start Recording begins every enabled recorder, then starts Play. A recording always starts with Play, from the scene as it is open.
 - While it runs, every frame of game time is exactly 1 / fps seconds long ([Time](/docs/core/Time.md), the capture step). Fixed ticks, animations, tweens and particles all follow it.
-- After each frame's tick, the game is drawn into the recording's own target at the recording's size, through every enabled camera. The next frame reads that picture back and hands it to the recorders before the game ticks again. A slow recorder slows the editor down, and the recording stays exact.
+- After each frame's tick, the game is drawn into the recording's own target at the recording's size, through every enabled camera. A slow recorder slows the editor down, and the recording stays exact.
+- Right after that tick, before anything else moves the game, the frame is sampled: its sound is mixed, and a recorder that reads the world reads it (`recorder_sample_T`, [Recorder kinds](../scripts/RecorderKinds.md)).
+- The picture is read back from the GPU one editor frame later, and the recorders then get the frame's picture and sound together. The game has ticked once more by then, so a recorder reads the world in its sample proc, not when the picture arrives.
 - The Game window shows the recorded picture, fitted into the window, instead of drawing the game at its own size. UI canvases lay out for the recording's size.
 - Pausing Play pauses the recording: a paused frame is not recorded.
 

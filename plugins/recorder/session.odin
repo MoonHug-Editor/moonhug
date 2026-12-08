@@ -9,6 +9,7 @@ import "base:runtime"
 import "core:encoding/json"
 import "core:fmt"
 import "core:log"
+import "core:mem"
 import "core:strings"
 import core "moonhug:libs/core"
 import "moonhug:libs/time"
@@ -32,33 +33,28 @@ Settings :: struct {
 	recorders: [dynamic]Entry `inspect:"-"`,
 }
 
-// One recorder of the list: its kind, whether it records, and its settings
-// as the JSON of the kind's settings struct.
+// One recorder of the list: its kind, whether it records, and its settings.
 Entry :: struct {
-	kind:     string,
+	kind:     string,     // the guid of the kind's settings struct
 	enabled:  bool,
-	settings: string,
+	settings: json.Value, // the fields of the kind's settings struct, as the list saves them
 	data:     rawptr `json:"-"`, // the live settings struct, from `settings`
 }
 
-// A recorder list with a 1920x1080 Movie at 30 frames per second.
+// A recorder list at 1920x1080 and 30 frames per second, with no recorder yet.
 SETTINGS_DEFAULT :: Settings{fps = 30, width = 1920, height = 1080, length = .Until_Stopped, frames = 300, seconds = 10, take = 1}
 
 // --- The list ---------------------------------------------------------------------------
 
-// Everything the list holds, its strings and the live settings structs, is
-// on the caller's allocator: the one the list was loaded with (the editor's
-// user settings), which the inspector also edits the structs' strings with.
+// Everything the list holds, its strings, the saved settings and the live
+// settings structs, is on the caller's allocator: the one the list was loaded
+// with (the editor's user settings), which the inspector also edits the
+// structs' strings with.
 
-// Adds a recorder of kind `name` with the kind's defaults. nil when no such
-// kind is registered.
-entry_add :: proc(s: ^Settings, name: string) -> ^Entry {
-	k := kind_find(name)
-	if k == nil do return nil
-	append(&s.recorders, Entry{kind = strings.clone(name), enabled = true, settings = strings.clone(_defaults_json(k))})
-	e := &s.recorders[len(s.recorders) - 1]
-	entry_load(e)
-	return e
+// Adds a recorder of kind `k` with the kind's defaults (type_reset_T).
+entry_add :: proc(s: ^Settings, k: ^Kind) -> ^Entry {
+	append(&s.recorders, Entry{kind = strings.clone(k.guid), enabled = true, data = _settings_new(k)})
+	return &s.recorders[len(s.recorders) - 1]
 }
 
 // Frees the recorder at `index` and takes it out of the list.
@@ -66,60 +62,67 @@ entry_remove :: proc(s: ^Settings, index: int) {
 	e := &s.recorders[index]
 	entry_unload(e)
 	delete(e.kind)
-	delete(e.settings)
+	json.destroy_value(e.settings)
 	ordered_remove(&s.recorders, index)
 }
 
-// Makes the live settings struct from the saved JSON. A kind that is not
-// registered (its package was removed) keeps its JSON and has no live struct.
+// Makes the live settings struct from the saved settings: a field the saved
+// settings lack keeps the kind's default. A kind no installed package has
+// keeps its saved settings and has no live struct.
 entry_load :: proc(e: ^Entry) {
 	if e.data != nil do return
 	k := kind_find(e.kind)
 	if k == nil do return
-	ti := type_info_of(k.settings)
-	data, _ := runtime.mem_alloc(ti.size, ti.align)
-	e.data = raw_data(data)
-	if err := json.unmarshal_any(transmute([]u8)e.settings, any{&e.data, k.settings_ptr}); err != nil {
-		log.warnf("Recorder: the settings of a %s recorder do not read (%v), it starts from its defaults", e.kind, err)
-		core.unmarshal_error_free(err)
-		core.value_free(e.data, k.settings, proc(_: rawptr) -> bool { return true })
-		runtime.mem_zero(e.data, ti.size)
-		_ = json.unmarshal_any(transmute([]u8)_defaults_json(k), any{&e.data, k.settings_ptr})
+	if _, saved := e.settings.(json.Object); !saved {
+		e.data = _settings_new(k)
+		return
 	}
+	ti := type_info_of(k.settings)
+	data, aerr := mem.alloc(ti.size, ti.align)
+	fmt.assertf(aerr == nil, "out of memory for a %v", k.settings)
+	if err := core.unmarshal_value_over_reset(e.settings, data, k.settings); err != nil {
+		log.warnf("Recorder: the saved settings of a %s recorder do not read (%v), it starts from its defaults", k.name, err)
+		core.unmarshal_error_free(err)
+		core.type_cleanup_by_typeid(k.settings, data)
+		free(data)
+		data = _settings_new(k)
+	}
+	e.data = data
 }
 
-// Frees the live settings struct, keeping the JSON.
+// Frees the live settings struct, keeping the saved settings.
 entry_unload :: proc(e: ^Entry) {
 	if e.data == nil do return
-	if k := kind_find(e.kind); k != nil do core.value_free(e.data, k.settings, proc(_: rawptr) -> bool { return true })
+	if k := kind_find(e.kind); k != nil do core.type_cleanup_by_typeid(k.settings, e.data)
 	free(e.data)
 	e.data = nil
 }
 
-// The kind's defaults as JSON, temp-allocated. Through JSON, so a live
-// struct never holds a string literal the defaults proc wrote.
+// A new settings struct of kind `k` with its defaults.
 @(private = "file")
-_defaults_json :: proc(k: ^Kind) -> string {
+_settings_new :: proc(k: ^Kind) -> rawptr {
 	ti := type_info_of(k.settings)
-	tmp, _ := runtime.mem_alloc(ti.size, ti.align, context.temp_allocator)
-	if k.defaults != nil do k.defaults(raw_data(tmp))
-	text, _ := json.marshal(any{raw_data(tmp), k.settings}, allocator = context.temp_allocator)
-	return string(text)
+	data, err := mem.alloc(ti.size, ti.align)
+	fmt.assertf(err == nil, "out of memory for a %v", k.settings)
+	if key, keyed := core.get_type_key_by_typeid(k.settings); keyed do core.type_reset(key, data)
+	return data
 }
 
-// Writes the live settings struct back to the JSON, when it changed.
+// Writes the live settings struct to the saved settings.
 entry_store :: proc(e: ^Entry) {
 	if e.data == nil do return
 	k := kind_find(e.kind)
 	if k == nil do return
-	text, err := json.marshal(any{e.data, k.settings}, allocator = context.temp_allocator)
-	if err != nil || string(text) == e.settings do return
-	delete(e.settings)
-	e.settings = strings.clone(string(text))
+	text, merr := json.marshal(any{e.data, k.settings}, {spec = .JSON}, context.temp_allocator)
+	fmt.assertf(merr == nil, "a %v does not marshal: %v", k.settings, merr)
+	saved, perr := json.parse(text, .JSON, true)
+	fmt.assertf(perr == nil, "the JSON of a %v does not parse: %v", k.settings, perr)
+	json.destroy_value(e.settings)
+	e.settings = saved
 }
 
-// Writes every live settings struct to its JSON and frees it, keeping the
-// list, for the save at exit.
+// Writes every live settings struct to the saved settings and frees it,
+// keeping the list, for the save at exit.
 settings_unload :: proc(s: ^Settings) {
 	for &e in s.recorders {
 		entry_store(&e)
@@ -148,7 +151,8 @@ _run: struct {
 	session:    Session,
 	runs:       [dynamic]_Run,
 	inputs:     bit_set[Input],
-	frame:      int,
+	frame:      int, // frames handed to the recorders
+	sampled:    int, // frames ticked and sampled, `frame` plus those whose picture is still to come
 	limit:      int, // frames, 0 until stopped
 	sound:      [dynamic]f32,
 	has_source: bool,
@@ -175,7 +179,7 @@ begin :: proc(s: ^Settings) -> bool {
 		entry_load(&e)
 		k := kind_find(e.kind)
 		if k == nil || e.data == nil {
-			log.warnf("Recorder: no kind named %q is registered, that recorder is skipped", e.kind)
+			log.warnf("Recorder: no installed package has the recorder kind %s, that recorder is skipped", e.kind)
 			continue
 		}
 		append(&_run.runs, _Run{kind = k, data = e.data})
@@ -213,6 +217,7 @@ begin :: proc(s: ^Settings) -> bool {
 	case .Seconds: _run.limit = max(int(f64(s.seconds) * f64(s.fps) + 0.5), 1)
 	}
 	_run.frame = 0
+	_run.sampled = 0
 	_run.active = true
 	s.take += 1
 	time.set_capture_dt(1 / f32(s.fps))
@@ -244,27 +249,32 @@ done :: proc() -> bool {
 	return _run.active && _run.limit > 0 && _run.frame >= _run.limit
 }
 
-// Mixes the sound of the frame the game just ticked: sample_rate / fps
-// samples, the remainders carried so that n frames hold exactly
-// n * sample_rate / fps samples. Call once per recorded frame, right after
-// its tick, so a sound starting on a frame is heard with that frame. The
-// samples wait in the run until `frame` takes them.
-sound_mix :: proc() {
-	if !_run.active || !_run.has_source do return
+// Samples the frame the game just ticked. Call once per recorded frame,
+// right after its tick and before anything else moves the game.
+//
+// - The frame's sound is mixed: sample_rate / fps samples, the remainders
+//   carried so that n frames hold exactly n * sample_rate / fps samples. A
+//   sound starting on a frame is heard with that frame. The samples wait in
+//   the run until `frame` takes them.
+// - Every recorder with a recorder_sample_T gets its call, to read the world
+//   as this frame left it.
+sample :: proc() {
+	if !_run.active do return
 	s := &_run.session
-	n := _run.frame + 1 + _pending_frames()
-	count := (n * s.sample_rate) / s.fps - ((n - 1) * s.sample_rate) / s.fps
-	context.allocator = runtime.default_allocator()
-	at := len(_run.sound)
-	resize(&_run.sound, at + count * s.channels)
-	sound_source.mix(_run.sound[at:])
-	append(&_sound_frames, count * s.channels)
-}
-
-// Frames whose sound is mixed and whose picture has not been taken yet.
-@(private)
-_pending_frames :: proc() -> int {
-	return len(_sound_frames)
+	index := _run.sampled
+	_run.sampled += 1
+	if _run.has_source {
+		n := index + 1
+		count := (n * s.sample_rate) / s.fps - ((n - 1) * s.sample_rate) / s.fps
+		context.allocator = runtime.default_allocator()
+		at := len(_run.sound)
+		resize(&_run.sound, at + count * s.channels)
+		sound_source.mix(_run.sound[at:])
+		append(&_sound_frames, count * s.channels)
+	}
+	for r in _run.runs {
+		if r.kind.sample != nil do r.kind.sample(r.data, s, index)
+	}
 }
 
 // Sample counts of the mixed frames not taken yet, oldest first.
@@ -273,7 +283,7 @@ _sound_frames: [dynamic]int
 
 // Hands one frame to every recorder: `pixels` is the picture (RGBA8 rows
 // top-down at the session's size, nil when no recorder wants it), and the
-// oldest frame of sound sound_mix left waiting goes with it.
+// oldest frame of sound `sample` left waiting goes with it.
 frame :: proc(pixels: []u8) {
 	if !_run.active do return
 	s := &_run.session
