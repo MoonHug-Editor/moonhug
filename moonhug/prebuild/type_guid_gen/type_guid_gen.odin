@@ -137,6 +137,11 @@ provide :: proc(w: ^db.World) -> bool {
 	procs   := db.get_comps(w, gen_facts.Proc_GenComp)
 	attrs   := db.get_comps(w, gen_facts.Attrs_GenComp)
 
+	// The first declaration of each guid type name, for the name clash check.
+	// Here and not only in generate: the naming check runs between the two,
+	// and it would report a clash as a lifecycle proc in the wrong file.
+	named := make(map[string]^db.DeclInfo, context.temp_allocator)
+
 	m := db.all_of(db.r(decls), db.r(attrs)); defer db.matcher_destroy(&m)
 	for entity in db.matched(w, &m) {
 		decl := db.get(decls, entity)
@@ -157,6 +162,13 @@ provide :: proc(w: ^db.World) -> bool {
 				return false
 			}
 			if found {
+				// One file per platform may each declare the type: the same
+				// package is the same type.
+				if first, clash := named[type_name]; clash && first.pkg_path != decl.pkg_path {
+					_name_clash(type_name, gen_facts.decl_source(first), gen_facts.decl_source(decl))
+					return false
+				}
+				named[type_name] = decl
 				if make_proc != "" {
 					fmt.eprintf("type_guid_gen: %s.%s: makeProcName is gone, write type_reset_%s next to the type for its defaults (plugins/engine/docs/Components.md)\n", pkg_name, type_name, type_name)
 					return false
@@ -242,6 +254,23 @@ _ensure_string_type_key :: proc(entries: ^[dynamic]_TypeGuidRow) {
 	)
 }
 
+// Reports two guid types of one name in different packages.
+@(private = "file")
+_name_clash :: proc(type_name, first, second: string) {
+	fmt.eprintf(
+		"type_guid_gen: two types with @(typ_guid) are named %s: %s and %s. A type's name is its key in core.TypeKey, one list for every package, so rename one\n",
+		type_name, first, second,
+	)
+}
+
+// Where a row's type is declared, for an error: its file and line, or the
+// package of a type a generator emits.
+@(private = "file")
+_row_where :: proc(e: _TypeGuidRow) -> string {
+	if e.source != "" do return e.source
+	return fmt.tprintf("package %s (a generated type)", e.pkg_name)
+}
+
 generate :: proc(w: ^db.World) -> bool {
 	entries: [dynamic]_TypeGuidRow
 	defer delete(entries)
@@ -306,14 +335,25 @@ generate :: proc(w: ^db.World) -> bool {
 	})
 
 	// A synthetic type (e.g. TweenUnion, emitted by tween_gen) can be present
-	// BOTH as a TypeGuid_GenComp a sibling module attached AND as a real decl parsed
-	// from the previously-generated file on disk. Drop adjacent duplicates by
-	// type_name (sorted above) so the in-memory provider path is authoritative
-	// and works on a clean tree without a second generator pass.
+	// BOTH as a row a sibling module provided AND as a real decl parsed from
+	// the previously-generated file on disk. Entries are sorted by name, so
+	// the two are adjacent: one of that pair is dropped, and the generator
+	// works on a clean tree without a second pass.
+	//
+	// Any other two types of one name stop the build: the name is the type's
+	// TypeKey, one enum for every package, so the second type would get no
+	// key and no registration.
 	dedup: [dynamic]_TypeGuidRow
 	defer delete(dedup)
 	for e in entries {
-		if len(dedup) > 0 && dedup[len(dedup) - 1].type_name == e.type_name do continue
+		if len(dedup) > 0 && dedup[len(dedup) - 1].type_name == e.type_name {
+			first := dedup[len(dedup) - 1]
+			// A synthetic row has no scan path.
+			same_type := (first.pkg_path == "" || e.pkg_path == "") && first.pkg_name == e.pkg_name
+			if same_type do continue
+			_name_clash(e.type_name, _row_where(first), _row_where(e))
+			return false
+		}
 		append(&dedup, e)
 	}
 	clear(&entries)
