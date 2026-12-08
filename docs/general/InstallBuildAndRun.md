@@ -13,14 +13,17 @@ Everything the repo does from a terminal is a `make` command run from the repo r
 Install [Odin](https://odin-lang.org/docs/install/)
 
 #### Install SDL3
-MacOS:  and SDL3 (`brew install sdl3`).
-Windows: Odin's release ships SDL3. . Then, in a fresh clone:
+MacOS:  and SDL3 (`brew install sdl3`).  
+Windows: Odin's release ships SDL3.
 
 #### Update IMGUI submodule
-The editor's UI is Dear ImGui through the `odin-imgui` submodule, and a plain `git clone` leaves its folder empty.
+Then, in a fresh clone:
+
 ```sh
 git submodule update --init moonhug/external/odin-imgui
 ```
+
+> The editor's UI is Dear ImGui through the `odin-imgui` submodule, and a plain `git clone` leaves its folder empty.
 
 #### Use setup command via make or directly
 All commands can be run using `make <command>`, see `make help` for complete list.
