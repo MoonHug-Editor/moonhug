@@ -49,7 +49,7 @@ The project commands run from anywhere. The others run on the project of the cur
 | `mh new <folder> [--template=<name>] [--engine=<checkout>]` | Copies the template, renames its game plugin after the folder with a new guid, and fills `engine`: a link to the checkout with `--engine`, else a git submodule at this engine's commit. Points the engine at the project and lists it. |
 | `mh add <folder>` | Lists an existing project folder. |
 | `mh remove <name or folder>` | Takes a project off the list. The folder is untouched. |
-| `mh projects [--json]` | Lists the projects: name, state, folder, engine commit. `--json` prints them as an array, the form mh-hub reads. |
+| `mh projects [--json]` | Lists the projects: name, state, folder, engine commit, a linked engine's target, and whether the engine has its imgui library. `--json` prints them as an array, the form mh-hub reads. |
 | `mh open [<name or folder>]` | Builds the project's editor with the project's own engine and starts it. No argument opens the project of the current folder. |
 
 - The list is `projects.json` in the per-machine settings folder, beside `shortcuts.json` (`~/Library/Application Support/MoonHug/` on macOS).
@@ -60,7 +60,10 @@ The project commands run from anywhere. The others run on the project of the cur
 
 ## mh-hub
 
-`tools/mh-hub` is a window over mh: the project list with each project's folder, engine and state, Run (`mh open`), Remove from list (`mh remove`), New from a template (`mh new`), Add existing (`mh add`), and the output of each command. It builds mh first and keeps no state of its own.
+`tools/mh-hub` is a window over mh: the project list, Run (`mh open`), Remove from list (`mh remove`), New from a template (`mh new`), Add existing (`mh add`), and the output of each command. It builds mh first and keeps no state of its own.
+
+- The list is a table with Name, Folder and Engine columns, one line per project with Run at its end. A click on a line expands it to the full folder, the engine (its commit, and submodule or the link's target), the problem's explanation when there is one, Run and Remove from list.
+- A problem shows as an icon before the name, its explanation in a tooltip. An error stops Run: the folder is gone, or the project has no engine. A warning does not: the engine has no imgui library, so the editor build fails until it is built.
 
 - New project and Add existing open a dialog with a folder box, and New also the template. A folder dropped on the window fills the box and opens Add when no dialog is open. A relative path is next to the engine checkout, and `~` is the home folder. Enter confirms and Esc cancels.
 - Its colors are the editor's Spectrum Dark palette.
@@ -70,7 +73,7 @@ odin run tools/mh-hub -out:builds/tools/mh-hub
 ```
 
 - It uses raylib and raygui from Odin's `vendor:raylib`, so it builds with Odin alone on macOS and Windows. Linux needs raygui installed as a system library, since Odin ships none for Linux.
-- `--screenshot=<png>` saves the window once mh is built and the list is loaded, then quits. `--dialog=new` or `--dialog=add` opens that dialog first.
+- `--screenshot=<png>` saves the window once mh is built and the list is loaded, then quits. `--dialog=new` or `--dialog=add` opens that dialog first, `--expand-all` expands every line, and `--show-tip` shows the first problem's tooltip.
 
 ## Templates
 

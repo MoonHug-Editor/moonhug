@@ -130,10 +130,12 @@ cmd_remove :: proc(args: []string) -> int {
 // One listed project as `mh projects` reports it. --json prints an array of
 // these, the form mh-hub reads.
 Project_Status :: struct {
-	name:   string,
-	path:   string,
-	state:  string, // ok, missing, no engine
-	engine: string, // the engine's short commit, and its link target for a linked engine
+	name:        string,
+	path:        string,
+	state:       string, // ok, missing, no engine
+	engine:      string, // the engine's short commit
+	engine_link: string, // a linked engine's target, "" for a submodule
+	imgui:       bool,   // the engine has its built imgui library, which the editor build needs
 }
 
 cmd_projects :: proc(args: []string) -> int {
@@ -145,23 +147,25 @@ cmd_projects :: proc(args: []string) -> int {
 	}
 	statuses := make([dynamic]Project_Status, context.temp_allocator)
 	for p in list.projects {
-		state := "ok"
-		engine := ""
+		s := Project_Status{name = p.name, path = p.path, state = "ok"}
 		if !os.is_dir(p.path) {
-			state = "missing"
+			s.state = "missing"
 		} else {
 			engine_dir := strings.concatenate({p.path, "/engine"}, context.temp_allocator)
-			if out, code := run_capture("git", "-C", engine_dir, "rev-parse", "--short", "HEAD"); code == 0 {
-				engine = strings.trim_space(out)
+			// No engine/ is "no engine" already, git's error would repeat it.
+			if !os.exists(engine_dir) {
+				s.state = "no engine"
+			} else if out, code := run_capture("git", "-C", engine_dir, "rev-parse", "--short", "HEAD"); code == 0 {
+				s.engine = strings.trim_space(out)
 				if info, err := os.lstat(engine_dir, context.temp_allocator); err == nil && info.type == .Symlink {
-					target, _ := os.read_link(engine_dir, context.temp_allocator)
-					engine = fmt.tprintf("%s, link to %s", engine, target)
+					s.engine_link, _ = os.read_link(engine_dir, context.temp_allocator)
 				}
+				s.imgui = has_imgui_library(engine_dir)
 			} else {
-				state = "no engine"
+				s.state = "no engine"
 			}
 		}
-		append(&statuses, Project_Status{name = p.name, path = p.path, state = state, engine = engine})
+		append(&statuses, s)
 	}
 	if as_json {
 		data, err := json.marshal(statuses[:], {pretty = true}, context.temp_allocator)
@@ -172,8 +176,25 @@ cmd_projects :: proc(args: []string) -> int {
 		fmt.println(string(data))
 		return 0
 	}
-	for s in statuses do fmt.printfln("  %-20s %-8s %s  engine %s", s.name, s.state, s.path, s.engine)
+	for s in statuses {
+		engine := s.engine if s.engine_link == "" else fmt.tprintf("%s, link to %s", s.engine, s.engine_link)
+		if s.state == "ok" && !s.imgui do engine = fmt.tprintf("%s, no imgui library", engine)
+		fmt.printfln("  %-20s %-8s %s  engine %s", s.name, s.state, s.path, engine)
+	}
 	return 0
+}
+
+// True when the engine's odin-imgui folder holds a built library: build.py's
+// output on macOS and Linux, the committed one on Windows.
+has_imgui_library :: proc(engine: string) -> bool {
+	dir := strings.concatenate({engine, "/", IMGUI_DIR}, context.temp_allocator)
+	entries, err := os.read_all_directory_by_path(dir, context.temp_allocator)
+	if err != nil do return false
+	for e in entries {
+		ext := filepath.ext(e.name)
+		if strings.has_prefix(e.name, "imgui_") && (ext == ".a" || ext == ".lib") do return true
+	}
+	return false
 }
 
 // mh open [name or folder]: builds the project's editor with the project's own

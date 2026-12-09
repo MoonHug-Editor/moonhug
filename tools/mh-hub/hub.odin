@@ -10,7 +10,9 @@ package mh_hub
 //   odin run tools/mh-hub -out:builds/tools/mh-hub
 //
 // --screenshot=<png> saves the window once mh is built and the list is
-// loaded, then quits. --dialog=new or --dialog=add opens that dialog first.
+// loaded, then quits. --dialog=new or --dialog=add opens that dialog first,
+// --expand-all opens every line, and --show-tip shows the first problem's
+// tooltip.
 
 import "core:c"
 import "core:encoding/json"
@@ -44,12 +46,15 @@ BLUE500 :: rl.Color{0x37, 0x8E, 0xF0, 0xFF}
 BLUE600 :: rl.Color{0x4B, 0x9C, 0xF5, 0xFF}
 // The selection wash: blue400 at the theme's selection alpha.
 SELECTION :: rl.Color{0x26, 0x80, 0xEB, 107}
+// The editor Console's warning and error colors (window_console.odin).
+WARNING_COLOR :: rl.Color{244, 188, 2, 255}
+ERROR_COLOR :: rl.Color{211, 34, 34, 255}
 SCRIM :: rl.Color{0, 0, 0, 150}
 
 // Layout, in points.
 TOP_BAR :: 56
-SIDEBAR :: 300
-PROJECT_ROW :: 58
+LIST_HEADER :: 34
+PROJECT_ROW :: 44
 PAD :: 16
 BUTTON_H :: 36
 
@@ -74,7 +79,11 @@ ICON_FOLDER_OPEN :: rune(0xe2c8)
 ICON_PLAY :: rune(0xe037)
 ICON_REFRESH :: rune(0xe5d5)
 ICON_REMOVE :: rune(0xeb80) // playlist_remove: off the list, the folder stays
-ICONS := [?]rune{ICON_ADD, ICON_FOLDER_OPEN, ICON_PLAY, ICON_REFRESH, ICON_REMOVE}
+ICON_COLLAPSED :: rune(0xe5cc) // chevron_right
+ICON_EXPANDED :: rune(0xe5cf) // expand_more
+ICON_ERROR :: rune(0xf8b6)
+ICON_WARNING :: rune(0xf083)
+ICONS := [?]rune{ICON_ADD, ICON_FOLDER_OPEN, ICON_PLAY, ICON_REFRESH, ICON_REMOVE, ICON_COLLAPSED, ICON_EXPANDED, ICON_ERROR, ICON_WARNING}
 icon_font: rl.Font
 
 Button_Kind :: enum {
@@ -85,10 +94,19 @@ Button_Kind :: enum {
 
 // One project as `mh projects --json` reports it.
 Project :: struct {
-	name:   string,
-	path:   string,
-	state:  string,
-	engine: string,
+	name:        string,
+	path:        string,
+	state:       string, // ok, missing, no engine
+	engine:      string, // the engine's short commit
+	engine_link: string, // a linked engine's target, "" for a submodule
+	imgui:       bool,   // the engine has its imgui library
+}
+
+// What is wrong with a project. An error stops Run, a warning does not.
+Problem :: enum {
+	None,
+	Warning,
+	Error,
 }
 
 // A running mh command. A reader thread appends its output and sets done.
@@ -114,8 +132,17 @@ Dialog :: enum {
 engine_root: string
 mh_path: string
 projects: [dynamic]Project
-selected := -1
+// The expanded lines, by project folder. Kept across a refresh.
+expanded: map[string]bool
 list_scroll: f32
+// The problem icon under the mouse, its tooltip shown after a short hover.
+tip_text: string
+tip_anchor: rl.Rectangle
+tip_since: f64
+// --expand-all: every line opens on each refresh, for screenshots.
+expand_all: bool
+// --show-tip: the first problem's tooltip shows without a hover, for screenshots.
+show_tip: bool
 job: ^Job
 log: [dynamic]u8 // finished jobs' output, the running job's follows it
 log_scroll: f32 // lines scrolled up from the bottom
@@ -171,6 +198,8 @@ main :: proc() {
 		if strings.has_prefix(a, "--screenshot=") do screenshot = a[len("--screenshot="):]
 		if a == "--dialog=new" do open_dialog(.New)
 		if a == "--dialog=add" do open_dialog(.Add)
+		if a == "--expand-all" do expand_all = true
+		if a == "--show-tip" do show_tip = true
 	}
 	frames_idle := 0
 
@@ -218,7 +247,7 @@ load_fonts :: proc() {
 // raygui draws only the folder box. It takes the palette and the body font.
 style_raygui :: proc() {
 	set :: proc(p: rl.GuiControlProperty, col: rl.Color) {
-		rl.GuiSetStyle(.DEFAULT, c.int(p), c.int(transmute(i32)rl.ColorToInt(col)))
+		rl.GuiSetStyle(.DEFAULT, c.int(p), c.int(i32(rl.ColorToInt(col))))
 	}
 	rl.GuiSetFont(fonts[.Body])
 	rl.GuiSetStyle(.DEFAULT, c.int(rl.GuiDefaultProperty.TEXT_SIZE), c.int(TEXT_PT[.Body]))
@@ -253,96 +282,233 @@ draw :: proc() {
 	if button(new_rect, "New project", .Primary, !busy, ICON_ADD) do open_dialog(.New)
 	if button(add_rect, "Add existing", .Secondary, !busy, ICON_FOLDER_OPEN) do open_dialog(.Add)
 
-	// Sidebar: the projects.
-	side := rl.Rectangle{0, TOP_BAR, SIDEBAR, h - TOP_BAR}
-	rl.DrawRectangleRec(side, GRAY75)
-	rl.DrawRectangleRec({SIDEBAR - 1, TOP_BAR, 1, h - TOP_BAR}, GRAY300)
-	draw_project_list(side, busy)
+	// The projects over the output of mh commands.
+	output_h := max(170, (h - TOP_BAR) * 0.32)
+	list_top := f32(TOP_BAR + PAD)
+	list := rl.Rectangle{PAD, list_top, w - 2 * PAD, h - list_top - PAD - output_h - PAD}
+	hovered_tip := draw_project_list(list, busy)
+	draw_output({PAD, h - PAD - output_h, w - 2 * PAD, output_h})
 
-	// Main: the selected project over the output.
-	main_area := rl.Rectangle{SIDEBAR, TOP_BAR, w - SIDEBAR, h - TOP_BAR}
-	card_h := draw_project_card({main_area.x + PAD, main_area.y + PAD, main_area.width - 2 * PAD, 0}, busy)
-	out_top := main_area.y + PAD + card_h + PAD
-	draw_output({main_area.x + PAD, out_top, main_area.width - 2 * PAD, h - out_top - PAD})
+	// A tooltip shows once the mouse rests on a problem icon.
+	if hovered_tip == "" {
+		tip_text = ""
+	} else if hovered_tip != tip_text {
+		tip_text = hovered_tip
+		tip_since = rl.GetTime()
+	}
+	if tip_text != "" && (show_tip || rl.GetTime() - tip_since > 0.4) do draw_tooltip(tip_text, tip_anchor, w, h)
 
 	if dialog != .None do draw_dialog(w, h, busy)
 }
 
-draw_project_list :: proc(side: rl.Rectangle, busy: bool) {
-	text_at("PROJECTS", .Small, {PAD, side.y + 14}, GRAY600)
-	// Refresh at the header's right end.
-	refresh := rl.Rectangle{side.x + side.width - 1 - PAD + 6 - 28, side.y + 6, 28, 28}
-	if button(refresh, "", .Quiet, !busy, ICON_REFRESH) do refresh_projects()
-	list := rl.Rectangle{side.x, side.y + 40, side.width - 1, side.height - 40}
-	content_h := f32(len(projects)) * PROJECT_ROW
-	if input_open && rl.CheckCollisionPointRec(rl.GetMousePosition(), list) {
-		list_scroll -= rl.GetMouseWheelMove() * PROJECT_ROW
+// The error or warning of a project and the text that explains it.
+problem_of :: proc(p: Project) -> (Problem, string) {
+	switch p.state {
+	case "missing":
+		return .Error, "The project folder is gone. Remove it from the list, or move the folder back."
+	case "no engine":
+		return .Error, "The project has no engine: engine/ is absent, or its submodule is not checked out. Run git submodule update --init engine in the project folder."
 	}
-	list_scroll = clamp(list_scroll, 0, max(0, content_h - list.height))
-
-	if len(projects) == 0 {
-		text_at("No projects yet", .Body, {PAD, list.y + 8}, GRAY600)
+	if !p.imgui {
+		return .Warning, "The engine has no imgui library, so the editor build fails. Build it once with python3 build.py in engine/moonhug/external/odin-imgui (Install, Build and Run)."
 	}
-	rl.BeginScissorMode(i32(list.x), i32(list.y), i32(list.width), i32(list.height))
-	for p, i in projects {
-		row := rl.Rectangle{list.x, list.y + f32(i) * PROJECT_ROW - list_scroll, list.width, PROJECT_ROW}
-		if row.y + row.height < list.y || row.y > list.y + list.height do continue
-		hovered := input_open && rl.CheckCollisionPointRec(rl.GetMousePosition(), row) && rl.CheckCollisionPointRec(rl.GetMousePosition(), list)
-		if i == selected {
-			rl.DrawRectangleRec(row, SELECTION)
-		} else if hovered {
-			rl.DrawRectangleRec(row, GRAY200)
-		}
-		if hovered {
-			hand_cursor = true
-			if rl.IsMouseButtonReleased(.LEFT) && rl.CheckCollisionPointRec(press_pos, row) do selected = i
-		}
-		inner := row.width - 2 * PAD
-		text_at(elide_right(p.name, .Body, inner), .Body, {PAD, row.y + 10}, GRAY900 if i == selected else GRAY800)
-		second := elide_left(p.path, .Small, inner) if p.state == "ok" else p.state
-		text_at(second, .Small, {PAD, row.y + 32}, GRAY700 if i == selected else GRAY600)
-	}
-	rl.EndScissorMode()
+	return .None, ""
 }
 
-// The selected project, or what to do with none. Returns its height.
-draw_project_card :: proc(at: rl.Rectangle, busy: bool) -> f32 {
-	H :: 164
-	card := rl.Rectangle{at.x, at.y, at.width, H}
-	rl.DrawRectangleRounded(card, 0.04, 8, GRAY75)
-	x := card.x + 24
-	y := card.y + 22
-	if selected < 0 || selected >= len(projects) {
-		text_at("No project selected", .Large, {x, y}, GRAY800)
-		text_at("Make one with New project, or list a folder with Add existing.", .Body, {x, y + 44}, GRAY600)
-		return H
+// The column layout of the list, from its inner left edge and width.
+Columns :: struct {
+	chevron, icon, name, folder, engine, action: f32,
+	name_w, folder_w, engine_w:                 f32,
+}
+
+columns :: proc(x, w: f32) -> Columns {
+	c: Columns
+	c.chevron = x + 10
+	c.icon = c.chevron + 26
+	c.name = c.icon + 26
+	c.action = x + w - 12 - 32
+	c.engine_w = 190
+	c.engine = c.action - 16 - c.engine_w
+	rest := c.engine - 16 - c.name
+	c.name_w = rest * 0.4
+	c.folder = c.name + c.name_w + 16
+	c.folder_w = c.engine - 16 - c.folder
+	return c
+}
+
+// The projects as a table of lines, each expanding to its details. Returns
+// the text of the problem icon under the mouse, "" for none.
+draw_project_list :: proc(at: rl.Rectangle, busy: bool) -> string {
+	rl.DrawRectangleRounded(at, 0.02, 8, GRAY75)
+	col := columns(at.x, at.width)
+	mouse := rl.GetMousePosition()
+
+	// Header: the column names, and refresh at the right end.
+	hy := at.y + (LIST_HEADER - TEXT_PT[.Small]) / 2
+	text_at("NAME", .Small, {col.name, hy}, GRAY600)
+	text_at("FOLDER", .Small, {col.folder, hy}, GRAY600)
+	text_at("ENGINE", .Small, {col.engine, hy}, GRAY600)
+	if button({col.action + 2, at.y + 3, 28, 28}, "", .Quiet, !busy, ICON_REFRESH) do refresh_projects()
+	rl.DrawRectangleRec({at.x, at.y + LIST_HEADER - 1, at.width, 1}, GRAY300)
+
+	body := rl.Rectangle{at.x, at.y + LIST_HEADER, at.width, at.height - LIST_HEADER - 6}
+	if len(projects) == 0 {
+		text_at("No projects yet. Make one with New project, or list a folder with Add existing.", .Body, {col.name, body.y + 14}, GRAY600)
+		return ""
 	}
-	p := projects[selected]
-	// Run and Remove at the right end of the name's line.
-	RUN_W :: 100
-	REMOVE_W :: 180
-	actions_w := f32(RUN_W + 10 + REMOVE_W)
-	remove_rect := rl.Rectangle{card.x + card.width - 24 - REMOVE_W, y - 2, REMOVE_W, BUTTON_H}
-	run_rect := rl.Rectangle{remove_rect.x - 10 - RUN_W, y - 2, RUN_W, BUTTON_H}
-	text_at(elide_right(p.name, .Large, card.width - 48 - actions_w - 16), .Large, {x, y}, GRAY900)
-	if button(run_rect, "Run", .Primary, !busy && p.state == "ok", ICON_PLAY) {
-		start_job(fmt.tprintf("Running %s", p.name), {mh_path, "open", p.name}, nil)
+	content_h: f32
+	for p in projects do content_h += PROJECT_ROW + (details_height(p, at.width) if expanded[p.path] else 0)
+	if input_open && rl.CheckCollisionPointRec(mouse, body) do list_scroll -= rl.GetMouseWheelMove() * PROJECT_ROW
+	list_scroll = clamp(list_scroll, 0, max(0, content_h - body.height))
+
+	tip := ""
+	rl.BeginScissorMode(i32(body.x), i32(body.y), i32(body.width), i32(body.height))
+	defer rl.EndScissorMode()
+	y := body.y - list_scroll
+	in_body := rl.CheckCollisionPointRec(mouse, body)
+	for p in projects {
+		is_open := expanded[p.path]
+		detail_h := details_height(p, at.width) if is_open else 0
+		line := rl.Rectangle{body.x, y, body.width, PROJECT_ROW}
+		defer y += PROJECT_ROW + detail_h
+		if y > body.y + body.height || y + PROJECT_ROW + detail_h < body.y do continue
+
+		kind, why := problem_of(p)
+		run_rect := rl.Rectangle{col.action, y + (PROJECT_ROW - 32) / 2, 32, 32}
+		hovered := input_open && in_body && rl.CheckCollisionPointRec(mouse, line)
+		if is_open {
+			rl.DrawRectangleRec({line.x, y, line.width, PROJECT_ROW + detail_h}, GRAY100)
+		} else if hovered {
+			rl.DrawRectangleRec(line, GRAY200)
+		}
+		// A click on the line, not on its Run, opens or closes it.
+		if hovered && !rl.CheckCollisionPointRec(mouse, run_rect) {
+			hand_cursor = true
+			if rl.IsMouseButtonReleased(.LEFT) && rl.CheckCollisionPointRec(press_pos, line) && !rl.CheckCollisionPointRec(press_pos, run_rect) {
+				set_expanded(p.path, !is_open)
+			}
+		}
+
+		mid := y + PROJECT_ROW / 2
+		icon_at(ICON_EXPANDED if is_open else ICON_COLLAPSED, {col.chevron, mid}, GRAY700)
+		if kind != .None {
+			icon_rect := rl.Rectangle{col.icon - 2, mid - 11, 22, 22}
+			icon_at(ICON_ERROR if kind == .Error else ICON_WARNING, {col.icon, mid}, ERROR_COLOR if kind == .Error else WARNING_COLOR)
+			if (input_open && in_body && rl.CheckCollisionPointRec(mouse, icon_rect)) || (show_tip && tip == "") {
+				tip = why
+				tip_anchor = icon_rect
+			}
+		}
+		body_text_y := mid - TEXT_PT[.Body] * 0.37
+		text_at(elide_right(p.name, .Body, col.name_w), .Body, {col.name, body_text_y}, GRAY900)
+		folder_col := GRAY700 if kind != .Error else ERROR_COLOR
+		folder := p.path if p.state != "missing" else fmt.tprintf("%s (missing)", p.path)
+		text_at(elide_left(folder, .Body, col.folder_w), .Body, {col.folder, body_text_y}, folder_col)
+		engine := p.engine if p.engine != "" else "none"
+		if p.engine_link != "" do engine = fmt.tprintf("%s  link", engine)
+		text_at(elide_right(engine, .Body, col.engine_w), .Body, {col.engine, body_text_y}, GRAY700)
+		if button(run_rect, "", .Quiet, !busy && kind != .Error, ICON_PLAY) do run_project(p)
+		rl.DrawRectangleRec({line.x + 8, y + PROJECT_ROW + detail_h - 1, line.width - 16, 1}, GRAY300)
+
+		if is_open do draw_details(p, kind, why, {col.name, y + PROJECT_ROW, line.width - (col.name - line.x) - 24, detail_h}, busy)
 	}
+	return tip
+}
+
+DETAIL_LINE :: 24
+TIP_WIDTH :: 380
+
+// The height of an expanded line's details: the folder, the engine, the
+// problem's text when there is one, and the buttons.
+details_height :: proc(p: Project, list_w: f32) -> f32 {
+	h := f32(2 * DETAIL_LINE + 10)
+	if kind, why := problem_of(p); kind != .None {
+		h += f32(len(wrap(why, .Body, list_w - 120))) * DETAIL_LINE + 6
+	}
+	return h + BUTTON_H + 18
+}
+
+// An expanded line: plain text, no columns.
+draw_details :: proc(p: Project, kind: Problem, why: string, at: rl.Rectangle, busy: bool) {
+	y := at.y
+	KEY_W :: 70
+	value_w := at.width - KEY_W
+	text_at("Folder", .Small, {at.x, y + 2}, GRAY600)
+	text_at(elide_left(p.path, .Body, value_w), .Body, {at.x + KEY_W, y}, GRAY800)
+	y += DETAIL_LINE
+	engine := "none"
+	if p.engine != "" {
+		engine = fmt.tprintf("%s, submodule", p.engine) if p.engine_link == "" else fmt.tprintf("%s, link to %s", p.engine, p.engine_link)
+	}
+	text_at("Engine", .Small, {at.x, y + 2}, GRAY600)
+	text_at(elide_left(engine, .Body, value_w), .Body, {at.x + KEY_W, y}, GRAY800)
+	y += DETAIL_LINE + 10
+	if kind != .None {
+		color := ERROR_COLOR if kind == .Error else WARNING_COLOR
+		icon_at(ICON_ERROR if kind == .Error else ICON_WARNING, {at.x + 8, y + TEXT_PT[.Body] / 2}, color)
+		for line in wrap(why, .Body, at.width - 48) {
+			text_at(line, .Body, {at.x + 26, y}, GRAY800)
+			y += DETAIL_LINE
+		}
+		y += 6
+	}
+	if button({at.x, y, 100, BUTTON_H}, "Run", .Primary, !busy && kind != .Error, ICON_PLAY) do run_project(p)
 	// Takes the project off the list, the folder stays.
-	if button(remove_rect, "Remove from list", .Secondary, !busy, ICON_REMOVE) {
+	if button({at.x + 110, y, 190, BUTTON_H}, "Remove from list", .Secondary, !busy, ICON_REMOVE) {
 		start_job(fmt.tprintf("Removing %s", p.name), {mh_path, "remove", p.name}, refresh_projects)
 	}
-	y += 46
-	KEY_W :: 80
-	value_w := card.width - 48 - KEY_W
-	row :: proc(x, y, value_w: f32, key, value: string) {
-		text_at(key, .Small, {x, y + 2}, GRAY600)
-		text_at(elide_left(value, .Body, value_w), .Body, {x + KEY_W, y}, GRAY800)
+}
+
+run_project :: proc(p: Project) {
+	start_job(fmt.tprintf("Running %s", p.name), {mh_path, "open", p.name}, nil)
+}
+
+set_expanded :: proc(path: string, open: bool) {
+	if open {
+		if path not_in expanded do expanded[strings.clone(path)] = true
+	} else if key, _, ok := map_entry_key(path); ok {
+		delete_key(&expanded, path)
+		delete(key)
 	}
-	row(x, y, value_w, "Folder", p.path); y += 26
-	row(x, y, value_w, "Engine", p.engine if p.engine != "" else "none"); y += 26
-	row(x, y, value_w, "State", p.state)
-	return H
+}
+
+// The owned key the map holds for `path`.
+map_entry_key :: proc(path: string) -> (string, bool, bool) {
+	for k, v in expanded do if k == path do return k, v, true
+	return "", false, false
+}
+
+// A small box under the anchor, kept inside the window.
+draw_tooltip :: proc(text: string, anchor: rl.Rectangle, w, h: f32) {
+	lines := wrap(text, .Body, TIP_WIDTH - 24)
+	box := rl.Rectangle{anchor.x, anchor.y + anchor.height + 6, TIP_WIDTH, f32(len(lines)) * 20 + 18}
+	box.x = clamp(box.x, PAD, w - PAD - box.width)
+	if box.y + box.height > h - PAD do box.y = anchor.y - 6 - box.height
+	rl.DrawRectangleRounded(box, 0.08, 8, GRAY50)
+	rl.DrawRectangleRoundedLinesEx(box, 0.08, 8, 1, GRAY400)
+	for line, i in lines do text_at(line, .Body, {box.x + 12, box.y + 9 + f32(i) * 20}, GRAY800)
+}
+
+// `s` broken at spaces into lines that fit `width`. Temp.
+wrap :: proc(s: string, size: Text_Size, width: f32) -> []string {
+	out := make([dynamic]string, context.temp_allocator)
+	line := ""
+	for word in strings.split(s, " ", context.temp_allocator) {
+		next := word if line == "" else strings.concatenate({line, " ", word}, context.temp_allocator)
+		if line != "" && measure(next, size) > width {
+			append(&out, line)
+			line = word
+		} else {
+			line = next
+		}
+	}
+	if line != "" do append(&out, line)
+	return out[:]
+}
+
+// An icon centered on `center`.
+icon_at :: proc(icon: rune, center: rl.Vector2, col: rl.Color) {
+	rl.DrawTextCodepoint(icon_font, icon, {f32(int(center.x - ICON_PT / 2 + 0.5)), f32(int(center.y - ICON_PT / 2 + 0.5))}, ICON_PT, col)
 }
 
 // The output of mh commands, following the end until scrolled up.
@@ -648,11 +814,18 @@ refresh_projects :: proc() {
 		return
 	}
 	for p in projects {
-		delete(p.name); delete(p.path); delete(p.state); delete(p.engine)
+		delete(p.name); delete(p.path); delete(p.state); delete(p.engine); delete(p.engine_link)
 	}
 	delete(projects)
 	projects = fresh
-	if int(selected) >= len(projects) do selected = -1
-	if selected < 0 && len(projects) > 0 do selected = 0
+	// Expanded lines stay open, those of projects off the list are dropped.
+	gone := make([dynamic]string, context.temp_allocator)
+	for k in expanded {
+		listed := false
+		for p in projects do if p.path == k do listed = true
+		if !listed do append(&gone, k)
+	}
+	for k in gone do set_expanded(k, false)
+	if expand_all do for p in projects do set_expanded(p.path, true)
 	set_status(fmt.tprintf("%d projects", len(projects)))
 }
