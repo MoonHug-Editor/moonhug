@@ -43,7 +43,8 @@ import "moonhug:editor/gpu_debug"
 // reload.odin). A library's main runs while the library loads, so it is empty,
 // and the loader starts each session through the entry below.
 // The test build compiles every package, this one too, and runs none of it.
-#assert(ODIN_BUILD_MODE == .Dynamic || ODIN_TEST, "the editor builds as a library: tools/mh builds it with the loader that runs it")
+// mh docs reads it with odin doc, which has no build mode, and defines MH_DOCS.
+#assert(ODIN_BUILD_MODE == .Dynamic || ODIN_TEST || #config(MH_DOCS, false), "the editor builds as a library: tools/mh builds it with the loader that runs it")
 
 main :: proc() {}
 

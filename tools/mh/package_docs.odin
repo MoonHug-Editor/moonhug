@@ -84,7 +84,7 @@ docs_write_package_pages :: proc() -> bool {
 		return false
 	}
 	os.remove(DOCS_ALL_DOC)
-	if !step("odin doc", "odin", "doc", DOCS_ALL_FILE, "-file", "-all-packages", "-doc-format", COLLECTION, IGNORE_ATTRS, fmt.tprintf("-out:%s", DOCS_ALL_DOC)) do return false
+	if !step("odin doc", "odin", "doc", DOCS_ALL_FILE, "-file", "-all-packages", "-doc-format", "-define:MH_DOCS=true", COLLECTION, IGNORE_ATTRS, fmt.tprintf("-out:%s", DOCS_ALL_DOC)) do return false
 
 	data, rerr := os.read_entire_file(DOCS_ALL_DOC, context.allocator)
 	if rerr != nil {
