@@ -23,7 +23,7 @@ plugins/                    ← every plugin, enabled by its link in a project's
   engine/                   ← the engine plugin: scenes, transforms, components, rendering:  package engine
   app/                      ← the demo game: a runnable plugin with no editor dependencies outside its own editor/
 templates/                  ← the folders mh new copies as a project (Projects)
-builds/                     ← build results: the editor, run config programs, exported games
+builds/                     ← build results: the editor and run config programs
 tools/                      ← mh, the build tool, and the documentation site
 ```
 
@@ -34,6 +34,7 @@ my-game/
   engine/                   ← the engine repo, a submodule or a link
   packages/                 ← one link per installed plugin into engine/plugins/, and the game's own plugin folders
   assets/                   ← assets outside any plugin
+  builds/                   ← the games its run configs build and export, ignored by git
   library/                  ← derived-data cache (see Library below). Safe to delete, rebuilt on the next run
   ProjectSettings/          ← settings about the PROJECT, committed: mcp.json and one <slug>.json per @(project_settings) tab
   UserSettings/             ← per-developer editor state, never committed (the editor runs in the project folder, named with `--project=<dir>` or found from the working directory, so another project keeps its own): window layout, open scenes, the selection and the window locks, saved every few seconds while the editor runs and at quit. Safe to delete, the editor writes defaults on the next run

@@ -27,7 +27,8 @@ my-game/
 - A plugin is installed by its link in `packages/`, as before: presence is the switch.
 - A sample is copied into a project, never linked, so a game edits its own copy.
 - The engine compiles a project's plugins through one relative link, `engine/moonhug/packages -> ../../packages` for a submodule engine. Imports stay `moonhug:packages/<name>`. The link is ignored by git, and mh makes it.
-- Builds go to the engine's `builds/`: the editor, run config programs and exported games.
+- A game a run config builds and exports goes to the project's `builds/`. The editor and the run config programs go to the engine's `builds/`.
+- An editor with no scene to reopen, as on a project's first open, opens the Player setting's boot scene.
 
 ## The engine and the project
 
@@ -54,12 +55,14 @@ The project commands run from anywhere. The others run on the project of the cur
 - The list is `projects.json` in the per-machine settings folder, beside `shortcuts.json` (`~/Library/Application Support/MoonHug/` on macOS).
 - Through make: `make new DIR=<folder> TEMPLATE=<name> ENGINE=<checkout>`, `make add DIR=<folder>`, `make remove NAME=<name>`, `make projects`, `make open NAME=<name>`.
 - A submodule engine is cloned from the checkout that runs `mh new`, so an unpushed commit works, and `.gitmodules` names the checkout's `origin`.
+- odin-imgui's `build.py` writes its library and `imgui_enabled.odin` into the submodule, untracked. `mh new` copies them from the checkout that runs it, so the new engine builds without Python.
 
 ## Templates
 
 A template is a folder in `templates/` copied as the new project.
 
-- `empty`: the engine and essentials plugins linked, and a game plugin `game` with `main` and a run configuration.
+- `3d`, the default: the engine and essentials plugins linked, and a game plugin with `main`, a run configuration and `Main.scene`, a cube under a directional light before a perspective camera. `Main.scene` is the Player boot scene.
+- `2d`: the same with the sprites plugin, and `Main.scene` holds a sprite before an orthographic camera.
 - `dev`: the engine's development project: every plugin and sample linked, the demo game (`plugins/app`) included, and its project settings. Engine work runs in a project made from it, `mh new ../moonhug-dev --template=dev --engine=.`.
 
 A template's game plugin is `packages/game`. `mh new` renames the folder, its `package game`, `game_editor` and `game_tests` declarations, its `moonhug:packages/game` imports, the manifest's name and guid, and its run configs' `builds/game` output.

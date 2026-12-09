@@ -39,7 +39,7 @@ Config :: struct {
 	// Repo-root relative, e.g. "moonhug/packages/<game>". Empty builds the
 	// project's runnable package (host_package), so a sample's config names no game.
 	package_path: string,
-	out:          string,   // repo-root relative, e.g. "builds/app" (no suffix)
+	out:          string,   // project relative, e.g. "builds/app" (no suffix)
 	flags:        []string,
 }
 
@@ -60,6 +60,14 @@ chdir_repo_root :: proc() -> bool {
 		return false
 	}
 	return true
+}
+
+// A config's output path in the project, absolute: builds land in the
+// project's builds/, not the engine's. Temp.
+out_path :: proc(out: string) -> (path: string, ok: bool) {
+	project := project_dir() or_return
+	joined, _ := filepath.join({project, out}, context.temp_allocator)
+	return joined, true
 }
 
 // The project the config builds and runs, absolute: MH_PROJECT, which mh and
@@ -257,7 +265,8 @@ write_dev_catalog :: proc() -> bool {
 // would boot a scene whose meshes and materials are not there.
 export_data :: proc(out: string, scene := "") -> bool {
 	if !chdir_repo_root() do return false
-	data_dir := fmt.tprintf("%s_data", out)
+	out_abs := out_path(out) or_return
+	data_dir := fmt.tprintf("%s_data", out_abs)
 	// Run-only (Shift): keep the last build's staged data.
 	if run_only() {
 		if !os.exists(fmt.tprintf("%s/catalog.json", data_dir)) {
@@ -293,14 +302,12 @@ exit_build_failed :: proc(what: string) {
 run_build :: proc(out: string) {
 	if build_only() do os.exit(0)
 	if !chdir_repo_root() do os.exit(1)
-	rel := strings.concatenate({out, EXE_SUFFIX}, context.temp_allocator)
-	cwd, _ := os.get_working_directory(context.temp_allocator)
-	abs, _ := filepath.join({cwd, rel}, context.temp_allocator)
-	// The game enters the project, so the catalog path is absolute.
+	out_abs, ook := out_path(out)
 	project, pok := project_dir()
-	if !pok do os.exit(1)
+	if !ook || !pok do os.exit(1)
+	abs := strings.concatenate({out_abs, EXE_SUFFIX}, context.temp_allocator)
 	cmd := make([dynamic]string, context.temp_allocator)
-	append(&cmd, abs, fmt.tprintf("--project=%s", project), fmt.tprintf("--catalog=%s/%s_data/catalog.json", cwd, out))
+	append(&cmd, abs, fmt.tprintf("--project=%s", project), fmt.tprintf("--catalog=%s_data/catalog.json", out_abs))
 	if scene := scene_arg(); scene != "" do append(&cmd, scene)
 	os.exit(spawn(cmd[:]))
 }
@@ -317,21 +324,21 @@ build :: proc(cfg: Config) -> (exe: string, ok: bool) {
 	// the only caller — a config run from a terminal starts wherever you are.
 	if !chdir_repo_root() do return "", false
 
-	rel := strings.concatenate({cfg.out, EXE_SUFFIX}, context.temp_allocator)
+	out_abs := out_path(cfg.out) or_return
+	abs := strings.concatenate({out_abs, EXE_SUFFIX}, context.temp_allocator)
 
 	// Run-only (Shift): skip the compile, hand back the last build's binary.
 	if run_only() {
-		if !os.exists(rel) {
-			fmt.eprintf("run config: no binary at %s — build first (run without Shift)\n", rel)
+		if !os.exists(abs) {
+			fmt.eprintf("run config: no binary at %s — build first (run without Shift)\n", abs)
 			return "", false
 		}
-		cwd, _ := os.get_working_directory(context.temp_allocator)
-		abs, _ := filepath.join({cwd, rel}, context.temp_allocator)
 		return abs, true
 	}
 
-	if dir := filepath.dir(cfg.out); dir != "" && dir != "." {
-		os.make_directory_all(dir)
+	{
+		context.allocator = context.temp_allocator
+		os.make_directory_all(filepath.dir(out_abs))
 	}
 
 	cmd := make([dynamic]string, context.temp_allocator)
@@ -346,12 +353,9 @@ build :: proc(cfg: Config) -> (exe: string, ok: bool) {
 		optimized := opt == "size" || opt == "speed" || opt == "aggressive"
 		if optimized && !slice.contains(cfg.flags, "-use-single-module") do append(&cmd, "-use-separate-modules")
 	}
-	append(&cmd, fmt.tprintf("-out:%s", rel))
+	append(&cmd, fmt.tprintf("-out:%s", abs))
 
 	if spawn(cmd[:]) != 0 do return "", false
-
-	cwd, _ := os.get_working_directory(context.temp_allocator)
-	abs, _ := filepath.join({cwd, rel}, context.temp_allocator)
 	return abs, true
 }
 

@@ -44,7 +44,7 @@ The engine repo holds no project. Engine work runs in the development project, a
 make new DIR=../moonhug-dev TEMPLATE=dev ENGINE=.
 ```
 
-> Every later command in the checkout builds that project, through the engine's `moonhug/packages` link. A game starts with `make new DIR=../my-game`, the `empty` template, and the engine as a submodule. See [Projects](../core/Projects.md).
+> Every later command in the checkout builds that project, through the engine's `moonhug/packages` link. A game starts with `make new DIR=../my-game`, the `3d` template (`TEMPLATE=2d` for 2D), and the engine as a submodule. See [Projects](../core/Projects.md).
 
 #### Run editor
 `run` generates code, compiles the editor and launches it.
@@ -94,7 +94,7 @@ The toolbar's rightmost button, past the separator after the run configs, rebuil
 | `make mcp` | build and run the MCP stdio shim | |
 | `make clean` | empty `builds/` | |
 | `make distclean` | empty `builds/` and drop the project's library cache | |
-| `make new` | make a project from a template and list it (see [Projects](../core/Projects.md)) | `DIR=<folder>`, `TEMPLATE=empty\|dev`, `ENGINE=<checkout>` links the engine instead of adding it as a submodule |
+| `make new` | make a project from a template and list it (see [Projects](../core/Projects.md)) | `DIR=<folder>`, `TEMPLATE=3d\|2d\|dev` (`3d` by default), `ENGINE=<checkout>` links the engine instead of adding it as a submodule |
 | `make add` | list an existing project folder | `DIR=<folder>` |
 | `make remove` | take a project off the list, the folder stays | `NAME=<name or folder>` |
 | `make projects` | list the projects: name, state, folder, engine commit | |

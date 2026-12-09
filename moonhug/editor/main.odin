@@ -584,6 +584,22 @@ queue_scenes_from_settings :: proc() {
         if !ok do continue
         append(&_pending_scene_loads, strings.clone(path))
     }
+    // Nothing to reopen, as on a project's first open: the scene the game
+    // boots, the Player setting the engine plugin declares (read here by its
+    // file, so the editor imports no plugin).
+    if len(_pending_scene_loads) == 0 {
+        player: struct { boot_scene: string }
+        loaded: bool
+        {
+            context.allocator = context.temp_allocator
+            loaded = core.project_settings_load("Player", &player)
+        }
+        if loaded && player.boot_scene != "" {
+            if guid, err := uuid.read(player.boot_scene); err == nil {
+                if path, ok := assets.asset_db_get_path(guid); ok do append(&_pending_scene_loads, strings.clone(path))
+            }
+        }
+    }
 }
 
 // One pending scene per call (the per-frame step). The frame presented just

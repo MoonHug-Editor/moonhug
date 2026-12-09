@@ -209,7 +209,7 @@ cmd_new :: proc(args: []string) -> int {
 	}
 	dir, _ := abs_path(args[0], context.temp_allocator)
 	template_name := flag_value(args, "--template")
-	if template_name == "" do template_name = "empty"
+	if template_name == "" do template_name = "3d"
 	engine_src := engine_root()
 	template := strings.concatenate({engine_src, "/templates/", template_name}, context.temp_allocator)
 	if !os.is_dir(template) {
@@ -366,5 +366,28 @@ add_engine_submodule :: proc(dir, engine_src: string) -> bool {
 		_ = run("git", "-C", dir, "submodule", "sync", "-q")
 	}
 	// The engine's own submodules the editor build needs.
-	return run("git", "-C", engine, "submodule", "update", "--init", "-q", "moonhug/external/odin-imgui", "moonhug/external/tracy") == 0
+	if run("git", "-C", engine, "submodule", "update", "--init", "-q", "moonhug/external/odin-imgui", "moonhug/external/tracy") != 0 do return false
+	copy_imgui_build(engine_src, engine)
+	return true
+}
+
+// odin-imgui's build.py writes the library and imgui_enabled.odin into the
+// submodule, untracked. A clone has neither, so they come from the engine
+// that runs mh new when it has them.
+IMGUI_DIR :: "moonhug/external/odin-imgui"
+
+copy_imgui_build :: proc(from_engine, to_engine: string) {
+	from := strings.concatenate({from_engine, "/", IMGUI_DIR}, context.temp_allocator)
+	to := strings.concatenate({to_engine, "/", IMGUI_DIR}, context.temp_allocator)
+	entries, err := os.read_all_directory_by_path(from, context.temp_allocator)
+	if err != nil do return
+	copied := 0
+	for e in entries {
+		ext := filepath.ext(e.name)
+		if ext != ".a" && ext != ".lib" && e.name != "imgui_enabled.odin" do continue
+		dst := strings.concatenate({to, "/", e.name}, context.temp_allocator)
+		if os.exists(dst) do continue
+		if os.copy_file(dst, strings.concatenate({from, "/", e.name}, context.temp_allocator)) == nil do copied += 1
+	}
+	if copied == 0 do fmt.printfln("mh: %s has no imgui build to copy, run python build.py in %s/%s", from_engine, to_engine, IMGUI_DIR)
 }

@@ -1,0 +1,161 @@
+{
+  "root": 1,
+  "transforms": [
+    {
+      "local_id": 1,
+      "name": "Main",
+      "is_active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "render_layer": 1,
+      "parent": {
+        "pptr": {
+          "local_id": 0,
+          "guid": "00000000-0000-0000-0000-000000000000"
+        }
+      },
+      "children": [
+        {
+          "pptr": {
+            "local_id": 2,
+            "guid": "00000000-0000-0000-0000-000000000000"
+          }
+        },
+        {
+          "pptr": {
+            "local_id": 4,
+            "guid": "00000000-0000-0000-0000-000000000000"
+          }
+        }
+      ],
+      "components": []
+    },
+    {
+      "local_id": 2,
+      "name": "Camera",
+      "is_active": true,
+      "position": [
+        0.0,
+        0.0,
+        10.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "render_layer": 1,
+      "parent": {
+        "pptr": {
+          "local_id": 1,
+          "guid": "00000000-0000-0000-0000-000000000000"
+        }
+      },
+      "children": [],
+      "components": [
+        {
+          "local_id": 3
+        }
+      ]
+    },
+    {
+      "local_id": 4,
+      "name": "Sprite",
+      "is_active": true,
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.13052619222005157,
+        0.9914448613738104
+      ],
+      "scale": [
+        2.0,
+        2.0,
+        1.0
+      ],
+      "render_layer": 1,
+      "parent": {
+        "pptr": {
+          "local_id": 1,
+          "guid": "00000000-0000-0000-0000-000000000000"
+        }
+      },
+      "children": [],
+      "components": [
+        {
+          "local_id": 5
+        }
+      ]
+    }
+  ],
+  "nested_scenes": [],
+  "breadcrumbs": [],
+  "components": [
+    {
+      "__type": "7a3b9c1d-2e4f-5a6b-8c7d-9e0f1a2b3c4d",
+      "clear_color": [
+        0.19,
+        0.3,
+        0.47,
+        1.0
+      ],
+      "far_clip": 100.0,
+      "fov": 60.0,
+      "near_clip": 0.1,
+      "order": 0,
+      "orthographic_size": 5.0,
+      "projection": 1,
+      "render_layer_mask": 4294967295,
+      "slot": "",
+      "base": {
+        "enabled": true,
+        "local_id": 3
+      }
+    },
+    {
+      "__type": "b7e2a1c3-5d4f-4e8a-9f1b-3c6d8e0a2b4f",
+      "color": [
+        1.0,
+        0.62,
+        0.2,
+        1.0
+      ],
+      "material": {
+        "guid": "00000000-0000-0000-0000-000000000000",
+        "local_id": 0
+      },
+      "order_in_layer": 0,
+      "sorting_layer": 0,
+      "sprite": "2d000000-5ce0-4e00-8000-000000000002",
+      "base": {
+        "enabled": true,
+        "local_id": 5
+      }
+    }
+  ]
+}
