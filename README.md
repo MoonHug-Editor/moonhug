@@ -68,7 +68,7 @@ Contributions are accepted under the same license.
 - editor (moonhug/editor) — a generic editor that can be extended via attributes. Every feature, the engine included, hooks into the editor through attributes.
 - plugins (plugins/*) — packages that extend editor via attributes and can use other plugins
   - engine (plugins/engine) — plugin with scene tree and most functionality
-  - app (plugins/app) — example of application that uses engine
+- templates (templates/*) — starting points for projects. The demo game is a project of its own, made from a template (docs/core/Projects.md)
 
 For more details see [Architecture](docs/core/Architecture.md)
 

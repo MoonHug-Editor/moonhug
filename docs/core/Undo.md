@@ -577,7 +577,7 @@ drawer(comp_ptr, comp_tid, label)
 
 Without an owner the inspector's rows open no session at all — the edit writes
 memory and records nothing. The Tween Graph's side panel
-(`packages/app/editor/window_tween_graph.odin`) is the reference example.
+(`plugins/tween/editor/window_tween_graph.odin`) is the reference example.
 
 ### Low-level API
 

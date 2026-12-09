@@ -1,7 +1,0 @@
-{
-  "name": "app",
-  "guid": "e6c11db5-4e01-4e2b-b0b9-fc28aa485540",
-  "description": "The game the run configs build: startup, the demo menu and example components",
-  "dependencies": ["animation", "audio", "blackboard", "engine", "essentials", "mhgui", "particles_sample", "physics3d", "postfx", "shadergraph", "sprites", "text", "tween", "tween_sample"],
-  "dependencies_custom": []
-}

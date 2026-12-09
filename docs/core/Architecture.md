@@ -25,7 +25,7 @@ A **package** is an Odin package. Plugin is a role a package plays. The Editor a
 | Word | Means | Lives in |
 |---|---|---|
 | **Engine** | The plugin that brings scenes, transforms, components, rendering, materials, meshes, the fixed tick and the App's frame loop. Other plugins build on it. | `plugins/engine` |
-| **App** | A runnable plugin, one whose root declares `main`, built as its own executable. A game is one kind of app. | `plugins/app`, a project's own package |
+| **App** | A runnable plugin, one whose root declares `main`, built as its own executable. A game is one kind of app. | a project's game package, `packages/<name>` |
 
 ### The generator
 

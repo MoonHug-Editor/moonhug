@@ -462,7 +462,7 @@ mcp_tool_list_menus :: proc(id: i64, params: json.Object) -> (string, Mcp_Error)
 
 @(mcp_tool={
 	description="Open a scene file as the active scene — same flow as double-clicking it in the Project window (unloads every loaded scene first).",
-	param_path="string:Scene path relative to the project root, e.g. packages/app/assets/demo_prefabs/bullet.scene",
+	param_path="string:Scene path relative to the project root, e.g. packages/game/assets/Main.scene",
 })
 mcp_tool_open_scene :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {
 	path, ok := params["path"].(json.String)

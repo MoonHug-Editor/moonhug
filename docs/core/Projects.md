@@ -63,6 +63,6 @@ A template is a folder in `templates/` copied as the new project.
 
 - `3d`, the default: the engine and essentials plugins linked, and a game plugin with `main`, a run configuration and `Main.scene`, a cube under a directional light before a perspective camera. `Main.scene` is the Player boot scene.
 - `2d`: the same with the sprites plugin, and `Main.scene` holds a sprite before an orthographic camera.
-- `dev`: the engine's development project: every plugin and sample linked, the demo game (`plugins/app`) included, and its project settings. Engine work runs in a project made from it, `mh new ../moonhug-dev --template=dev --engine=.`.
+- `dev`: the engine's development project: every plugin and sample linked, a game plugin with `main` so Play runs any sample scene, and its project settings. The demo game is a project of its own, `moonhug-demo`, made with `mh new`, and a development project can link its game too. Engine work runs in a project made from it, `mh new ../moonhug-dev --template=dev --engine=.`.
 
 A template's game plugin is `packages/game`. `mh new` renames the folder, its `package game`, `game_editor` and `game_tests` declarations, its `moonhug:packages/game` imports, the manifest's name and guid, and its run configs' `builds/game` output.

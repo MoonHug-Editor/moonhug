@@ -21,7 +21,6 @@ import common "moonhug:tests/common"
 // Every directory the asset db can mount. Each is inited separately so guid
 // lookups resolve within the same root the editor would use.
 ROOTS :: []string{
-	"moonhug/packages/app/assets",
 	"moonhug/packages/essentials/assets",
 	"moonhug/packages/plugin_example/assets",
 	"moonhug/packages/prefabs_example/assets",

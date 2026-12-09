@@ -6,7 +6,7 @@ tags: ["plugins", "build", "editor", "engine"]
 path: general/architecture
 ---
 
-Plugin is a package folder in `moonhug/packages/`.
+Plugin is a package folder in a project's `packages/` (docs/core/Projects.md), which the engine reaches as `moonhug/packages/`.
 - Its code is a plain Odin package reached as `moonhug:packages/<name>`.
 - Its `assets/` folder is scanned by the asset db — nothing else in the package is.
 - Samples install as further packages.
@@ -43,8 +43,8 @@ Which one a new extension point gets:
 - A registry, only when the data exists at run time or is unregistered later: a shader compiled from an artifact, an entry per loaded asset. It is called from a `@(provider_install)` proc, never from an ad hoc place.
 - A seam, when exactly one package implements a service the shell needs.
 
-## app plugin
-**The app is a plugin too** (`packages/app`) — an ordinary package with a `main :: proc()` that calls the generated `__standalone_run`: the engine's phases around the game's, the boot scene, and the frame loop (`plugins/engine/standalone.odin`). The window, its size and the fallback boot scene are the Player project setting.
+## game plugin
+**The game is a plugin too** (a project's `packages/<name>`) — an ordinary package with a `main :: proc()` that calls the generated `__standalone_run`: the engine's phases around the game's, the boot scene, and the frame loop (`plugins/engine/standalone.odin`). The window, its size and the fallback boot scene are the Player project setting.
 
 **Runnable packages** Any package root declaring `main` is "runnable" and receives its OWN generated dispatcher set (`__update`, `phase_run`, `register_type_guids`, `register_packages`).
 
@@ -62,19 +62,19 @@ With those, a window lives entirely in its package: the animation, playable grap
 
 ## Folder structure
 
-Plugins live in `plugins/` at the repository root. A plugin is enabled by a symlink to it in `moonhug/packages/`, and presence in `packages/` is the whole switch: the generators scan `packages/`, Odin imports through `moonhug:packages/<name>`, and a plugin with no link there is not compiled, scanned or mounted. The link avoids a copy, so editing the plugin in `plugins/` is editing the enabled one. Samples install the same way, as a link in `packages/` to a folder under a plugin's `samples/`.
+Plugins live in the engine's `plugins/`. A project enables a plugin with a symlink to it in its `packages/` folder, and presence in `packages/` is the whole switch: the generators scan `packages/` through the engine's `moonhug/packages` link (docs/core/Projects.md), Odin imports through `moonhug:packages/<name>`, and a plugin with no link there is not compiled, scanned or mounted. The link avoids a copy, so editing the plugin in `plugins/` is editing the enabled one. Samples install the same way, as a link in `packages/` to a folder under a plugin's `samples/`, or as a copy that the game edits.
 
 ```
-plugins/
+engine/plugins/
   physics2d/                ← the plugin itself, edited here
-moonhug/packages/
-  physics2d -> ../../plugins/physics2d   ← enabled: a relative link, committed
+packages/                   ← in the project folder
+  physics2d -> ../engine/plugins/physics2d   ← enabled: a relative link, committed with the project
   platformer -> physics2d/samples/platformer   ← an installed sample
 ```
 
-Project Settings has a Plugins section listing the folders in `plugins/`, each with a checkbox: on creates the link in `packages/`, off removes it. A real directory in `packages/` (a copy) shows disabled, since only links are toggled. Assets mount right away, code applies after Relaunch, which the section offers once something changed. In the Project window a linked folder draws with a folder-and-arrow icon, so plugin links and linked samples read as links wherever they appear.
+Project Settings has a Plugins section listing the folders in `engine/plugins/`, each with a checkbox: on creates the link in `packages/`, off removes it. A real directory in `packages/` (a copy) shows disabled, since only links are toggled. Assets mount right away, code applies after Relaunch, which the section offers once something changed. In the Project window a linked folder draws with a folder-and-arrow icon, so plugin links and linked samples read as links wherever they appear.
 
-Git stores the links. `mh setup` checks every tracked link and repairs a clone that produced a plain file or a dangling link instead, which Git for Windows does with `core.symlinks` off (its default without Developer Mode). It sets `core.symlinks` for that clone only, recreates the link from the index after the whole tree exists, and reports a real directory sitting where a link belongs without touching it. Removing a link is never setup's job.
+Git stores the links in the project's repo. `mh setup` checks every link the project tracks and repairs a clone that produced a plain file or a dangling link instead, which Git for Windows does with `core.symlinks` off (its default without Developer Mode). It sets `core.symlinks` for that clone only, recreates the link from the index after the whole tree exists, and reports a real directory sitting where a link belongs without touching it. Removing a link is never setup's job.
 
 Inside a plugin:
 
@@ -118,7 +118,7 @@ plugins/
 
 ## Run configurations
 
-A package that can run as a program (the `app` package, a future headless server, an engine sample) ships configurations in `run_configs/`:
+Any package can ship configurations in `run_configs/`: the game, a future headless server, a sample. A config builds the project's runnable package, the package that declares `main`, and boots a scene of its own:
 
 - One `.odin` file per configuration; the FILENAME is the config's name — no metadata inside, no manifest. Each file declares its own `package` name (matching the filename by convention) and a `main`, so several configs coexist in the folder: the editor compiles each with `-file`, one at a time.
 - A config is an Odin PROGRAM, not a script. `moonhug:editor/runconfig` — an editor-only subpackage, like `moonhug:editor/undo` — supplies the shared odin flags, the platform executable suffix, output-directory creation, and argument forwarding, so the common case is one call:
@@ -130,21 +130,21 @@ A package that can run as a program (the `app` package, a future headless server
 
   main :: proc() {
       rc.play({
-          package_path = "moonhug/packages/app",
-          out          = "builds/app_debug",
-          flags        = {"-debug"},
+          out   = "builds/app_debug",
+          flags = {"-debug"},
       }, "b794d34b-3067-4b7e-ac2d-5cd46c16c5c1") // demo_menu.scene, by asset guid
   }
   ```
 
+- A config names no game. With `package_path` left out it builds the runnable package: the active Sim Host, which the editor passes as `--host=<path>`, or from a terminal the one installed package whose root declares `main`. None or several is an error that names them. A config that must build one package sets `package_path`.
 - `rc.play` builds, exports the data dir for the pinned scene and runs the export. A plain toolbar click makes the same config a dev run against the editor's live catalog with no export, Alt runs the export, Shift runs the last build, Alt+Shift runs the last export (docs/core/AssetPipeline.md "Asset catalog and builds").
-- Configs run from the REPO ROOT and receive the editor's args — the live-scene snapshot path when launched via Play. The rc procs forward them to the game and exit with the game's exit code. The same config runs from a terminal: `odin run moonhug/packages/app/run_configs/run.odin -file -collection:moonhug=moonhug`
+- Configs run from the engine root, find the project in `MH_PROJECT` (docs/core/Projects.md), and receive the editor's args — the live-scene snapshot path when launched via Play. The rc procs forward them to the game and exit with the game's exit code. The same config runs from a terminal: `make play PKG=physics2d_sample:run` in the project folder
 - The editor's toolbar Play is a split button: the play half compiles and runs the selected configuration, the dropdown half lists every `packages/*/run_configs/*.odin` as `<package>: <name>`. The selection persists in `UserSettings/editor_settings.json`; with no selection the editor prefers a `run_debug` config (call-stack capture for console logs).
 - Configs are ALWAYS recompiled before running, into `builds/run_config_<package>_<name>`. No cache, so nothing goes stale. A config that fails to compile never launches, and its diagnostics reach the console the same way build output does.
 
 ## Install model
 
-Presence in `packages/` = installed. Management is manual and mechanism-free: copy a folder in, delete it to uninstall, use a symlink or git submodule if you personally prefer — the editor doesn't know or care, it only ever sees a directory. Packages committed with the repo are shared with the team automatically.
+Presence in `packages/` = installed. Management is manual and mechanism-free: copy a folder in, delete it to uninstall, use a symlink or git submodule if you personally prefer — the editor doesn't know or care, it only ever sees a directory. Packages committed with the project are shared with the team automatically.
 
 Install/remove changes what gets compiled, so it takes a prebuild + rebuild (`mh run`). Static compilation is deliberate: Odin has no useful dylib story (no stable ABI, `typeid` identity breaks across boundaries), and static keeps plugin code debuggable and optimizable like first-party code.
 
@@ -188,7 +188,7 @@ Prebuild scans `packages/*` and `packages/*/editor` (the app included — it car
 - The import lines, so presence = compiled + registered in both binaries:
 
   ```
-  moonhug/packages/app/packages_generated.odin   imports + register_packages()
+  moonhug/packages/<game>/packages_generated.odin  imports + register_packages()
   moonhug/editor/packages_generated.odin         import _ "moonhug:packages/<name>/editor"
                                                  (and <name>/<integration>/editor)
   ```
