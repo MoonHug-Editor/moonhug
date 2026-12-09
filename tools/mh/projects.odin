@@ -127,12 +127,23 @@ cmd_remove :: proc(args: []string) -> int {
 	return 0
 }
 
+// One listed project as `mh projects` reports it. --json prints an array of
+// these, the form mh-hub reads.
+Project_Status :: struct {
+	name:   string,
+	path:   string,
+	state:  string, // ok, missing, no engine
+	engine: string, // the engine's short commit, and its link target for a linked engine
+}
+
 cmd_projects :: proc(args: []string) -> int {
 	list := projects_load()
-	if len(list.projects) == 0 {
+	as_json := slice_has(args, "--json")
+	if len(list.projects) == 0 && !as_json {
 		fmt.println("mh: no projects listed, mh new or mh add lists one")
 		return 0
 	}
+	statuses := make([dynamic]Project_Status, context.temp_allocator)
 	for p in list.projects {
 		state := "ok"
 		engine := ""
@@ -150,8 +161,18 @@ cmd_projects :: proc(args: []string) -> int {
 				state = "no engine"
 			}
 		}
-		fmt.printfln("  %-20s %-8s %s  engine %s", p.name, state, p.path, engine)
+		append(&statuses, Project_Status{name = p.name, path = p.path, state = state, engine = engine})
 	}
+	if as_json {
+		data, err := json.marshal(statuses[:], {pretty = true}, context.temp_allocator)
+		if err != nil {
+			fmt.eprintfln("mh: cannot write the project list as json: %v", err)
+			return 1
+		}
+		fmt.println(string(data))
+		return 0
+	}
+	for s in statuses do fmt.printfln("  %-20s %-8s %s  engine %s", s.name, s.state, s.path, s.engine)
 	return 0
 }
 

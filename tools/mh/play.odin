@@ -94,7 +94,6 @@ run_configs :: proc(allocator := context.temp_allocator) -> []Run_Config {
 	return out[:]
 }
 
-@(private = "file")
 slice_has :: proc(list: []string, s: string) -> bool {
 	for x in list do if x == s do return true
 	return false
