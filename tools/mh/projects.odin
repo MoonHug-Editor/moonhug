@@ -371,9 +371,8 @@ add_engine_submodule :: proc(dir, engine_src: string) -> bool {
 	return true
 }
 
-// odin-imgui's build.py writes the library and imgui_enabled.odin into the
-// submodule, untracked. A clone has neither, so they come from the engine
-// that runs mh new when it has them.
+// odin-imgui's build.py writes its library into the submodule, untracked. A
+// clone has none, so it comes from the engine that runs mh new when it has one.
 IMGUI_DIR :: "moonhug/external/odin-imgui"
 
 copy_imgui_build :: proc(from_engine, to_engine: string) {
@@ -381,13 +380,12 @@ copy_imgui_build :: proc(from_engine, to_engine: string) {
 	to := strings.concatenate({to_engine, "/", IMGUI_DIR}, context.temp_allocator)
 	entries, err := os.read_all_directory_by_path(from, context.temp_allocator)
 	if err != nil do return
-	copied := 0
+	present := 0
 	for e in entries {
 		ext := filepath.ext(e.name)
-		if ext != ".a" && ext != ".lib" && e.name != "imgui_enabled.odin" do continue
+		if ext != ".a" && ext != ".lib" do continue
 		dst := strings.concatenate({to, "/", e.name}, context.temp_allocator)
-		if os.exists(dst) do continue
-		if os.copy_file(dst, strings.concatenate({from, "/", e.name}, context.temp_allocator)) == nil do copied += 1
+		if os.exists(dst) || os.copy_file(dst, strings.concatenate({from, "/", e.name}, context.temp_allocator)) == nil do present += 1
 	}
-	if copied == 0 do fmt.printfln("mh: %s has no imgui build to copy, run python build.py in %s/%s", from_engine, to_engine, IMGUI_DIR)
+	if present == 0 do fmt.printfln("mh: %s has no imgui library to copy, run python3 build.py in %s/%s", from_engine, to_engine, IMGUI_DIR)
 }

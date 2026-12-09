@@ -25,6 +25,17 @@ git submodule update --init moonhug/external/odin-imgui
 
 > The editor's UI is Dear ImGui through the `odin-imgui` submodule, and a plain `git clone` leaves its folder empty.
 
+#### Build IMGUI
+macOS and Linux build the Dear ImGui library once, which takes a few minutes and needs Python 3, git, clang and network access:
+
+```sh
+cd moonhug/external/odin-imgui
+python3 build.py
+cd ../../..
+```
+
+> `build.py` downloads Dear ImGui and the backend headers, then writes `imgui_darwin_arm64.a` (or the Linux library) into the submodule folder. Windows needs no build: the submodule ships `imgui_windows_x64.lib`. `make new` copies the library into a new project's engine, so a project made from this checkout needs no second build.
+
 #### Use setup command via make or directly
 All commands can be run using `make <command>`, see `make help` for complete list.
 Windows: `winget install ezwinports.make`.
