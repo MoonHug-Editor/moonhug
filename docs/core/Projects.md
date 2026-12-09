@@ -60,7 +60,9 @@ The project commands run from anywhere. The others run on the project of the cur
 
 ## mh-hub
 
-`tools/mh-hub` is a window over mh: the project list with each project's folder, engine and state, Run (`mh open`), and the output of each command. It builds mh first and keeps no state of its own.
+`tools/mh-hub` is a window over mh: the project list with each project's folder, engine and state, Run (`mh open`), Remove from list (`mh remove`), New from a template (`mh new`), Add existing (`mh add`), and the output of each command. It builds mh first and keeps no state of its own.
+
+- New and Add take the folder box, which a folder dropped on the window fills. A relative path is next to the engine checkout, and `~` is the home folder.
 
 ```sh
 odin run tools/mh-hub -out:builds/tools/mh-hub

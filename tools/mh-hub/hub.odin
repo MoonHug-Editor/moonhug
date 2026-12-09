@@ -17,6 +17,7 @@ import "core:encoding/json"
 import "core:fmt"
 import "core:os"
 import "core:path/filepath"
+import "core:slice"
 import "core:strings"
 import "core:sync"
 import "core:thread"
@@ -61,6 +62,13 @@ log: [dynamic]u8 // finished jobs' output, the running job's follows it
 log_scroll: rl.Vector2
 log_follow := true
 status: string
+// New and Add: the folder box, which a folder dropped on the window also fills,
+// and the template for New, from the engine's templates/.
+folder_buf: [1024]u8
+folder_edit: bool
+templates: []string
+template_index: c.int
+template_edit: bool
 
 main :: proc() {
 	{
@@ -70,9 +78,14 @@ main :: proc() {
 	}
 	engine_root = strings.clone(engine_root)
 	mh_path = strings.concatenate({engine_root, "/builds/tools/mh", EXE_SUFFIX})
+	templates = load_templates()
+	{
+		context.allocator = context.temp_allocator
+		set_folder(filepath.join({filepath.dir(engine_root), "my-game"}) or_else "")
+	}
 
 	rl.SetConfigFlags({.WINDOW_RESIZABLE, .WINDOW_HIGHDPI, .MSAA_4X_HINT, .VSYNC_HINT})
-	rl.InitWindow(960, 640, "MoonHug Hub")
+	rl.InitWindow(960, 720, "MoonHug Hub")
 	defer rl.CloseWindow()
 	rl.SetTargetFPS(60)
 
@@ -95,6 +108,11 @@ main :: proc() {
 
 	for !rl.WindowShouldClose() {
 		poll_job()
+		if rl.IsFileDropped() {
+			files := rl.LoadDroppedFiles()
+			if files.count > 0 do set_folder(string(files.paths[0]))
+			rl.UnloadDroppedFiles(files)
+		}
 		if screenshot != "" {
 			frames_idle = frames_idle + 1 if job == nil else 0
 			if frames_idle == 10 {
@@ -114,6 +132,8 @@ draw :: proc(font: rl.Font) {
 	w := f32(rl.GetScreenWidth())
 	h := f32(rl.GetScreenHeight())
 	busy := job != nil
+	// An open dropdown takes the input until it closes.
+	if template_edit do rl.GuiLock()
 
 	// Left: the project list.
 	list_w := f32(300)
@@ -124,7 +144,7 @@ draw :: proc(font: rl.Font) {
 	}
 	text := strings.clone_to_cstring(strings.join(items[:], ";", context.temp_allocator), context.temp_allocator)
 	top := f32(PAD + ROW)
-	list_h := h * 0.5 - top
+	list_h := max(h * 0.55 - top, 9 * ROW)
 	rl.GuiListView({PAD, top, list_w, list_h}, text, &list_scroll, &selected)
 	if busy do rl.GuiDisable()
 	if rl.GuiButton({PAD, top + list_h + PAD, list_w, ROW}, "Refresh") do refresh_projects()
@@ -148,15 +168,82 @@ draw :: proc(font: rl.Font) {
 			start_job(fmt.tprintf("Running %s", p.name), {mh_path, "open", p.name}, nil)
 		}
 		rl.GuiEnable()
+		// Takes the project off the list, the folder stays.
+		if busy do rl.GuiDisable()
+		if rl.GuiButton({x + 160 + PAD, y, 200, ROW}, "Remove from list") {
+			start_job(fmt.tprintf("Removing %s", p.name), {mh_path, "remove", p.name}, refresh_projects)
+		}
+		rl.GuiEnable()
 	} else {
 		rl.GuiLabel({x, top, right_w, ROW}, "Select a project")
 	}
+
+	// Right, below: a new project from a template, or an existing folder.
+	LABEL_W :: 100
+	ny := top + list_h - 3 * ROW - PAD
+	rl.GuiLine({x, ny - PAD - ROW, right_w, ROW}, "New or add a project")
+	rl.GuiLabel({x, ny, LABEL_W, ROW}, "Folder")
+	if rl.GuiTextBox({x + LABEL_W, ny, right_w - LABEL_W, ROW}, cstring(&folder_buf[0]), len(folder_buf), folder_edit) do folder_edit = !folder_edit
+	ny += ROW + PAD
+	template_box := rl.Rectangle{x + LABEL_W, ny, 160, ROW}
+	rl.GuiLabel({x, ny, LABEL_W, ROW}, "Template")
+	folder := folder_path()
+	if busy || folder == "" do rl.GuiDisable()
+	if rl.GuiButton({x + LABEL_W + 160 + PAD, ny, 120, ROW}, "New") && len(templates) > 0 {
+		start_job(fmt.tprintf("Making %s", folder), {mh_path, "new", folder, fmt.tprintf("--template=%s", templates[template_index])}, refresh_projects)
+	}
+	if rl.GuiButton({x + LABEL_W + 160 + PAD + 120 + PAD, ny, 160, ROW}, "Add existing") {
+		start_job(fmt.tprintf("Adding %s", folder), {mh_path, "add", folder}, refresh_projects)
+	}
+	rl.GuiEnable()
+	ny += ROW
+	rl.GuiLabel({x, ny, right_w, ROW}, "Drop a folder on the window to fill the box.")
 
 	// Bottom: the output of mh commands.
 	log_top := top + list_h + PAD + ROW + PAD
 	status_h := f32(ROW)
 	draw_log(font, {PAD, log_top, w - 2 * PAD, h - log_top - PAD - status_h})
 	rl.GuiStatusBar({0, h - status_h, w, status_h}, strings.clone_to_cstring(status, context.temp_allocator))
+
+	// Last, so its open list draws over the rest.
+	rl.GuiUnlock()
+	if busy do rl.GuiDisable()
+	names := strings.clone_to_cstring(strings.join(templates, ";", context.temp_allocator), context.temp_allocator)
+	if rl.GuiDropdownBox(template_box, names, &template_index, template_edit) != 0 do template_edit = !template_edit
+	rl.GuiEnable()
+}
+
+// The engine's templates, the default 3d first.
+load_templates :: proc() -> []string {
+	entries, err := os.read_all_directory_by_path(strings.concatenate({engine_root, "/templates"}, context.temp_allocator), context.temp_allocator)
+	if err != nil do return nil
+	out := make([dynamic]string)
+	for e in entries do if e.type == .Directory do append(&out, strings.clone(e.name))
+	slice.sort(out[:])
+	for name, i in out do if name == "3d" {
+		out[0], out[i] = out[i], out[0]
+		break
+	}
+	return out[:]
+}
+
+set_folder :: proc(path: string) {
+	folder_buf = {}
+	copy(folder_buf[:len(folder_buf) - 1], path)
+}
+
+// The folder box as an absolute path: ~ is the home folder, and a relative
+// path is next to the engine checkout. Temp.
+folder_path :: proc() -> string {
+	text := strings.trim_space(string(cstring(&folder_buf[0])))
+	if text == "" do return ""
+	if strings.has_prefix(text, "~") {
+		home := os.get_env("HOME", context.temp_allocator)
+		text = strings.concatenate({home, text[1:]}, context.temp_allocator)
+	}
+	if filepath.is_abs(text) do return text
+	context.allocator = context.temp_allocator
+	return filepath.join({filepath.dir(engine_root), text}) or_else text
 }
 
 draw_log :: proc(font: rl.Font, bounds: rl.Rectangle) {
