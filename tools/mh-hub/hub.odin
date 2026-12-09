@@ -10,7 +10,7 @@ package mh_hub
 //   odin run tools/mh-hub -out:builds/tools/mh-hub
 //
 // --screenshot=<png> saves the window once mh is built and the list is
-// loaded, then quits.
+// loaded, then quits. --dialog=new or --dialog=add opens that dialog first.
 
 import "core:c"
 import "core:encoding/json"
@@ -24,11 +24,64 @@ import "core:thread"
 import rl "vendor:raylib"
 
 EXE_SUFFIX :: ".exe" when ODIN_OS == .Windows else ""
-FONT_SIZE :: 18
-PAD :: 12
-ROW :: 32
 // The output panel keeps this many lines, the oldest drop first.
 MAX_LINES :: 4000
+
+// The editor's Spectrum Dark palette (moonhug/editor/menu/theme_spectrum.odin).
+GRAY50 :: rl.Color{0x25, 0x25, 0x25, 0xFF}
+GRAY75 :: rl.Color{0x2F, 0x2F, 0x2F, 0xFF}
+GRAY100 :: rl.Color{0x32, 0x32, 0x32, 0xFF}
+GRAY200 :: rl.Color{0x39, 0x39, 0x39, 0xFF}
+GRAY300 :: rl.Color{0x3E, 0x3E, 0x3E, 0xFF}
+GRAY400 :: rl.Color{0x4D, 0x4D, 0x4D, 0xFF}
+GRAY500 :: rl.Color{0x5C, 0x5C, 0x5C, 0xFF}
+GRAY600 :: rl.Color{0x7B, 0x7B, 0x7B, 0xFF}
+GRAY700 :: rl.Color{0x99, 0x99, 0x99, 0xFF}
+GRAY800 :: rl.Color{0xCD, 0xCD, 0xCD, 0xFF}
+GRAY900 :: rl.Color{0xFF, 0xFF, 0xFF, 0xFF}
+BLUE400 :: rl.Color{0x26, 0x80, 0xEB, 0xFF}
+BLUE500 :: rl.Color{0x37, 0x8E, 0xF0, 0xFF}
+BLUE600 :: rl.Color{0x4B, 0x9C, 0xF5, 0xFF}
+// The selection wash: blue400 at the theme's selection alpha.
+SELECTION :: rl.Color{0x26, 0x80, 0xEB, 107}
+SCRIM :: rl.Color{0, 0, 0, 150}
+
+// Layout, in points.
+TOP_BAR :: 56
+SIDEBAR :: 300
+PROJECT_ROW :: 58
+PAD :: 16
+BUTTON_H :: 36
+
+// Text sizes. Each has its own font atlas at the window's pixel scale, so text
+// is drawn at the size it was rasterized at.
+Text_Size :: enum {
+	Small, // 13: captions, paths, output
+	Body,  // 15
+	Title, // 20: the window title
+	Large, // 26: the selected project's name
+}
+TEXT_PT := [Text_Size]f32{.Small = 13, .Body = 15, .Title = 20, .Large = 26}
+// Roboto's advances round down at small sizes, which sets the text too tight.
+TEXT_SPACING := [Text_Size]f32{.Small = 0.5, .Body = 0.3, .Title = 0, .Large = 0}
+fonts: [Text_Size]rl.Font
+
+// Icons: glyphs of Material Symbols, which the editor uses too. Only these are
+// rasterized, at one size.
+ICON_PT :: 18
+ICON_ADD :: rune(0xe145)
+ICON_FOLDER_OPEN :: rune(0xe2c8)
+ICON_PLAY :: rune(0xe037)
+ICON_REFRESH :: rune(0xe5d5)
+ICON_REMOVE :: rune(0xeb80) // playlist_remove: off the list, the folder stays
+ICONS := [?]rune{ICON_ADD, ICON_FOLDER_OPEN, ICON_PLAY, ICON_REFRESH, ICON_REMOVE}
+icon_font: rl.Font
+
+Button_Kind :: enum {
+	Primary,   // blue, the main action of a view
+	Secondary, // gray
+	Quiet,     // no fill until hovered
+}
 
 // One project as `mh projects --json` reports it.
 Project :: struct {
@@ -52,23 +105,33 @@ Job :: struct {
 	on_success: proc(),
 }
 
+Dialog :: enum {
+	None,
+	New, // a project from a template
+	Add, // an existing project folder
+}
+
 engine_root: string
 mh_path: string
 projects: [dynamic]Project
-selected: c.int = -1
-list_scroll: c.int
+selected := -1
+list_scroll: f32
 job: ^Job
 log: [dynamic]u8 // finished jobs' output, the running job's follows it
-log_scroll: rl.Vector2
-log_follow := true
+log_scroll: f32 // lines scrolled up from the bottom
 status: string
 // New and Add: the folder box, which a folder dropped on the window also fills,
 // and the template for New, from the engine's templates/.
+dialog: Dialog
 folder_buf: [1024]u8
 folder_edit: bool
 templates: []string
-template_index: c.int
-template_edit: bool
+template_index: int
+// Input: widgets under an open dialog take none. A click counts when the
+// button is pressed and released over the same widget.
+input_open := true
+press_pos: rl.Vector2
+hand_cursor: bool
 
 main :: proc() {
 	{
@@ -84,18 +147,19 @@ main :: proc() {
 		set_folder(filepath.join({filepath.dir(engine_root), "my-game"}) or_else "")
 	}
 
+	rl.SetTraceLogLevel(.WARNING)
 	rl.SetConfigFlags({.WINDOW_RESIZABLE, .WINDOW_HIGHDPI, .MSAA_4X_HINT, .VSYNC_HINT})
-	rl.InitWindow(960, 720, "MoonHug Hub")
+	rl.InitWindow(1000, 680, "MoonHug Hub")
 	defer rl.CloseWindow()
+	rl.SetWindowMinSize(760, 520)
 	rl.SetTargetFPS(60)
+	// Esc closes a dialog, not the window.
+	rl.SetExitKey(.KEY_NULL)
 
-	font_path := strings.clone_to_cstring(strings.concatenate({engine_root, "/moonhug/external/fonts/roboto/Roboto-Medium.ttf"}, context.temp_allocator))
-	font := rl.LoadFontEx(font_path, FONT_SIZE * 2, nil, 0)
-	defer rl.UnloadFont(font)
-	rl.SetTextureFilter(font.texture, .BILINEAR)
-	rl.GuiSetFont(font)
-	rl.GuiSetStyle(.DEFAULT, c.int(rl.GuiDefaultProperty.TEXT_SIZE), FONT_SIZE)
-	rl.GuiSetStyle(.LISTVIEW, c.int(rl.GuiListViewProperty.LIST_ITEMS_HEIGHT), ROW)
+	load_fonts()
+	defer for f in fonts do rl.UnloadFont(f)
+	defer rl.UnloadFont(icon_font)
+	style_raygui()
 
 	// mh first: every other action runs it.
 	start_job("Building mh", {"odin", "build", "tools/mh", fmt.tprintf("-out:%s", mh_path)}, refresh_projects)
@@ -103,14 +167,21 @@ main :: proc() {
 	// --screenshot=<png>: saves the window once the first job is done and
 	// quits, for checks without a person at the screen.
 	screenshot := ""
-	for a in os.args[1:] do if strings.has_prefix(a, "--screenshot=") do screenshot = a[len("--screenshot="):]
+	for a in os.args[1:] {
+		if strings.has_prefix(a, "--screenshot=") do screenshot = a[len("--screenshot="):]
+		if a == "--dialog=new" do open_dialog(.New)
+		if a == "--dialog=add" do open_dialog(.Add)
+	}
 	frames_idle := 0
 
 	for !rl.WindowShouldClose() {
 		poll_job()
 		if rl.IsFileDropped() {
 			files := rl.LoadDroppedFiles()
-			if files.count > 0 do set_folder(string(files.paths[0]))
+			if files.count > 0 {
+				set_folder(string(files.paths[0]))
+				if dialog == .None do open_dialog(.Add)
+			}
 			rl.UnloadDroppedFiles(files)
 		}
 		if screenshot != "" {
@@ -120,97 +191,312 @@ main :: proc() {
 				break
 			}
 		}
+		if rl.IsMouseButtonPressed(.LEFT) do press_pos = rl.GetMousePosition()
+		hand_cursor = false
 		rl.BeginDrawing()
-		rl.ClearBackground(rl.GetColor(u32(rl.GuiGetStyle(.DEFAULT, c.int(rl.GuiDefaultProperty.BACKGROUND_COLOR)))))
-		draw(font)
+		rl.ClearBackground(GRAY100)
+		draw()
 		rl.EndDrawing()
+		rl.SetMouseCursor(.POINTING_HAND if hand_cursor else .DEFAULT)
 		free_all(context.temp_allocator)
 	}
 }
 
-draw :: proc(font: rl.Font) {
+// One atlas per text size at the window's pixel scale, ASCII only.
+load_fonts :: proc() {
+	path := strings.clone_to_cstring(strings.concatenate({engine_root, "/moonhug/external/fonts/roboto/Roboto-Medium.ttf"}, context.temp_allocator), context.temp_allocator)
+	scale := max(rl.GetWindowScaleDPI().x, 1)
+	for &f, size in fonts {
+		f = rl.LoadFontEx(path, c.int(TEXT_PT[size] * scale + 0.5), nil, 0)
+		rl.SetTextureFilter(f.texture, .BILINEAR)
+	}
+	icon_path := strings.clone_to_cstring(strings.concatenate({engine_root, "/moonhug/external/fonts/material/MaterialSymbolsOutlined.ttf"}, context.temp_allocator), context.temp_allocator)
+	icon_font = rl.LoadFontEx(icon_path, c.int(ICON_PT * scale + 0.5), &ICONS[0], c.int(len(ICONS)))
+	rl.SetTextureFilter(icon_font.texture, .BILINEAR)
+}
+
+// raygui draws only the folder box. It takes the palette and the body font.
+style_raygui :: proc() {
+	set :: proc(p: rl.GuiControlProperty, col: rl.Color) {
+		rl.GuiSetStyle(.DEFAULT, c.int(p), c.int(transmute(i32)rl.ColorToInt(col)))
+	}
+	rl.GuiSetFont(fonts[.Body])
+	rl.GuiSetStyle(.DEFAULT, c.int(rl.GuiDefaultProperty.TEXT_SIZE), c.int(TEXT_PT[.Body]))
+	set(.BORDER_COLOR_NORMAL, GRAY400)
+	set(.BASE_COLOR_NORMAL, GRAY50)
+	set(.TEXT_COLOR_NORMAL, GRAY800)
+	set(.BORDER_COLOR_FOCUSED, GRAY600)
+	set(.BASE_COLOR_FOCUSED, GRAY50)
+	set(.TEXT_COLOR_FOCUSED, GRAY900)
+	set(.BORDER_COLOR_PRESSED, BLUE400)
+	set(.BASE_COLOR_PRESSED, GRAY50)
+	set(.TEXT_COLOR_PRESSED, GRAY900)
+	set(.BORDER_COLOR_DISABLED, GRAY300)
+	set(.BASE_COLOR_DISABLED, GRAY75)
+	set(.TEXT_COLOR_DISABLED, GRAY500)
+	rl.GuiSetStyle(.TEXTBOX, c.int(rl.GuiControlProperty.TEXT_PADDING), 10)
+	rl.GuiSetStyle(.DEFAULT, c.int(rl.GuiControlProperty.BORDER_WIDTH), 1)
+}
+
+draw :: proc() {
 	w := f32(rl.GetScreenWidth())
 	h := f32(rl.GetScreenHeight())
 	busy := job != nil
-	// An open dropdown takes the input until it closes.
-	if template_edit do rl.GuiLock()
+	input_open = dialog == .None
 
-	// Left: the project list.
-	list_w := f32(300)
-	rl.GuiLabel({PAD, PAD, list_w, ROW}, "Projects")
-	items := make([dynamic]string, context.temp_allocator)
-	for p in projects {
-		append(&items, p.name if p.state == "ok" else fmt.tprintf("%s (%s)", p.name, p.state))
+	// Top bar: the title and the two ways to list a project.
+	rl.DrawRectangleRec({0, 0, w, TOP_BAR}, GRAY50)
+	rl.DrawRectangleRec({0, TOP_BAR - 1, w, 1}, GRAY300)
+	text_at("MoonHug Hub", .Title, {PAD + 4, (TOP_BAR - TEXT_PT[.Title]) / 2}, GRAY900)
+	new_rect := rl.Rectangle{w - PAD - 160, (TOP_BAR - BUTTON_H) / 2, 160, BUTTON_H}
+	add_rect := rl.Rectangle{new_rect.x - 10 - 160, new_rect.y, 160, BUTTON_H}
+	if button(new_rect, "New project", .Primary, !busy, ICON_ADD) do open_dialog(.New)
+	if button(add_rect, "Add existing", .Secondary, !busy, ICON_FOLDER_OPEN) do open_dialog(.Add)
+
+	// Sidebar: the projects.
+	side := rl.Rectangle{0, TOP_BAR, SIDEBAR, h - TOP_BAR}
+	rl.DrawRectangleRec(side, GRAY75)
+	rl.DrawRectangleRec({SIDEBAR - 1, TOP_BAR, 1, h - TOP_BAR}, GRAY300)
+	draw_project_list(side, busy)
+
+	// Main: the selected project over the output.
+	main_area := rl.Rectangle{SIDEBAR, TOP_BAR, w - SIDEBAR, h - TOP_BAR}
+	card_h := draw_project_card({main_area.x + PAD, main_area.y + PAD, main_area.width - 2 * PAD, 0}, busy)
+	out_top := main_area.y + PAD + card_h + PAD
+	draw_output({main_area.x + PAD, out_top, main_area.width - 2 * PAD, h - out_top - PAD})
+
+	if dialog != .None do draw_dialog(w, h, busy)
+}
+
+draw_project_list :: proc(side: rl.Rectangle, busy: bool) {
+	text_at("PROJECTS", .Small, {PAD, side.y + 14}, GRAY600)
+	// Refresh at the header's right end.
+	refresh := rl.Rectangle{side.x + side.width - 1 - PAD + 6 - 28, side.y + 6, 28, 28}
+	if button(refresh, "", .Quiet, !busy, ICON_REFRESH) do refresh_projects()
+	list := rl.Rectangle{side.x, side.y + 40, side.width - 1, side.height - 40}
+	content_h := f32(len(projects)) * PROJECT_ROW
+	if input_open && rl.CheckCollisionPointRec(rl.GetMousePosition(), list) {
+		list_scroll -= rl.GetMouseWheelMove() * PROJECT_ROW
 	}
-	text := strings.clone_to_cstring(strings.join(items[:], ";", context.temp_allocator), context.temp_allocator)
-	top := f32(PAD + ROW)
-	list_h := max(h * 0.55 - top, 9 * ROW)
-	rl.GuiListView({PAD, top, list_w, list_h}, text, &list_scroll, &selected)
-	if busy do rl.GuiDisable()
-	if rl.GuiButton({PAD, top + list_h + PAD, list_w, ROW}, "Refresh") do refresh_projects()
-	rl.GuiEnable()
+	list_scroll = clamp(list_scroll, 0, max(0, content_h - list.height))
 
-	// Right: the selected project and its actions.
-	x := PAD + list_w + PAD
-	right_w := w - x - PAD
-	if selected >= 0 && int(selected) < len(projects) {
-		p := projects[selected]
-		y := top
-		label :: proc(x, y, w: f32, s: string) {
-			rl.GuiLabel({x, y, w, ROW}, strings.clone_to_cstring(s, context.temp_allocator))
+	if len(projects) == 0 {
+		text_at("No projects yet", .Body, {PAD, list.y + 8}, GRAY600)
+	}
+	rl.BeginScissorMode(i32(list.x), i32(list.y), i32(list.width), i32(list.height))
+	for p, i in projects {
+		row := rl.Rectangle{list.x, list.y + f32(i) * PROJECT_ROW - list_scroll, list.width, PROJECT_ROW}
+		if row.y + row.height < list.y || row.y > list.y + list.height do continue
+		hovered := input_open && rl.CheckCollisionPointRec(rl.GetMousePosition(), row) && rl.CheckCollisionPointRec(rl.GetMousePosition(), list)
+		if i == selected {
+			rl.DrawRectangleRec(row, SELECTION)
+		} else if hovered {
+			rl.DrawRectangleRec(row, GRAY200)
 		}
-		label(x, y, right_w, p.name); y += ROW
-		label(x, y, right_w, p.path); y += ROW
-		label(x, y, right_w, fmt.tprintf("Engine %s", p.engine) if p.engine != "" else "No engine"); y += ROW
-		label(x, y, right_w, fmt.tprintf("State: %s", p.state)); y += ROW + PAD
-		if busy || p.state != "ok" do rl.GuiDisable()
-		if rl.GuiButton({x, y, 160, ROW}, "Run") {
-			start_job(fmt.tprintf("Running %s", p.name), {mh_path, "open", p.name}, nil)
+		if hovered {
+			hand_cursor = true
+			if rl.IsMouseButtonReleased(.LEFT) && rl.CheckCollisionPointRec(press_pos, row) do selected = i
 		}
-		rl.GuiEnable()
-		// Takes the project off the list, the folder stays.
-		if busy do rl.GuiDisable()
-		if rl.GuiButton({x + 160 + PAD, y, 200, ROW}, "Remove from list") {
-			start_job(fmt.tprintf("Removing %s", p.name), {mh_path, "remove", p.name}, refresh_projects)
+		inner := row.width - 2 * PAD
+		text_at(elide_right(p.name, .Body, inner), .Body, {PAD, row.y + 10}, GRAY900 if i == selected else GRAY800)
+		second := elide_left(p.path, .Small, inner) if p.state == "ok" else p.state
+		text_at(second, .Small, {PAD, row.y + 32}, GRAY700 if i == selected else GRAY600)
+	}
+	rl.EndScissorMode()
+}
+
+// The selected project, or what to do with none. Returns its height.
+draw_project_card :: proc(at: rl.Rectangle, busy: bool) -> f32 {
+	H :: 164
+	card := rl.Rectangle{at.x, at.y, at.width, H}
+	rl.DrawRectangleRounded(card, 0.04, 8, GRAY75)
+	x := card.x + 24
+	y := card.y + 22
+	if selected < 0 || selected >= len(projects) {
+		text_at("No project selected", .Large, {x, y}, GRAY800)
+		text_at("Make one with New project, or list a folder with Add existing.", .Body, {x, y + 44}, GRAY600)
+		return H
+	}
+	p := projects[selected]
+	// Run and Remove at the right end of the name's line.
+	RUN_W :: 100
+	REMOVE_W :: 180
+	actions_w := f32(RUN_W + 10 + REMOVE_W)
+	remove_rect := rl.Rectangle{card.x + card.width - 24 - REMOVE_W, y - 2, REMOVE_W, BUTTON_H}
+	run_rect := rl.Rectangle{remove_rect.x - 10 - RUN_W, y - 2, RUN_W, BUTTON_H}
+	text_at(elide_right(p.name, .Large, card.width - 48 - actions_w - 16), .Large, {x, y}, GRAY900)
+	if button(run_rect, "Run", .Primary, !busy && p.state == "ok", ICON_PLAY) {
+		start_job(fmt.tprintf("Running %s", p.name), {mh_path, "open", p.name}, nil)
+	}
+	// Takes the project off the list, the folder stays.
+	if button(remove_rect, "Remove from list", .Secondary, !busy, ICON_REMOVE) {
+		start_job(fmt.tprintf("Removing %s", p.name), {mh_path, "remove", p.name}, refresh_projects)
+	}
+	y += 46
+	KEY_W :: 80
+	value_w := card.width - 48 - KEY_W
+	row :: proc(x, y, value_w: f32, key, value: string) {
+		text_at(key, .Small, {x, y + 2}, GRAY600)
+		text_at(elide_left(value, .Body, value_w), .Body, {x + KEY_W, y}, GRAY800)
+	}
+	row(x, y, value_w, "Folder", p.path); y += 26
+	row(x, y, value_w, "Engine", p.engine if p.engine != "" else "none"); y += 26
+	row(x, y, value_w, "State", p.state)
+	return H
+}
+
+// The output of mh commands, following the end until scrolled up.
+draw_output :: proc(at: rl.Rectangle) {
+	HEADER :: 30
+	text_at("OUTPUT", .Small, {at.x + 2, at.y + 8}, GRAY600)
+	status_w := measure(status, .Small)
+	text_at(status, .Small, {at.x + at.width - status_w - 2, at.y + 8}, BLUE600 if job != nil else GRAY700)
+	body := rl.Rectangle{at.x, at.y + HEADER, at.width, at.height - HEADER}
+	rl.DrawRectangleRounded(body, 0.02, 8, GRAY50)
+
+	lines := log_lines()
+	line_h := TEXT_PT[.Small] + 6
+	visible := int((body.height - 16) / line_h)
+	max_scroll := f32(max(0, len(lines) - visible))
+	if input_open && rl.CheckCollisionPointRec(rl.GetMousePosition(), body) {
+		log_scroll += rl.GetMouseWheelMove() * 3
+	}
+	log_scroll = clamp(log_scroll, 0, max_scroll)
+	last := len(lines) - int(log_scroll)
+	first := max(0, last - visible)
+	rl.BeginScissorMode(i32(body.x), i32(body.y), i32(body.width), i32(body.height))
+	for i in first ..< last {
+		col := GRAY700
+		if strings.has_prefix(lines[i], "> ") do col = GRAY900
+		if strings.has_prefix(lines[i], "hub: ") do col = BLUE600
+		text_at(lines[i], .Small, {body.x + 12, body.y + 8 + f32(i - first) * line_h}, col)
+	}
+	rl.EndScissorMode()
+}
+
+open_dialog :: proc(d: Dialog) {
+	dialog = d
+	folder_edit = true
+}
+
+// New or Add over a scrim: the folder, the template for New, and the actions.
+draw_dialog :: proc(w, h: f32, busy: bool) {
+	input_open = true
+	rl.DrawRectangleRec({0, 0, w, h}, SCRIM)
+	dh := f32(300 if dialog == .New else 230)
+	box := rl.Rectangle{(w - 560) / 2, (h - dh) / 2, 560, dh}
+	rl.DrawRectangleRounded(box, 0.04, 8, GRAY100)
+	rl.DrawRectangleRoundedLinesEx(box, 0.04, 8, 1, GRAY300)
+	x := box.x + 24
+	y := box.y + 22
+	inner := box.width - 48
+	text_at("New project" if dialog == .New else "Add an existing project", .Title, {x, y}, GRAY900)
+	y += 42
+
+	text_at("Folder", .Small, {x, y}, GRAY600)
+	y += 20
+	if rl.GuiTextBox({x, y, inner, 38}, cstring(&folder_buf[0]), len(folder_buf), folder_edit) do folder_edit = !folder_edit
+	y += 38 + 8
+	text_at("Drop a folder on the window to fill the box.", .Small, {x, y}, GRAY600)
+	y += 30
+
+	if dialog == .New {
+		text_at("Template", .Small, {x, y}, GRAY600)
+		y += 20
+		bx := x
+		for name, i in templates {
+			r := rl.Rectangle{bx, y, 84, BUTTON_H}
+			if button(r, name, .Primary if i == template_index else .Secondary, true) do template_index = i
+			bx += 84 + 8
 		}
-		rl.GuiEnable()
-	} else {
-		rl.GuiLabel({x, top, right_w, ROW}, "Select a project")
+		y += BUTTON_H
 	}
 
-	// Right, below: a new project from a template, or an existing folder.
-	LABEL_W :: 100
-	ny := top + list_h - 3 * ROW - PAD
-	rl.GuiLine({x, ny - PAD - ROW, right_w, ROW}, "New or add a project")
-	rl.GuiLabel({x, ny, LABEL_W, ROW}, "Folder")
-	if rl.GuiTextBox({x + LABEL_W, ny, right_w - LABEL_W, ROW}, cstring(&folder_buf[0]), len(folder_buf), folder_edit) do folder_edit = !folder_edit
-	ny += ROW + PAD
-	template_box := rl.Rectangle{x + LABEL_W, ny, 160, ROW}
-	rl.GuiLabel({x, ny, LABEL_W, ROW}, "Template")
 	folder := folder_path()
-	if busy || folder == "" do rl.GuiDisable()
-	if rl.GuiButton({x + LABEL_W + 160 + PAD, ny, 120, ROW}, "New") && len(templates) > 0 {
-		start_job(fmt.tprintf("Making %s", folder), {mh_path, "new", folder, fmt.tprintf("--template=%s", templates[template_index])}, refresh_projects)
+	ok_label := "Create" if dialog == .New else "Add"
+	ok_enabled := !busy && folder != "" && (dialog == .Add || len(templates) > 0)
+	ok := rl.Rectangle{box.x + box.width - 24 - 110, box.y + box.height - 22 - BUTTON_H, 110, BUTTON_H}
+	cancel := rl.Rectangle{ok.x - 10 - 110, ok.y, 110, BUTTON_H}
+	confirmed := button(ok, ok_label, .Primary, ok_enabled) || (ok_enabled && rl.IsKeyPressed(.ENTER))
+	if button(cancel, "Cancel", .Secondary, true) || rl.IsKeyPressed(.ESCAPE) {
+		dialog = .None
+		return
 	}
-	if rl.GuiButton({x + LABEL_W + 160 + PAD + 120 + PAD, ny, 160, ROW}, "Add existing") {
-		start_job(fmt.tprintf("Adding %s", folder), {mh_path, "add", folder}, refresh_projects)
+	if confirmed {
+		if dialog == .New {
+			start_job(fmt.tprintf("Making %s", folder), {mh_path, "new", folder, fmt.tprintf("--template=%s", templates[template_index])}, refresh_projects)
+		} else {
+			start_job(fmt.tprintf("Adding %s", folder), {mh_path, "add", folder}, refresh_projects)
+		}
+		dialog = .None
 	}
-	rl.GuiEnable()
-	ny += ROW
-	rl.GuiLabel({x, ny, right_w, ROW}, "Drop a folder on the window to fill the box.")
+}
 
-	// Bottom: the output of mh commands.
-	log_top := top + list_h + PAD + ROW + PAD
-	status_h := f32(ROW)
-	draw_log(font, {PAD, log_top, w - 2 * PAD, h - log_top - PAD - status_h})
-	rl.GuiStatusBar({0, h - status_h, w, status_h}, strings.clone_to_cstring(status, context.temp_allocator))
+// A hand-drawn button. True on a click: pressed and released over it.
+button :: proc(r: rl.Rectangle, label: string, kind: Button_Kind, enabled: bool, icon: rune = 0) -> bool {
+	mouse := rl.GetMousePosition()
+	live := enabled && input_open
+	hovered := live && rl.CheckCollisionPointRec(mouse, r)
+	held := hovered && rl.IsMouseButtonDown(.LEFT) && rl.CheckCollisionPointRec(press_pos, r)
+	fill, ink: rl.Color
+	switch kind {
+	case .Primary:
+		fill = BLUE600 if held else BLUE500 if hovered else BLUE400
+		ink = GRAY900
+	case .Secondary:
+		fill = GRAY500 if held else GRAY400 if hovered else GRAY300
+		ink = GRAY900 if hovered else GRAY800
+	case .Quiet:
+		fill = GRAY300 if held else GRAY200 if hovered else rl.BLANK
+		ink = GRAY800 if hovered else GRAY700
+	}
+	if !enabled {
+		fill = GRAY200 if kind != .Quiet else rl.BLANK
+		ink = GRAY500
+	}
+	if fill.a > 0 do rl.DrawRectangleRounded(r, 0.25, 8, fill)
+	// The icon before the label, the pair centered. An icon alone is centered too.
+	ICON_GAP :: 6
+	tw := measure(label, .Body)
+	iw := f32(ICON_PT) if icon != 0 else 0
+	gap := f32(ICON_GAP) if icon != 0 && label != "" else 0
+	left := r.x + (r.width - iw - gap - tw) / 2
+	if icon != 0 {
+		rl.DrawTextCodepoint(icon_font, icon, {f32(int(left)), f32(int(r.y + (r.height - ICON_PT) / 2))}, ICON_PT, ink)
+	}
+	if label != "" do text_at(label, .Body, {left + iw + gap, r.y + (r.height - TEXT_PT[.Body]) / 2 - 1}, ink)
+	if hovered do hand_cursor = true
+	return hovered && rl.IsMouseButtonReleased(.LEFT) && rl.CheckCollisionPointRec(press_pos, r)
+}
 
-	// Last, so its open list draws over the rest.
-	rl.GuiUnlock()
-	if busy do rl.GuiDisable()
-	names := strings.clone_to_cstring(strings.join(templates, ";", context.temp_allocator), context.temp_allocator)
-	if rl.GuiDropdownBox(template_box, names, &template_index, template_edit) != 0 do template_edit = !template_edit
-	rl.GuiEnable()
+// Text at whole-point positions, so the atlas maps onto the pixels.
+text_at :: proc(s: string, size: Text_Size, pos: rl.Vector2, col: rl.Color) {
+	cs := strings.clone_to_cstring(s, context.temp_allocator)
+	rl.DrawTextEx(fonts[size], cs, {f32(int(pos.x)), f32(int(pos.y))}, TEXT_PT[size], TEXT_SPACING[size], col)
+}
+
+measure :: proc(s: string, size: Text_Size) -> f32 {
+	return rl.MeasureTextEx(fonts[size], strings.clone_to_cstring(s, context.temp_allocator), TEXT_PT[size], TEXT_SPACING[size]).x
+}
+
+// `s` cut from the left to fit `width`, with "..." in front: a path keeps its end. Temp.
+elide_left :: proc(s: string, size: Text_Size, width: f32) -> string {
+	if measure(s, size) <= width do return s
+	for i in 1 ..< len(s) {
+		t := strings.concatenate({"...", s[i:]}, context.temp_allocator)
+		if measure(t, size) <= width do return t
+	}
+	return "..."
+}
+
+// `s` cut from the right to fit `width`, with "..." after it. Temp.
+elide_right :: proc(s: string, size: Text_Size, width: f32) -> string {
+	if measure(s, size) <= width do return s
+	for i := len(s) - 1; i > 0; i -= 1 {
+		t := strings.concatenate({s[:i], "..."}, context.temp_allocator)
+		if measure(t, size) <= width do return t
+	}
+	return "..."
 }
 
 // The engine's templates, the default 3d first.
@@ -244,27 +530,6 @@ folder_path :: proc() -> string {
 	if filepath.is_abs(text) do return text
 	context.allocator = context.temp_allocator
 	return filepath.join({filepath.dir(engine_root), text}) or_else text
-}
-
-draw_log :: proc(font: rl.Font, bounds: rl.Rectangle) {
-	lines := log_lines()
-	line_h := f32(FONT_SIZE + 4)
-	content := rl.Rectangle{0, 0, bounds.width - 20, f32(len(lines)) * line_h + PAD}
-	max_scroll := min(0, bounds.height - content.height - 24)
-	if log_follow do log_scroll.y = max_scroll
-	view: rl.Rectangle
-	rl.GuiScrollPanel(bounds, "Output", content, &log_scroll, &view)
-	// Following stops when the user scrolls up, and starts again at the bottom.
-	log_follow = log_scroll.y <= max_scroll + 1
-	rl.BeginScissorMode(i32(view.x), i32(view.y), i32(view.width), i32(view.height))
-	defer rl.EndScissorMode()
-	first := max(0, int(-log_scroll.y / line_h))
-	last := min(len(lines), first + int(view.height / line_h) + 2)
-	color := rl.GetColor(u32(rl.GuiGetStyle(.DEFAULT, c.int(rl.GuiControlProperty.TEXT_COLOR_NORMAL))))
-	for i in first ..< last {
-		pos := rl.Vector2{view.x + 6, view.y + log_scroll.y + f32(i) * line_h + 4}
-		rl.DrawTextEx(font, strings.clone_to_cstring(lines[i], context.temp_allocator), pos, FONT_SIZE, 0, color)
-	}
 }
 
 // The log and the running job's output so far, as lines. Temp.

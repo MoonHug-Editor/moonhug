@@ -62,14 +62,15 @@ The project commands run from anywhere. The others run on the project of the cur
 
 `tools/mh-hub` is a window over mh: the project list with each project's folder, engine and state, Run (`mh open`), Remove from list (`mh remove`), New from a template (`mh new`), Add existing (`mh add`), and the output of each command. It builds mh first and keeps no state of its own.
 
-- New and Add take the folder box, which a folder dropped on the window fills. A relative path is next to the engine checkout, and `~` is the home folder.
+- New project and Add existing open a dialog with a folder box, and New also the template. A folder dropped on the window fills the box and opens Add when no dialog is open. A relative path is next to the engine checkout, and `~` is the home folder. Enter confirms and Esc cancels.
+- Its colors are the editor's Spectrum Dark palette.
 
 ```sh
 odin run tools/mh-hub -out:builds/tools/mh-hub
 ```
 
 - It uses raylib and raygui from Odin's `vendor:raylib`, so it builds with Odin alone on macOS and Windows. Linux needs raygui installed as a system library, since Odin ships none for Linux.
-- `--screenshot=<png>` saves the window once mh is built and the list is loaded, then quits.
+- `--screenshot=<png>` saves the window once mh is built and the list is loaded, then quits. `--dialog=new` or `--dialog=add` opens that dialog first.
 
 ## Templates
 
