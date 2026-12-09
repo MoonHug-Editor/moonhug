@@ -49,6 +49,11 @@ COMMANDS := []Command {
 	{"mcp", "build and run the MCP stdio shim", cmd_mcp, true},
 	{"docs", "build the documentation site into builds/docs (--open opens it)", cmd_docs, true},
 	{"clean", "remove builds/ (--all also removes the library cache)", cmd_clean, true},
+	{"new", "make a project: mh new <folder> [--template=<name>] [--engine=<checkout>] (a submodule at this engine's commit without --engine)", cmd_new, false},
+	{"add", "list an existing project folder: mh add <folder>", cmd_add, false},
+	{"remove", "take a project off the list, the folder stays: mh remove <name or folder>", cmd_remove, false},
+	{"projects", "list the projects: name, state, folder, engine commit", cmd_projects, false},
+	{"open", "build and start a project's editor with its own engine: mh open [name or folder]", cmd_open, false},
 	{"help", "list these commands", cmd_help, false},
 }
 

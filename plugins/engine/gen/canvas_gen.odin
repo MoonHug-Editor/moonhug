@@ -213,6 +213,8 @@ _write_canvas_register :: proc(b: ^strings.Builder, r: _Canvas_Row, own_pkg: str
 
 @(private = "file")
 _write_canvas_imports :: proc(b: ^strings.Builder, rows: []_Canvas_Row, own_pkg: string) {
+	// No canvas procs (no text or mhgui plugin): nothing names the engine.
+	if len(rows) == 0 do return
 	fmt.sbprintf(b, "import engine %q\n", _ENGINE_IMPORT)
 	names := make([dynamic]string, context.temp_allocator)
 	paths := make(map[string]string, context.temp_allocator)

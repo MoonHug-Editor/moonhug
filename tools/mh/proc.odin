@@ -3,6 +3,7 @@ package mh
 // Running other programs, finding things on disk. The pieces every command
 // needs and neither Odin's core nor a shell gives us portably.
 
+import "../../moonhug/prebuild/gen_core"
 import "core:fmt"
 import "core:os"
 import "core:path/filepath"
@@ -200,34 +201,115 @@ odin_vendor :: proc(rest: ..string) -> string {
 	return joined
 }
 
-// The repo root, found by walking up for the moonhug/ folder every path here
-// is relative to. Commands run from the root whatever directory invoked them.
-repo_root :: proc() -> (root: string, ok: bool) {
-	dir, err := os.get_working_directory(context.temp_allocator)
-	if err != nil do return "", false
-	for {
-		marker, jerr := filepath.join({dir, "moonhug"}, context.temp_allocator)
-		if jerr == nil && os.is_dir(marker) do return dir, true
-		parent: string
-		{
-			// filepath.dir has no allocator parameter.
-			context.allocator = context.temp_allocator
-			parent = filepath.dir(dir)
-		}
-		if parent == dir do return "", false // filesystem root
-		dir = parent
-	}
+// The engine: the checkout this mh was built from, two folders above its
+// source. Every build path here is relative to it, so commands run from it
+// whatever directory invoked them, a project folder included.
+ENGINE_SOURCE :: #directory
+
+engine_root :: proc() -> string {
+	context.allocator = context.temp_allocator
+	clean, _ := filepath.clean(ENGINE_SOURCE, context.temp_allocator)
+	return filepath.dir(filepath.dir(clean))
 }
 
-chdir_repo_root :: proc() -> bool {
-	root, ok := repo_root()
-	if !ok {
-		fmt.eprintln("mh: cannot find the repo root (no moonhug/ folder at or above the working directory)")
+// The project the commands work on, absolute: holds packages/, assets/,
+// ProjectSettings/, UserSettings/ and library/. Set by chdir_repo_root.
+PROJECT := ""
+
+// The project, by the first rule that names one (docs/core/Projects.md):
+// MH_PROJECT, then the project folder the command runs in, then the project
+// the engine's moonhug/packages link points into, then the engine's own
+// moonhug/ folder when moonhug/packages is a real folder.
+find_project :: proc(engine: string) -> (project: string, ok: bool) {
+	context.allocator = context.temp_allocator
+	if env, found := os.lookup_env("MH_PROJECT", context.temp_allocator); found && env != "" {
+		abs, _ := filepath.abs(env, context.temp_allocator)
+		return abs, true
+	}
+	if cwd, err := os.get_working_directory(context.temp_allocator); err == nil {
+		dir := cwd
+		for {
+			if is_project(dir) && dir != engine && !strings.has_prefix(dir, strings.concatenate({engine, "/"})) do return dir, true
+			parent := filepath.dir(dir)
+			if parent == dir do break
+			dir = parent
+		}
+	}
+	link, _ := filepath.join({engine, PACKAGES_DIR}, context.temp_allocator)
+	if target, err := os.read_link(link, context.temp_allocator); err == nil {
+		if !filepath.is_abs(target) do target, _ = filepath.join({filepath.dir(link), target}, context.temp_allocator)
+		clean, _ := filepath.clean(target, context.temp_allocator)
+		return filepath.dir(clean), true
+	}
+	own, _ := filepath.join({engine, "moonhug"}, context.temp_allocator)
+	if is_project(own) do return own, true
+	return "", false
+}
+
+// A project folder holds packages/ and ProjectSettings/.
+is_project :: proc(dir: string) -> bool {
+	return os.is_dir(filepath.join({dir, "packages"}, context.temp_allocator) or_else "") && os.is_dir(filepath.join({dir, "ProjectSettings"}, context.temp_allocator) or_else "")
+}
+
+// Points the engine's moonhug/packages at the project's packages/, the one
+// link through which the engine compiles a project's plugins. A real folder
+// there is the engine's own project and is left alone.
+link_engine_to_project :: proc(engine, project: string) -> bool {
+	link := filepath.join({engine, PACKAGES_DIR}, context.temp_allocator) or_else ""
+	packages := filepath.join({project, "packages"}, context.temp_allocator) or_else ""
+	if packages == link do return true
+	// Relative from the link's real folder, so a project moves with its
+	// submodule engine. The engine can be reached through the project's
+	// engine link, so both sides are resolved first.
+	link_dir: string
+	{
+		context.allocator = context.temp_allocator
+		link_dir = gen_core.RealPath(filepath.dir(link))
+	}
+	want, rerr := filepath.rel(link_dir, gen_core.RealPath(packages), context.temp_allocator)
+	if rerr != nil {
+		fmt.eprintfln("mh: no relative path from %s to %s", link_dir, packages)
 		return false
 	}
-	if err := os.set_working_directory(root); err != nil {
-		fmt.eprintfln("mh: cannot enter repo root %s: %v", root, err)
+	if info, err := os.lstat(link, context.temp_allocator); err == nil {
+		if info.type != .Symlink {
+			fmt.eprintfln("mh: %s is a real folder, so the engine cannot build the project at %s", link, project)
+			return false
+		}
+		if current, lerr := os.read_link(link, context.temp_allocator); lerr == nil && current == want do return true
+		if derr := os.remove(link); derr != nil {
+			fmt.eprintfln("mh: cannot replace the link %s: %v", link, derr)
+			return false
+		}
+	}
+	if err := os.symlink(want, link); err != nil {
+		fmt.eprintfln("mh: cannot link %s to %s: %v", link, want, err)
 		return false
 	}
+	fmt.printfln("mh: the engine now builds the project at %s", project)
 	return true
+}
+
+// Enters the engine and finds the project. Children (the editor, tests,
+// scenarios, run configs) get the project as MH_PROJECT.
+chdir_repo_root :: proc() -> bool {
+	root := engine_root()
+	if err := os.set_working_directory(root); err != nil {
+		fmt.eprintfln("mh: cannot enter the engine at %s: %v", root, err)
+		return false
+	}
+	project, ok := find_project(root)
+	if !ok {
+		fmt.eprintln("mh: no project: run mh in a project folder, set MH_PROJECT, or make one with mh new")
+		return false
+	}
+	if !link_engine_to_project(root, project) do return false
+	PROJECT = strings.clone(project, context.allocator)
+	os.set_env("MH_PROJECT", PROJECT)
+	return true
+}
+
+// A path in the project. Temp.
+project_path :: proc(rel: string) -> string {
+	return filepath.join({PROJECT, rel}, context.temp_allocator) or_else rel
 }

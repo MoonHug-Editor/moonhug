@@ -41,7 +41,7 @@ The plugin declares no attributes of its own. Each step is the engine's `@(rende
 
 ## Removing it
 
-Delete the `moonhug/packages/postfx` link and build. No engine file knows the plugin. A pipeline that placed its steps warns once that they are not installed and renders without them.
+Delete the project's `packages/postfx` link and build. No engine file knows the plugin. A pipeline that placed its steps warns once that they are not installed and renders without them.
 
 ## Reference
 

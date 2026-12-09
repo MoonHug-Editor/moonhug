@@ -1,7 +1,7 @@
 package editor
 
-// Project Settings > Plugins. Lists every folder in plugins/ (repository root,
-// one level above the working directory) with a toggle: on means a symlink to
+// Project Settings > Plugins. Lists every folder in the engine's plugins/
+// (engine/plugins in the project folder) with a toggle: on means a symlink to
 // it exists in packages/, which is what enables a plugin (docs/core/Plugins.md,
 // Folder structure). The filesystem IS the state, so nothing persists here.
 //
@@ -16,8 +16,9 @@ import asset_pipeline "moonhug:editor/assets"
 import "moonhug:editor/icons"
 import "moonhug:editor/widgets"
 
-// The working directory is moonhug/, so plugins/ is one level up.
-PLUGINS_DIR :: "../plugins"
+// The working directory is the project, and the engine is its engine/ folder
+// (docs/core/Projects.md).
+PLUGINS_DIR :: "engine/plugins"
 
 Plugin_Link_State :: enum {
 	Off,       // nothing in packages/ for this plugin
@@ -58,7 +59,7 @@ _plugin_after_change :: proc(verb, name: string) {
 	fmt.printfln("[Editor] %s plugin %s - code changes apply after Relaunch", verb, name)
 }
 
-// packages/<name> -> ../../plugins/<name>, relative so the repository can move.
+// packages/<name> -> ../engine/plugins/<name>, relative so the project can move.
 @(private = "file")
 _plugin_enable :: proc(name: string) {
 	link := fmt.tprintf("%s/%s", _PROJECT_PACKAGES_PATH, name)

@@ -156,7 +156,7 @@ A catalog is one dictionary file mapping asset guids to their source path, artif
 
 ```odin
 main :: proc() {
-    rc.play({package_path = "moonhug/packages/app", out = "builds/app"}, "b794d34b-3067-4b7e-ac2d-5cd46c16c5c1") // demo_menu.scene, by asset guid
+    rc.play({out = "builds/app"}, "b794d34b-3067-4b7e-ac2d-5cd46c16c5c1") // demo_menu.scene, by asset guid
 }
 ```
 

@@ -9,6 +9,7 @@ package mh
 // runs first so the generated reference pages are current.
 
 import "base:runtime"
+import "../../moonhug/prebuild/gen_core"
 import "core:fmt"
 import "core:net"
 import "core:os"
@@ -26,7 +27,7 @@ DOCS_PKG_DIR :: "docs/reference/packages"
 DOCS_HOME_DIR :: "builds/docs-home"
 // The External Tools user setting, read for its source_url field
 // (core.user_settings_file names it).
-DOCS_USER_TOOLS :: "moonhug/UserSettings/external_tools.json"
+DOCS_USER_TOOLS :: "UserSettings/external_tools.json" // in the project
 // Not Hugo's 1313, so a docs server and any other Hugo project on the
 // machine do not fight over a port. Hugo moves on if this one is busy.
 DOCS_PORT :: "7272"
@@ -341,7 +342,7 @@ docs_source_url :: proc() -> string {
 	@(static) done: bool
 	if done do return resolved
 	done = true
-	if data, err := os.read_entire_file(DOCS_USER_TOOLS, context.temp_allocator); err == nil {
+	if data, err := os.read_entire_file(project_path(DOCS_USER_TOOLS), context.temp_allocator); err == nil {
 		if t := strings.trim_space(_json_string_field(string(data), "source_url")); t != "" {
 			resolved = strings.clone(t)
 			return resolved
@@ -376,27 +377,10 @@ docs_source_wants_absolute :: proc(template: string) -> bool {
 	return strings.contains(template, "://") && !strings.has_prefix(template, "https://") && !strings.has_prefix(template, "http://")
 }
 
-// A plugin's moonhug/packages/<name> link replaced by the folder it points
+// A source path with the links on the way replaced by the folders they point
 // to: a link is a file on GitHub, not a folder. Temp-allocated.
 docs_source_real_path :: proc(rel_path: string) -> string {
-	PACKAGES :: "moonhug/packages/"
-	context.allocator = context.temp_allocator // filepath.dir and clean take no allocator
-	path := rel_path
-	// A sample is a link to a folder inside another plugin's link
-	// (timeline_sample -> animation/samples/timeline_sample), so links are
-	// followed until the path leaves moonhug/packages. The bound stops a cycle.
-	for _ in 0 ..< 8 {
-		if !strings.has_prefix(path, PACKAGES) do break
-		rest := path[len(PACKAGES):]
-		slash := strings.index_byte(rest, '/')
-		if slash <= 0 do break
-		link := path[:len(PACKAGES) + slash]
-		target, err := os.read_link(link, context.temp_allocator)
-		if err != nil do break
-		real, _ := filepath.join({filepath.dir(link), target})
-		path, _ = filepath.clean(strings.concatenate({real, rest[slash:]}))
-	}
-	return path
+	return gen_core.SourceRealPath(rel_path)
 }
 
 // Removes integrity="…" and crossorigin="…" from every built page. Browsers

@@ -1,0 +1,7 @@
+library/
+UserSettings/
+logs/
+Recordings/
+imgui.ini
+editor_window.json
+ProjectSettings/editor_settings.json

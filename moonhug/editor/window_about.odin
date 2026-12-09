@@ -1,12 +1,13 @@
 package editor
 
 import "core:fmt"
+import "core:path/filepath"
 import gfx "moonhug:libs/gfx"
 import im "moonhug:external/odin-imgui"
 import "menu"
 
 ABOUT_POPUP_ID :: "About"
-ABOUT_LOGO_PATH :: "../readme_files/Logo1.png"
+ABOUT_LOGO_PATH :: "readme_files/Logo1.png" // in the engine
 ABOUT_LOGO_MAX_WIDTH :: f32(300)
 
 about_logo_tex: ^gfx.Texture
@@ -15,7 +16,7 @@ draw_about_popup :: proc() {
     if menu.show_about {
         menu.show_about = false
 
-        about_logo_tex, _ = gfx.texture_load_file(ABOUT_LOGO_PATH)
+        about_logo_tex, _ = gfx.texture_load_file(filepath.join({engine_root(), ABOUT_LOGO_PATH}, context.temp_allocator) or_else ABOUT_LOGO_PATH)
 
         im.OpenPopup(ABOUT_POPUP_ID, {})
     }

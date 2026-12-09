@@ -43,34 +43,36 @@ Config :: struct {
 	flags:        []string,
 }
 
-// The repo root, found by walking up from the current directory looking for the
-// `moonhug/` folder that every config path is relative to.
+// The engine root, which every config path is relative to: the checkout this
+// config was compiled against, three folders above this file.
 find_repo_root :: proc() -> (root: string, ok: bool) {
-	dir, err := os.get_working_directory(context.temp_allocator)
-	if err != nil do return "", false
-	for {
-		marker, jerr := filepath.join({dir, "moonhug"}, context.temp_allocator)
-		if jerr == nil && os.is_directory(marker) do return dir, true
-		parent := filepath.dir(dir)
-		if parent == dir do return "", false // hit the filesystem root
-		dir = parent
-	}
+	context.allocator = context.temp_allocator
+	// #directory ends with a separator.
+	return filepath.dir(filepath.dir(filepath.dir(strings.trim_right(#directory, "/\\")))), true
 }
 
-// Anchors the process at the repo root, so repo-root-relative paths mean the
-// same thing however the config was launched — from the editor, from the repo
-// root, or from any subdirectory. `build` does this for you.
+// Anchors the process at the engine root, so engine-relative paths mean the
+// same thing however the config was launched. `build` does this for you.
 chdir_repo_root :: proc() -> bool {
-	root, ok := find_repo_root()
-	if !ok {
-		fmt.eprintf("run config: cannot find the repo root (no moonhug/ folder at or above the working directory)\n")
-		return false
-	}
+	root, _ := find_repo_root()
 	if err := os.set_working_directory(root); err != nil {
-		fmt.eprintf("run config: cannot enter repo root %s: %v\n", root, err)
+		fmt.eprintf("run config: cannot enter the engine root %s: %v\n", root, err)
 		return false
 	}
 	return true
+}
+
+// The project the config builds and runs, absolute: MH_PROJECT, which mh and
+// the editor set, else the engine's own moonhug/ folder when it is a project.
+// Temp.
+project_dir :: proc() -> (dir: string, ok: bool) {
+	if env, found := os.lookup_env("MH_PROJECT", context.temp_allocator); found && env != "" do return env, true
+	root, _ := find_repo_root()
+	own, _ := filepath.join({root, "moonhug"}, context.temp_allocator)
+	settings, _ := filepath.join({own, "ProjectSettings"}, context.temp_allocator)
+	if os.is_directory(settings) do return own, true
+	fmt.eprintf("run config: no project: run it through mh or the editor, or set MH_PROJECT\n")
+	return "", false
 }
 
 // The editor's toolbar modifiers arrive as flags, honored inside the rc procs
@@ -229,7 +231,9 @@ build_and_run :: proc(cfg: Config, extra: ..string) {
 // library/artifact_db.json, as the editor's last import left them.
 project_catalog :: proc() -> (catalog.File, bool) {
 	if !chdir_repo_root() do return {}, false
-	cf, ok := catalog.build("moonhug", catalog.project_asset_dirs("moonhug"), "library")
+	project, pok := project_dir()
+	if !pok do return {}, false
+	cf, ok := catalog.build(project, catalog.project_asset_dirs(project), "library")
 	if !ok do fmt.eprintf("run config: cannot build the catalog from the project's files\n")
 	return cf, ok
 }
@@ -239,7 +243,8 @@ project_catalog :: proc() -> (catalog.File, bool) {
 write_dev_catalog :: proc() -> bool {
 	cf, ok := project_catalog()
 	if !ok do return false
-	return catalog.save(&cf, "moonhug/library/catalog.json")
+	project := project_dir() or_return
+	return catalog.save(&cf, filepath.join({project, "library/catalog.json"}, context.temp_allocator) or_else "")
 }
 
 // Stage the build's data dir: <out>_data beside the binary (Unity's
@@ -266,7 +271,9 @@ export_data :: proc(out: string, scene := "") -> bool {
 	extra := live[:] if live[0] != "" else nil
 	cf, cok := project_catalog()
 	if !cok do return false
-	if !catalog.export(&cf, "moonhug/library", data_dir, scene, root = "moonhug", extra_roots = extra) {
+	project := project_dir() or_return
+	library, _ := filepath.join({project, "library"}, context.temp_allocator)
+	if !catalog.export(&cf, library, data_dir, scene, root = project, extra_roots = extra) {
 		fmt.eprintf("run config: data export failed for %s\n", out)
 		return false
 	}
@@ -289,10 +296,11 @@ run_build :: proc(out: string) {
 	rel := strings.concatenate({out, EXE_SUFFIX}, context.temp_allocator)
 	cwd, _ := os.get_working_directory(context.temp_allocator)
 	abs, _ := filepath.join({cwd, rel}, context.temp_allocator)
-	// The game normalizes its own cwd to moonhug/, so the catalog path is
-	// spelled from there.
+	// The game enters the project, so the catalog path is absolute.
+	project, pok := project_dir()
+	if !pok do os.exit(1)
 	cmd := make([dynamic]string, context.temp_allocator)
-	append(&cmd, abs, fmt.tprintf("--catalog=../%s_data/catalog.json", out))
+	append(&cmd, abs, fmt.tprintf("--project=%s", project), fmt.tprintf("--catalog=%s/%s_data/catalog.json", cwd, out))
 	if scene := scene_arg(); scene != "" do append(&cmd, scene)
 	os.exit(spawn(cmd[:]))
 }
@@ -354,6 +362,8 @@ build :: proc(cfg: Config) -> (exe: string, ok: bool) {
 run :: proc(exe: string, extra: ..string) -> int {
 	cmd := make([dynamic]string, context.temp_allocator)
 	append(&cmd, exe)
+	// The game runs in the project, like the editor.
+	if project, ok := project_dir(); ok do append(&cmd, fmt.tprintf("--project=%s", project))
 	// Prefs and saves of a development run stay in the project
 	// (plugins/engine/user_data.odin).
 	append(&cmd, "--user-data=UserSettings/user_data")

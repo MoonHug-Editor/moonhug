@@ -521,7 +521,9 @@ generate_app :: proc(w: ^db.World) -> bool {
 		strings.write_string(&b, "Phase :: core.Phase\n\n")
 		// Registration and the registration phases come first in Init, in
 		// the order the editor and the tests use, so no game writes them.
-		prelude := fmt.tprintf("\t\t// Generated: the host's registrations, then the registration phases, before any Init subscriber.\n\t\tregister_%s_components()\n\t\tregister_packages()\n\t\tregister_type_guids()\n\t\tphase_run(.SerializationInit)\n\t\tphase_run(.ImportersInit)\n", host.name)
+		// A host with no components has no register_<host>_components to call.
+		own := fmt.tprintf("\t\tregister_%s_components()\n", host.name) if _has_components(w, host.path) else ""
+		prelude := fmt.tprintf("\t\t// Generated: the host's registrations, then the registration phases, before any Init subscriber.\n%s\t\tregister_packages()\n\t\tregister_type_guids()\n\t\tphase_run(.SerializationInit)\n\t\tphase_run(.ImportersInit)\n", own)
 		_write_dispatcher(&b, "phase_run", "Phase", host_entries[:], host.name, init_prelude = prelude)
 
 		db.emit(w, fmt.tprintf("%s/phases_generated.odin", host.path), strings.to_string(b))
@@ -561,4 +563,18 @@ generate_registration :: proc(w: ^db.World) -> bool {
 
 	db.emit(w, "moonhug/registration/phases_generated.odin", strings.to_string(b))
 	return true
+}
+
+// True when the package at `pkg_path` declares an @(component), so the
+// components generator wrote its register_<name>_components.
+@(private = "file")
+_has_components :: proc(w: ^db.World, pkg_path: string) -> bool {
+	comps := db.get_comps(w, gen_facts.Component_GenComp)
+	if comps == nil do return false
+	m := db.all_of(db.r(comps)); defer db.matcher_destroy(&m)
+	for entity in db.matched(w, &m) {
+		c := db.get(comps, entity)
+		if c.kind == .Component && c.pkg_path == pkg_path do return true
+	}
+	return false
 }

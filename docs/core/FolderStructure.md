@@ -1,6 +1,6 @@
 ---
 title: "Folder Structure"
-description: "What each top-level folder holds, and the derived-data cache in library/"
+description: "What each folder of the engine repo and of a project holds, and the derived-data cache in library/"
 weight: 2
 tags: ["build", "assets"]
 path: general/architecture
@@ -8,26 +8,38 @@ path: general/architecture
 
 ## Folders
 
+The engine repo:
+
 ```
-moonhug/                    ← the editor's project
+moonhug/                    ← the editor and the libraries
   prebuild/                 ← generator folder: a separate program that runs even before anything compiles
   editor/                   ← the editor shell: the top-level package, composed with the installed plugins through generated files and moonhug:registration
-  packages/                 ← one link per installed plugin into plugins/ at the repo root:  import "moonhug:packages/<name>"
+  packages                  ← one link to the project's packages/ (Projects), made by mh, ignored by git:  import "moonhug:packages/<name>"
   libs/                     ← the packages the game and the editor both stand on, none imports the engine:  import "moonhug:libs/<name>"
   tests/                    ← the libs tests + tests runner:  mh test
   registration/             ← generated only: the registration bundle (packages, phases, type registration):  import "moonhug:registration"
-  builds/                   ← build results with runnable application
   external/                 ← third-party code. MoonHug's own packages are in libs/
+plugins/                    ← every plugin, enabled by its link in a project's packages/ (see Plugins)
+  engine/                   ← the engine plugin: scenes, transforms, components, rendering:  package engine
+  app/                      ← the demo game: a runnable plugin with no editor dependencies outside its own editor/
+templates/                  ← the folders mh new copies as a project (Projects)
+builds/                     ← build results: the editor, run config programs, exported games
+tools/                      ← mh, the build tool, and the documentation site
+```
+
+A project (Projects):
+
+```
+my-game/
+  engine/                   ← the engine repo, a submodule or a link
+  packages/                 ← one link per installed plugin into engine/plugins/, and the game's own plugin folders
+  assets/                   ← assets outside any plugin
   library/                  ← derived-data cache (see Library below). Safe to delete, rebuilt on the next run
   ProjectSettings/          ← settings about the PROJECT, committed: mcp.json and one <slug>.json per @(project_settings) tab
-  UserSettings/             ← per-developer editor state, never committed (relative to the project directory, found from the working directory at startup or named with `--project=<dir>`, so another project keeps its own): window layout, open scenes, the selection and the window locks, saved every few seconds while the editor runs and at quit. Safe to delete, the editor writes defaults on the next run
-
-The editor also keeps settings outside the repo, the same for every project on the machine: `MoonHug/` in the OS config folder, `~/Library/Application Support/MoonHug/` on macOS. It holds `shortcuts.json`, the shortcut overrides, and one `<slug>.json` per `@(system_settings)`.
-
-plugins/                    ← next to moonhug/, at the repo root: every plugin, enabled by its link in moonhug/packages/ (see Plugins)
-  engine/                   ← the engine plugin: scenes, transforms, components, rendering:  package engine
-  app/                      ← the game: a runnable plugin with no editor dependencies outside its own editor/
+  UserSettings/             ← per-developer editor state, never committed (the editor runs in the project folder, named with `--project=<dir>` or found from the working directory, so another project keeps its own): window layout, open scenes, the selection and the window locks, saved every few seconds while the editor runs and at quit. Safe to delete, the editor writes defaults on the next run
 ```
+
+The editor also keeps settings outside the project, the same for every project on the machine: `MoonHug/` in the OS config folder, `~/Library/Application Support/MoonHug/` on macOS. It holds `shortcuts.json`, the shortcut overrides, `projects.json`, the project list, and one `<slug>.json` per `@(system_settings)`.
 
 ## Library
 

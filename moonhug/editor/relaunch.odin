@@ -70,7 +70,7 @@ MAKE_MH :: "builds/tools/mh" + (".exe" when ODIN_OS == .Windows else "")
 _relaunch_argv :: proc() -> []string {
 	command := make([dynamic]string, context.temp_allocator)
 	if _make_mh_current() {
-		append(&command, filepath.join({_repo_root(), MAKE_MH}, context.temp_allocator) or_else MAKE_MH, "build")
+		append(&command, filepath.join({engine_root(), MAKE_MH}, context.temp_allocator) or_else MAKE_MH, "build")
 	} else {
 		append(&command, "odin", "run", "tools/mh", "-out:" + RELAUNCH_MH, "--", "build")
 	}
@@ -82,17 +82,20 @@ _relaunch_argv :: proc() -> []string {
 // Whether make's mh is built and no source of tools/mh is newer than it.
 @(private = "file")
 _make_mh_current :: proc() -> bool {
-	root := _repo_root()
+	root := engine_root()
 	built, err := os.modification_time_by_path(filepath.join({root, MAKE_MH}, context.temp_allocator) or_else "")
 	if err != nil do return false
-	dir := filepath.join({root, "tools/mh"}, context.temp_allocator) or_else ""
-	handle, oerr := os.open(dir)
-	if oerr != nil do return false
-	defer os.close(handle)
-	entries, rerr := os.read_dir(handle, -1, context.temp_allocator)
-	if rerr != nil do return false
-	for e in entries {
-		if filepath.ext(e.name) == ".odin" && time.diff(built, e.modification_time) > 0 do return false
+	// mh imports the prebuild's gen_core, as the Makefile's MH_BIN rule says.
+	for sub in ([]string{"tools/mh", "moonhug/prebuild/gen_core"}) {
+		dir := filepath.join({root, sub}, context.temp_allocator) or_else ""
+		handle, oerr := os.open(dir)
+		if oerr != nil do return false
+		defer os.close(handle)
+		entries, rerr := os.read_dir(handle, -1, context.temp_allocator)
+		if rerr != nil do return false
+		for e in entries {
+			if filepath.ext(e.name) == ".odin" && time.diff(built, e.modification_time) > 0 do return false
+		}
 	}
 	return true
 }
@@ -121,23 +124,22 @@ _no_plugins_editor :: proc() -> bool {
 	return strings.has_prefix(filepath.base(_loader_library()), "libMoonHug-noplugins")
 }
 
-// The repository root: the folder above the loader's builds/ folder. A
-// loader started by hand without MH_LIBRARY falls back to the working
-// directory, normalized to moonhug/ at startup, so one level up. The working
-// directory is the project's, which for --project is not this repository.
-@(private = "file")
-_repo_root :: proc() -> string {
+// The engine root: the folder above the loader's builds/ folder. A loader
+// started by hand without MH_LIBRARY falls back to the checkout this editor
+// was compiled from. The working directory is the project's, never the
+// engine's.
+engine_root :: proc() -> string {
 	if lib := _loader_library(); lib != "" do return filepath.dir(filepath.dir(lib))
-	cwd, err := os.get_working_directory(context.temp_allocator)
-	if err != nil do return ".."
-	return filepath.dir(cwd)
+	context.allocator = context.temp_allocator
+	// #directory ends with a separator.
+	return filepath.dir(filepath.dir(strings.trim_right(#directory, "/\\")))
 }
 
 // `flip` does the opposite of the Reload setting after the build.
 relaunch_request :: proc(flip := false) {
 	if _relaunch.pending do return
 	process, err := os.process_start({
-		working_dir = _repo_root(),
+		working_dir = engine_root(),
 		command     = _relaunch_argv(),
 		stdout      = os.stdout,
 		stderr      = os.stderr,

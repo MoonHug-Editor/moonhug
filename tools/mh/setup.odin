@@ -105,7 +105,13 @@ cmd_setup :: proc(args: []string) -> int {
 	built := 0
 
 	// Plugin links first: a clone with broken links cannot build anything.
-	links_ok := repair_package_links()
+	// A fresh engine clone has no project yet, and no links to repair.
+	links_ok := true
+	if chdir_repo_root() {
+		links_ok = repair_package_links()
+	} else {
+		fmt.println("mh: no project, so no plugin links to repair")
+	}
 	fmt.println()
 
 	fmt.printfln("mh: vendored libraries under %s", odin_vendor())

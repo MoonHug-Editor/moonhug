@@ -441,8 +441,9 @@ _write_registration :: proc(entries: []_TypeGuidRow, cleanup_bindings: []_Cleanu
 	fmt.sbprintf(&b, "package %s\n\n", pkg_name)
 	if host_name != "" {
 		// Self-import: the host's own types reference as <host>.T like every
-		// other package's, via the packages: collection.
-		fmt.sbprintf(&b, "import \"moonhug:packages/%s\"\n", host_name)
+		// other package's, via the packages: collection. Required, since a
+		// host that declares no type names nothing through it.
+		fmt.sbprintf(&b, "@(require) import \"moonhug:packages/%s\"\n", host_name)
 	}
 	strings.write_string(&b, "import \"core:encoding/uuid\"\n")
 	strings.write_string(&b, "import \"core:sync\"\n")

@@ -177,11 +177,12 @@ project_json :: proc(r: ^Run, rel: string, loc := #caller_location) -> json.Valu
 	return v
 }
 
-// Makes the scenario's project a copy of the repo's own: its project settings
-// and every package moonhug/packages names, as folders of files. The copy
-// holds no link, so emptying the project on the next run touches no plugin.
+// Makes the scenario's project a copy of the project mh runs the tests for
+// (MH_PROJECT): its project settings and every package it installs, as folders
+// of files. The copy holds no link, so emptying the project on the next run
+// touches no plugin.
 project_from_repo :: proc(r: ^Run, loc := #caller_location) {
-	REPO_PROJECT :: "moonhug"
+	REPO_PROJECT := os.lookup_env("MH_PROJECT", context.temp_allocator) or_else "moonhug"
 	for dir in ([]string{"ProjectSettings", "packages"}) {
 		entries, err := os.read_all_directory_by_path(fmt.tprintf("%s/%s", REPO_PROJECT, dir), context.temp_allocator)
 		if err != nil do _lose(r, loc, "cannot list %s/%s: %v", REPO_PROJECT, dir, err)

@@ -282,7 +282,7 @@ launch_editor :: proc(mode: string, prof := "", opt := "") -> int {
 		}
 	}
 	append(&env, fmt.tprintf("MH_LAUNCH=%s", mode))
-	return run_env(env[:], EDITOR_BIN)
+	return run_env(env[:], EDITOR_BIN, fmt.tprintf("--project=%s", PROJECT))
 }
 
 cmd_build :: proc(args: []string) -> int {
@@ -434,7 +434,7 @@ cmd_mcp :: proc(args: []string) -> int {
 	if code := run("odin", "build", "moonhug/mcp_shim", attributes_flag(), COLLECTION, fmt.tprintf("-out:%s", MCP_BIN), "-o:minimal"); code != 0 {
 		return code
 	}
-	return run(MCP_BIN)
+	return run(MCP_BIN, project_path("library/state_cache/mcp_bridge.json"))
 }
 
 // builds/ is build output and library/ is derived data — both are gitignored
@@ -446,8 +446,8 @@ cmd_clean :: proc(args: []string) -> int {
 	_ = os.write_entire_file("builds/.gitkeep", []u8{})
 	fmt.println("mh: emptied builds/")
 	if has_flag(args, "--all") {
-		os.remove_all("moonhug/library")
-		fmt.println("mh: removed moonhug/library/")
+		os.remove_all(project_path("library"))
+		fmt.printfln("mh: removed %s", project_path("library"))
 	}
 	return 0
 }

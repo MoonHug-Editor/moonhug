@@ -15,29 +15,43 @@ import "core:strings"
 // leaves locations as plain code text.
 source_url_template: string
 
-// SourceRealPath is a repo-relative path with a plugin's moonhug/packages/<name>
-// link replaced by the folder it points to: "plugins/engine/camera.odin" for
+// SourceRealPath is an engine-relative path with every link on the way to it
+// replaced by the folder it points to: "plugins/engine/camera.odin" for
 // "moonhug/packages/engine/camera.odin". A link is a file on GitHub, not a
-// folder, and an editor opens the real file. Temp-allocated.
+// folder, and an editor opens the real file. A file outside the engine (a
+// project's own plugin) keeps its absolute real path. Temp-allocated.
 SourceRealPath :: proc(rel_path: string) -> string {
-	PACKAGES :: "moonhug/packages/"
+	if !strings.has_prefix(rel_path, "moonhug/packages/") do return rel_path
+	cwd, err := os.get_working_directory(context.temp_allocator)
+	if err != nil do return rel_path
+	root := RealPath(cwd)
+	real := RealPath(strings.concatenate({cwd, "/", rel_path}, context.temp_allocator))
+	if strings.has_prefix(real, strings.concatenate({root, "/"}, context.temp_allocator)) do return real[len(root) + 1:]
+	return real
+}
+
+// RealPath is an absolute path with every link on the way replaced by what it
+// points to, one component at a time: the engine's moonhug/packages links to
+// a project's packages/, whose plugin links point into the engine again, and a
+// sample's link points through its plugin's link. Temp-allocated.
+RealPath :: proc(abs: string, depth := 0) -> string {
 	context.allocator = context.temp_allocator // filepath.dir and clean take no allocator
-	path := rel_path
-	// A sample is a link to a folder inside another plugin's link
-	// (timeline_sample -> animation/samples/timeline_sample), so links are
-	// followed until the path leaves moonhug/packages. The bound stops a cycle.
-	for _ in 0 ..< 8 {
-		if !strings.has_prefix(path, PACKAGES) do break
-		rest := path[len(PACKAGES):]
-		slash := strings.index_byte(rest, '/')
-		if slash <= 0 do break
-		link := path[:len(PACKAGES) + slash]
-		target, err := os.read_link(link, context.temp_allocator)
-		if err != nil do break
-		real, _ := filepath.join({filepath.dir(link), target})
-		path, _ = filepath.clean(strings.concatenate({real, rest[slash:]}))
+	slashed, _ := strings.replace_all(abs, "\\", "/")
+	parts := strings.split(slashed, "/")
+	cur := parts[0] // "" on Unix, the drive on Windows
+	for part in parts[1:] {
+		if part == "" do continue
+		next := strings.concatenate({cur, "/", part})
+		// A link's target can hold links of its own. The bound stops a cycle.
+		if target, lerr := os.read_link(next, context.temp_allocator); lerr == nil && depth < 16 {
+			target, _ = strings.replace_all(target, "\\", "/")
+			if !filepath.is_abs(target) do target = strings.concatenate({cur, "/", target})
+			clean, _ := filepath.clean(target)
+			next = RealPath(clean, depth + 1)
+		}
+		cur = next
 	}
-	return path
+	return cur
 }
 
 // SourceHref fills a source URL template for a repo-relative location:

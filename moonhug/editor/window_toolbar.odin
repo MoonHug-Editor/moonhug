@@ -636,11 +636,9 @@ run_app_play :: proc(id: string, source: string, with_current_scene := false, mo
         _play_thread = nil
     }
     console_clear_on_play()
-    // Configs run from the REPO ROOT (parent of the editor's normalized
-    // moonhug/ cwd) — the one canonical build cwd. The app normalizes its own
-    // runtime cwd back to moonhug/.
-    cwd, _ := os.get_working_directory(context.temp_allocator)
-    repo_root := filepath.dir(cwd) // slice into the temp cwd string
+    // Configs run from the engine root, the one canonical build cwd. They
+    // find the project in MH_PROJECT, which the editor set at startup.
+    repo_root := engine_root()
 
     // Config binaries sit in builds/ beside the game binaries they produce.
     // Always rebuilt, so there is no staleness to invalidate and nothing to
@@ -657,7 +655,7 @@ run_app_play :: proc(id: string, source: string, with_current_scene := false, mo
     // The binary to RUN must be an absolute path. os.process_start resolves
     // command[0] in the PARENT, before the child chdir's to working_dir: a bare
     // name goes through PATH, but anything containing a '/' is opened relative to
-    // the EDITOR's cwd (moonhug/), not the repo root. Only `odin` and `sh` got
+    // the EDITOR's cwd (the project), not the engine root. Only `odin` and `sh` got
     // away with being relative, because PATH resolved them.
     config_exe_abs, _ := filepath.join({repo_root, config_exe}, context.temp_allocator)
 

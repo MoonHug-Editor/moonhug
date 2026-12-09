@@ -1,8 +1,8 @@
 package mh
 
-// Plugin links. Plugins live in plugins/ at the repository root, and a plugin
-// is enabled by a symlink to it in moonhug/packages/ (presence in packages/ is
-// the switch, the link avoids a copy). Git stores those links, but a clone
+// Plugin links. Plugins live in plugins/ in the engine, and a project enables
+// a plugin with a symlink to it in its packages/ folder (presence in packages/
+// is the switch, the link avoids a copy). Git stores those links, but a clone
 // does not always produce working ones:
 //
 // - Git for Windows checks links out as plain text files holding the target
@@ -10,7 +10,7 @@ package mh
 // - A link created before its target existed during checkout can be the
 //   wrong kind on Windows, or dangle anywhere.
 //
-// setup repairs both from the index, so the developer never edits a link by
+// setup repairs both from the project's git index, so the developer never edits a link by
 // hand. It never removes a link (that is the enable switch) and never touches
 // plugins/ itself.
 
@@ -29,14 +29,14 @@ Link_State :: enum {
 }
 
 Link_Entry :: struct {
-	path:   string, // moonhug/packages/<name>
+	path:   string, // <project>/packages/<name>
 	target: string, // what git says the link points to
 }
 
 // Every symlink git tracks under packages/, from the index rather than the
 // working tree, so a broken checkout still tells us what SHOULD be there.
 tracked_links :: proc(allocator := context.temp_allocator) -> []Link_Entry {
-	state, out, _, err := os.process_exec({command = {"git", "ls-files", "-s", PACKAGES_DIR}}, allocator)
+	state, out, _, err := os.process_exec({command = {"git", "-C", PROJECT, "ls-files", "-s", "packages"}}, allocator)
 	if err != nil || state.exit_code != 0 do return nil
 	entries := make([dynamic]Link_Entry, allocator)
 	text := string(out)
@@ -47,9 +47,9 @@ tracked_links :: proc(allocator := context.temp_allocator) -> []Link_Entry {
 		if tab < 0 do continue
 		path := line[tab + 1:]
 		// The blob holds the target text.
-		_, blob, _, berr := os.process_exec({command = {"git", "show", fmt.tprintf(":%s", path)}}, allocator)
+		_, blob, _, berr := os.process_exec({command = {"git", "-C", PROJECT, "show", fmt.tprintf(":./%s", path)}}, allocator)
 		if berr != nil do continue
-		append(&entries, Link_Entry{path = path, target = strings.trim_space(string(blob))})
+		append(&entries, Link_Entry{path = strings.concatenate({PROJECT, "/", path}, allocator), target = strings.trim_space(string(blob))})
 	}
 	return entries[:]
 }
@@ -72,7 +72,7 @@ repair_link :: proc(e: Link_Entry) -> bool {
 			return false
 		}
 	}
-	if code := run("git", "checkout", "--", e.path); code != 0 do return false
+	if code := run("git", "-C", PROJECT, "checkout", "--", e.path); code != 0 do return false
 	return link_state(e) == .Healthy
 }
 
@@ -80,15 +80,15 @@ repair_link :: proc(e: Link_Entry) -> bool {
 repair_package_links :: proc() -> bool {
 	links := tracked_links()
 	if len(links) == 0 {
-		fmt.println("mh: no plugin links tracked under moonhug/packages")
+		fmt.printfln("mh: no plugin links tracked in git under %s/packages", PROJECT)
 		return true
 	}
-	fmt.printfln("mh: plugin links in %s", PACKAGES_DIR)
+	fmt.printfln("mh: plugin links in %s/packages", PROJECT)
 
 	need_symlinks := false
 	broken := 0
 	for e in links {
-		name := e.path[len(PACKAGES_DIR) + 1:]
+		name := e.path[len(PROJECT) + len("/packages/"):]
 		switch link_state(e) {
 		case .Healthy:
 			fmt.printfln("  %-16s ok -> %s", name, e.target)
@@ -101,7 +101,7 @@ repair_package_links :: proc() -> bool {
 			if !need_symlinks {
 				// Only this clone's config, never the user's global git setup.
 				need_symlinks = true
-				_ = run("git", "config", "core.symlinks", "true")
+				_ = run("git", "-C", PROJECT, "config", "core.symlinks", "true")
 			}
 			if repair_link(e) {
 				fmt.printfln("  %-16s repaired -> %s", name, e.target)

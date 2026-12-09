@@ -1,6 +1,7 @@
 package editor
 
 import "core:fmt"
+import "core:path/filepath"
 // Debug builds only (the tracking allocator below) — @(require) keeps -vet
 // from reading it as unused in a release build.
 @(require) import "core:mem"
@@ -90,9 +91,12 @@ editor_main :: proc(kept: ^gfx.Kept) {
     // next session starts its own.
     defer prof.shutdown()
 
-    // Anchor at moonhug/ before anything reads a relative path. Detection is
-    // by directory content, not folder name (libs/assets/project_root.odin).
+    // Anchor at the project before anything reads a relative path. Detection
+    // is by directory content, not folder name (libs/assets/project_root.odin).
     assets.project_chdir_root()
+    // Every program the editor starts (run configs, Relaunch's mh) works on
+    // this project, whatever project the engine's moonhug/packages points at.
+    if project, perr := os.get_working_directory(context.temp_allocator); perr == nil do os.set_env("MH_PROJECT", project)
 
     // Before anything that can fault: from here on a crash lands in
     // logs/crash_<pid>.log with a stack (docs/general/CrashJournal.md).
@@ -311,7 +315,7 @@ editor_main :: proc(kept: ^gfx.Kept) {
             project_dir_cache_invalidate()
             if dock_icon_pending {
                 dock_icon_pending = false
-                set_dock_icon("../EditorIcon.png") // cwd was normalized to moonhug/ at startup
+                set_dock_icon(filepath.join({engine_root(), "EditorIcon.png"}, context.temp_allocator) or_else "EditorIcon.png")
                 set_app_menu_title(main_window_title())
                 drop_window_close_key()
             }

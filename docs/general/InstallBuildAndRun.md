@@ -6,7 +6,7 @@ tags: ["build", "testing", "contributing"]
 path: general
 ---
 
-Everything the repo does from a terminal is a `make` command run from the repo root, such as `make setup` or `make run`.
+Everything the repo does from a terminal is a `make` command, such as `make setup` or `make run`, run from the engine checkout or from a project folder. The editor always works on a project (docs/core/Projects.md).
 
 ## First run
 
@@ -35,8 +35,16 @@ If you don't want to install make use `odin run tools/mh -- <command>` instead.
 make setup
 ```
 
-> `make setup` repairs the plugin links in `moonhug/packages/`, then builds the vendored C libraries Odin ships as source.  
+> `make setup` builds the vendored C libraries Odin ships as source, and repairs the plugin links of the current project when there is one.  
 On Windows, creating the links needs Developer Mode (Settings, For developers) or an elevated shell. `setup` says so when a link stays broken. Rerun it after enabling.
+
+#### Make a project
+The engine repo holds no project. Engine work runs in the development project, a folder next to the checkout with every plugin and sample, the demo game included, and the checkout as its engine:
+```sh
+make new DIR=../moonhug-dev TEMPLATE=dev ENGINE=.
+```
+
+> Every later command in the checkout builds that project, through the engine's `moonhug/packages` link. A game starts with `make new DIR=../my-game`, the `empty` template, and the engine as a submodule. See [Projects](../core/Projects.md).
 
 #### Run editor
 `run` generates code, compiles the editor and launches it.
@@ -85,7 +93,12 @@ The toolbar's rightmost button, past the separator after the run configs, rebuil
 | `make docs` | build the documentation site into `builds/docs` (see [Documentation](Documentation.md)) | `OPEN=1` serves the site with search and opens the browser |
 | `make mcp` | build and run the MCP stdio shim | |
 | `make clean` | empty `builds/` | |
-| `make distclean` | empty `builds/` and drop the library cache | |
+| `make distclean` | empty `builds/` and drop the project's library cache | |
+| `make new` | make a project from a template and list it (see [Projects](../core/Projects.md)) | `DIR=<folder>`, `TEMPLATE=empty\|dev`, `ENGINE=<checkout>` links the engine instead of adding it as a submodule |
+| `make add` | list an existing project folder | `DIR=<folder>` |
+| `make remove` | take a project off the list, the folder stays | `NAME=<name or folder>` |
+| `make projects` | list the projects: name, state, folder, engine commit | |
+| `make open` | build and start a project's editor with its own engine | `NAME=<name or folder>`, none opens the project of the current folder |
 | `make help` | list the commands | |
 
 `OPT=<level>` compiles with Odin's `-o:<level>`: `none`, `minimal`, `size`, `speed`, `aggressive`. With `OPT=speed` code runs faster (a scene of 900 meshes costs 4.3 ms a frame where the default build costs 5.6 ms), and the editor build takes about twice as long. The build compiles a module per package: Odin's own choice for `-o:speed`, one module for everything, takes ten times longer for a few percent of speed. A run config whose flags name `-use-single-module` keeps the one module. The editor's Relaunch rebuilds without it.
@@ -128,7 +141,7 @@ The `.glsl` ASSET importer runs the same two tools with different flags (`plugin
 
 ## Derived data
 
-`builds/` is build output and `moonhug/library/` is the derived-data cache (README "library"). Both are gitignored and rebuild on the next run. `make clean` empties the first, `make distclean` both.
+`builds/` in the engine is build output and the project's `library/` is the derived-data cache (README "library"). Both are gitignored and rebuild on the next run. `make clean` empties the first, `make distclean` both.
 
 ## MCP
 
