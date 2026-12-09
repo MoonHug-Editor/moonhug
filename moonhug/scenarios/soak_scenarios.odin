@@ -18,7 +18,7 @@ SOAK :: #config(SCENARIOS_SOAK, false)
 when SOAK {
 	@(private = "file")
 	SOAK_SCENES :: []string{
-		"packages/app/assets/demo_rendering/rendering_demo.scene",
+		"packages/rendering_sample/assets/demo_rendering/rendering_demo.scene",
 		"packages/animation_sample/assets/animation_demo.scene",
 		"packages/tween_sample/assets/tween_demo.scene",
 		"packages/particles_sample/assets/particles_samples.scene",

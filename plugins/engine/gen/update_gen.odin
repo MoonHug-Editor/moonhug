@@ -2,9 +2,9 @@ package engine_gen
 
 // update_gen: ECS prebuild module.
 //
-//   provide  - iterate the decls, recognise proc decls in package "app" (or an
-//              installed package's runtime package) carrying an update
-//              attribute (below), add Update_GenComp.
+//   provide  - iterate the decls, recognise proc decls in an installed package's
+//              runtime package carrying an update attribute (below),
+//              add Update_GenComp.
 //   generate - iterate the {decls, updates} join view, sort by order, build
 //              update_generated.odin with BOTH dispatchers, `__ticks` (the
 //              dispatchers as engine.Tick_Hooks) and `__frame_tick`, which runs
@@ -66,10 +66,9 @@ update_provide :: proc(w: ^db.World) -> bool {
 	procs   := db.get_comps(w, gen_facts.Proc_GenComp)
 	attrs   := db.get_comps(w, gen_facts.Attrs_GenComp)
 
-	// @update / @fixed_update procs in package "app" or in an installed
-	// package's runtime package (moonhug/packages/<name>, never its editor/
-	// subpackage or anything below it — the dispatchers are compiled into the
-	// app binary).
+	// @update / @fixed_update procs in an installed package's runtime
+	// package (moonhug/packages/<name>, never its editor/ subpackage or
+	// anything below it: the dispatchers are compiled into the game binary).
 	m := db.all_of(db.r(decls), db.r(procs), db.r(attrs)); defer db.matcher_destroy(&m)
 	for entity in db.matched(w, &m) {
 		decl := db.get(decls, entity)

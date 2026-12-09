@@ -15,6 +15,7 @@ import im "moonhug:external/odin-imgui"
 import wnd "moonhug:editor/window"
 import "moonhug:editor/runconfig"
 import "moonhug:editor/session"
+import "moonhug:editor/simulate"
 import "moonhug:libs/log"
 import "moonhug:editor/icons"
 import "moonhug:editor/widgets"
@@ -668,6 +669,8 @@ run_app_play :: proc(id: string, source: string, with_current_scene := false, mo
     // procs forward it to the game; nested prefabs still resolve by guid.
     run_parts := make([dynamic]string, context.temp_allocator)
     append(&run_parts, config_exe_abs)
+    // A config that names no package builds the active Sim Host's.
+    if host, ok := simulate.active_host(); ok do append(&run_parts, fmt.tprintf("--host=%s", host.path))
     if with_current_scene {
         if scene_path, snapshot, open := session.document_snapshot_active(); open {
             play_path := scene_path

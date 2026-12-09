@@ -15,7 +15,7 @@ project_context_menu_shows_what_fits_the_selected_asset :: proc(t: ^testing.T) {
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
 		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
 	}
-	project_copy(r, "plugins/app/assets/demo_sub_assets/demo_sub_assets.scene", "assets/demo.scene")
+	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", "assets/demo.scene")
 	editor_start(r)
 	frames(r, 5)
 	call(r, "ping_asset", `{"path":"assets/demo.scene"}`)

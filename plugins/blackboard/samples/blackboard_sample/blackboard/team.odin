@@ -1,6 +1,6 @@
-package app_blackboard
+package blackboard_sample_blackboard
 
-// What the app adds to the blackboard plugin: a Team an entry can hold, so a
+// What the blackboard sample adds to the blackboard plugin: a Team an entry can hold, so a
 // squad's Blackboard names the team its members are on.
 
 import _ "moonhug:packages/blackboard/values"

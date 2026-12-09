@@ -82,7 +82,7 @@ slots.write(m.hp, f32(4), slots.scope_of(m.owner))  // through a slot
 A plugin adds a type entries can hold by marking it with `@(blackboard_value)`:
 
 ```odin
-package app_blackboard
+package blackboard_sample_blackboard
 
 import _ "moonhug:packages/blackboard/values"
 
@@ -91,12 +91,12 @@ import _ "moonhug:packages/blackboard/values"
 Team :: enum u8 { Red, Blue }
 ```
 
-- The type goes in an integration subpackage named after this plugin, `<plugin>/blackboard`. The example is `plugins/app/blackboard`.
+- The type goes in an integration subpackage named after this plugin, `<plugin>/blackboard`. The example is `plugins/blackboard/samples/blackboard_sample/blackboard`.
 - That package imports `moonhug:packages/blackboard/values` and never the plugin's root. The root's generated union imports the package, so an import back would be a cycle. The import also marks the package as needing the blackboard plugin, so prebuild leaves it out while the plugin is not installed.
 - The type carries `@(typ_guid)`, its identity in saved entries, and is plain data of 64 bytes at most (`slots.MAX_VALUE_SIZE`), with no strings or arrays it owns. A value is copied in and out of dictionaries as bytes.
 - `name` is what the type list shows, the type's name when left out.
 - On the next prebuild the blackboard plugin's generator (`plugins/blackboard/gen`) adds the type to `Blackboard_Value` and to the type list, after the built-in ones, by name.
-- Code reads such an entry as any other: `blackboard.get(object, "team", app_blackboard.Team)`, or through a slot whose inline field is a `Team`.
+- Code reads such an entry as any other: `blackboard.get(object, "team", blackboard_sample_blackboard.Team)`, or through a slot whose inline field is a `Team`.
 
 ## Limits
 

@@ -6,5 +6,5 @@ import rc "moonhug:editor/runconfig"
 SCENE :: "b794d34b-3067-4b7e-ac2d-5cd46c16c5c1" // demo_menu.scene
 
 main :: proc() {
-	rc.play({package_path = "moonhug/packages/app", out = "builds/app"}, SCENE)
+	rc.play({out = "builds/app"}, SCENE)
 }

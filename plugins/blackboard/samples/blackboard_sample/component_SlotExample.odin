@@ -1,4 +1,4 @@
-package app
+package blackboard_sample
 
 // Slots example: an object whose height offset and size are slots
 // (moonhug/libs/slots). Each is set in the inspector, or connected there to

@@ -1,0 +1,11 @@
+{
+  "name": "blackboard_sample",
+  "guid": "910bf084-8a22-496a-8a52-a8b25e51ddc6",
+  "description": "Slots read from Blackboards and from the game-wide dictionary: a cube with inline values, one connected to the game's entries, two squads under Blackboards, and a Team value type",
+  "dependencies": [
+    "blackboard",
+    "engine",
+    "essentials"
+  ],
+  "dependencies_custom": []
+}

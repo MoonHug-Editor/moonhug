@@ -36,7 +36,9 @@ EXE_SUFFIX :: ".exe" when ODIN_OS == .Windows else ""
 // It is deliberately not a schema for those: a config is code, so a config that
 // needs a matrix of targets writes a loop.
 Config :: struct {
-	package_path: string,   // repo-root relative, e.g. "moonhug/packages/app"
+	// Repo-root relative, e.g. "moonhug/packages/<game>". Empty builds the
+	// project's runnable package (host_package), so a sample's config names no game.
+	package_path: string,
 	out:          string,   // repo-root relative, e.g. "builds/app" (no suffix)
 	flags:        []string,
 }
@@ -104,7 +106,66 @@ _flag :: proc(name: string) -> bool {
 @(private = "file")
 _is_rc_flag :: proc(arg: string) -> bool {
 	for f in FLAGS do if arg == f do return true
-	return strings.has_prefix(arg, "--opt=")
+	return strings.has_prefix(arg, "--opt=") || strings.has_prefix(arg, "--host=")
+}
+
+// The runnable package a config with no package_path builds, repo-root relative.
+// The editor passes the active Sim Host as --host=<path>. Without it, the one
+// installed package whose root declares `main`, the same rule as the prebuild's
+// runnable packages (docs/core/Plugins.md). None or several is an error that
+// names them, since a guess would build the wrong game.
+host_package :: proc() -> (path: string, ok: bool) {
+	for arg in os.args[1:] {
+		if strings.has_prefix(arg, "--host=") do return arg[len("--host="):], true
+	}
+	if !chdir_repo_root() do return "", false
+	PACKAGES :: "moonhug/packages"
+	handle, err := os.open(PACKAGES)
+	if err != nil {
+		fmt.eprintf("run config: cannot list %s: %v\n", PACKAGES, err)
+		return "", false
+	}
+	defer os.close(handle)
+	entries, rerr := os.read_dir(handle, -1, context.temp_allocator)
+	if rerr != nil {
+		fmt.eprintf("run config: cannot list %s: %v\n", PACKAGES, rerr)
+		return "", false
+	}
+	found := make([dynamic]string, context.temp_allocator)
+	for e in entries {
+		dir := strings.concatenate({PACKAGES, "/", e.name}, context.temp_allocator)
+		if !strings.has_prefix(e.name, ".") && _declares_main(dir) do append(&found, dir)
+	}
+	slice.sort(found[:])
+	switch len(found) {
+	case 1:
+		return found[0], true
+	case 0:
+		fmt.eprintf("run config: no installed package declares main, so there is no game to build\n")
+	case:
+		fmt.eprintf("run config: several installed packages declare main (%s), run the config from the editor, which passes the Sim Host, or pass --host=<path>\n", strings.join(found[:], ", ", context.temp_allocator))
+	}
+	return "", false
+}
+
+// True when a .odin file in `dir` itself, not a subfolder, declares `main`.
+@(private = "file")
+_declares_main :: proc(dir: string) -> bool {
+	handle, err := os.open(dir)
+	if err != nil do return false
+	defer os.close(handle)
+	entries, rerr := os.read_dir(handle, -1, context.temp_allocator)
+	if rerr != nil do return false
+	for e in entries {
+		if !strings.has_suffix(e.name, ".odin") || strings.has_suffix(e.name, "_test.odin") do continue
+		data, derr := os.read_entire_file(strings.concatenate({dir, "/", e.name}, context.temp_allocator), context.temp_allocator)
+		if derr != nil do continue
+		text := string(data)
+		for line in strings.split_lines_iterator(&text) {
+			if strings.has_prefix(line, "main ::") || strings.has_prefix(line, "main::") do return true
+		}
+	}
+	return false
 }
 
 // The level of --opt=<level>, "" without it.
@@ -146,7 +207,7 @@ play :: proc(cfg: Config, scene := "") {
 			build_and_run(cfg, "--catalog")
 		}
 	}
-	if _, ok := build(cfg); !ok do exit_build_failed(cfg.package_path)
+	if _, ok := build(cfg); !ok do exit_build_failed(cfg.package_path if cfg.package_path != "" else "the runnable package")
 	if !export_data(cfg.out, scene) do exit_build_failed(strings.concatenate({cfg.out, " data"}, context.temp_allocator))
 	run_build(cfg.out)
 }
@@ -156,7 +217,7 @@ play :: proc(cfg: Config, scene := "") {
 build_and_run :: proc(cfg: Config, extra: ..string) {
 	exe, ok := build(cfg)
 	if !ok {
-		fmt.eprintf("run config: build failed for %s\n", cfg.package_path)
+		fmt.eprintf("run config: build failed for %s\n", cfg.package_path if cfg.package_path != "" else "the runnable package")
 		os.exit(1)
 	}
 	if build_only() do os.exit(0)
@@ -266,7 +327,9 @@ build :: proc(cfg: Config) -> (exe: string, ok: bool) {
 	}
 
 	cmd := make([dynamic]string, context.temp_allocator)
-	append(&cmd, "odin", "build", cfg.package_path)
+	package_path := cfg.package_path
+	if package_path == "" do package_path = host_package() or_return
+	append(&cmd, "odin", "build", package_path)
 	// Every package in this repo needs these two, so no config repeats them.
 	append(&cmd, attributes_flag(), "-collection:moonhug=moonhug")
 	append(&cmd, ..cfg.flags)

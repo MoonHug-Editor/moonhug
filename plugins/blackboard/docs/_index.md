@@ -20,7 +20,7 @@ The blackboard plugin holds named values on objects. A slot field on any compone
 ## Quick start
 
 1. Add Component, Blackboard/Blackboard on an object with children. Open `entries`, press Add, name the entry `big`, keep its type Number and set it to 2.
-2. On a child, add Component, Demo/SlotExample (the app plugin).
+2. On a child, add Component, Demo/SlotExample (the blackboard sample).
 3. Click the link button on the child's `size` row and pick `big`. The row reads `from big`.
 4. Press Play: the child is twice its size. Change `big` on the Blackboard and it follows. Rename `big` and the child's row shows the new name: the connection is to the entry, not to its name.
 
@@ -41,4 +41,4 @@ The plugin declares no attributes and has no registries.
 ## Reference
 
 - [API reference](/docs/reference/packages/blackboard/blackboard.md) of the `blackboard` package.
-- Sample: `demo_slots.scene` in the app plugin (`plugins/app/assets/demo_slots`): two squads of cubes under Blackboards with other values, and a nearer Blackboard that changes one entry.
+- Sample: `demo_slots.scene` in the blackboard sample (`plugins/blackboard/samples/blackboard_sample/assets/demo_slots`): two squads of cubes under Blackboards with other values, and a nearer Blackboard that changes one entry.

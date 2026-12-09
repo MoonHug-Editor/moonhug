@@ -1,0 +1,7 @@
+{
+  "name": "rendering_sample",
+  "guid": "8d3162f4-74eb-49bc-9876-346af23f3cfc",
+  "description": "The renderer's sample content: glTF models, materials, shaders and textures, the rendering demo, the sub-assets demo, and the fidelity and render cost scenes",
+  "dependencies": ["animation", "engine", "essentials", "postfx", "shadergraph"],
+  "dependencies_custom": []
+}

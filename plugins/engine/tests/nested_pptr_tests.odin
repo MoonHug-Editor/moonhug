@@ -1,4 +1,4 @@
-package app_tests
+package engine_tests
 
 import "core:testing"
 import "moonhug:packages/engine"
@@ -19,7 +19,7 @@ test_nested_instance_keeps_asset_pptr_part_ids :: proc(t: ^testing.T) {
 	context.user_ptr = &tc.uc
 	defer common.teardown(tc)
 
-	// The fixture is a copy of the app's demo_prefabs and the BoxAnimated folder
+	// The fixture is a copy of the demo game's demo_prefabs and the BoxAnimated folder
 	// it nests from, with its own guids. Importing writes beside the files, so
 	// the test imports a temp copy of it.
 	tmp :: "moonhug/tests/fixtures/_nested_pptr_tmp"

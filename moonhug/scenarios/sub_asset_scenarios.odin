@@ -19,7 +19,7 @@ sub_assets_demo_scene_renders :: proc(t: ^testing.T) {
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
 		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
 	}
-	project_copy(r, "plugins/app/assets/demo_sub_assets/demo_sub_assets.scene", "assets/sub_assets_demo.scene")
+	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", "assets/sub_assets_demo.scene")
 	editor_start(r)
 	call(r, "open_scene", `{"path":"assets/sub_assets_demo.scene"}`)
 	frames(r, 10)
@@ -49,7 +49,7 @@ sub_asset_material_edit_is_saved_with_its_scene :: proc(t: ^testing.T) {
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
 		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
 	}
-	project_copy(r, "plugins/app/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
+	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	marble := as_int(at(_sub_asset_record(r, SCENE, "Marble"), "local_id"))
 	if !testing.expectf(t, marble != 0, "the demo scene holds a material named Marble") do return
 	editor_start(r)
@@ -99,7 +99,7 @@ sub_asset_material_unfolds_under_its_slot :: proc(t: ^testing.T) {
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
 		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
 	}
-	project_copy(r, "plugins/app/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
+	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	editor_start(r)
 	call(r, "open_scene", fmt.tprintf(`{{"path":%q}}`, SCENE))
 	frames(r, 5)
@@ -166,7 +166,7 @@ sub_asset_is_deleted_renamed_and_created :: proc(t: ^testing.T) {
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
 		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
 	}
-	project_copy(r, "plugins/app/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
+	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	marble := as_int(at(_sub_asset_record(r, SCENE, "Marble"), "local_id"))
 	if !testing.expectf(t, marble != 0, "the demo scene holds a material named Marble") do return
 	project_write(r, "assets/Red.mat", `{"__type_guid":"4d201ba5-2097-48bb-abd3-1a79e4f6f6f4","color":[1,0,0,1]}`)
@@ -327,7 +327,7 @@ sub_asset_of_a_closed_scene_is_saved_into_its_file :: proc(t: ^testing.T) {
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
 		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
 	}
-	project_copy(r, "plugins/app/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
+	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	before := project_json(r, SCENE)
 	marble := as_int(at(_sub_asset_record(r, SCENE, "Marble"), "local_id"))
 	if !testing.expectf(t, marble != 0, "the demo scene holds a material named Marble") do return
@@ -383,7 +383,7 @@ sub_assets_of_a_closed_scene_are_managed_like_files :: proc(t: ^testing.T) {
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
 		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
 	}
-	project_copy(r, "plugins/app/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
+	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	before := project_json(r, SCENE)
 	marble := as_int(at(_sub_asset_record(r, SCENE, "Marble"), "local_id"))
 	if !testing.expectf(t, marble != 0, "the demo scene holds a material named Marble") do return
@@ -454,7 +454,7 @@ embedded_asset_is_stored_inside_its_slot :: proc(t: ^testing.T) {
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
 		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
 	}
-	project_copy(r, "plugins/app/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
+	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	records_before, _ := at(project_json(r, SCENE), "assets").(json.Array)
 	editor_start(r)
 	call(r, "open_scene", fmt.tprintf(`{{"path":%q}}`, SCENE))
@@ -553,7 +553,7 @@ embedded_asset_edit_belongs_to_its_scene :: proc(t: ^testing.T) {
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
 		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
 	}
-	project_copy(r, "plugins/app/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
+	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	project_write(r, OTHER, _ONE_OBJECT_SCENE)
 	editor_start(r)
 	call(r, "open_scene", fmt.tprintf(`{{"path":%q}}`, OTHER))
@@ -626,7 +626,7 @@ embedded_asset_edit_undoes_after_play :: proc(t: ^testing.T) {
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
 		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
 	}
-	project_copy(r, "plugins/app/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
+	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	editor_start(r)
 	call(r, "open_scene", fmt.tprintf(`{{"path":%q}}`, SCENE))
 	window_open(r, "Inspector")

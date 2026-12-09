@@ -8,5 +8,5 @@ import rc "moonhug:editor/runconfig"
 SCENE :: "d6511751-a293-49ff-9843-03b1816e4033" // demo_loading_autoplay.scene
 
 main :: proc() {
-	rc.play({package_path = "moonhug/packages/app", out = "builds/loading_sample_autoplay"}, SCENE)
+	rc.play({out = "builds/loading_sample_autoplay"}, SCENE)
 }

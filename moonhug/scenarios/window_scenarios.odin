@@ -214,7 +214,7 @@ edit_before_play_is_saved_after_stop :: proc(t: ^testing.T) {
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
 		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
 	}
-	project_copy(r, "plugins/app/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
+	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	// The green of the scene's Marble material, in the file.
 	green :: proc(r: ^Run) -> f64 {
 		records, _ := at(project_json(r, "assets/demo.scene"), "assets").(json.Array)
@@ -253,7 +253,7 @@ hierarchy_filter_finds_objects_by_component :: proc(t: ^testing.T) {
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
 		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
 	}
-	project_copy(r, "plugins/app/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
+	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	editor_start(r)
 	call(r, "open_scene", fmt.tprintf(`{{"path":%q}}`, SCENE))
 	window_open(r, "Hierarchy")
@@ -306,7 +306,7 @@ project_search_finds_assets_by_type_and_root_component :: proc(t: ^testing.T) {
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
 		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
 	}
-	project_copy(r, "plugins/app/assets/demo_sub_assets/demo_sub_assets.scene", "assets/demo.scene")
+	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", "assets/demo.scene")
 	project_copy(r, "plugins/essentials/assets/materials/Default.mat", "assets/Plain.mat")
 	SCENE_HEAD :: `{"root": 1, "transforms": [{"local_id": 1, "name": "Root", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1, "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}}, "children": [], `
 	project_write(r, "assets/lamp.scene", SCENE_HEAD + `"components": [{"local_id": 3}]}], "components": [{"__type": "9f36ee91-34b6-4636-a360-ee872af0436b", "base": {"local_id": 3, "enabled": true}, "color": [1, 1, 1, 1]}]}`)
@@ -370,7 +370,7 @@ project_keys_step_over_sub_asset_rows :: proc(t: ^testing.T) {
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
 		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
 	}
-	project_copy(r, "plugins/app/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
+	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	editor_start(r)
 	window_open(r, "Project")
 	window_open(r, "Project Inspector")

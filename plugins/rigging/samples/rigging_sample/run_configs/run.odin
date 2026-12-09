@@ -6,5 +6,5 @@ import rc "moonhug:editor/runconfig"
 SCENE :: "77bce2ab-c1f7-449b-8590-b5b3debd67bc" // rigging_demo.scene
 
 main :: proc() {
-	rc.play({package_path = "moonhug/packages/app", out = "builds/rigging_sample"}, SCENE)
+	rc.play({out = "builds/rigging_sample"}, SCENE)
 }

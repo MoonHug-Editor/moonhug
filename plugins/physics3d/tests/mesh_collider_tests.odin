@@ -25,7 +25,7 @@ _HELMET_TMP :: "moonhug/tests/fixtures/_helmet_tmp"
 
 @(private = "file")
 _helmet_copy :: proc(t: ^testing.T) -> bool {
-	ok := common.copy_tree("moonhug/packages/app/assets/meshes/DamagedHelmet", _HELMET_TMP)
+	ok := common.copy_tree("moonhug/packages/rendering_sample/assets/meshes/DamagedHelmet", _HELMET_TMP)
 	testing.expect(t, ok, "the helmet copies to a fixture folder")
 	return ok
 }
