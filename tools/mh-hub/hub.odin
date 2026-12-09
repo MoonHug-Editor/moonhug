@@ -461,10 +461,17 @@ button :: proc(r: rl.Rectangle, label: string, kind: Button_Kind, enabled: bool,
 	iw := f32(ICON_PT) if icon != 0 else 0
 	gap := f32(ICON_GAP) if icon != 0 && label != "" else 0
 	left := r.x + (r.width - iw - gap - tw) / 2
+	// Icon and label share one middle line: the middle of the label's
+	// capitals. Roboto draws its capitals' middle CAP_MIDDLE of the size below
+	// the drawing point, the line box above them holds the accents. Material
+	// Symbols draws an icon's middle half its size below.
+	CAP_MIDDLE :: 0.37
+	ICON_MIDDLE :: 0.5
+	middle := r.y + r.height / 2 + 0.5
 	if icon != 0 {
-		rl.DrawTextCodepoint(icon_font, icon, {f32(int(left)), f32(int(r.y + (r.height - ICON_PT) / 2))}, ICON_PT, ink)
+		rl.DrawTextCodepoint(icon_font, icon, {f32(int(left)), f32(int(middle - ICON_PT * ICON_MIDDLE + 0.5))}, ICON_PT, ink)
 	}
-	if label != "" do text_at(label, .Body, {left + iw + gap, r.y + (r.height - TEXT_PT[.Body]) / 2 - 1}, ink)
+	if label != "" do text_at(label, .Body, {left + iw + gap, middle - TEXT_PT[.Body] * CAP_MIDDLE}, ink)
 	if hovered do hand_cursor = true
 	return hovered && rl.IsMouseButtonReleased(.LEFT) && rl.CheckCollisionPointRec(press_pos, r)
 }
