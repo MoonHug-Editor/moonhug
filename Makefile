@@ -47,8 +47,8 @@ ifneq ($(ODIN_ROOT),$(shell $(READ_STAMP)))
 $(shell $(TOOLS_DIR) && $(WRITE_STAMP))
 endif
 
-# mh imports the prebuild's gen_core for source paths, so it counts too.
-$(MH_BIN): $(wildcard tools/mh/*.odin) $(wildcard moonhug/prebuild/gen_core/*.odin) $(ODIN_STAMP)
+# mh imports the prebuild's gen_core for source paths and libs/runnable, so they count too.
+$(MH_BIN): $(wildcard tools/mh/*.odin) $(wildcard moonhug/prebuild/gen_core/*.odin) $(wildcard moonhug/libs/runnable/*.odin) $(ODIN_STAMP)
 	@$(TOOLS_DIR) && odin build tools/mh -out:$@
 
 

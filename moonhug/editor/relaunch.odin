@@ -85,8 +85,8 @@ _make_mh_current :: proc() -> bool {
 	root := engine_root()
 	built, err := os.modification_time_by_path(filepath.join({root, MAKE_MH}, context.temp_allocator) or_else "")
 	if err != nil do return false
-	// mh imports the prebuild's gen_core, as the Makefile's MH_BIN rule says.
-	for sub in ([]string{"tools/mh", "moonhug/prebuild/gen_core"}) {
+	// mh imports the prebuild's gen_core and libs/runnable, as the Makefile's MH_BIN rule says.
+	for sub in ([]string{"tools/mh", "moonhug/prebuild/gen_core", "moonhug/libs/runnable"}) {
 		dir := filepath.join({root, sub}, context.temp_allocator) or_else ""
 		handle, oerr := os.open(dir)
 		if oerr != nil do return false

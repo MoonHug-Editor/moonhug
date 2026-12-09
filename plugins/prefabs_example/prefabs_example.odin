@@ -10,9 +10,6 @@ package prefabs_example
 // authored values: a chain edited in the editor can be copied over the
 // fixture (with the fixture's guids kept) to test it.
 //
-// No runtime code: this file exists because presence in packages/ compiles
-// the package root into the binaries, and an empty folder is not an Odin
-// package. The constant is load-bearing — prebuild discovers packages through
-// their scanned DECLARATIONS, so a file with none leaves the package (and its
-// tests/) out of the generated imports.
+// test_components.odin declares the components its tests use for behavior
+// that components outside the engine package must share with engine ones.
 PREFABS_EXAMPLE :: true

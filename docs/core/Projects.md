@@ -55,6 +55,7 @@ The project commands run from anywhere. The others run on the project of the cur
 - The list is `projects.json` in the per-machine settings folder, beside `shortcuts.json` (`~/Library/Application Support/MoonHug/` on macOS).
 - Through make: `make new DIR=<folder> TEMPLATE=<name> ENGINE=<checkout>`, `make add DIR=<folder>`, `make remove NAME=<name>`, `make projects`, `make open NAME=<name>`.
 - A submodule engine is cloned from the checkout that runs `mh new`, so an unpushed commit works, and `.gitmodules` names the checkout's `origin`.
+- With a submodule engine the project is a git repo whose first commit holds the template's files. Without git's `user.name` and `user.email` the files stay staged, and `mh new` says so.
 - odin-imgui's `build.py` writes its library into the submodule, untracked. `mh new` copies them from the checkout that runs it, so the new engine builds without Python.
 
 ## Templates

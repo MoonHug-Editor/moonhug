@@ -26,6 +26,7 @@ import "core:path/filepath"
 import "core:slice"
 import "core:strings"
 import "moonhug:libs/catalog"
+import "moonhug:libs/runnable"
 
 // Appended to every `out` path, so one config source names one binary on every
 // platform and nothing depends on whether the compiler adds a suffix itself.
@@ -144,7 +145,7 @@ host_package :: proc() -> (path: string, ok: bool) {
 	found := make([dynamic]string, context.temp_allocator)
 	for e in entries {
 		dir := strings.concatenate({PACKAGES, "/", e.name}, context.temp_allocator)
-		if !strings.has_prefix(e.name, ".") && _declares_main(dir) do append(&found, dir)
+		if !strings.has_prefix(e.name, ".") && runnable.declares_main(dir) do append(&found, dir)
 	}
 	slice.sort(found[:])
 	switch len(found) {
@@ -156,26 +157,6 @@ host_package :: proc() -> (path: string, ok: bool) {
 		fmt.eprintf("run config: several installed packages declare main (%s), run the config from the editor, which passes the Sim Host, or pass --host=<path>\n", strings.join(found[:], ", ", context.temp_allocator))
 	}
 	return "", false
-}
-
-// True when a .odin file in `dir` itself, not a subfolder, declares `main`.
-@(private = "file")
-_declares_main :: proc(dir: string) -> bool {
-	handle, err := os.open(dir)
-	if err != nil do return false
-	defer os.close(handle)
-	entries, rerr := os.read_dir(handle, -1, context.temp_allocator)
-	if rerr != nil do return false
-	for e in entries {
-		if !strings.has_suffix(e.name, ".odin") || strings.has_suffix(e.name, "_test.odin") do continue
-		data, derr := os.read_entire_file(strings.concatenate({dir, "/", e.name}, context.temp_allocator), context.temp_allocator)
-		if derr != nil do continue
-		text := string(data)
-		for line in strings.split_lines_iterator(&text) {
-			if strings.has_prefix(line, "main ::") || strings.has_prefix(line, "main::") do return true
-		}
-	}
-	return false
 }
 
 // The level of --opt=<level>, "" without it.

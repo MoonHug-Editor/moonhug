@@ -238,6 +238,12 @@ cmd_new :: proc(args: []string) -> int {
 		}
 	} else if !add_engine_submodule(dir, engine_src) {
 		return 1
+	} else {
+		// The project starts as one commit, so its first change is a diff.
+		message := fmt.tprintf("New project from the %s template", template_name)
+		if run("git", "-C", dir, "add", "-A") != 0 || run("git", "-C", dir, "commit", "-q", "-m", message) != 0 {
+			fmt.eprintfln("mh: the files are staged but not committed: set git's user.name and user.email, then git commit in %s", dir)
+		}
 	}
 	if !link_engine_to_project(engine, dir) do return 1
 	if !projects_add(dir) do return 1

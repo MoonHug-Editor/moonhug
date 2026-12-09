@@ -14,6 +14,7 @@ import "core:fmt"
 import "core:os"
 import "core:path/filepath"
 import "core:strings"
+import "../../moonhug/libs/runnable"
 
 Run_Config :: struct {
 	pkg:    string, // "app"
@@ -43,6 +44,14 @@ cmd_play :: proc(args: []string) -> int {
 	if pkg == "" {
 		pkgs := make([dynamic]string, context.temp_allocator)
 		for c in configs do if !slice_has(pkgs[:], c.pkg) do append(&pkgs, c.pkg)
+		// Several: the game's, the one package that declares main.
+		if len(pkgs) > 1 {
+			runnable_pkgs := make([dynamic]string, context.temp_allocator)
+			for p in pkgs {
+				if runnable.declares_main(strings.concatenate({PACKAGES_DIR, "/", p}, context.temp_allocator)) do append(&runnable_pkgs, p)
+			}
+			if len(runnable_pkgs) == 1 do pkgs = runnable_pkgs
+		}
 		if len(pkgs) != 1 {
 			fmt.eprintln("mh: several packages ship run configurations, name one:")
 			for c in configs do fmt.eprintfln("  mh play %s:%s", c.pkg, c.config)
