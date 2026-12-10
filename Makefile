@@ -70,7 +70,7 @@ mcp:       $(MH_BIN) ; @$(MH) mcp
 clean:     $(MH_BIN) ; @$(MH) clean
 distclean: $(MH_BIN) ; @$(MH) clean --all
 # Projects (docs/core/Projects.md): make projects-new DIR=<folder> TEMPLATE=<name>
-# ENGINE=<checkout>, make add DIR=<folder>, make remove NAME=<name or folder>,
+# ENGINE=<checkout>, make projects-add DIR=<folder>, make projects-remove NAME=<name or folder>,
 # make projects-open NAME=<name or folder>.
 projects-new: $(MH_BIN) ; @$(MH) projects-new $(DIR) $(if $(TEMPLATE),--template=$(TEMPLATE),) $(if $(ENGINE),--engine=$(ENGINE),)
 projects-add: $(MH_BIN) ; @$(MH) projects-add $(DIR)

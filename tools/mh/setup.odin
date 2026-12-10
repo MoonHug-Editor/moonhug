@@ -106,11 +106,17 @@ cmd_setup :: proc(args: []string) -> int {
 
 	// Plugin links first: a clone with broken links cannot build anything.
 	// A fresh engine clone has no project yet, and no links to repair.
+	// Asked from the engine, as chdir_repo_root asks.
 	links_ok := true
-	if chdir_repo_root() {
-		links_ok = repair_package_links()
+	root := engine_root()
+	if err := os.set_working_directory(root); err != nil {
+		fmt.eprintfln("mh: cannot enter the engine at %s: %v", root, err)
+		return 1
+	}
+	if _, found := find_project(root); found {
+		links_ok = chdir_repo_root() && repair_package_links()
 	} else {
-		fmt.println("mh: no project, so no plugin links to repair")
+		fmt.println("mh: no project yet, so no plugin links to repair (mh projects-new makes one)")
 	}
 	fmt.println()
 

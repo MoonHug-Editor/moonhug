@@ -50,7 +50,7 @@ make setup
 On Windows, creating the links needs Developer Mode (Settings, For developers) or an elevated shell. `setup` says so when a link stays broken. Rerun it after enabling.
 
 #### Make a project
-The engine repo holds no project. Engine work runs in the development project, a folder next to the checkout with every plugin and sample, the demo game included, and the checkout as its engine:
+The engine repo holds no project. Engine work runs in the development project, a folder next to the checkout with every plugin and sample, and the checkout as its engine:
 ```sh
 make projects-new DIR=../moonhug-dev TEMPLATE=dev ENGINE=.
 ```

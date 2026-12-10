@@ -19,15 +19,19 @@ package mh_hub
 import "core:c"
 import "core:encoding/json"
 import "core:fmt"
+import "core:hash"
 import "core:os"
 import "core:path/filepath"
 import "core:slice"
 import "core:strings"
 import "core:sync"
 import "core:thread"
+import "core:time"
 import rl "vendor:raylib"
 
 EXE_SUFFIX :: ".exe" when ODIN_OS == .Windows else ""
+// Where the output of running commands goes, in the hub's engine (log_path).
+LOGS_DIR :: "builds/tools/hub-logs"
 // An output tab keeps this many lines, the oldest drop first.
 MAX_LINES :: 4000
 // A project's command until it is changed. It runs in the project folder,
@@ -131,12 +135,14 @@ Problem :: enum {
 	Error,
 }
 
-// A running command. A reader thread appends its output and sets done.
+// A running command. Its output goes to a file under LOGS_DIR, which a reader
+// thread follows. Not a pipe: a pipe closes with the hub, and the next line a
+// project prints would then end it.
 Job :: struct {
 	key:       string, // its output tab: a project folder, "" for the hub's own
 	title:     string,
 	process:   os.Process,
-	reader:    ^os.File,
+	reader:    ^os.File, // the output file, read from its start
 	thread:    ^thread.Thread,
 	mutex:     sync.Mutex,
 	output:    [dynamic]u8,
@@ -285,7 +291,8 @@ main :: proc() {
 		rl.SetMouseCursor(.POINTING_HAND if hand_cursor else .IBEAM if text_cursor else .DEFAULT)
 		free_all(context.temp_allocator)
 	}
-	// Projects still running keep running: the hub only watched them.
+	// Projects still running keep running: the hub only watched them, and
+	// their output still goes to their files (log_path).
 }
 
 // One atlas per text size at the window's pixel scale, ASCII only.
@@ -1108,7 +1115,7 @@ can_remove :: proc(p: Project, hub_busy: bool) -> bool {
 }
 
 remove_project :: proc(p: Project) {
-	start_job("", fmt.tprintf("Removing %s", p.name), {mh_path, "projects-remove", p.name}, engine_root, refresh_projects)
+	start_job("", fmt.tprintf("Removing %s", p.name), {mh_path, "projects-remove", p.path}, engine_root, refresh_projects)
 	active_tab = 0
 }
 
@@ -1270,9 +1277,22 @@ start_job :: proc(key, title: string, command: []string, folder: string, on_succ
 	assert(job_of(key) == nil, "a job of this tab is already running")
 	t := tab_of(key)
 	assert(t != nil, "a job needs its tab")
-	r, w, perr := os.pipe()
-	if perr != nil {
-		append_log(t, fmt.tprintf("hub: cannot make a pipe: %v\n", perr))
+	path := log_path(key, t.title)
+	{
+		context.allocator = context.temp_allocator
+		_ = os.make_directory_all(filepath.dir(path))
+	}
+	// Appends, so the command and everything it starts write at the end. The
+	// reader has its own handle, and so its own place in the file.
+	w, werr := os.open(path, {.Write, .Create, .Trunc, .Append}, os.Permissions_Default_File)
+	if werr != nil {
+		append_log(t, fmt.tprintf("hub: cannot write %s: %v\n", path, werr))
+		return
+	}
+	r, rerr := os.open(path)
+	if rerr != nil {
+		os.close(w)
+		append_log(t, fmt.tprintf("hub: cannot read %s: %v\n", path, rerr))
 		return
 	}
 	cmd := make([]string, len(command))
@@ -1296,23 +1316,49 @@ start_job :: proc(key, title: string, command: []string, folder: string, on_succ
 	append(&jobs, j)
 }
 
-// The reader thread: output until the pipe closes, then the exit code.
+// The reader thread: follows the output file until the command ends, then
+// reads what is left and keeps the exit code.
 read_job :: proc(j: ^Job) {
-	buf: [4096]u8
-	for {
-		n, err := os.read(j.reader, buf[:])
-		if n > 0 {
-			sync.mutex_lock(&j.mutex)
-			append(&j.output, ..buf[:n])
-			sync.mutex_unlock(&j.mutex)
+	drain :: proc(j: ^Job) {
+		buf: [4096]u8
+		for {
+			n, err := os.read(j.reader, buf[:])
+			if n > 0 {
+				sync.mutex_lock(&j.mutex)
+				append(&j.output, ..buf[:n])
+				sync.mutex_unlock(&j.mutex)
+			}
+			if err != nil || n == 0 do break
 		}
-		if err != nil || n == 0 do break
 	}
-	state, _ := os.process_wait(j.process)
+	state: os.Process_State
+	for {
+		drain(j)
+		err: os.Error
+		state, err = os.process_wait(j.process, 50 * time.Millisecond)
+		if err != .Timeout do break
+	}
+	drain(j)
 	sync.mutex_lock(&j.mutex)
 	j.exit_code = state.exit_code
 	j.done = true
 	sync.mutex_unlock(&j.mutex)
+}
+
+// The file a tab's running command writes: builds/tools/hub-logs/<title>-<hash
+// of the key>.log in the hub's engine, one per tab, started again by each run.
+// It keeps filling when the hub closes before the command ends. Temp.
+log_path :: proc(key, title: string) -> string {
+	name := strings.builder_make(context.temp_allocator)
+	for r in title {
+		switch r {
+		case 'a' ..= 'z', 'A' ..= 'Z', '0' ..= '9', '-', '_', '.':
+			strings.write_rune(&name, r)
+		case:
+			strings.write_byte(&name, '_')
+		}
+	}
+	return fmt.tprintf("%s/%s/%s-%08x.log", engine_root, LOGS_DIR, strings.to_string(name), hash.fnv32a(transmute([]u8)key))
 }
 
 // On the main thread: a finished job's output moves to its tab's log, and its
