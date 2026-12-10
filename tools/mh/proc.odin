@@ -300,7 +300,7 @@ chdir_repo_root :: proc() -> bool {
 	}
 	project, ok := find_project(root)
 	if !ok {
-		fmt.eprintln("mh: no project: run mh in a project folder, set MH_PROJECT, or make one with mh new")
+		fmt.eprintln("mh: no project: run mh in a project folder, set MH_PROJECT, or make one with mh projects-new")
 		return false
 	}
 	if !link_engine_to_project(root, project) do return false

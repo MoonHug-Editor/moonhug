@@ -22,7 +22,7 @@ moonhug/                    ← the editor and the libraries
 plugins/                    ← every plugin, enabled by its link in a project's packages/ (see Plugins)
   engine/                   ← the engine plugin: scenes, transforms, components, rendering:  package engine
   app/                      ← the demo game: a runnable plugin with no editor dependencies outside its own editor/
-templates/                  ← the folders mh new copies as a project (Projects)
+templates/                  ← the folders mh projects-new copies as a project (Projects)
 builds/                     ← build results: the editor and run config programs
 tools/                      ← mh, the build tool, and the documentation site
 ```

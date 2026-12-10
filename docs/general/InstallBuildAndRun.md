@@ -34,7 +34,7 @@ python3 build.py
 cd ../../..
 ```
 
-> `build.py` downloads Dear ImGui and the backend headers, then writes `imgui_darwin_arm64.a` (or the Linux library) into the submodule folder. Windows needs no build: the submodule ships `imgui_windows_x64.lib`. `make new` copies the library into a new project's engine, so a project made from this checkout needs no second build.
+> `build.py` downloads Dear ImGui and the backend headers, then writes `imgui_darwin_arm64.a` (or the Linux library) into the submodule folder. Windows needs no build: the submodule ships `imgui_windows_x64.lib`. `make projects-new` copies the library into a new project's engine, so a project made from this checkout needs no second build.
 
 #### Use setup command via make or directly
 All commands can be run using `make <command>`, see `make help` for complete list.
@@ -52,10 +52,10 @@ On Windows, creating the links needs Developer Mode (Settings, For developers) o
 #### Make a project
 The engine repo holds no project. Engine work runs in the development project, a folder next to the checkout with every plugin and sample, the demo game included, and the checkout as its engine:
 ```sh
-make new DIR=../moonhug-dev TEMPLATE=dev ENGINE=.
+make projects-new DIR=../moonhug-dev TEMPLATE=dev ENGINE=.
 ```
 
-> Every later command in the checkout builds that project, through the engine's `moonhug/packages` link. A game starts with `make new DIR=../my-game`, the `3d` template (`TEMPLATE=2d` for 2D), and the engine as a submodule. See [Projects](../core/Projects.md).
+> Every later command in the checkout builds that project, through the engine's `moonhug/packages` link. A game starts with `make projects-new DIR=../my-game`, the `3d` template (`TEMPLATE=2d` for 2D), and the engine as a submodule. See [Projects](../core/Projects.md).
 
 #### Run editor
 `run` generates code, compiles the editor and launches it.
@@ -105,11 +105,12 @@ The toolbar's rightmost button, past the separator after the run configs, rebuil
 | `make mcp` | build and run the MCP stdio shim | |
 | `make clean` | empty `builds/` | |
 | `make distclean` | empty `builds/` and drop the project's library cache | |
-| `make new` | make a project from a template and list it (see [Projects](../core/Projects.md)) | `DIR=<folder>`, `TEMPLATE=3d\|2d\|dev` (`3d` by default), `ENGINE=<checkout>` links the engine instead of adding it as a submodule |
-| `make add` | list an existing project folder | `DIR=<folder>` |
-| `make remove` | take a project off the list, the folder stays | `NAME=<name or folder>` |
+| `make projects-new` | make a project from a template and list it (see [Projects](../core/Projects.md)) | `DIR=<folder>`, `TEMPLATE=3d\|2d\|dev` (`3d` by default), `ENGINE=<checkout>` links the engine instead of adding it as a submodule |
+| `make projects-add` | list an existing project folder | `DIR=<folder>` |
+| `make projects-remove` | take a project off the list, the folder stays | `NAME=<name or folder>` |
+| `make projects-config` | change how mh-hub runs a project | `NAME=<name or folder>`, `COMMAND=<line>`, `TERMINAL=on\|off` |
 | `make projects` | list the projects: name, state, folder, engine commit | |
-| `make open` | build and start a project's editor with its own engine | `NAME=<name or folder>`, none opens the project of the current folder |
+| `make projects-open` | build and start a project's editor with its own engine | `NAME=<name or folder>`, none opens the project of the current folder |
 | `make help` | list the commands | |
 
 `OPT=<level>` compiles with Odin's `-o:<level>`: `none`, `minimal`, `size`, `speed`, `aggressive`. With `OPT=speed` code runs faster (a scene of 900 meshes costs 4.3 ms a frame where the default build costs 5.6 ms), and the editor build takes about twice as long. The build compiles a module per package: Odin's own choice for `-o:speed`, one module for everything, takes ten times longer for a few percent of speed. A run config whose flags name `-use-single-module` keeps the one module. The editor's Relaunch rebuilds without it.

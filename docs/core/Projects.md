@@ -46,29 +46,30 @@ The project commands run from anywhere. The others run on the project of the cur
 
 | command | what it does |
 |---------|--------------|
-| `mh new <folder> [--template=<name>] [--engine=<checkout>]` | Copies the template, renames its game plugin after the folder with a new guid, and fills `engine`: a link to the checkout with `--engine`, else a git submodule at this engine's commit. Points the engine at the project and lists it. |
-| `mh add <folder>` | Lists an existing project folder. |
-| `mh remove <name or folder>` | Takes a project off the list. The folder is untouched. |
-| `mh projects [--json]` | Lists the projects: name, state, folder, engine commit, a linked engine's target, and whether the engine has its imgui library. `--json` prints them as an array, the form mh-hub reads. |
-| `mh open [<name or folder>]` | Builds the project's editor with the project's own engine and starts it. No argument opens the project of the current folder. |
+| `mh projects-new <folder> [--template=<name>] [--engine=<checkout>]` | Copies the template, renames its game plugin after the folder with a new guid, and fills `engine`: a link to the checkout with `--engine`, else a git submodule at this engine's commit. Points the engine at the project and lists it. |
+| `mh projects-add <folder>` | Lists an existing project folder. |
+| `mh projects-remove <name or folder>` | Takes a project off the list. The folder is untouched. |
+| `mh projects [--json]` | Lists the projects: name, state, folder, the engine's version tag (or its commit when it has none), a linked engine's target, and whether the engine has its imgui library. `--json` prints them as an array, the form mh-hub reads. |
+| `mh projects-config <name or folder> [--command=<line>] [--terminal=on\|off]` | Changes how mh-hub runs a listed project: the shell line it runs in the project folder (an empty one is `make run`), and whether it runs in an external terminal. |
+| `mh projects-open [<name or folder>]` | Builds the project's editor with the project's own engine and starts it. No argument opens the project of the current folder. |
 
 - The list is `projects.json` in the per-machine settings folder, beside `shortcuts.json` (`~/Library/Application Support/MoonHug/` on macOS).
-- Through make: `make new DIR=<folder> TEMPLATE=<name> ENGINE=<checkout>`, `make add DIR=<folder>`, `make remove NAME=<name>`, `make projects`, `make open NAME=<name>`.
-- A submodule engine is cloned from the checkout that runs `mh new`, so an unpushed commit works, and `.gitmodules` names the checkout's `origin`.
-- With a submodule engine the project is a git repo whose first commit holds the template's files. Without git's `user.name` and `user.email` the files stay staged, and `mh new` says so.
-- odin-imgui's `build.py` writes its library into the submodule, untracked. `mh new` copies them from the checkout that runs it, so the new engine builds without Python.
+- Through make: `make projects-new DIR=<folder> TEMPLATE=<name> ENGINE=<checkout>`, `make projects-add DIR=<folder>`, `make projects-remove NAME=<name>`, `make projects-config NAME=<name> COMMAND=<line> TERMINAL=on|off`, `make projects`, `make projects-open NAME=<name>`.
+- A submodule engine is cloned from the checkout that runs `mh projects-new`, so an unpushed commit works, and `.gitmodules` names the checkout's `origin`.
+- With a submodule engine the project is a git repo whose first commit holds the template's files. Without git's `user.name` and `user.email` the files stay staged, and `mh projects-new` says so.
+- odin-imgui's `build.py` writes its library into the submodule, untracked. `mh projects-new` copies them from the checkout that runs it, so the new engine builds without Python.
 
 ## mh-hub
 
-`tools/mh-hub` is a window over mh: the project list, each project's command, New from a template (`mh new`), Add existing (`mh add`), Remove from list (`mh remove`), and the output of every command. It builds mh first.
+`tools/mh-hub` is a window over mh: the project list, each project's command, New from a template (`mh projects-new`), Add existing (`mh projects-add`), Remove from list (`mh projects-remove`), and the output of every command. It builds mh first.
 
-- The list is a table with Name, Folder, Engine and Command columns, then three buttons: the terminal toggle, Run (Stop while it runs) and the cog menu with Change command and Remove from list. A click on a line expands it to the full folder, the engine (its commit, and submodule or the link's target), the command, the problem's explanation when there is one, and the same actions as buttons.
+- The list is a table with Name, Folder, Engine and Command columns, then three buttons: the terminal toggle, Run (Stop while it runs) and the cog menu with Change command and Remove from list. A click on a line expands it to the full folder, the engine (its version tag or commit, and submodule or the link's target), the command, the problem's explanation when there is one, and the same actions as buttons.
 - A project's command is a shell line run in the project folder, `make run` until it is changed. The project's Makefile hands it to the engine's mh, so `make debug` or `make play` work too.
 - Run shows the output in the project's own tab under the list. Several projects run at once, each in its tab, and a running project's line is tinted blue. Stop ends the command and every process it started. With the terminal toggle on, Run opens the system terminal in the project folder instead, and the hub does not watch it.
 - Output text is selectable: drag over it, Cmd+C (Ctrl+C) copies, Cmd+A (Ctrl+A) selects the whole tab.
 - A problem shows as an icon before the name, its explanation in a tooltip. An error stops Run: the folder is gone, or the project has no engine. A warning does not: the engine has no imgui library, so the editor build fails until it is built.
 - New project and Add existing open a dialog with a folder box, and New also the template. A folder dropped on the window fills the box and opens Add when no dialog is open. A relative path is next to the engine checkout, and `~` is the home folder. Enter confirms and Esc cancels.
-- Each project's command and terminal toggle are saved in `hub.json`, next to mh's `projects.json`.
+- Each project's command and terminal toggle are in its entry in `projects.json`. The hub changes them with `mh projects-config`.
 - Its colors are the editor's Spectrum Dark palette.
 
 ```sh
@@ -84,6 +85,6 @@ A template is a folder in `templates/` copied as the new project.
 
 - `3d`, the default: the engine and essentials plugins linked, and a game plugin with `main`, a run configuration and `Main.scene`, a cube under a directional light before a perspective camera. `Main.scene` is the Player boot scene.
 - `2d`: the same with the sprites plugin, and `Main.scene` holds a sprite before an orthographic camera.
-- `dev`: the engine's development project: every plugin and sample linked, a game plugin with `main` so Play runs any sample scene, and its project settings. The demo game is a project of its own, `moonhug-demo`, made with `mh new`, and a development project can link its game too. Engine work runs in a project made from it, `mh new ../moonhug-dev --template=dev --engine=.`.
+- `dev`: the engine's development project: every plugin and sample linked, a game plugin with `main` so Play runs any sample scene, and its project settings. The demo game is a project of its own, `moonhug-demo`, made with `mh projects-new`, and a development project can link its game too. Engine work runs in a project made from it, `mh projects-new ../moonhug-dev --template=dev --engine=.`.
 
-A template's game plugin is `packages/game`. `mh new` renames the folder, its `package game`, `game_editor` and `game_tests` declarations, its `moonhug:packages/game` imports, the manifest's name and guid, and its run configs' `builds/game` output.
+A template's game plugin is `packages/game`. `mh projects-new` renames the folder, its `package game`, `game_editor` and `game_tests` declarations, its `moonhug:packages/game` imports, the manifest's name and guid, and its run configs' `builds/game` output.

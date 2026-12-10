@@ -14,8 +14,10 @@ import "core:path/filepath"
 import "core:strings"
 
 Project_Entry :: struct {
-	name: string,
-	path: string,
+	name:     string,
+	path:     string,
+	command:  string, // the shell line mh-hub runs in the folder, "" for make run
+	terminal: bool,   // mh-hub runs the command in an external terminal
 }
 
 Project_List :: struct {
@@ -101,17 +103,51 @@ projects_add :: proc(dir: string) -> bool {
 	return true
 }
 
-cmd_add :: proc(args: []string) -> int {
+cmd_projects_add :: proc(args: []string) -> int {
 	if len(args) == 0 || strings.has_prefix(args[0], "--") {
-		fmt.eprintln("mh: mh add <project folder>")
+		fmt.eprintln("mh: mh projects-add <project folder>")
 		return 1
 	}
 	return 0 if projects_add(args[0]) else 1
 }
 
-cmd_remove :: proc(args: []string) -> int {
+// mh projects-config <name or folder> [--command=<line>] [--terminal=on|off]: changes how
+// mh-hub runs a listed project. An empty command is make run again.
+cmd_projects_config :: proc(args: []string) -> int {
+	if len(args) == 0 || strings.has_prefix(args[0], "--") {
+		fmt.eprintln("mh: mh projects-config <project name or folder> [--command=<line>] [--terminal=on|off]")
+		return 1
+	}
+	list := projects_load()
+	i := projects_find(list, args[0])
+	if i < 0 {
+		fmt.eprintfln("mh: no listed project %s", args[0])
+		return 1
+	}
+	entry := &list.projects[i]
+	for a in args[1:] {
+		switch {
+		case strings.has_prefix(a, "--command="):
+			entry.command = strings.trim_space(a[len("--command="):])
+			if entry.command == "make run" do entry.command = ""
+		case a == "--terminal=on":
+			entry.terminal = true
+		case a == "--terminal=off":
+			entry.terminal = false
+		case:
+			fmt.eprintfln("mh: mh projects-config takes --command=<line> and --terminal=on|off, not %s", a)
+			return 1
+		}
+	}
+	if !projects_save(list) do return 1
+	command := entry.command if entry.command != "" else "make run"
+	fmt.printfln("mh: %s runs %s%s", entry.name, command, " in an external terminal" if entry.terminal else "")
+	return 0
+}
+
+cmd_projects_remove :: proc(args: []string) -> int {
 	if len(args) == 0 {
-		fmt.eprintln("mh: mh remove <project name or folder>")
+		fmt.eprintln("mh: mh projects-remove <project name or folder>")
 		return 1
 	}
 	list := projects_load()
@@ -133,21 +169,23 @@ Project_Status :: struct {
 	name:        string,
 	path:        string,
 	state:       string, // ok, missing, no engine
-	engine:      string, // the engine's short commit
+	engine:      string, // the engine's version tag at its commit, else its short commit
 	engine_link: string, // a linked engine's target, "" for a submodule
 	imgui:       bool,   // the engine has its built imgui library, which the editor build needs
+	command:     string, // mh-hub's command for the project, "" for make run
+	terminal:    bool,   // mh-hub runs it in an external terminal
 }
 
 cmd_projects :: proc(args: []string) -> int {
 	list := projects_load()
 	as_json := slice_has(args, "--json")
 	if len(list.projects) == 0 && !as_json {
-		fmt.println("mh: no projects listed, mh new or mh add lists one")
+		fmt.println("mh: no projects listed, mh projects-new or mh projects-add lists one")
 		return 0
 	}
 	statuses := make([dynamic]Project_Status, context.temp_allocator)
 	for p in list.projects {
-		s := Project_Status{name = p.name, path = p.path, state = "ok"}
+		s := Project_Status{name = p.name, path = p.path, state = "ok", command = p.command, terminal = p.terminal}
 		if !os.is_dir(p.path) {
 			s.state = "missing"
 		} else {
@@ -157,6 +195,7 @@ cmd_projects :: proc(args: []string) -> int {
 				s.state = "no engine"
 			} else if out, code := run_capture("git", "-C", engine_dir, "rev-parse", "--short", "HEAD"); code == 0 {
 				s.engine = strings.trim_space(out)
+				if tag := version_tag(engine_dir); tag != "" do s.engine = tag
 				if info, err := os.lstat(engine_dir, context.temp_allocator); err == nil && info.type == .Symlink {
 					s.engine_link, _ = os.read_link(engine_dir, context.temp_allocator)
 				}
@@ -184,6 +223,14 @@ cmd_projects :: proc(args: []string) -> int {
 	return 0
 }
 
+// The version tag (v1.2.3) on the checkout's commit, "" when it has none.
+// Without one git fails, which is no error here, so its message stays out.
+version_tag :: proc(dir: string) -> string {
+	state, stdout, _, err := os.process_exec({command = {"git", "-C", dir, "describe", "--tags", "--exact-match", "--match", "v[0-9]*", "HEAD"}}, context.temp_allocator)
+	if err != nil || state.exit_code != 0 do return ""
+	return strings.trim_space(string(stdout))
+}
+
 // True when the engine's odin-imgui folder holds a built library: build.py's
 // output on macOS and Linux, the committed one on Windows.
 has_imgui_library :: proc(engine: string) -> bool {
@@ -197,9 +244,9 @@ has_imgui_library :: proc(engine: string) -> bool {
 	return false
 }
 
-// mh open [name or folder]: builds the project's editor with the project's own
+// mh projects-open [name or folder]: builds the project's editor with the project's own
 // engine and starts it. No argument opens the project of the current folder.
-cmd_open :: proc(args: []string) -> int {
+cmd_projects_open :: proc(args: []string) -> int {
 	project := ""
 	if len(args) > 0 && !strings.has_prefix(args[0], "--") {
 		list := projects_load()
@@ -211,7 +258,7 @@ cmd_open :: proc(args: []string) -> int {
 	} else {
 		found, ok := find_project(engine_root())
 		if !ok {
-			fmt.eprintln("mh: not in a project folder, name one: mh open <name or folder>")
+			fmt.eprintln("mh: not in a project folder, name one: mh projects-open <name or folder>")
 			return 1
 		}
 		project = found
@@ -243,10 +290,10 @@ cmd_open :: proc(args: []string) -> int {
 	return state.exit_code
 }
 
-// mh new <folder> [--template=<name>] [--engine=<checkout>]
-cmd_new :: proc(args: []string) -> int {
+// mh projects-new <folder> [--template=<name>] [--engine=<checkout>]
+cmd_projects_new :: proc(args: []string) -> int {
 	if len(args) == 0 || strings.has_prefix(args[0], "--") {
-		fmt.eprintln("mh: mh new <folder> [--template=<name>] [--engine=<checkout>]")
+		fmt.eprintln("mh: mh projects-new <folder> [--template=<name>] [--engine=<checkout>]")
 		return 1
 	}
 	dir, _ := abs_path(args[0], context.temp_allocator)
@@ -420,7 +467,7 @@ add_engine_submodule :: proc(dir, engine_src: string) -> bool {
 }
 
 // odin-imgui's build.py writes its library into the submodule, untracked. A
-// clone has none, so it comes from the engine that runs mh new when it has one.
+// clone has none, so it comes from the engine that runs mh projects-new when it has one.
 IMGUI_DIR :: "moonhug/external/odin-imgui"
 
 copy_imgui_build :: proc(from_engine, to_engine: string) {

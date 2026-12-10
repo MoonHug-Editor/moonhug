@@ -52,7 +52,7 @@ $(MH_BIN): $(wildcard tools/mh/*.odin) $(wildcard moonhug/prebuild/gen_core/*.od
 	@$(TOOLS_DIR) && odin build tools/mh -out:$@
 
 
-.PHONY: help setup run debug build check-noplugins play test test-scenarios prebuild deps shaders docs mcp clean distclean new add remove projects open
+.PHONY: help setup run debug build check-noplugins play test test-scenarios prebuild deps shaders docs mcp clean distclean projects projects-new projects-add projects-remove projects-config projects-open
 
 help:      $(MH_BIN) ; @$(MH) help
 setup:     $(MH_BIN) ; @$(MH) setup $(if $(FORCE),--force,) $(if $(COACD),--coacd,)
@@ -69,14 +69,15 @@ docs:      $(MH_BIN) ; @$(MH) docs $(if $(OPEN),--open,)
 mcp:       $(MH_BIN) ; @$(MH) mcp
 clean:     $(MH_BIN) ; @$(MH) clean
 distclean: $(MH_BIN) ; @$(MH) clean --all
-# Projects (docs/core/Projects.md): make new DIR=<folder> TEMPLATE=<name>
+# Projects (docs/core/Projects.md): make projects-new DIR=<folder> TEMPLATE=<name>
 # ENGINE=<checkout>, make add DIR=<folder>, make remove NAME=<name or folder>,
-# make open NAME=<name or folder>.
-new:       $(MH_BIN) ; @$(MH) new $(DIR) $(if $(TEMPLATE),--template=$(TEMPLATE),) $(if $(ENGINE),--engine=$(ENGINE),)
-add:       $(MH_BIN) ; @$(MH) add $(DIR)
-remove:    $(MH_BIN) ; @$(MH) remove $(NAME)
+# make projects-open NAME=<name or folder>.
+projects-new: $(MH_BIN) ; @$(MH) projects-new $(DIR) $(if $(TEMPLATE),--template=$(TEMPLATE),) $(if $(ENGINE),--engine=$(ENGINE),)
+projects-add: $(MH_BIN) ; @$(MH) projects-add $(DIR)
+projects-remove: $(MH_BIN) ; @$(MH) projects-remove $(NAME)
 projects:  $(MH_BIN) ; @$(MH) projects
-open:      $(MH_BIN) ; @$(MH) open $(NAME)
+projects-config: $(MH_BIN) ; @$(MH) projects-config $(NAME) $(if $(COMMAND),--command="$(COMMAND)",) $(if $(TERMINAL),--terminal=$(TERMINAL),)
+projects-open: $(MH_BIN) ; @$(MH) projects-open $(NAME)
 test:      $(MH_BIN) ; @$(MH) test $(if $(NAME),--name=$(NAME),)
 test-asan: $(MH_BIN) ; @$(MH) test-asan $(if $(NAME),--name=$(NAME),)
 # make test-scenarios NAME=<test> runs one scenario, JOBS=<n> runs n at once

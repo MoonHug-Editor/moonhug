@@ -2,10 +2,9 @@ package mh_hub
 
 // mh-hub: a window over mh (docs/core/ProjectsRoadmap.md, step 6). It lists
 // the projects mh knows, runs each project's command, and streams the output
-// of every command into a tab of its own. Listing, adding and removing
-// projects are mh commands. The hub keeps one file of its own, hub.json next
-// to mh's projects.json: each project's command and whether it runs in an
-// external terminal.
+// of every command into a tab of its own. It keeps no state of its own: the
+// list, each project's command and whether it runs in an external terminal
+// are in mh's projects.json, changed with mh commands.
 //
 // raylib and raygui ship with Odin (vendor:raylib), so the hub builds on a
 // machine with nothing but Odin, before any engine dependency is set up.
@@ -100,9 +99,10 @@ ICON_TERMINAL :: rune(0xeb8e)
 ICON_SETTINGS :: rune(0xe8b8)
 ICON_EDIT :: rune(0xf097)
 ICON_CLOSE :: rune(0xe5cd)
+ICON_LINK :: rune(0xe250)
 ICONS := [?]rune {
 	ICON_ADD, ICON_FOLDER_OPEN, ICON_PLAY, ICON_STOP, ICON_REFRESH, ICON_REMOVE, ICON_COLLAPSED, ICON_EXPANDED,
-	ICON_ERROR, ICON_WARNING, ICON_TERMINAL, ICON_SETTINGS, ICON_EDIT, ICON_CLOSE,
+	ICON_ERROR, ICON_WARNING, ICON_TERMINAL, ICON_SETTINGS, ICON_EDIT, ICON_CLOSE, ICON_LINK,
 }
 icon_font: rl.Font
 
@@ -120,6 +120,8 @@ Project :: struct {
 	engine:      string, // the engine's short commit
 	engine_link: string, // a linked engine's target, "" for a submodule
 	imgui:       bool,   // the engine has its imgui library
+	command:     string, // the shell line Run starts in the folder, "" for DEFAULT_COMMAND
+	terminal:    bool,   // Run opens an external terminal, not an output tab
 }
 
 // What is wrong with a project. An error stops Run, a warning does not.
@@ -127,12 +129,6 @@ Problem :: enum {
 	None,
 	Warning,
 	Error,
-}
-
-// What the hub keeps for a project in hub.json, by project folder.
-Project_Settings :: struct {
-	command:  string, // the shell line Run starts in the project folder, "" for DEFAULT_COMMAND
-	terminal: bool,   // Run opens an external terminal, not an output tab
 }
 
 // A running command. A reader thread appends its output and sets done.
@@ -173,9 +169,7 @@ Dialog :: enum {
 
 engine_root: string
 mh_path: string
-settings_path: string
 projects: [dynamic]Project
-settings: map[string]Project_Settings
 // The expanded lines, by project folder. Kept across a refresh.
 expanded: map[string]bool
 list_scroll: f32
@@ -228,7 +222,6 @@ main :: proc() {
 		context.allocator = context.temp_allocator
 		set_folder(filepath.join({filepath.dir(engine_root), "my-game"}) or_else "")
 	}
-	load_settings()
 	append(&tabs, new_tab("", "Hub"))
 
 	rl.SetTraceLogLevel(.WARNING)
@@ -456,7 +449,6 @@ draw_project_list :: proc(at: rl.Rectangle, hub_busy: bool) {
 		if y > body.y + body.height || y + PROJECT_ROW + detail_h < body.y do continue
 
 		kind, why := problem_of(p)
-		s := settings_of(p.path)
 		running := job_of(p.path) != nil
 		mid := y + PROJECT_ROW / 2
 		button_y := mid - ICON_BUTTON / 2
@@ -500,21 +492,25 @@ draw_project_list :: proc(at: rl.Rectangle, hub_busy: bool) {
 		folder := p.path if p.state != "missing" else fmt.tprintf("%s (missing)", p.path)
 		text_at(elide_left(folder, .Body, col.folder_w), .Body, {col.folder, text_y}, ERROR_COLOR if kind == .Error else GRAY700)
 		engine := p.engine if p.engine != "" else "none"
-		if p.engine_link != "" do engine = fmt.tprintf("%s  link", engine)
-		text_at(elide_right(engine, .Body, col.engine_w), .Body, {col.engine, text_y}, GRAY700)
-		text_at(elide_right(command_of(s), .Body, col.command_w), .Body, {col.command, text_y}, GRAY800)
-
-		if toggle(terminal_rect, ICON_TERMINAL, s.terminal) {
-			s.terminal = !s.terminal
-			settings_set(p.path, s)
+		// A linked engine: a link icon after the version, the target in its tooltip.
+		link_w := f32(ICON_PT + 6) if p.engine_link != "" else 0
+		engine = elide_right(engine, .Body, col.engine_w - link_w)
+		text_at(engine, .Body, {col.engine, text_y}, GRAY700)
+		if p.engine_link != "" {
+			link_x := col.engine + measure(engine, .Body) + 6 + ICON_PT / 2
+			icon_at(ICON_LINK, {link_x, mid}, GRAY700)
+			if in_body do tip({link_x - 11, mid - 11, 22, 22}, fmt.tprintf("The engine is a link to %s.", p.engine_link))
 		}
-		if in_body do tip(terminal_rect, "Run opens an external terminal. Click to show the output in a tab instead." if s.terminal else "Run shows the output in a tab. Click to open an external terminal instead.")
+		text_at(elide_right(command_of(p), .Body, col.command_w), .Body, {col.command, text_y}, GRAY800)
+
+		if toggle(terminal_rect, ICON_TERMINAL, p.terminal) do set_project(p, {"--terminal=off" if p.terminal else "--terminal=on"})
+		if in_body do tip(terminal_rect, "Run opens an external terminal. Click to show the output in a tab instead." if p.terminal else "Run shows the output in a tab. Click to open an external terminal instead.")
 		if running {
 			if button(run_rect, "", .Quiet, true, ICON_STOP) do stop_project(p)
 			if in_body do tip(run_rect, "Stop the command and everything it started.")
 		} else {
 			if button(run_rect, "", .Quiet, kind != .Error, ICON_PLAY) do run_project(p)
-			if in_body do tip(run_rect, fmt.tprintf("Run %s in the project folder.", command_of(s)))
+			if in_body do tip(run_rect, fmt.tprintf("Run %s in the project folder.", command_of(p)))
 		}
 		if button(cog_rect, "", .Quiet, true, ICON_SETTINGS) do open_menu(p.path, cog_rect)
 		rl.DrawRectangleRec({line.x + 8, y + PROJECT_ROW + detail_h - 1, line.width - 16, 1}, GRAY300)
@@ -538,7 +534,6 @@ draw_details :: proc(p: Project, kind: Problem, why: string, at: rl.Rectangle, h
 	y := at.y
 	KEY_W :: 80
 	value_w := at.width - KEY_W
-	s := settings_of(p.path)
 	detail :: proc(x, y, value_w: f32, key, value: string) {
 		text_at(key, .Small, {x, y + 2}, GRAY600)
 		text_at(elide_left(value, .Body, value_w), .Body, {x + KEY_W, y}, GRAY800)
@@ -551,8 +546,8 @@ draw_details :: proc(p: Project, kind: Problem, why: string, at: rl.Rectangle, h
 	}
 	detail(at.x, y, value_w, "Engine", engine)
 	y += DETAIL_LINE
-	runs_in := "in an external terminal" if s.terminal else "in its output tab"
-	detail(at.x, y, value_w, "Command", fmt.tprintf("%s, %s", command_of(s), runs_in))
+	runs_in := "in an external terminal" if p.terminal else "in its output tab"
+	detail(at.x, y, value_w, "Command", fmt.tprintf("%s, %s", command_of(p), runs_in))
 	y += DETAIL_LINE + 10
 	if kind != .None {
 		color := ERROR_COLOR if kind == .Error else WARNING_COLOR
@@ -834,7 +829,7 @@ open_command_dialog :: proc(p: Project) {
 	free_project(dialog_project)
 	dialog_project = clone_project(p)
 	command_buf = {}
-	copy(command_buf[:len(command_buf) - 1], command_of(settings_of(p.path)))
+	copy(command_buf[:len(command_buf) - 1], command_of(p))
 	open_dialog(.Command)
 }
 
@@ -909,16 +904,14 @@ draw_dialog :: proc(w, h: f32, hub_busy: bool) {
 	if confirmed {
 		switch dialog {
 		case .New:
-			start_job("", fmt.tprintf("Making %s", folder), {mh_path, "new", folder, fmt.tprintf("--template=%s", templates[template_index])}, engine_root, refresh_projects)
+			start_job("", fmt.tprintf("Making %s", folder), {mh_path, "projects-new", folder, fmt.tprintf("--template=%s", templates[template_index])}, engine_root, refresh_projects)
 			active_tab = 0
 		case .Add:
-			start_job("", fmt.tprintf("Adding %s", folder), {mh_path, "add", folder}, engine_root, refresh_projects)
+			start_job("", fmt.tprintf("Adding %s", folder), {mh_path, "projects-add", folder}, engine_root, refresh_projects)
 			active_tab = 0
 		case .Command:
-			s := settings_of(dialog_project.path)
-			s.command = strings.trim_space(string(cstring(&command_buf[0])))
-			if s.command == DEFAULT_COMMAND do s.command = ""
-			settings_set(dialog_project.path, s)
+			command := strings.trim_space(string(cstring(&command_buf[0])))
+			set_project(dialog_project, {fmt.tprintf("--command=%s", command)})
 		case .None:
 		}
 		dialog = .None
@@ -1054,7 +1047,7 @@ folder_path :: proc() -> string {
 	return filepath.join({filepath.dir(engine_root), text}) or_else text
 }
 
-// Projects and their settings.
+// Projects.
 
 project_of :: proc(path: string) -> (Project, bool) {
 	for p in projects do if p.path == path do return p, true
@@ -1062,60 +1055,30 @@ project_of :: proc(path: string) -> (Project, bool) {
 }
 
 clone_project :: proc(p: Project) -> Project {
-	return {strings.clone(p.name), strings.clone(p.path), strings.clone(p.state), strings.clone(p.engine), strings.clone(p.engine_link), p.imgui}
+	return {strings.clone(p.name), strings.clone(p.path), strings.clone(p.state), strings.clone(p.engine), strings.clone(p.engine_link), p.imgui, strings.clone(p.command), p.terminal}
 }
 
 free_project :: proc(p: Project) {
-	delete(p.name); delete(p.path); delete(p.state); delete(p.engine); delete(p.engine_link)
+	delete(p.name); delete(p.path); delete(p.state); delete(p.engine); delete(p.engine_link); delete(p.command)
 }
 
-command_of :: proc(s: Project_Settings) -> string {
-	return s.command if s.command != "" else DEFAULT_COMMAND
+command_of :: proc(p: Project) -> string {
+	return p.command if p.command != "" else DEFAULT_COMMAND
 }
 
-settings_of :: proc(path: string) -> Project_Settings {
-	return settings[path] or_else {}
-}
-
-// Stores a project's settings and writes hub.json.
-settings_set :: proc(path: string, s: Project_Settings) {
-	command := strings.clone(s.command)
-	if key, old, ok := settings_entry(path); ok {
-		delete(old.command)
-		settings[key] = {command, s.terminal}
-	} else {
-		settings[strings.clone(path)] = {command, s.terminal}
-	}
-	data, err := json.marshal(settings, {pretty = true}, context.temp_allocator)
-	if err != nil {
-		append_log(tabs[0], fmt.tprintf("hub: cannot write the settings as json: %v\n", err))
+// Changes how a project runs with mh projects-config, which keeps it in mh's project
+// list, then reads the list again. Quick, so it runs on the main thread.
+set_project :: proc(p: Project, flags: []string) {
+	command := make([dynamic]string, context.temp_allocator)
+	append(&command, mh_path, "projects-config", p.path)
+	append(&command, ..flags)
+	state, _, errout, err := os.process_exec({command = command[:], working_dir = engine_root}, context.temp_allocator)
+	if err != nil || state.exit_code != 0 {
+		append_log(tabs[0], fmt.tprintf("hub: mh projects-config failed: %v %s\n", err, string(errout)))
+		active_tab = 0
 		return
 	}
-	dir := filepath.dir(settings_path)
-	defer delete(dir)
-	_ = os.make_directory_all(dir)
-	if werr := os.write_entire_file(settings_path, data); werr != nil {
-		append_log(tabs[0], fmt.tprintf("hub: cannot write %s: %v\n", settings_path, werr))
-	}
-}
-
-// The owned key and value the settings map holds for `path`.
-settings_entry :: proc(path: string) -> (string, Project_Settings, bool) {
-	for k, v in settings do if k == path do return k, v, true
-	return "", {}, false
-}
-
-// hub.json next to mh's projects.json, in the user's config folder.
-load_settings :: proc() {
-	base, err := os.user_config_dir(context.temp_allocator)
-	if err != nil do base = "."
-	settings_path = strings.concatenate({base, "/MoonHug/hub.json"})
-	data, rerr := os.read_entire_file(settings_path, context.temp_allocator)
-	if rerr != nil do return
-	if uerr := json.unmarshal(data, &settings); uerr != nil {
-		fmt.eprintfln("hub: %s does not parse: %v", settings_path, uerr)
-		os.exit(1)
-	}
+	refresh_projects()
 }
 
 set_expanded :: proc(path: string, open: bool) {
@@ -1135,17 +1098,16 @@ can_remove :: proc(p: Project, hub_busy: bool) -> bool {
 }
 
 remove_project :: proc(p: Project) {
-	start_job("", fmt.tprintf("Removing %s", p.name), {mh_path, "remove", p.name}, engine_root, refresh_projects)
+	start_job("", fmt.tprintf("Removing %s", p.name), {mh_path, "projects-remove", p.name}, engine_root, refresh_projects)
 	active_tab = 0
 }
 
 // Runs the project's command in its folder: in its output tab, or in an
 // external terminal the hub does not watch.
 run_project :: proc(p: Project) {
-	s := settings_of(p.path)
-	command := command_of(s)
+	command := command_of(p)
 	t := tab_for(p.path, p.name)
-	if s.terminal {
+	if p.terminal {
 		open_terminal(t, p.path, command)
 		return
 	}
