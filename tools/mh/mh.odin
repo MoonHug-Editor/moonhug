@@ -49,11 +49,13 @@ COMMANDS := []Command {
 	{"mcp", "build and run the MCP stdio shim", cmd_mcp, true},
 	{"docs", "build the documentation site into builds/docs (--open opens it)", cmd_docs, true},
 	{"clean", "remove builds/ (--all also removes the library cache)", cmd_clean, true},
-	{"projects-new", "make a project: mh projects-new <folder> [--template=<name>] [--engine=<checkout>] (a submodule at this engine's commit without --engine)", cmd_projects_new, false},
+	{"projects-new", "make a project that pins this engine's version: mh projects-new <folder> [--template=<name>] [--engine=<checkout>] (--engine uses a checkout, not an install of the version)", cmd_projects_new, false},
 	{"projects-add", "list an existing project folder: mh projects-add <folder>", cmd_projects_add, false},
 	{"projects-remove", "take a project off the list, the folder stays: mh projects-remove <name or folder>", cmd_projects_remove, false},
 	{"projects", "list the projects: name, state, folder, engine version", cmd_projects, false},
 	{"projects-config", "change how mh-hub runs a project: mh projects-config <name or folder> [--command=<line>] [--terminal=on|off]", cmd_projects_config, false},
+	{"projects-engine", "a project's engine: mh projects-engine <name or folder> [<checkout> | --pinned] [--version=<tag or commit>] (a checkout for engine work, --pinned for the version it names)", cmd_projects_engine, false},
+	{"engines", "list the engines installed for projects (--prune removes the unused ones)", cmd_engines, false},
 	{"projects-open", "build and start a project's editor with its own engine: mh projects-open [name or folder]", cmd_projects_open, false},
 	{"hub", "build mh-hub when its sources changed and start it", cmd_hub, false},
 	{"hub-install", "add a MoonHug Hub app that runs mh hub in this checkout (~/Applications on macOS)", cmd_hub_install, false},
@@ -87,7 +89,7 @@ cmd_help :: proc(args: []string) -> int {
 	fmt.println("  make <command>                     (same, if you have make)")
 	fmt.println()
 	for c in COMMANDS {
-		fmt.printfln("  %-15s %s", c.name, c.summary)
+		fmt.printfln("  %-16s %s", c.name, c.summary)
 	}
 	fmt.println()
 	fmt.println("First time in a fresh clone: run setup, then run.")

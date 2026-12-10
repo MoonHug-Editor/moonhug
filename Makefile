@@ -52,7 +52,7 @@ $(MH_BIN): $(wildcard tools/mh/*.odin) $(wildcard moonhug/prebuild/gen_core/*.od
 	@$(TOOLS_DIR) && odin build tools/mh -out:$@
 
 
-.PHONY: help setup run debug build check-noplugins play test test-scenarios prebuild deps shaders docs mcp clean distclean projects projects-new projects-add projects-remove projects-config projects-open hub hub-install hub-remove
+.PHONY: help setup run debug build check-noplugins play test test-scenarios prebuild deps shaders docs mcp clean distclean projects projects-new projects-add projects-remove projects-config projects-engine projects-open engines hub hub-install hub-remove
 
 help:      $(MH_BIN) ; @$(MH) help
 setup:     $(MH_BIN) ; @$(MH) setup $(if $(FORCE),--force,) $(if $(COACD),--coacd,)
@@ -71,12 +71,16 @@ clean:     $(MH_BIN) ; @$(MH) clean
 distclean: $(MH_BIN) ; @$(MH) clean --all
 # Projects (docs/core/Projects.md): make projects-new DIR=<folder> TEMPLATE=<name>
 # ENGINE=<checkout>, make projects-add DIR=<folder>, make projects-remove NAME=<name or folder>,
-# make projects-open NAME=<name or folder>.
+# make projects-open NAME=<name or folder>, make projects-engine NAME=<name or folder>
+# ENGINE=<checkout> (VERSION=<tag or commit> changes the pin, neither uses the pinned
+# engine), make engines PRUNE=1.
 projects-new: $(MH_BIN) ; @$(MH) projects-new $(DIR) $(if $(TEMPLATE),--template=$(TEMPLATE),) $(if $(ENGINE),--engine=$(ENGINE),)
 projects-add: $(MH_BIN) ; @$(MH) projects-add $(DIR)
 projects-remove: $(MH_BIN) ; @$(MH) projects-remove $(NAME)
 projects:  $(MH_BIN) ; @$(MH) projects
 projects-config: $(MH_BIN) ; @$(MH) projects-config $(NAME) $(if $(COMMAND),--command="$(COMMAND)",) $(if $(TERMINAL),--terminal=$(TERMINAL),)
+projects-engine: $(MH_BIN) ; @$(MH) projects-engine $(NAME) $(if $(ENGINE),$(ENGINE),$(if $(VERSION),--version=$(VERSION),--pinned))
+engines:   $(MH_BIN) ; @$(MH) engines $(if $(PRUNE),--prune,)
 projects-open: $(MH_BIN) ; @$(MH) projects-open $(NAME)
 hub:       $(MH_BIN) ; @$(MH) hub
 hub-install: $(MH_BIN) ; @$(MH) hub-install

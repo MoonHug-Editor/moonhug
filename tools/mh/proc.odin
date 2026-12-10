@@ -217,17 +217,23 @@ engine_root :: proc() -> string {
 PROJECT := ""
 
 // The project, by the first rule that names one (docs/core/Projects.md):
-// MH_PROJECT, then the project folder the command runs in, then the project
-// the engine's moonhug/packages link points into, then the engine's own
-// moonhug/ folder when moonhug/packages is a real folder.
-find_project :: proc(engine: string) -> (project: string, ok: bool) {
+// MH_PROJECT, then the project folder the command runs in (`start`, the
+// working directory when empty), then the project folder the engine sits in,
+// then the project the engine's moonhug/packages link points into, then the
+// engine's own moonhug/ folder when moonhug/packages is a real folder.
+find_project :: proc(engine: string, start := "") -> (project: string, ok: bool) {
 	context.allocator = context.temp_allocator
 	if env, found := os.lookup_env("MH_PROJECT", context.temp_allocator); found && env != "" {
 		abs, _ := filepath.abs(env, context.temp_allocator)
 		return abs, true
 	}
-	if cwd, err := os.get_working_directory(context.temp_allocator); err == nil {
-		dir := cwd
+	from := start
+	if from == "" do from, _ = os.get_working_directory(context.temp_allocator)
+	// A project whose engine link points at a checkout elsewhere is above the
+	// working directory only. One with its engine inside is above the engine too.
+	for first in ([]string{from, engine}) {
+		if first == "" do continue
+		dir := first
 		for {
 			if is_project(dir) && dir != engine && !strings.has_prefix(dir, strings.concatenate({engine, "/"})) do return dir, true
 			parent := filepath.dir(dir)
@@ -258,9 +264,8 @@ link_engine_to_project :: proc(engine, project: string) -> bool {
 	link := filepath.join({engine, PACKAGES_DIR}, context.temp_allocator) or_else ""
 	packages := filepath.join({project, "packages"}, context.temp_allocator) or_else ""
 	if packages == link do return true
-	// Relative from the link's real folder, so a project moves with its
-	// submodule engine. The engine can be reached through the project's
-	// engine link, so both sides are resolved first.
+	// Relative from the link's real folder. The engine is reached through
+	// the project's engine link, so both sides are resolved first.
 	link_dir: string
 	{
 		context.allocator = context.temp_allocator
@@ -294,11 +299,14 @@ link_engine_to_project :: proc(engine, project: string) -> bool {
 // scenarios, run configs) get the project as MH_PROJECT.
 chdir_repo_root :: proc() -> bool {
 	root := engine_root()
+	// Read before the engine is entered: the folder the command runs in can be
+	// the project.
+	invoked_in, _ := os.get_working_directory(context.temp_allocator)
 	if err := os.set_working_directory(root); err != nil {
 		fmt.eprintfln("mh: cannot enter the engine at %s: %v", root, err)
 		return false
 	}
-	project, ok := find_project(root)
+	project, ok := find_project(root, invoked_in)
 	if !ok {
 		fmt.eprintln("mh: no project: run mh in a project folder, set MH_PROJECT, or make one with mh projects-new")
 		return false

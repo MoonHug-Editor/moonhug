@@ -50,12 +50,19 @@ make setup
 On Windows, creating the links needs Developer Mode (Settings, For developers) or an elevated shell. `setup` says so when a link stays broken. Rerun it after enabling.
 
 #### Make a project
-The engine repo holds no project. Engine work runs in the development project, a folder next to the checkout with every plugin and sample, and the checkout as its engine:
+The engine repo holds no project, and every editor works on one. A game starts from a template, `3d` by default (`TEMPLATE=2d` for 2D):
 ```sh
-make projects-new DIR=../moonhug-dev TEMPLATE=dev ENGINE=.
+make projects-new DIR=../my-game
 ```
 
-> Every later command in the checkout builds that project, through the engine's `moonhug/packages` link. A game starts with `make projects-new DIR=../my-game`, the `3d` template (`TEMPLATE=2d` for 2D), and the engine as a submodule. See [Projects](../core/Projects.md).
+> The project names this engine's version in `ProjectSettings/engine.json` and gets its own install of it, so later `make` commands run in the project folder. See [Projects](../core/Projects.md).
+
+Engine work runs in a project too, most often the demo game, with the project pointed at this checkout:
+```sh
+make projects-engine NAME=../moonhug-demo ENGINE=.
+```
+
+> Every later command in the checkout then builds that project, through the engine's `moonhug/packages` link.
 
 #### Run editor
 `run` generates code, compiles the editor and launches it.
@@ -105,11 +112,13 @@ The toolbar's rightmost button, past the separator after the run configs, rebuil
 | `make mcp` | build and run the MCP stdio shim | |
 | `make clean` | empty `builds/` | |
 | `make distclean` | empty `builds/` and drop the project's library cache | |
-| `make projects-new` | make a project from a template and list it (see [Projects](../core/Projects.md)) | `DIR=<folder>`, `TEMPLATE=3d\|2d\|dev` (`3d` by default), `ENGINE=<checkout>` links the engine instead of adding it as a submodule |
+| `make projects-new` | make a project from a template and list it (see [Projects](../core/Projects.md)) | `DIR=<folder>`, `TEMPLATE=3d\|2d` (`3d` by default), `ENGINE=<checkout>` uses an engine checkout, not an install of the version |
 | `make projects-add` | list an existing project folder | `DIR=<folder>` |
 | `make projects-remove` | take a project off the list, the folder stays | `NAME=<name or folder>` |
 | `make projects-config` | change how mh-hub runs a project | `NAME=<name or folder>`, `COMMAND=<line>`, `TERMINAL=on\|off` |
-| `make projects` | list the projects: name, state, folder, engine commit | |
+| `make projects` | list the projects: name, state, folder, engine version | |
+| `make projects-engine` | point a project at an engine checkout, or at its own install of the version it names | `NAME=<name or folder>`, `ENGINE=<checkout>`, `VERSION=<tag or commit>` |
+| `make engines` | list the engines installed for projects | `PRUNE=1` removes the unused ones |
 | `make projects-open` | build and start a project's editor with its own engine | `NAME=<name or folder>`, none opens the project of the current folder |
 | `make hub` | build mh-hub when its sources changed and start it | none |
 | `make hub-install` | add a MoonHug Hub app that runs `mh hub` in this checkout (`~/Applications` on macOS) | none |

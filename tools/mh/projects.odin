@@ -1,9 +1,10 @@
 package mh
 
 // Projects (docs/core/Projects.md). A project is a folder with packages/,
-// assets/ and ProjectSettings/, and the engine in its `engine` folder: a git
-// submodule, or a link to a checkout. The machine keeps a list of projects in
-// the per-machine settings folder, beside the editor's shortcuts.json.
+// assets/ and ProjectSettings/. It names an engine version and works through
+// `engine`, a link to that version on this machine or to an engine checkout
+// (engines.odin). The machine keeps a list of projects in the per-machine
+// settings folder, beside the editor's shortcuts.json.
 
 import "core:crypto"
 import "core:encoding/json"
@@ -169,8 +170,9 @@ Project_Status :: struct {
 	name:        string,
 	path:        string,
 	state:       string, // ok, missing, no engine
-	engine:      string, // the engine's version tag at its commit, else its short commit
-	engine_link: string, // a linked engine's target, "" for a submodule
+	engine:      string, // the version tag at the commit of the engine in use, else its short commit
+	pinned:      string, // the version ProjectSettings/engine.json names, "" for none
+	engine_link: string, // the engine checkout in use, "" when it is the project's pinned engine
 	imgui:       bool,   // the engine has its built imgui library, which the editor build needs
 	command:     string, // mh-hub's command for the project, "" for make run
 	terminal:    bool,   // mh-hub runs it in an external terminal
@@ -190,15 +192,14 @@ cmd_projects :: proc(args: []string) -> int {
 			s.state = "missing"
 		} else {
 			engine_dir := strings.concatenate({p.path, "/engine"}, context.temp_allocator)
+			if pin, ok := engine_pin_load(p.path); ok do s.pinned = version_short(pin.version)
 			// No engine/ is "no engine" already, git's error would repeat it.
 			if !os.exists(engine_dir) {
 				s.state = "no engine"
 			} else if out, code := run_capture("git", "-C", engine_dir, "rev-parse", "--short", "HEAD"); code == 0 {
 				s.engine = strings.trim_space(out)
 				if tag := version_tag(engine_dir); tag != "" do s.engine = tag
-				if info, err := os.lstat(engine_dir, context.temp_allocator); err == nil && info.type == .Symlink {
-					s.engine_link, _ = os.read_link(engine_dir, context.temp_allocator)
-				}
+				s.engine_link = engine_checkout(p.path)
 				s.imgui = has_imgui_library(engine_dir)
 			} else {
 				s.state = "no engine"
@@ -216,7 +217,8 @@ cmd_projects :: proc(args: []string) -> int {
 		return 0
 	}
 	for s in statuses {
-		engine := s.engine if s.engine_link == "" else fmt.tprintf("%s, link to %s", s.engine, s.engine_link)
+		engine := s.engine if s.engine_link == "" else fmt.tprintf("%s, the checkout at %s", s.engine, s.engine_link)
+		if s.state == "no engine" && s.pinned != "" do engine = fmt.tprintf("%s, not installed", s.pinned)
 		if s.state == "ok" && !s.imgui do engine = fmt.tprintf("%s, no imgui library", engine)
 		fmt.printfln("  %-20s %-8s %s  engine %s", s.name, s.state, s.path, engine)
 	}
@@ -267,6 +269,7 @@ cmd_projects_open :: proc(args: []string) -> int {
 		fmt.eprintfln("mh: %s is not a project", project)
 		return 1
 	}
+	if !ensure_engine(project) do return 1
 	engine := strings.concatenate({project, "/engine"}, context.temp_allocator)
 	if !os.is_dir(strings.concatenate({engine, "/tools/mh"}, context.temp_allocator)) {
 		fmt.eprintfln("mh: %s has no engine (engine/tools/mh)", project)
@@ -317,22 +320,24 @@ cmd_projects_new :: proc(args: []string) -> int {
 	has_game := os.is_dir(strings.concatenate({dir, "/packages/game"}, context.temp_allocator))
 	if !rename_game(dir, name) do return 1
 
-	// The engine: a link to a checkout, or a submodule at this engine's commit.
-	engine := strings.concatenate({dir, "/engine"}, context.temp_allocator)
-	if checkout := flag_value(args, "--engine"); checkout != "" {
-		abs, _ := abs_path(checkout, context.temp_allocator)
-		if err := os.symlink(abs, engine); err != nil {
-			fmt.eprintfln("mh: cannot link %s to %s: %v", engine, abs, err)
-			return 1
-		}
-	} else if !add_engine_submodule(dir, engine_src) {
-		return 1
+	// The project pins this engine's version. It uses its own install of it,
+	// or the checkout --engine names.
+	pin, pok := engine_pin_of(engine_src)
+	if !pok || !engine_pin_save(dir, pin) do return 1
+	engine := flag_value(args, "--engine")
+	if engine != "" {
+		engine, _ = abs_path(engine, context.temp_allocator)
 	} else {
-		// The project starts as one commit, so its first change is a diff.
-		message := fmt.tprintf("New project from the %s template", template_name)
-		if run("git", "-C", dir, "add", "-A") != 0 || run("git", "-C", dir, "commit", "-q", "-m", message) != 0 {
-			fmt.eprintfln("mh: the files are staged but not committed: set git's user.name and user.email, then git commit in %s", dir)
-		}
+		worktree, ok := engine_install(dir, engine_src)
+		if !ok do return 1
+		engine = worktree
+	}
+	if !set_engine_link(dir, engine) do return 1
+	// The project is a repo that starts as one commit, so its first change is a diff.
+	message := fmt.tprintf("New project from the %s template", template_name)
+	if !os.exists(strings.concatenate({dir, "/.git"}, context.temp_allocator)) && run("git", "-C", dir, "init", "-q") != 0 do return 1
+	if run("git", "-C", dir, "add", "-A") != 0 || run("git", "-C", dir, "commit", "-q", "-m", message) != 0 {
+		fmt.eprintfln("mh: the files are staged but not committed: set git's user.name and user.email, then git commit in %s", dir)
 	}
 	if !link_engine_to_project(engine, dir) do return 1
 	if !projects_add(dir) do return 1
@@ -444,30 +449,8 @@ copy_tree :: proc(from, to: string) -> bool {
 	return true
 }
 
-// Makes the project a git repo with this engine as the `engine` submodule, at
-// this engine's commit. The clone comes from this checkout, so an unpushed
-// commit works, and .gitmodules gets the engine's own remote.
-add_engine_submodule :: proc(dir, engine_src: string) -> bool {
-	if !os.exists(strings.concatenate({dir, "/.git"}, context.temp_allocator)) {
-		if run("git", "-C", dir, "init", "-q") != 0 do return false
-	}
-	head, code := run_capture("git", "-C", engine_src, "rev-parse", "HEAD")
-	if code != 0 do return false
-	if run("git", "-C", dir, "-c", "protocol.file.allow=always", "submodule", "add", "-q", engine_src, "engine") != 0 do return false
-	engine := strings.concatenate({dir, "/engine"}, context.temp_allocator)
-	if run("git", "-C", engine, "checkout", "-q", strings.trim_space(head)) != 0 do return false
-	if url, ucode := run_capture("git", "-C", engine_src, "remote", "get-url", "origin"); ucode == 0 {
-		_ = run("git", "-C", dir, "config", "-f", ".gitmodules", "submodule.engine.url", strings.trim_space(url))
-		_ = run("git", "-C", dir, "submodule", "sync", "-q")
-	}
-	// The engine's own submodules the editor build needs.
-	if run("git", "-C", engine, "submodule", "update", "--init", "-q", "moonhug/external/odin-imgui", "moonhug/external/tracy") != 0 do return false
-	copy_imgui_build(engine_src, engine)
-	return true
-}
-
 // odin-imgui's build.py writes its library into the submodule, untracked. A
-// clone has none, so it comes from the engine that runs mh projects-new when it has one.
+// new install has none, so it comes from the engine that runs mh when it has one.
 IMGUI_DIR :: "moonhug/external/odin-imgui"
 
 copy_imgui_build :: proc(from_engine, to_engine: string) {

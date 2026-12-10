@@ -1,3 +1,6 @@
+# The link to the engine this machine uses for the project: an install of the
+# version ProjectSettings/engine.json names, or an engine checkout.
+/engine
 # The editor's and the builds' output: per person, or made again on the next run.
 /library/
 /UserSettings/
