@@ -79,7 +79,7 @@ make hub
 - `mh hub` builds the hub when its sources changed and starts it. `mh hub-install` adds a MoonHug Hub app for this checkout: `~/Applications/MoonHug Hub.app` on macOS, a desktop entry on Linux, a Start menu shortcut on Windows. `mh hub-remove` takes it away.
 - The app holds a launcher, not the hub. The launcher runs the user's login shell, which enters the checkout, brings mh up to date and runs `mh hub`, so the hub gets the PATH a terminal has and is never older than its sources. Each step replaces the one before, so the app's process ends as the hub. Its output goes to `builds/tools/mh-hub-launch.log`.
 - The app belongs to the checkout that installed it. After moving the checkout, install again.
-- Its icon is `HubIcon.png`, the editor's `EditorIcon.png` in a blue gradient and white: an `.icns` made with `sips` and `iconutil` on macOS, the PNG itself on Linux. The Windows shortcut keeps the default icon, since the repo has no `.ico`.
+- Its icon is `HubIcon.png`, `readme_files/Logo3.png` on a rounded gray tile: an `.icns` made with `sips` and `iconutil` on macOS, the PNG itself on Linux. The Windows shortcut keeps the default icon, since the repo has no `.ico`.
 
 - It uses raylib and raygui from Odin's `vendor:raylib`, so it builds with Odin alone on macOS and Windows. Linux needs raygui installed as a system library, since Odin ships none for Linux.
 - `--screenshot=<png>` saves the window once mh is built and the list is loaded, then quits. `--dialog=new` or `--dialog=add` opens that dialog first, `--expand-all` expands every line, `--show-tip` shows the first problem's tooltip, and `--run=<name>` runs that project once the list is loaded.

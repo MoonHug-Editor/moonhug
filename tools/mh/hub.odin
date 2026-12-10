@@ -14,7 +14,7 @@ import "core:os"
 import "core:strings"
 
 HUB_APP_NAME :: "MoonHug Hub"
-// The app's icon: the editor's in a blue gradient and white, a 512 point square.
+// The app's icon: readme_files/Logo3.png on a gray tile, a 512 point square.
 HUB_ICON :: "HubIcon.png"
 HUB_BUNDLE_ID :: "dev.moonhug.hub"
 // The launcher's first lines, which mark a file as one hub-install wrote.
