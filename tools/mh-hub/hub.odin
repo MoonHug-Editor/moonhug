@@ -9,7 +9,7 @@ package mh_hub
 // raylib and raygui ship with Odin (vendor:raylib), so the hub builds on a
 // machine with nothing but Odin, before any engine dependency is set up.
 //
-//   odin run tools/mh-hub -out:builds/tools/mh-hub
+//   make hub   (or mh hub-install for an app that runs it)
 //
 // --screenshot=<png> saves the window once mh is built and the list is
 // loaded, then quits. --dialog=new or --dialog=add opens that dialog first,
@@ -67,7 +67,7 @@ BUTTON_H :: 36
 ICON_BUTTON :: 32
 DETAIL_LINE :: 24
 TIP_WIDTH :: 380
-MENU_W :: 210
+MENU_W :: 220
 MENU_ITEM :: 32
 
 // Text sizes. Each has its own font atlas at the window's pixel scale, so text
@@ -520,13 +520,14 @@ draw_project_list :: proc(at: rl.Rectangle, hub_busy: bool) {
 }
 
 // The height of an expanded line's details: the folder, the engine, the
-// command, the problem's text when there is one, and the buttons.
+// command, and the problem's text when there is one. The actions are on the
+// line and in its cog menu.
 details_height :: proc(p: Project, list_w: f32) -> f32 {
 	h := f32(3 * DETAIL_LINE + 10)
 	if kind, why := problem_of(p); kind != .None {
 		h += f32(len(wrap(why, .Body, list_w - 120))) * DETAIL_LINE + 6
 	}
-	return h + BUTTON_H + 18
+	return h + 8
 }
 
 // An expanded line: plain text, no columns.
@@ -558,17 +559,19 @@ draw_details :: proc(p: Project, kind: Problem, why: string, at: rl.Rectangle, h
 		}
 		y += 6
 	}
-	x := at.x
-	if job_of(p.path) != nil {
-		if button({x, y, 100, BUTTON_H}, "Stop", .Primary, true, ICON_STOP) do stop_project(p)
-	} else {
-		if button({x, y, 100, BUTTON_H}, "Run", .Primary, kind != .Error, ICON_PLAY) do run_project(p)
+}
+
+// The system's file manager on the project folder.
+SHOW_FOLDER_LABEL :: "Show in Finder" when ODIN_OS == .Darwin else "Show in Explorer" when ODIN_OS == .Windows else "Open folder"
+
+show_folder :: proc(p: Project) {
+	opener := "open" when ODIN_OS == .Darwin else "explorer" when ODIN_OS == .Windows else "xdg-open"
+	// explorer exits with 1 even when it opens the folder, so only a failed
+	// start is an error.
+	_, _, _, err := os.process_exec({command = {opener, p.path}}, context.temp_allocator)
+	if err != nil {
+		append_log(tab_for(p.path, p.name), fmt.tprintf("hub: cannot run %s: %v\n", opener, err))
 	}
-	x += 110
-	if button({x, y, 200, BUTTON_H}, "Change command", .Secondary, true, ICON_EDIT) do open_command_dialog(p)
-	x += 210
-	// Takes the project off the list, the folder stays.
-	if button({x, y, 190, BUTTON_H}, "Remove from list", .Secondary, can_remove(p, hub_busy), ICON_REMOVE) do remove_project(p)
 }
 
 // An icon button that stays lit while `on`. True on a click.
@@ -612,7 +615,11 @@ draw_menu :: proc(hub_busy: bool) {
 		icon:    rune,
 		enabled: bool,
 	}
-	items := [?]Item{{"Change command...", ICON_EDIT, true}, {"Remove from list", ICON_REMOVE, can_remove(p, hub_busy)}}
+	items := [?]Item {
+		{SHOW_FOLDER_LABEL, ICON_FOLDER_OPEN, p.state != "missing"},
+		{"Change command...", ICON_EDIT, true},
+		{"Remove from list", ICON_REMOVE, can_remove(p, hub_busy)},
+	}
 	box := rl.Rectangle{menu_anchor.x + menu_anchor.width - MENU_W, menu_anchor.y + menu_anchor.height + 4, MENU_W, f32(len(items)) * MENU_ITEM + 8}
 	if box.y + box.height > f32(rl.GetScreenHeight()) - PAD do box.y = menu_anchor.y - 4 - box.height
 	rl.DrawRectangleRounded(box, 0.08, 8, GRAY100)
@@ -637,8 +644,11 @@ draw_menu :: proc(hub_busy: bool) {
 	switch chosen {
 	case 0:
 		close_menu()
-		open_command_dialog(p)
+		show_folder(p)
 	case 1:
+		close_menu()
+		open_command_dialog(p)
+	case 2:
 		close_menu()
 		remove_project(p)
 	case:
@@ -1161,14 +1171,28 @@ open_terminal :: proc(t: ^Tab, folder, command: string) {
 	append_log(t, fmt.tprintf("> %s (in an external terminal)\n", command))
 	err: os.Error
 	when ODIN_OS == .Darwin {
-		// Terminal.app runs the line in a new window. The line is quoted for
+		// Terminal.app runs the line. The line is quoted for
 		// the shell, then for AppleScript.
 		line := fmt.tprintf("cd %s && %s", shell_quote(folder), command)
 		line, _ = strings.replace_all(line, "\\", "\\\\", context.temp_allocator)
 		line, _ = strings.replace_all(line, "\"", "\\\"", context.temp_allocator)
 		state: os.Process_State
 		stderr: []u8
-		state, _, stderr, err = os.process_exec({command = {"osascript", "-e", fmt.tprintf("tell application \"Terminal\" to do script \"%s\"", line), "-e", "tell application \"Terminal\" to activate"}}, context.temp_allocator)
+		// Terminal opens a window when it starts. A command sent to a Terminal
+		// that was not running goes into that window, not a second one.
+		script := []string {
+			"osascript",
+			"-e", "set was_running to application \"Terminal\" is running",
+			"-e", "tell application \"Terminal\"",
+			"-e", "if was_running then",
+			"-e", fmt.tprintf("do script \"%s\"", line),
+			"-e", "else",
+			"-e", fmt.tprintf("do script \"%s\" in window 1", line),
+			"-e", "end if",
+			"-e", "activate",
+			"-e", "end tell",
+		}
+		state, _, stderr, err = os.process_exec({command = script}, context.temp_allocator)
 		if err == nil && state.exit_code != 0 {
 			append_log(t, fmt.tprintf("hub: osascript failed: %s\n", string(stderr)))
 			return

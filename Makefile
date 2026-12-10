@@ -52,7 +52,7 @@ $(MH_BIN): $(wildcard tools/mh/*.odin) $(wildcard moonhug/prebuild/gen_core/*.od
 	@$(TOOLS_DIR) && odin build tools/mh -out:$@
 
 
-.PHONY: help setup run debug build check-noplugins play test test-scenarios prebuild deps shaders docs mcp clean distclean projects projects-new projects-add projects-remove projects-config projects-open
+.PHONY: help setup run debug build check-noplugins play test test-scenarios prebuild deps shaders docs mcp clean distclean projects projects-new projects-add projects-remove projects-config projects-open hub hub-install hub-remove
 
 help:      $(MH_BIN) ; @$(MH) help
 setup:     $(MH_BIN) ; @$(MH) setup $(if $(FORCE),--force,) $(if $(COACD),--coacd,)
@@ -78,6 +78,9 @@ projects-remove: $(MH_BIN) ; @$(MH) projects-remove $(NAME)
 projects:  $(MH_BIN) ; @$(MH) projects
 projects-config: $(MH_BIN) ; @$(MH) projects-config $(NAME) $(if $(COMMAND),--command="$(COMMAND)",) $(if $(TERMINAL),--terminal=$(TERMINAL),)
 projects-open: $(MH_BIN) ; @$(MH) projects-open $(NAME)
+hub:       $(MH_BIN) ; @$(MH) hub
+hub-install: $(MH_BIN) ; @$(MH) hub-install
+hub-remove: $(MH_BIN) ; @$(MH) hub-remove
 test:      $(MH_BIN) ; @$(MH) test $(if $(NAME),--name=$(NAME),)
 test-asan: $(MH_BIN) ; @$(MH) test-asan $(if $(NAME),--name=$(NAME),)
 # make test-scenarios NAME=<test> runs one scenario, JOBS=<n> runs n at once

@@ -55,6 +55,9 @@ COMMANDS := []Command {
 	{"projects", "list the projects: name, state, folder, engine version", cmd_projects, false},
 	{"projects-config", "change how mh-hub runs a project: mh projects-config <name or folder> [--command=<line>] [--terminal=on|off]", cmd_projects_config, false},
 	{"projects-open", "build and start a project's editor with its own engine: mh projects-open [name or folder]", cmd_projects_open, false},
+	{"hub", "build mh-hub when its sources changed and start it", cmd_hub, false},
+	{"hub-install", "add a MoonHug Hub app that runs mh hub in this checkout (~/Applications on macOS)", cmd_hub_install, false},
+	{"hub-remove", "take the MoonHug Hub app away", cmd_hub_remove, false},
 	{"help", "list these commands", cmd_help, false},
 }
 

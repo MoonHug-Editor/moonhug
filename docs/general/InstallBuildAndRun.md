@@ -111,6 +111,9 @@ The toolbar's rightmost button, past the separator after the run configs, rebuil
 | `make projects-config` | change how mh-hub runs a project | `NAME=<name or folder>`, `COMMAND=<line>`, `TERMINAL=on\|off` |
 | `make projects` | list the projects: name, state, folder, engine commit | |
 | `make projects-open` | build and start a project's editor with its own engine | `NAME=<name or folder>`, none opens the project of the current folder |
+| `make hub` | build mh-hub when its sources changed and start it | none |
+| `make hub-install` | add a MoonHug Hub app that runs `mh hub` in this checkout (`~/Applications` on macOS) | none |
+| `make hub-remove` | take the MoonHug Hub app away | none |
 | `make help` | list the commands | |
 
 `OPT=<level>` compiles with Odin's `-o:<level>`: `none`, `minimal`, `size`, `speed`, `aggressive`. With `OPT=speed` code runs faster (a scene of 900 meshes costs 4.3 ms a frame where the default build costs 5.6 ms), and the editor build takes about twice as long. The build compiles a module per package: Odin's own choice for `-o:speed`, one module for everything, takes ten times longer for a few percent of speed. A run config whose flags name `-use-single-module` keeps the one module. The editor's Relaunch rebuilds without it.

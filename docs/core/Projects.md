@@ -63,7 +63,7 @@ The project commands run from anywhere. The others run on the project of the cur
 
 `tools/mh-hub` is a window over mh: the project list, each project's command, New from a template (`mh projects-new`), Add existing (`mh projects-add`), Remove from list (`mh projects-remove`), and the output of every command. It builds mh first.
 
-- The list is a table with Name, Folder, Engine and Command columns, then three buttons: the terminal toggle, Run (Stop while it runs) and the cog menu with Change command and Remove from list. A click on a line expands it to the full folder, the engine (its version tag or commit, and submodule or the link's target), the command, the problem's explanation when there is one, and the same actions as buttons.
+- The list is a table with Name, Folder, Engine and Command columns, then three buttons: the terminal toggle, Run (Stop while it runs) and the cog menu with Show in Finder (Show in Explorer on Windows, Open folder on Linux), Change command and Remove from list. A click on a line expands it to the full folder, the engine (its version tag or commit, and submodule or the link's target), the command, and the problem's explanation when there is one.
 - A project's command is a shell line run in the project folder, `make run` until it is changed. The project's Makefile hands it to the engine's mh, so `make debug` or `make play` work too.
 - Run shows the output in the project's own tab under the list. Several projects run at once, each in its tab, and a running project's line is tinted blue. Stop ends the command and every process it started. With the terminal toggle on, Run opens the system terminal in the project folder instead, and the hub does not watch it.
 - Output text is selectable: drag over it, Cmd+C (Ctrl+C) copies, Cmd+A (Ctrl+A) selects the whole tab.
@@ -73,8 +73,13 @@ The project commands run from anywhere. The others run on the project of the cur
 - Its colors are the editor's Spectrum Dark palette.
 
 ```sh
-odin run tools/mh-hub -out:builds/tools/mh-hub
+make hub
 ```
+
+- `mh hub` builds the hub when its sources changed and starts it. `mh hub-install` adds a MoonHug Hub app for this checkout: `~/Applications/MoonHug Hub.app` on macOS, a desktop entry on Linux, a Start menu shortcut on Windows. `mh hub-remove` takes it away.
+- The app holds a launcher, not the hub. The launcher runs the user's login shell, which enters the checkout, brings mh up to date and runs `mh hub`, so the hub gets the PATH a terminal has and is never older than its sources. Each step replaces the one before, so the app's process ends as the hub. Its output goes to `builds/tools/mh-hub-launch.log`.
+- The app belongs to the checkout that installed it. After moving the checkout, install again.
+- Its icon is `HubIcon.png`, the editor's `EditorIcon.png` in a blue gradient and white: an `.icns` made with `sips` and `iconutil` on macOS, the PNG itself on Linux. The Windows shortcut keeps the default icon, since the repo has no `.ico`.
 
 - It uses raylib and raygui from Odin's `vendor:raylib`, so it builds with Odin alone on macOS and Windows. Linux needs raygui installed as a system library, since Odin ships none for Linux.
 - `--screenshot=<png>` saves the window once mh is built and the list is loaded, then quits. `--dialog=new` or `--dialog=add` opens that dialog first, `--expand-all` expands every line, `--show-tip` shows the first problem's tooltip, and `--run=<name>` runs that project once the list is loaded.
