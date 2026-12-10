@@ -1,8 +1,11 @@
 package mh_hub
 
 // mh-hub: a window over mh (docs/core/ProjectsRoadmap.md, step 6). It lists
-// the projects mh knows and runs mh commands, streaming their output into a
-// panel. Every action is an mh command, the hub keeps no state of its own.
+// the projects mh knows, runs each project's command, and streams the output
+// of every command into a tab of its own. Listing, adding and removing
+// projects are mh commands. The hub keeps one file of its own, hub.json next
+// to mh's projects.json: each project's command and whether it runs in an
+// external terminal.
 //
 // raylib and raygui ship with Odin (vendor:raylib), so the hub builds on a
 // machine with nothing but Odin, before any engine dependency is set up.
@@ -11,8 +14,8 @@ package mh_hub
 //
 // --screenshot=<png> saves the window once mh is built and the list is
 // loaded, then quits. --dialog=new or --dialog=add opens that dialog first,
-// --expand-all opens every line, and --show-tip shows the first problem's
-// tooltip.
+// --expand-all opens every line, --show-tip shows the first problem's
+// tooltip, and --run=<name> runs that project once the list is loaded.
 
 import "core:c"
 import "core:encoding/json"
@@ -26,8 +29,11 @@ import "core:thread"
 import rl "vendor:raylib"
 
 EXE_SUFFIX :: ".exe" when ODIN_OS == .Windows else ""
-// The output panel keeps this many lines, the oldest drop first.
+// An output tab keeps this many lines, the oldest drop first.
 MAX_LINES :: 4000
+// A project's command until it is changed. It runs in the project folder,
+// whose Makefile hands it to the engine's mh.
+DEFAULT_COMMAND :: "make run"
 
 // The editor's Spectrum Dark palette (moonhug/editor/menu/theme_spectrum.odin).
 GRAY50 :: rl.Color{0x25, 0x25, 0x25, 0xFF}
@@ -44,12 +50,14 @@ GRAY900 :: rl.Color{0xFF, 0xFF, 0xFF, 0xFF}
 BLUE400 :: rl.Color{0x26, 0x80, 0xEB, 0xFF}
 BLUE500 :: rl.Color{0x37, 0x8E, 0xF0, 0xFF}
 BLUE600 :: rl.Color{0x4B, 0x9C, 0xF5, 0xFF}
-// The selection wash: blue400 at the theme's selection alpha.
-SELECTION :: rl.Color{0x26, 0x80, 0xEB, 107}
 // The editor Console's warning and error colors (window_console.odin).
 WARNING_COLOR :: rl.Color{244, 188, 2, 255}
 ERROR_COLOR :: rl.Color{211, 34, 34, 255}
 SCRIM :: rl.Color{0, 0, 0, 150}
+// A running project's line: a blue wash under it and a bar at its left edge.
+RUNNING_WASH :: rl.Color{0x26, 0x80, 0xEB, 38}
+// Selected output text: blue400 at the theme's selection alpha.
+SELECTION :: rl.Color{0x26, 0x80, 0xEB, 107}
 
 // Layout, in points.
 TOP_BAR :: 56
@@ -57,6 +65,11 @@ LIST_HEADER :: 34
 PROJECT_ROW :: 44
 PAD :: 16
 BUTTON_H :: 36
+ICON_BUTTON :: 32
+DETAIL_LINE :: 24
+TIP_WIDTH :: 380
+MENU_W :: 210
+MENU_ITEM :: 32
 
 // Text sizes. Each has its own font atlas at the window's pixel scale, so text
 // is drawn at the size it was rasterized at.
@@ -64,11 +77,10 @@ Text_Size :: enum {
 	Small, // 13: captions, paths, output
 	Body,  // 15
 	Title, // 20: the window title
-	Large, // 26: the selected project's name
 }
-TEXT_PT := [Text_Size]f32{.Small = 13, .Body = 15, .Title = 20, .Large = 26}
+TEXT_PT := [Text_Size]f32{.Small = 13, .Body = 15, .Title = 20}
 // Roboto's advances round down at small sizes, which sets the text too tight.
-TEXT_SPACING := [Text_Size]f32{.Small = 0.5, .Body = 0.3, .Title = 0, .Large = 0}
+TEXT_SPACING := [Text_Size]f32{.Small = 0.5, .Body = 0.3, .Title = 0}
 fonts: [Text_Size]rl.Font
 
 // Icons: glyphs of Material Symbols, which the editor uses too. Only these are
@@ -77,13 +89,21 @@ ICON_PT :: 18
 ICON_ADD :: rune(0xe145)
 ICON_FOLDER_OPEN :: rune(0xe2c8)
 ICON_PLAY :: rune(0xe037)
+ICON_STOP :: rune(0xe047)
 ICON_REFRESH :: rune(0xe5d5)
 ICON_REMOVE :: rune(0xeb80) // playlist_remove: off the list, the folder stays
 ICON_COLLAPSED :: rune(0xe5cc) // chevron_right
 ICON_EXPANDED :: rune(0xe5cf) // expand_more
 ICON_ERROR :: rune(0xf8b6)
 ICON_WARNING :: rune(0xf083)
-ICONS := [?]rune{ICON_ADD, ICON_FOLDER_OPEN, ICON_PLAY, ICON_REFRESH, ICON_REMOVE, ICON_COLLAPSED, ICON_EXPANDED, ICON_ERROR, ICON_WARNING}
+ICON_TERMINAL :: rune(0xeb8e)
+ICON_SETTINGS :: rune(0xe8b8)
+ICON_EDIT :: rune(0xf097)
+ICON_CLOSE :: rune(0xe5cd)
+ICONS := [?]rune {
+	ICON_ADD, ICON_FOLDER_OPEN, ICON_PLAY, ICON_STOP, ICON_REFRESH, ICON_REMOVE, ICON_COLLAPSED, ICON_EXPANDED,
+	ICON_ERROR, ICON_WARNING, ICON_TERMINAL, ICON_SETTINGS, ICON_EDIT, ICON_CLOSE,
+}
 icon_font: rl.Font
 
 Button_Kind :: enum {
@@ -109,8 +129,15 @@ Problem :: enum {
 	Error,
 }
 
-// A running mh command. A reader thread appends its output and sets done.
+// What the hub keeps for a project in hub.json, by project folder.
+Project_Settings :: struct {
+	command:  string, // the shell line Run starts in the project folder, "" for DEFAULT_COMMAND
+	terminal: bool,   // Run opens an external terminal, not an output tab
+}
+
+// A running command. A reader thread appends its output and sets done.
 Job :: struct {
+	key:       string, // its output tab: a project folder, "" for the hub's own
 	title:     string,
 	process:   os.Process,
 	reader:    ^os.File,
@@ -119,23 +146,45 @@ Job :: struct {
 	output:    [dynamic]u8,
 	done:      bool,
 	exit_code: int,
+	stopped:   bool,
 	// Runs on the main thread once the command ends successfully.
 	on_success: proc(),
 }
 
+// An output tab: the hub's own commands, or one project's runs.
+Tab :: struct {
+	key:    string, // a project folder, "" for the hub
+	title:  string,
+	log:    [dynamic]u8, // finished jobs' output, the running job's follows it
+	scroll: f32,         // lines scrolled up from the bottom
+	status: string,
+	// The selected text, from the anchor where the drag began to its end, as
+	// (line, byte) in the tab's lines. Equal ends select nothing.
+	sel_anchor, sel_end: [2]int,
+	selecting:           bool,
+}
+
 Dialog :: enum {
 	None,
-	New, // a project from a template
-	Add, // an existing project folder
+	New,     // a project from a template
+	Add,     // an existing project folder
+	Command, // a project's command
 }
 
 engine_root: string
 mh_path: string
+settings_path: string
 projects: [dynamic]Project
+settings: map[string]Project_Settings
 // The expanded lines, by project folder. Kept across a refresh.
 expanded: map[string]bool
 list_scroll: f32
-// The problem icon under the mouse, its tooltip shown after a short hover.
+jobs: [dynamic]^Job
+tabs: [dynamic]^Tab // tabs[0] is the hub's
+active_tab: int
+// The widget under the mouse with a tooltip, shown after a short hover.
+frame_tip: string
+frame_tip_anchor: rl.Rectangle
 tip_text: string
 tip_anchor: rl.Rectangle
 tip_since: f64
@@ -143,22 +192,28 @@ tip_since: f64
 expand_all: bool
 // --show-tip: the first problem's tooltip shows without a hover, for screenshots.
 show_tip: bool
-job: ^Job
-log: [dynamic]u8 // finished jobs' output, the running job's follows it
-log_scroll: f32 // lines scrolled up from the bottom
-status: string
+// --run=<name>: runs that project once the list is loaded.
+run_at_start: string
+// The cog menu: the project it is open for, "" when closed.
+menu_for: string
+menu_anchor: rl.Rectangle
+menu_fresh: bool
 // New and Add: the folder box, which a folder dropped on the window also fills,
-// and the template for New, from the engine's templates/.
+// and the template for New, from the engine's templates/. Command: the
+// project's command line.
 dialog: Dialog
+dialog_project: Project
 folder_buf: [1024]u8
-folder_edit: bool
+command_buf: [1024]u8
+text_edit: bool
 templates: []string
 template_index: int
-// Input: widgets under an open dialog take none. A click counts when the
-// button is pressed and released over the same widget.
+// Input: widgets under an open dialog or menu take none. A click counts when
+// the button is pressed and released over the same widget.
 input_open := true
 press_pos: rl.Vector2
 hand_cursor: bool
+text_cursor: bool // over the output text, which takes the I-beam
 
 main :: proc() {
 	{
@@ -173,12 +228,14 @@ main :: proc() {
 		context.allocator = context.temp_allocator
 		set_folder(filepath.join({filepath.dir(engine_root), "my-game"}) or_else "")
 	}
+	load_settings()
+	append(&tabs, new_tab("", "Hub"))
 
 	rl.SetTraceLogLevel(.WARNING)
 	rl.SetConfigFlags({.WINDOW_RESIZABLE, .WINDOW_HIGHDPI, .MSAA_4X_HINT, .VSYNC_HINT})
 	rl.InitWindow(1000, 680, "MoonHug Hub")
 	defer rl.CloseWindow()
-	rl.SetWindowMinSize(760, 520)
+	rl.SetWindowMinSize(820, 520)
 	rl.SetTargetFPS(60)
 	// Esc closes a dialog, not the window.
 	rl.SetExitKey(.KEY_NULL)
@@ -188,8 +245,8 @@ main :: proc() {
 	defer rl.UnloadFont(icon_font)
 	style_raygui()
 
-	// mh first: every other action runs it.
-	start_job("Building mh", {"odin", "build", "tools/mh", fmt.tprintf("-out:%s", mh_path)}, refresh_projects)
+	// mh first: listing, adding and removing projects run it.
+	start_job("", "Building mh", {"odin", "build", "tools/mh", fmt.tprintf("-out:%s", mh_path)}, engine_root, refresh_projects)
 
 	// --screenshot=<png>: saves the window once the first job is done and
 	// quits, for checks without a person at the screen.
@@ -200,11 +257,16 @@ main :: proc() {
 		if a == "--dialog=add" do open_dialog(.Add)
 		if a == "--expand-all" do expand_all = true
 		if a == "--show-tip" do show_tip = true
+		if strings.has_prefix(a, "--run=") do run_at_start = a[len("--run="):]
 	}
 	frames_idle := 0
 
 	for !rl.WindowShouldClose() {
-		poll_job()
+		poll_jobs()
+		if run_at_start != "" && job_of("") == nil {
+			for p in projects do if p.name == run_at_start do run_project(p)
+			run_at_start = ""
+		}
 		if rl.IsFileDropped() {
 			files := rl.LoadDroppedFiles()
 			if files.count > 0 {
@@ -214,7 +276,7 @@ main :: proc() {
 			rl.UnloadDroppedFiles(files)
 		}
 		if screenshot != "" {
-			frames_idle = frames_idle + 1 if job == nil else 0
+			frames_idle = frames_idle + 1 if job_of("") == nil else 0
 			if frames_idle == 10 {
 				rl.TakeScreenshot(strings.clone_to_cstring(screenshot, context.temp_allocator))
 				break
@@ -222,13 +284,15 @@ main :: proc() {
 		}
 		if rl.IsMouseButtonPressed(.LEFT) do press_pos = rl.GetMousePosition()
 		hand_cursor = false
+		text_cursor = false
 		rl.BeginDrawing()
 		rl.ClearBackground(GRAY100)
 		draw()
 		rl.EndDrawing()
-		rl.SetMouseCursor(.POINTING_HAND if hand_cursor else .DEFAULT)
+		rl.SetMouseCursor(.POINTING_HAND if hand_cursor else .IBEAM if text_cursor else .DEFAULT)
 		free_all(context.temp_allocator)
 	}
+	// Projects still running keep running: the hub only watched them.
 }
 
 // One atlas per text size at the window's pixel scale, ASCII only.
@@ -244,7 +308,7 @@ load_fonts :: proc() {
 	rl.SetTextureFilter(icon_font.texture, .BILINEAR)
 }
 
-// raygui draws only the folder box. It takes the palette and the body font.
+// raygui draws only the text boxes. It takes the palette and the body font.
 style_raygui :: proc() {
 	set :: proc(p: rl.GuiControlProperty, col: rl.Color) {
 		rl.GuiSetStyle(.DEFAULT, c.int(p), c.int(i32(rl.ColorToInt(col))))
@@ -270,8 +334,9 @@ style_raygui :: proc() {
 draw :: proc() {
 	w := f32(rl.GetScreenWidth())
 	h := f32(rl.GetScreenHeight())
-	busy := job != nil
-	input_open = dialog == .None
+	hub_busy := job_of("") != nil
+	input_open = dialog == .None && menu_for == ""
+	frame_tip = ""
 
 	// Top bar: the title and the two ways to list a project.
 	rl.DrawRectangleRec({0, 0, w, TOP_BAR}, GRAY50)
@@ -279,26 +344,37 @@ draw :: proc() {
 	text_at("MoonHug Hub", .Title, {PAD + 4, (TOP_BAR - TEXT_PT[.Title]) / 2}, GRAY900)
 	new_rect := rl.Rectangle{w - PAD - 160, (TOP_BAR - BUTTON_H) / 2, 160, BUTTON_H}
 	add_rect := rl.Rectangle{new_rect.x - 10 - 160, new_rect.y, 160, BUTTON_H}
-	if button(new_rect, "New project", .Primary, !busy, ICON_ADD) do open_dialog(.New)
-	if button(add_rect, "Add existing", .Secondary, !busy, ICON_FOLDER_OPEN) do open_dialog(.Add)
+	if button(new_rect, "New project", .Primary, !hub_busy, ICON_ADD) do open_dialog(.New)
+	if button(add_rect, "Add existing", .Secondary, !hub_busy, ICON_FOLDER_OPEN) do open_dialog(.Add)
 
-	// The projects over the output of mh commands.
+	// The projects over the output tabs.
 	output_h := max(170, (h - TOP_BAR) * 0.32)
 	list_top := f32(TOP_BAR + PAD)
 	list := rl.Rectangle{PAD, list_top, w - 2 * PAD, h - list_top - PAD - output_h - PAD}
-	hovered_tip := draw_project_list(list, busy)
+	draw_project_list(list, hub_busy)
 	draw_output({PAD, h - PAD - output_h, w - 2 * PAD, output_h})
 
-	// A tooltip shows once the mouse rests on a problem icon.
-	if hovered_tip == "" {
+	if menu_for != "" do draw_menu(hub_busy)
+
+	// A tooltip shows once the mouse rests on a widget that has one.
+	if frame_tip == "" {
 		tip_text = ""
-	} else if hovered_tip != tip_text {
-		tip_text = hovered_tip
+	} else if frame_tip != tip_text {
+		tip_text = frame_tip
+		tip_anchor = frame_tip_anchor
 		tip_since = rl.GetTime()
 	}
 	if tip_text != "" && (show_tip || rl.GetTime() - tip_since > 0.4) do draw_tooltip(tip_text, tip_anchor, w, h)
 
-	if dialog != .None do draw_dialog(w, h, busy)
+	if dialog != .None do draw_dialog(w, h, hub_busy)
+}
+
+// Gives `r` a tooltip for this frame when the mouse is over it.
+tip :: proc(r: rl.Rectangle, text: string) {
+	if input_open && rl.CheckCollisionPointRec(rl.GetMousePosition(), r) {
+		frame_tip = text
+		frame_tip_anchor = r
+	}
 }
 
 // The error or warning of a project and the text that explains it.
@@ -315,10 +391,10 @@ problem_of :: proc(p: Project) -> (Problem, string) {
 	return .None, ""
 }
 
-// The column layout of the list, from its inner left edge and width.
+// The column layout of the list, from its left edge and width.
 Columns :: struct {
-	chevron, icon, name, folder, engine, action: f32,
-	name_w, folder_w, engine_w:                 f32,
+	chevron, icon, name, folder, engine, command, terminal, run, cog: f32,
+	name_w, folder_w, engine_w, command_w:                             f32,
 }
 
 columns :: proc(x, w: f32) -> Columns {
@@ -326,9 +402,13 @@ columns :: proc(x, w: f32) -> Columns {
 	c.chevron = x + 10
 	c.icon = c.chevron + 26
 	c.name = c.icon + 26
-	c.action = x + w - 12 - 32
-	c.engine_w = 190
-	c.engine = c.action - 16 - c.engine_w
+	c.cog = x + w - 8 - ICON_BUTTON
+	c.run = c.cog - 2 - ICON_BUTTON
+	c.terminal = c.run - 2 - ICON_BUTTON
+	c.command_w = 150
+	c.command = c.terminal - 12 - c.command_w
+	c.engine_w = 110
+	c.engine = c.command - 16 - c.engine_w
 	rest := c.engine - 16 - c.name
 	c.name_w = rest * 0.4
 	c.folder = c.name + c.name_w + 16
@@ -336,9 +416,8 @@ columns :: proc(x, w: f32) -> Columns {
 	return c
 }
 
-// The projects as a table of lines, each expanding to its details. Returns
-// the text of the problem icon under the mouse, "" for none.
-draw_project_list :: proc(at: rl.Rectangle, busy: bool) -> string {
+// The projects as a table of lines, each expanding to its details.
+draw_project_list :: proc(at: rl.Rectangle, hub_busy: bool) {
 	rl.DrawRectangleRounded(at, 0.02, 8, GRAY75)
 	col := columns(at.x, at.width)
 	mouse := rl.GetMousePosition()
@@ -348,24 +427,27 @@ draw_project_list :: proc(at: rl.Rectangle, busy: bool) -> string {
 	text_at("NAME", .Small, {col.name, hy}, GRAY600)
 	text_at("FOLDER", .Small, {col.folder, hy}, GRAY600)
 	text_at("ENGINE", .Small, {col.engine, hy}, GRAY600)
-	if button({col.action + 2, at.y + 3, 28, 28}, "", .Quiet, !busy, ICON_REFRESH) do refresh_projects()
+	text_at("COMMAND", .Small, {col.command, hy}, GRAY600)
+	refresh := rl.Rectangle{col.cog + 2, at.y + 3, 28, 28}
+	if button(refresh, "", .Quiet, !hub_busy, ICON_REFRESH) do refresh_projects()
+	tip(refresh, "Read the project list again.")
 	rl.DrawRectangleRec({at.x, at.y + LIST_HEADER - 1, at.width, 1}, GRAY300)
 
 	body := rl.Rectangle{at.x, at.y + LIST_HEADER, at.width, at.height - LIST_HEADER - 6}
 	if len(projects) == 0 {
 		text_at("No projects yet. Make one with New project, or list a folder with Add existing.", .Body, {col.name, body.y + 14}, GRAY600)
-		return ""
+		return
 	}
 	content_h: f32
 	for p in projects do content_h += PROJECT_ROW + (details_height(p, at.width) if expanded[p.path] else 0)
 	if input_open && rl.CheckCollisionPointRec(mouse, body) do list_scroll -= rl.GetMouseWheelMove() * PROJECT_ROW
 	list_scroll = clamp(list_scroll, 0, max(0, content_h - body.height))
 
-	tip := ""
 	rl.BeginScissorMode(i32(body.x), i32(body.y), i32(body.width), i32(body.height))
 	defer rl.EndScissorMode()
 	y := body.y - list_scroll
 	in_body := rl.CheckCollisionPointRec(mouse, body)
+	shown_tip := false
 	for p in projects {
 		is_open := expanded[p.path]
 		detail_h := details_height(p, at.width) if is_open else 0
@@ -374,54 +456,77 @@ draw_project_list :: proc(at: rl.Rectangle, busy: bool) -> string {
 		if y > body.y + body.height || y + PROJECT_ROW + detail_h < body.y do continue
 
 		kind, why := problem_of(p)
-		run_rect := rl.Rectangle{col.action, y + (PROJECT_ROW - 32) / 2, 32, 32}
+		s := settings_of(p.path)
+		running := job_of(p.path) != nil
+		mid := y + PROJECT_ROW / 2
+		button_y := mid - ICON_BUTTON / 2
+		terminal_rect := rl.Rectangle{col.terminal, button_y, ICON_BUTTON, ICON_BUTTON}
+		run_rect := rl.Rectangle{col.run, button_y, ICON_BUTTON, ICON_BUTTON}
+		cog_rect := rl.Rectangle{col.cog, button_y, ICON_BUTTON, ICON_BUTTON}
+		over_button := rl.CheckCollisionPointRec(mouse, {col.terminal, button_y, col.cog + ICON_BUTTON - col.terminal, ICON_BUTTON})
+		pressed_button := rl.CheckCollisionPointRec(press_pos, {col.terminal, button_y, col.cog + ICON_BUTTON - col.terminal, ICON_BUTTON})
+
 		hovered := input_open && in_body && rl.CheckCollisionPointRec(mouse, line)
 		if is_open {
 			rl.DrawRectangleRec({line.x, y, line.width, PROJECT_ROW + detail_h}, GRAY100)
 		} else if hovered {
 			rl.DrawRectangleRec(line, GRAY200)
 		}
-		// A click on the line, not on its Run, opens or closes it.
-		if hovered && !rl.CheckCollisionPointRec(mouse, run_rect) {
+		if running {
+			rl.DrawRectangleRec({line.x, y, line.width, PROJECT_ROW + detail_h}, RUNNING_WASH)
+			rl.DrawRectangleRec({line.x, y + 4, 3, PROJECT_ROW + detail_h - 8}, BLUE500)
+		}
+		// A click on the line, not on its buttons, opens or closes it.
+		if hovered && !over_button {
 			hand_cursor = true
-			if rl.IsMouseButtonReleased(.LEFT) && rl.CheckCollisionPointRec(press_pos, line) && !rl.CheckCollisionPointRec(press_pos, run_rect) {
+			if rl.IsMouseButtonReleased(.LEFT) && rl.CheckCollisionPointRec(press_pos, line) && !pressed_button {
 				set_expanded(p.path, !is_open)
 			}
 		}
 
-		mid := y + PROJECT_ROW / 2
 		icon_at(ICON_EXPANDED if is_open else ICON_COLLAPSED, {col.chevron, mid}, GRAY700)
 		if kind != .None {
-			icon_rect := rl.Rectangle{col.icon - 2, mid - 11, 22, 22}
+			icon_rect := rl.Rectangle{col.icon - 11, mid - 11, 22, 22}
 			icon_at(ICON_ERROR if kind == .Error else ICON_WARNING, {col.icon, mid}, ERROR_COLOR if kind == .Error else WARNING_COLOR)
-			if (input_open && in_body && rl.CheckCollisionPointRec(mouse, icon_rect)) || (show_tip && tip == "") {
-				tip = why
-				tip_anchor = icon_rect
+			if in_body do tip(icon_rect, why)
+			if show_tip && !shown_tip {
+				frame_tip = why
+				frame_tip_anchor = icon_rect
+				shown_tip = true
 			}
 		}
-		body_text_y := mid - TEXT_PT[.Body] * 0.37
-		text_at(elide_right(p.name, .Body, col.name_w), .Body, {col.name, body_text_y}, GRAY900)
-		folder_col := GRAY700 if kind != .Error else ERROR_COLOR
+		text_y := mid - TEXT_PT[.Body] * 0.37
+		text_at(elide_right(p.name, .Body, col.name_w), .Body, {col.name, text_y}, BLUE600 if running else GRAY900)
 		folder := p.path if p.state != "missing" else fmt.tprintf("%s (missing)", p.path)
-		text_at(elide_left(folder, .Body, col.folder_w), .Body, {col.folder, body_text_y}, folder_col)
+		text_at(elide_left(folder, .Body, col.folder_w), .Body, {col.folder, text_y}, ERROR_COLOR if kind == .Error else GRAY700)
 		engine := p.engine if p.engine != "" else "none"
 		if p.engine_link != "" do engine = fmt.tprintf("%s  link", engine)
-		text_at(elide_right(engine, .Body, col.engine_w), .Body, {col.engine, body_text_y}, GRAY700)
-		if button(run_rect, "", .Quiet, !busy && kind != .Error, ICON_PLAY) do run_project(p)
+		text_at(elide_right(engine, .Body, col.engine_w), .Body, {col.engine, text_y}, GRAY700)
+		text_at(elide_right(command_of(s), .Body, col.command_w), .Body, {col.command, text_y}, GRAY800)
+
+		if toggle(terminal_rect, ICON_TERMINAL, s.terminal) {
+			s.terminal = !s.terminal
+			settings_set(p.path, s)
+		}
+		if in_body do tip(terminal_rect, "Run opens an external terminal. Click to show the output in a tab instead." if s.terminal else "Run shows the output in a tab. Click to open an external terminal instead.")
+		if running {
+			if button(run_rect, "", .Quiet, true, ICON_STOP) do stop_project(p)
+			if in_body do tip(run_rect, "Stop the command and everything it started.")
+		} else {
+			if button(run_rect, "", .Quiet, kind != .Error, ICON_PLAY) do run_project(p)
+			if in_body do tip(run_rect, fmt.tprintf("Run %s in the project folder.", command_of(s)))
+		}
+		if button(cog_rect, "", .Quiet, true, ICON_SETTINGS) do open_menu(p.path, cog_rect)
 		rl.DrawRectangleRec({line.x + 8, y + PROJECT_ROW + detail_h - 1, line.width - 16, 1}, GRAY300)
 
-		if is_open do draw_details(p, kind, why, {col.name, y + PROJECT_ROW, line.width - (col.name - line.x) - 24, detail_h}, busy)
+		if is_open do draw_details(p, kind, why, {col.name, y + PROJECT_ROW, line.width - (col.name - line.x) - 24, detail_h}, hub_busy)
 	}
-	return tip
 }
 
-DETAIL_LINE :: 24
-TIP_WIDTH :: 380
-
 // The height of an expanded line's details: the folder, the engine, the
-// problem's text when there is one, and the buttons.
+// command, the problem's text when there is one, and the buttons.
 details_height :: proc(p: Project, list_w: f32) -> f32 {
-	h := f32(2 * DETAIL_LINE + 10)
+	h := f32(3 * DETAIL_LINE + 10)
 	if kind, why := problem_of(p); kind != .None {
 		h += f32(len(wrap(why, .Body, list_w - 120))) * DETAIL_LINE + 6
 	}
@@ -429,19 +534,25 @@ details_height :: proc(p: Project, list_w: f32) -> f32 {
 }
 
 // An expanded line: plain text, no columns.
-draw_details :: proc(p: Project, kind: Problem, why: string, at: rl.Rectangle, busy: bool) {
+draw_details :: proc(p: Project, kind: Problem, why: string, at: rl.Rectangle, hub_busy: bool) {
 	y := at.y
-	KEY_W :: 70
+	KEY_W :: 80
 	value_w := at.width - KEY_W
-	text_at("Folder", .Small, {at.x, y + 2}, GRAY600)
-	text_at(elide_left(p.path, .Body, value_w), .Body, {at.x + KEY_W, y}, GRAY800)
+	s := settings_of(p.path)
+	detail :: proc(x, y, value_w: f32, key, value: string) {
+		text_at(key, .Small, {x, y + 2}, GRAY600)
+		text_at(elide_left(value, .Body, value_w), .Body, {x + KEY_W, y}, GRAY800)
+	}
+	detail(at.x, y, value_w, "Folder", p.path)
 	y += DETAIL_LINE
 	engine := "none"
 	if p.engine != "" {
 		engine = fmt.tprintf("%s, submodule", p.engine) if p.engine_link == "" else fmt.tprintf("%s, link to %s", p.engine, p.engine_link)
 	}
-	text_at("Engine", .Small, {at.x, y + 2}, GRAY600)
-	text_at(elide_left(engine, .Body, value_w), .Body, {at.x + KEY_W, y}, GRAY800)
+	detail(at.x, y, value_w, "Engine", engine)
+	y += DETAIL_LINE
+	runs_in := "in an external terminal" if s.terminal else "in its output tab"
+	detail(at.x, y, value_w, "Command", fmt.tprintf("%s, %s", command_of(s), runs_in))
 	y += DETAIL_LINE + 10
 	if kind != .None {
 		color := ERROR_COLOR if kind == .Error else WARNING_COLOR
@@ -452,36 +563,101 @@ draw_details :: proc(p: Project, kind: Problem, why: string, at: rl.Rectangle, b
 		}
 		y += 6
 	}
-	if button({at.x, y, 100, BUTTON_H}, "Run", .Primary, !busy && kind != .Error, ICON_PLAY) do run_project(p)
+	x := at.x
+	if job_of(p.path) != nil {
+		if button({x, y, 100, BUTTON_H}, "Stop", .Primary, true, ICON_STOP) do stop_project(p)
+	} else {
+		if button({x, y, 100, BUTTON_H}, "Run", .Primary, kind != .Error, ICON_PLAY) do run_project(p)
+	}
+	x += 110
+	if button({x, y, 200, BUTTON_H}, "Change command", .Secondary, true, ICON_EDIT) do open_command_dialog(p)
+	x += 210
 	// Takes the project off the list, the folder stays.
-	if button({at.x + 110, y, 190, BUTTON_H}, "Remove from list", .Secondary, !busy, ICON_REMOVE) {
-		start_job(fmt.tprintf("Removing %s", p.name), {mh_path, "remove", p.name}, refresh_projects)
+	if button({x, y, 190, BUTTON_H}, "Remove from list", .Secondary, can_remove(p, hub_busy), ICON_REMOVE) do remove_project(p)
+}
+
+// An icon button that stays lit while `on`. True on a click.
+toggle :: proc(r: rl.Rectangle, icon: rune, on: bool) -> bool {
+	mouse := rl.GetMousePosition()
+	hovered := input_open && rl.CheckCollisionPointRec(mouse, r)
+	held := hovered && rl.IsMouseButtonDown(.LEFT) && rl.CheckCollisionPointRec(press_pos, r)
+	if held {
+		rl.DrawRectangleRounded(r, 0.25, 8, GRAY300)
+	} else if hovered {
+		rl.DrawRectangleRounded(r, 0.25, 8, GRAY200)
 	}
+	ink := BLUE600 if on else (GRAY800 if hovered else GRAY600)
+	icon_at(icon, {r.x + r.width / 2, r.y + r.height / 2}, ink)
+	if hovered do hand_cursor = true
+	return hovered && rl.IsMouseButtonReleased(.LEFT) && rl.CheckCollisionPointRec(press_pos, r)
 }
 
-run_project :: proc(p: Project) {
-	start_job(fmt.tprintf("Running %s", p.name), {mh_path, "open", p.name}, nil)
+open_menu :: proc(path: string, anchor: rl.Rectangle) {
+	delete(menu_for)
+	menu_for = strings.clone(path)
+	menu_anchor = anchor
+	menu_fresh = true
 }
 
-set_expanded :: proc(path: string, open: bool) {
-	if open {
-		if path not_in expanded do expanded[strings.clone(path)] = true
-	} else if key, _, ok := map_entry_key(path); ok {
-		delete_key(&expanded, path)
-		delete(key)
+close_menu :: proc() {
+	delete(menu_for)
+	menu_for = ""
+}
+
+// The cog menu under its button: Change command and Remove from list.
+draw_menu :: proc(hub_busy: bool) {
+	p, found := project_of(menu_for)
+	if !found {
+		close_menu()
+		return
 	}
-}
-
-// The owned key the map holds for `path`.
-map_entry_key :: proc(path: string) -> (string, bool, bool) {
-	for k, v in expanded do if k == path do return k, v, true
-	return "", false, false
+	input_open = true
+	Item :: struct {
+		label:   string,
+		icon:    rune,
+		enabled: bool,
+	}
+	items := [?]Item{{"Change command...", ICON_EDIT, true}, {"Remove from list", ICON_REMOVE, can_remove(p, hub_busy)}}
+	box := rl.Rectangle{menu_anchor.x + menu_anchor.width - MENU_W, menu_anchor.y + menu_anchor.height + 4, MENU_W, f32(len(items)) * MENU_ITEM + 8}
+	if box.y + box.height > f32(rl.GetScreenHeight()) - PAD do box.y = menu_anchor.y - 4 - box.height
+	rl.DrawRectangleRounded(box, 0.08, 8, GRAY100)
+	rl.DrawRectangleRoundedLinesEx(box, 0.08, 8, 1, GRAY400)
+	mouse := rl.GetMousePosition()
+	chosen := -1
+	for item, i in items {
+		r := rl.Rectangle{box.x + 4, box.y + 4 + f32(i) * MENU_ITEM, box.width - 8, MENU_ITEM}
+		hovered := item.enabled && rl.CheckCollisionPointRec(mouse, r)
+		if hovered {
+			rl.DrawRectangleRounded(r, 0.2, 8, GRAY300)
+			hand_cursor = true
+			if rl.IsMouseButtonReleased(.LEFT) && rl.CheckCollisionPointRec(press_pos, r) do chosen = i
+		}
+		ink := GRAY900 if hovered else (GRAY800 if item.enabled else GRAY500)
+		icon_at(item.icon, {r.x + 18, r.y + r.height / 2}, ink)
+		text_at(item.label, .Body, {r.x + 36, r.y + r.height / 2 - TEXT_PT[.Body] * 0.37 - 4}, ink)
+	}
+	// The click that opened the menu ends on the cog, not outside it.
+	outside := !menu_fresh && rl.IsMouseButtonReleased(.LEFT) && !rl.CheckCollisionPointRec(press_pos, box)
+	menu_fresh = false
+	switch chosen {
+	case 0:
+		close_menu()
+		open_command_dialog(p)
+	case 1:
+		close_menu()
+		remove_project(p)
+	case:
+		if outside || rl.IsKeyPressed(.ESCAPE) do close_menu()
+	}
+	input_open = false
 }
 
 // A small box under the anchor, kept inside the window.
 draw_tooltip :: proc(text: string, anchor: rl.Rectangle, w, h: f32) {
 	lines := wrap(text, .Body, TIP_WIDTH - 24)
-	box := rl.Rectangle{anchor.x, anchor.y + anchor.height + 6, TIP_WIDTH, f32(len(lines)) * 20 + 18}
+	width := f32(TIP_WIDTH)
+	if len(lines) == 1 do width = measure(lines[0], .Body) + 24
+	box := rl.Rectangle{anchor.x, anchor.y + anchor.height + 6, width, f32(len(lines)) * 20 + 18}
 	box.x = clamp(box.x, PAD, w - PAD - box.width)
 	if box.y + box.height > h - PAD do box.y = anchor.y - 6 - box.height
 	rl.DrawRectangleRounded(box, 0.08, 8, GRAY50)
@@ -489,82 +665,215 @@ draw_tooltip :: proc(text: string, anchor: rl.Rectangle, w, h: f32) {
 	for line, i in lines do text_at(line, .Body, {box.x + 12, box.y + 9 + f32(i) * 20}, GRAY800)
 }
 
-// `s` broken at spaces into lines that fit `width`. Temp.
-wrap :: proc(s: string, size: Text_Size, width: f32) -> []string {
-	out := make([dynamic]string, context.temp_allocator)
-	line := ""
-	for word in strings.split(s, " ", context.temp_allocator) {
-		next := word if line == "" else strings.concatenate({line, " ", word}, context.temp_allocator)
-		if line != "" && measure(next, size) > width {
-			append(&out, line)
-			line = word
-		} else {
-			line = next
-		}
-	}
-	if line != "" do append(&out, line)
-	return out[:]
-}
-
-// An icon centered on `center`.
-icon_at :: proc(icon: rune, center: rl.Vector2, col: rl.Color) {
-	rl.DrawTextCodepoint(icon_font, icon, {f32(int(center.x - ICON_PT / 2 + 0.5)), f32(int(center.y - ICON_PT / 2 + 0.5))}, ICON_PT, col)
-}
-
-// The output of mh commands, following the end until scrolled up.
+// The output tabs: the hub's own commands, then one per project that ran.
 draw_output :: proc(at: rl.Rectangle) {
-	HEADER :: 30
-	text_at("OUTPUT", .Small, {at.x + 2, at.y + 8}, GRAY600)
-	status_w := measure(status, .Small)
-	text_at(status, .Small, {at.x + at.width - status_w - 2, at.y + 8}, BLUE600 if job != nil else GRAY700)
+	HEADER :: 32
+	active_tab = clamp(active_tab, 0, len(tabs) - 1)
+	mouse := rl.GetMousePosition()
+	x := at.x
+	close_index := -1
+	for t, i in tabs {
+		running := job_of(t.key) != nil
+		label_w := measure(t.title, .Small)
+		closable := i > 0 && !running
+		tab_w := label_w + 24 + (14 if running else 0) + (18 if closable else 0)
+		r := rl.Rectangle{x, at.y, tab_w, HEADER - 4}
+		hovered := input_open && rl.CheckCollisionPointRec(mouse, r)
+		if i == active_tab {
+			rl.DrawRectangleRounded(r, 0.25, 8, GRAY300)
+		} else if hovered {
+			rl.DrawRectangleRounded(r, 0.25, 8, GRAY200)
+		}
+		tx := x + 12
+		if running {
+			rl.DrawCircleV({tx + 3, r.y + r.height / 2}, 3.5, BLUE500)
+			tx += 14
+		}
+		text_at(t.title, .Small, {tx, r.y + (r.height - TEXT_PT[.Small]) / 2}, GRAY900 if i == active_tab else GRAY700)
+		close_rect := rl.Rectangle{tx + label_w + 2, r.y + (r.height - 18) / 2, 18, 18}
+		over_close := closable && rl.CheckCollisionPointRec(mouse, close_rect)
+		if closable && (hovered || i == active_tab) {
+			rl.DrawTextCodepoint(icon_font, ICON_CLOSE, {close_rect.x + 2, close_rect.y + 2}, 14, GRAY900 if over_close else GRAY600)
+		}
+		if hovered {
+			hand_cursor = true
+			if rl.IsMouseButtonReleased(.LEFT) && rl.CheckCollisionPointRec(press_pos, r) {
+				if over_close do close_index = i
+				else do active_tab = i
+			}
+		}
+		x += tab_w + 4
+	}
+	if close_index > 0 do close_tab(close_index)
+
+	t := tabs[active_tab]
+	status_w := measure(t.status, .Small)
+	if x + 16 < at.x + at.width - status_w {
+		text_at(t.status, .Small, {at.x + at.width - status_w - 2, at.y + (HEADER - 4 - TEXT_PT[.Small]) / 2}, BLUE600 if job_of(t.key) != nil else GRAY700)
+	}
 	body := rl.Rectangle{at.x, at.y + HEADER, at.width, at.height - HEADER}
 	rl.DrawRectangleRounded(body, 0.02, 8, GRAY50)
 
-	lines := log_lines()
+	lines := log_lines(t)
 	line_h := TEXT_PT[.Small] + 6
 	visible := int((body.height - 16) / line_h)
 	max_scroll := f32(max(0, len(lines) - visible))
-	if input_open && rl.CheckCollisionPointRec(rl.GetMousePosition(), body) {
-		log_scroll += rl.GetMouseWheelMove() * 3
+	over_body := input_open && rl.CheckCollisionPointRec(mouse, body)
+	if over_body {
+		t.scroll += rl.GetMouseWheelMove() * 3
+		text_cursor = true
 	}
-	log_scroll = clamp(log_scroll, 0, max_scroll)
-	last := len(lines) - int(log_scroll)
+	// A drag past the top or bottom edge scrolls on.
+	if t.selecting {
+		if mouse.y < body.y do t.scroll += 1
+		if mouse.y > body.y + body.height do t.scroll -= 1
+	}
+	t.scroll = clamp(t.scroll, 0, max_scroll)
+	last := len(lines) - int(t.scroll)
 	first := max(0, last - visible)
+	text_x := body.x + 12
+	text_y := body.y + 8
+
+	// Selecting: press in the text, drag, release. Cmd+C (Ctrl+C) copies,
+	// Cmd+A (Ctrl+A) selects the whole tab.
+	if len(lines) > 0 {
+		hit :: proc(lines: []string, first: int, text_x, text_y, line_h: f32, mouse: rl.Vector2) -> [2]int {
+			li := clamp(first + int(floor_f32((mouse.y - text_y) / line_h)), 0, len(lines) - 1)
+			line := lines[li]
+			x := mouse.x - text_x
+			col := len(line)
+			for i in 0 ..< len(line) {
+				// The byte whose middle is past the mouse.
+				if measure(line[:i], .Small) + measure(line[i:i + 1], .Small) / 2 > x {
+					col = i
+					break
+				}
+			}
+			return {li, col}
+		}
+		if over_body && rl.IsMouseButtonPressed(.LEFT) {
+			at := hit(lines, first, text_x, text_y, line_h, mouse)
+			t.sel_anchor, t.sel_end = at, at
+			t.selecting = true
+		}
+		if t.selecting {
+			if rl.IsMouseButtonDown(.LEFT) {
+				t.sel_end = hit(lines, first, text_x, text_y, line_h, mouse)
+			} else {
+				t.selecting = false
+			}
+		}
+		command_key := rl.IsKeyDown(.LEFT_SUPER) || rl.IsKeyDown(.RIGHT_SUPER) || rl.IsKeyDown(.LEFT_CONTROL) || rl.IsKeyDown(.RIGHT_CONTROL)
+		if input_open && command_key && rl.IsKeyPressed(.A) {
+			t.sel_anchor = {0, 0}
+			t.sel_end = {len(lines) - 1, len(lines[len(lines) - 1])}
+		}
+		if input_open && command_key && rl.IsKeyPressed(.C) && t.sel_anchor != t.sel_end {
+			rl.SetClipboardText(strings.clone_to_cstring(selected_text(t, lines), context.temp_allocator))
+		}
+	}
+
 	rl.BeginScissorMode(i32(body.x), i32(body.y), i32(body.width), i32(body.height))
+	from, to := selection_range(t)
+	for i in max(first, from[0]) ..= min(last - 1, to[0]) {
+		if from == to do break
+		line := lines[i]
+		start := from[1] if i == from[0] else 0
+		end := to[1] if i == to[0] else len(line)
+		start = min(start, len(line))
+		end = min(end, len(line))
+		x0 := text_x + measure(line[:start], .Small)
+		x1 := text_x + measure(line[:end], .Small)
+		// A selected line break shows as a little space after the line.
+		if i != to[0] do x1 += 6
+		rl.DrawRectangleRec({x0, text_y + f32(i - first) * line_h - 2, x1 - x0, line_h}, SELECTION)
+	}
 	for i in first ..< last {
 		col := GRAY700
 		if strings.has_prefix(lines[i], "> ") do col = GRAY900
 		if strings.has_prefix(lines[i], "hub: ") do col = BLUE600
-		text_at(lines[i], .Small, {body.x + 12, body.y + 8 + f32(i - first) * line_h}, col)
+		text_at(lines[i], .Small, {text_x, text_y + f32(i - first) * line_h}, col)
 	}
 	rl.EndScissorMode()
 }
 
-open_dialog :: proc(d: Dialog) {
-	dialog = d
-	folder_edit = true
+// The selection's ends in reading order.
+selection_range :: proc(t: ^Tab) -> (from, to: [2]int) {
+	a, b := t.sel_anchor, t.sel_end
+	if b[0] < a[0] || (b[0] == a[0] && b[1] < a[1]) do a, b = b, a
+	return a, b
 }
 
-// New or Add over a scrim: the folder, the template for New, and the actions.
-draw_dialog :: proc(w, h: f32, busy: bool) {
+// The selected text, lines joined with newlines. Temp.
+selected_text :: proc(t: ^Tab, lines: []string) -> string {
+	from, to := selection_range(t)
+	if from[0] >= len(lines) do return ""
+	to[0] = min(to[0], len(lines) - 1)
+	b := strings.builder_make(context.temp_allocator)
+	for i in from[0] ..= to[0] {
+		line := lines[i]
+		start := min(from[1] if i == from[0] else 0, len(line))
+		end := min(to[1] if i == to[0] else len(line), len(line))
+		strings.write_string(&b, line[start:end])
+		if i != to[0] do strings.write_byte(&b, '\n')
+	}
+	return strings.to_string(b)
+}
+
+floor_f32 :: proc(x: f32) -> f32 {
+	i := f32(int(x))
+	return i - 1 if i > x else i
+}
+
+open_dialog :: proc(d: Dialog) {
+	dialog = d
+	text_edit = true
+}
+
+open_command_dialog :: proc(p: Project) {
+	free_project(dialog_project)
+	dialog_project = clone_project(p)
+	command_buf = {}
+	copy(command_buf[:len(command_buf) - 1], command_of(settings_of(p.path)))
+	open_dialog(.Command)
+}
+
+// New, Add or Command over a scrim.
+draw_dialog :: proc(w, h: f32, hub_busy: bool) {
 	input_open = true
 	rl.DrawRectangleRec({0, 0, w, h}, SCRIM)
-	dh := f32(300 if dialog == .New else 230)
+	dh := f32(230)
+	if dialog == .New do dh = 300
 	box := rl.Rectangle{(w - 560) / 2, (h - dh) / 2, 560, dh}
 	rl.DrawRectangleRounded(box, 0.04, 8, GRAY100)
 	rl.DrawRectangleRoundedLinesEx(box, 0.04, 8, 1, GRAY300)
 	x := box.x + 24
 	y := box.y + 22
 	inner := box.width - 48
-	text_at("New project" if dialog == .New else "Add an existing project", .Title, {x, y}, GRAY900)
+	title: string
+	switch dialog {
+	case .New: title = "New project"
+	case .Add: title = "Add an existing project"
+	case .Command: title = fmt.tprintf("Command for %s", dialog_project.name)
+	case .None:
+	}
+	text_at(elide_right(title, .Title, inner), .Title, {x, y}, GRAY900)
 	y += 42
 
-	text_at("Folder", .Small, {x, y}, GRAY600)
-	y += 20
-	if rl.GuiTextBox({x, y, inner, 38}, cstring(&folder_buf[0]), len(folder_buf), folder_edit) do folder_edit = !folder_edit
-	y += 38 + 8
-	text_at("Drop a folder on the window to fill the box.", .Small, {x, y}, GRAY600)
-	y += 30
+	if dialog == .Command {
+		text_at("Command", .Small, {x, y}, GRAY600)
+		y += 20
+		if rl.GuiTextBox({x, y, inner, 38}, cstring(&command_buf[0]), len(command_buf), text_edit) do text_edit = !text_edit
+		y += 38 + 8
+		text_at(fmt.tprintf("A shell line, run in the project folder. Empty is %s.", DEFAULT_COMMAND), .Small, {x, y}, GRAY600)
+	} else {
+		text_at("Folder", .Small, {x, y}, GRAY600)
+		y += 20
+		if rl.GuiTextBox({x, y, inner, 38}, cstring(&folder_buf[0]), len(folder_buf), text_edit) do text_edit = !text_edit
+		y += 38 + 8
+		text_at("Drop a folder on the window to fill the box.", .Small, {x, y}, GRAY600)
+		y += 30
+	}
 
 	if dialog == .New {
 		text_at("Template", .Small, {x, y}, GRAY600)
@@ -579,8 +888,17 @@ draw_dialog :: proc(w, h: f32, busy: bool) {
 	}
 
 	folder := folder_path()
-	ok_label := "Create" if dialog == .New else "Add"
-	ok_enabled := !busy && folder != "" && (dialog == .Add || len(templates) > 0)
+	ok_label := "Save"
+	ok_enabled := true
+	switch dialog {
+	case .New:
+		ok_label = "Create"
+		ok_enabled = !hub_busy && folder != "" && len(templates) > 0
+	case .Add:
+		ok_label = "Add"
+		ok_enabled = !hub_busy && folder != ""
+	case .Command, .None:
+	}
 	ok := rl.Rectangle{box.x + box.width - 24 - 110, box.y + box.height - 22 - BUTTON_H, 110, BUTTON_H}
 	cancel := rl.Rectangle{ok.x - 10 - 110, ok.y, 110, BUTTON_H}
 	confirmed := button(ok, ok_label, .Primary, ok_enabled) || (ok_enabled && rl.IsKeyPressed(.ENTER))
@@ -589,10 +907,19 @@ draw_dialog :: proc(w, h: f32, busy: bool) {
 		return
 	}
 	if confirmed {
-		if dialog == .New {
-			start_job(fmt.tprintf("Making %s", folder), {mh_path, "new", folder, fmt.tprintf("--template=%s", templates[template_index])}, refresh_projects)
-		} else {
-			start_job(fmt.tprintf("Adding %s", folder), {mh_path, "add", folder}, refresh_projects)
+		switch dialog {
+		case .New:
+			start_job("", fmt.tprintf("Making %s", folder), {mh_path, "new", folder, fmt.tprintf("--template=%s", templates[template_index])}, engine_root, refresh_projects)
+			active_tab = 0
+		case .Add:
+			start_job("", fmt.tprintf("Adding %s", folder), {mh_path, "add", folder}, engine_root, refresh_projects)
+			active_tab = 0
+		case .Command:
+			s := settings_of(dialog_project.path)
+			s.command = strings.trim_space(string(cstring(&command_buf[0])))
+			if s.command == DEFAULT_COMMAND do s.command = ""
+			settings_set(dialog_project.path, s)
+		case .None:
 		}
 		dialog = .None
 	}
@@ -642,6 +969,11 @@ button :: proc(r: rl.Rectangle, label: string, kind: Button_Kind, enabled: bool,
 	return hovered && rl.IsMouseButtonReleased(.LEFT) && rl.CheckCollisionPointRec(press_pos, r)
 }
 
+// An icon centered on `center`.
+icon_at :: proc(icon: rune, center: rl.Vector2, col: rl.Color) {
+	rl.DrawTextCodepoint(icon_font, icon, {f32(int(center.x - ICON_PT / 2 + 0.5)), f32(int(center.y - ICON_PT / 2 + 0.5))}, ICON_PT, col)
+}
+
 // Text at whole-point positions, so the atlas maps onto the pixels.
 text_at :: proc(s: string, size: Text_Size, pos: rl.Vector2, col: rl.Color) {
 	cs := strings.clone_to_cstring(s, context.temp_allocator)
@@ -670,6 +1002,23 @@ elide_right :: proc(s: string, size: Text_Size, width: f32) -> string {
 		if measure(t, size) <= width do return t
 	}
 	return "..."
+}
+
+// `s` broken at spaces into lines that fit `width`. Temp.
+wrap :: proc(s: string, size: Text_Size, width: f32) -> []string {
+	out := make([dynamic]string, context.temp_allocator)
+	line := ""
+	for word in strings.split(s, " ", context.temp_allocator) {
+		next := word if line == "" else strings.concatenate({line, " ", word}, context.temp_allocator)
+		if line != "" && measure(next, size) > width {
+			append(&out, line)
+			line = word
+		} else {
+			line = next
+		}
+	}
+	if line != "" do append(&out, line)
+	return out[:]
 }
 
 // The engine's templates, the default 3d first.
@@ -705,13 +1054,222 @@ folder_path :: proc() -> string {
 	return filepath.join({filepath.dir(engine_root), text}) or_else text
 }
 
-// The log and the running job's output so far, as lines. Temp.
-log_lines :: proc() -> []string {
-	text := string(log[:])
-	if job != nil {
-		sync.mutex_lock(&job.mutex)
-		text = strings.concatenate({text, string(job.output[:])}, context.temp_allocator)
-		sync.mutex_unlock(&job.mutex)
+// Projects and their settings.
+
+project_of :: proc(path: string) -> (Project, bool) {
+	for p in projects do if p.path == path do return p, true
+	return {}, false
+}
+
+clone_project :: proc(p: Project) -> Project {
+	return {strings.clone(p.name), strings.clone(p.path), strings.clone(p.state), strings.clone(p.engine), strings.clone(p.engine_link), p.imgui}
+}
+
+free_project :: proc(p: Project) {
+	delete(p.name); delete(p.path); delete(p.state); delete(p.engine); delete(p.engine_link)
+}
+
+command_of :: proc(s: Project_Settings) -> string {
+	return s.command if s.command != "" else DEFAULT_COMMAND
+}
+
+settings_of :: proc(path: string) -> Project_Settings {
+	return settings[path] or_else {}
+}
+
+// Stores a project's settings and writes hub.json.
+settings_set :: proc(path: string, s: Project_Settings) {
+	command := strings.clone(s.command)
+	if key, old, ok := settings_entry(path); ok {
+		delete(old.command)
+		settings[key] = {command, s.terminal}
+	} else {
+		settings[strings.clone(path)] = {command, s.terminal}
+	}
+	data, err := json.marshal(settings, {pretty = true}, context.temp_allocator)
+	if err != nil {
+		append_log(tabs[0], fmt.tprintf("hub: cannot write the settings as json: %v\n", err))
+		return
+	}
+	dir := filepath.dir(settings_path)
+	defer delete(dir)
+	_ = os.make_directory_all(dir)
+	if werr := os.write_entire_file(settings_path, data); werr != nil {
+		append_log(tabs[0], fmt.tprintf("hub: cannot write %s: %v\n", settings_path, werr))
+	}
+}
+
+// The owned key and value the settings map holds for `path`.
+settings_entry :: proc(path: string) -> (string, Project_Settings, bool) {
+	for k, v in settings do if k == path do return k, v, true
+	return "", {}, false
+}
+
+// hub.json next to mh's projects.json, in the user's config folder.
+load_settings :: proc() {
+	base, err := os.user_config_dir(context.temp_allocator)
+	if err != nil do base = "."
+	settings_path = strings.concatenate({base, "/MoonHug/hub.json"})
+	data, rerr := os.read_entire_file(settings_path, context.temp_allocator)
+	if rerr != nil do return
+	if uerr := json.unmarshal(data, &settings); uerr != nil {
+		fmt.eprintfln("hub: %s does not parse: %v", settings_path, uerr)
+		os.exit(1)
+	}
+}
+
+set_expanded :: proc(path: string, open: bool) {
+	if open {
+		if path not_in expanded do expanded[strings.clone(path)] = true
+		return
+	}
+	for k in expanded do if k == path {
+		delete_key(&expanded, path)
+		delete(k)
+		return
+	}
+}
+
+can_remove :: proc(p: Project, hub_busy: bool) -> bool {
+	return !hub_busy && job_of(p.path) == nil
+}
+
+remove_project :: proc(p: Project) {
+	start_job("", fmt.tprintf("Removing %s", p.name), {mh_path, "remove", p.name}, engine_root, refresh_projects)
+	active_tab = 0
+}
+
+// Runs the project's command in its folder: in its output tab, or in an
+// external terminal the hub does not watch.
+run_project :: proc(p: Project) {
+	s := settings_of(p.path)
+	command := command_of(s)
+	t := tab_for(p.path, p.name)
+	if s.terminal {
+		open_terminal(t, p.path, command)
+		return
+	}
+	shell := []string{"cmd", "/c", command} when ODIN_OS == .Windows else []string{"sh", "-c", command}
+	start_job(p.path, fmt.tprintf("Running %s", command), shell, p.path, nil, command)
+}
+
+// Stops a project's command and every process it started: make, mh and the
+// editor run as its children.
+stop_project :: proc(p: Project) {
+	j := job_of(p.path)
+	if j == nil do return
+	j.stopped = true
+	when ODIN_OS == .Windows {
+		_, _, _, _ = os.process_exec({command = {"taskkill", "/T", "/F", "/PID", fmt.tprint(j.process.pid)}}, context.temp_allocator)
+	} else {
+		pids := make([dynamic]string, context.temp_allocator)
+		collect_tree(j.process.pid, &pids)
+		command := make([dynamic]string, context.temp_allocator)
+		append(&command, "kill", "-TERM")
+		append(&command, ..pids[:])
+		_, _, _, _ = os.process_exec({command = command[:]}, context.temp_allocator)
+	}
+}
+
+// `pid` and its descendants, children first, from pgrep.
+collect_tree :: proc(pid: int, out: ^[dynamic]string) {
+	_, stdout, _, err := os.process_exec({command = {"pgrep", "-P", fmt.tprint(pid)}}, context.temp_allocator)
+	if err == nil {
+		for line in strings.split_lines(strings.trim_space(string(stdout)), context.temp_allocator) {
+			child := strings.trim_space(line)
+			if child == "" do continue
+			n, _ := strconv_int(child)
+			collect_tree(n, out)
+		}
+	}
+	append(out, fmt.tprint(pid))
+}
+
+strconv_int :: proc(s: string) -> (int, bool) {
+	n := 0
+	for ch in s {
+		if ch < '0' || ch > '9' do return 0, false
+		n = n * 10 + int(ch - '0')
+	}
+	return n, true
+}
+
+// Opens the system terminal in `folder`, running `command`.
+open_terminal :: proc(t: ^Tab, folder, command: string) {
+	append_log(t, fmt.tprintf("> %s (in an external terminal)\n", command))
+	err: os.Error
+	when ODIN_OS == .Darwin {
+		// Terminal.app runs the line in a new window. The line is quoted for
+		// the shell, then for AppleScript.
+		line := fmt.tprintf("cd %s && %s", shell_quote(folder), command)
+		line, _ = strings.replace_all(line, "\\", "\\\\", context.temp_allocator)
+		line, _ = strings.replace_all(line, "\"", "\\\"", context.temp_allocator)
+		state: os.Process_State
+		stderr: []u8
+		state, _, stderr, err = os.process_exec({command = {"osascript", "-e", fmt.tprintf("tell application \"Terminal\" to do script \"%s\"", line), "-e", "tell application \"Terminal\" to activate"}}, context.temp_allocator)
+		if err == nil && state.exit_code != 0 {
+			append_log(t, fmt.tprintf("hub: osascript failed: %s\n", string(stderr)))
+			return
+		}
+	} else when ODIN_OS == .Windows {
+		_, _, _, err = os.process_exec({command = {"cmd", "/c", "start", "", "cmd", "/k", command}, working_dir = folder}, context.temp_allocator)
+	} else {
+		_, err = os.process_start({command = {"x-terminal-emulator", "-e", "sh", "-c", command}, working_dir = folder})
+	}
+	if err != nil do append_log(t, fmt.tprintf("hub: cannot open a terminal: %v\n", err))
+}
+
+// `s` in single quotes for sh. Temp.
+shell_quote :: proc(s: string) -> string {
+	escaped, _ := strings.replace_all(s, "'", "'\\''", context.temp_allocator)
+	return strings.concatenate({"'", escaped, "'"}, context.temp_allocator)
+}
+
+// Output tabs and jobs.
+
+new_tab :: proc(key, title: string) -> ^Tab {
+	t := new(Tab)
+	t.key = strings.clone(key)
+	t.title = strings.clone(title)
+	return t
+}
+
+// The tab of `key`, made when missing, and brought to the front.
+tab_for :: proc(key, title: string) -> ^Tab {
+	for t, i in tabs do if t.key == key {
+		active_tab = i
+		return t
+	}
+	append(&tabs, new_tab(key, title))
+	active_tab = len(tabs) - 1
+	return tabs[active_tab]
+}
+
+tab_of :: proc(key: string) -> ^Tab {
+	for t in tabs do if t.key == key do return t
+	return nil
+}
+
+close_tab :: proc(i: int) {
+	t := tabs[i]
+	delete(t.key); delete(t.title); delete(t.log); delete(t.status)
+	free(t)
+	ordered_remove(&tabs, i)
+	if active_tab >= i do active_tab = max(0, active_tab - 1)
+}
+
+job_of :: proc(key: string) -> ^Job {
+	for j in jobs do if j.key == key do return j
+	return nil
+}
+
+// The tab's log and its running job's output so far, as lines. Temp.
+log_lines :: proc(t: ^Tab) -> []string {
+	text := string(t.log[:])
+	if j := job_of(t.key); j != nil {
+		sync.mutex_lock(&j.mutex)
+		text = strings.concatenate({text, string(j.output[:])}, context.temp_allocator)
+		sync.mutex_unlock(&j.mutex)
 	}
 	text, _ = strings.replace_all(text, "\t", "    ", context.temp_allocator)
 	lines := strings.split_lines(strings.trim_right(text, "\n"), context.temp_allocator)
@@ -719,31 +1277,37 @@ log_lines :: proc() -> []string {
 	return lines
 }
 
-// Starts `command` in the engine folder, its output into the log. One job at a time.
-start_job :: proc(title: string, command: []string, on_success: proc()) {
-	assert(job == nil, "a job is already running")
+// Starts `command` in `folder`, its output into the tab of `key`. One job per
+// key: the hub's own commands share "", each project has its own.
+// The log shows `shown` for the command when it is given.
+start_job :: proc(key, title: string, command: []string, folder: string, on_success: proc(), shown := "") {
+	assert(job_of(key) == nil, "a job of this tab is already running")
+	t := tab_of(key)
+	assert(t != nil, "a job needs its tab")
 	r, w, perr := os.pipe()
 	if perr != nil {
-		append_log(fmt.tprintf("hub: cannot make a pipe: %v\n", perr))
+		append_log(t, fmt.tprintf("hub: cannot make a pipe: %v\n", perr))
 		return
 	}
 	cmd := make([]string, len(command))
 	for s, i in command do cmd[i] = strings.clone(s)
-	append_log(fmt.tprintf("> %s\n", strings.join(command, " ", context.temp_allocator)))
-	process, err := os.process_start({command = cmd, working_dir = engine_root, stdout = w, stderr = w})
+	append_log(t, fmt.tprintf("> %s\n", shown if shown != "" else strings.join(command, " ", context.temp_allocator)))
+	process, err := os.process_start({command = cmd, working_dir = folder, stdout = w, stderr = w})
 	os.close(w)
 	if err != nil {
 		os.close(r)
-		append_log(fmt.tprintf("hub: cannot start %s: %v\n", command[0], err))
+		append_log(t, fmt.tprintf("hub: cannot start %s: %v\n", command[0], err))
 		return
 	}
-	job = new(Job)
-	job.title = strings.clone(title)
-	job.process = process
-	job.reader = r
-	job.on_success = on_success
-	set_status(job.title)
-	job.thread = thread.create_and_start_with_poly_data(job, read_job)
+	j := new(Job)
+	j.key = strings.clone(key)
+	j.title = strings.clone(title)
+	j.process = process
+	j.reader = r
+	j.on_success = on_success
+	set_status(t, j.title)
+	j.thread = thread.create_and_start_with_poly_data(j, read_job)
+	append(&jobs, j)
 }
 
 // The reader thread: output until the pipe closes, then the exit code.
@@ -765,67 +1329,71 @@ read_job :: proc(j: ^Job) {
 	sync.mutex_unlock(&j.mutex)
 }
 
-// On the main thread: a finished job's output moves to the log, and its
+// On the main thread: a finished job's output moves to its tab's log, and its
 // success action runs.
-poll_job :: proc() {
-	if job == nil do return
-	sync.mutex_lock(&job.mutex)
-	done := job.done
-	sync.mutex_unlock(&job.mutex)
-	if !done do return
-	thread.join(job.thread)
-	thread.destroy(job.thread)
-	os.close(job.reader)
-	append(&log, ..job.output[:])
-	finished := job^
-	delete(job.output)
-	free(job)
-	job = nil
-	if finished.exit_code == 0 {
-		set_status(fmt.tprintf("%s: done", finished.title))
-		if finished.on_success != nil do finished.on_success()
-	} else {
-		set_status(fmt.tprintf("%s: failed with exit code %d", finished.title, finished.exit_code))
-		append_log(fmt.tprintf("hub: %s failed with exit code %d\n", finished.title, finished.exit_code))
+poll_jobs :: proc() {
+	for i := len(jobs) - 1; i >= 0; i -= 1 {
+		j := jobs[i]
+		sync.mutex_lock(&j.mutex)
+		done := j.done
+		sync.mutex_unlock(&j.mutex)
+		if !done do continue
+		thread.join(j.thread)
+		thread.destroy(j.thread)
+		os.close(j.reader)
+		ordered_remove(&jobs, i)
+		t := tab_of(j.key)
+		if t != nil {
+			append(&t.log, ..j.output[:])
+			if j.stopped {
+				set_status(t, fmt.tprintf("%s: stopped", j.title))
+				append_log(t, "hub: stopped\n")
+			} else if j.exit_code == 0 {
+				set_status(t, fmt.tprintf("%s: done", j.title))
+			} else {
+				set_status(t, fmt.tprintf("%s: failed with exit code %d", j.title, j.exit_code))
+				append_log(t, fmt.tprintf("hub: %s failed with exit code %d\n", j.title, j.exit_code))
+			}
+		}
+		if j.exit_code == 0 && !j.stopped && j.on_success != nil do j.on_success()
+		delete(j.output); delete(j.key); delete(j.title)
+		free(j)
 	}
-	delete(finished.title)
 }
 
-// The status bar owns its text.
-set_status :: proc(s: string) {
-	delete(status)
-	status = strings.clone(s)
+// A tab's status owns its text.
+set_status :: proc(t: ^Tab, s: string) {
+	delete(t.status)
+	t.status = strings.clone(s)
 }
 
-append_log :: proc(s: string) {
-	append(&log, ..transmute([]u8)s)
+append_log :: proc(t: ^Tab, s: string) {
+	append(&t.log, ..transmute([]u8)s)
 }
 
 // The list from `mh projects --json`. Quick, so it runs on the main thread.
 refresh_projects :: proc() {
+	hub := tabs[0]
 	state, out, errout, err := os.process_exec({command = {mh_path, "projects", "--json"}, working_dir = engine_root}, context.temp_allocator)
 	if err != nil || state.exit_code != 0 {
-		append_log(fmt.tprintf("hub: mh projects failed: %v %s\n", err, string(errout)))
+		append_log(hub, fmt.tprintf("hub: mh projects failed: %v %s\n", err, string(errout)))
 		return
 	}
 	fresh: [dynamic]Project
 	if uerr := json.unmarshal(out, &fresh); uerr != nil {
-		append_log(fmt.tprintf("hub: mh projects --json does not parse: %v\n", uerr))
+		append_log(hub, fmt.tprintf("hub: mh projects --json does not parse: %v\n", uerr))
 		return
 	}
-	for p in projects {
-		delete(p.name); delete(p.path); delete(p.state); delete(p.engine); delete(p.engine_link)
-	}
+	for p in projects do free_project(p)
 	delete(projects)
 	projects = fresh
 	// Expanded lines stay open, those of projects off the list are dropped.
 	gone := make([dynamic]string, context.temp_allocator)
 	for k in expanded {
-		listed := false
-		for p in projects do if p.path == k do listed = true
+		_, listed := project_of(k)
 		if !listed do append(&gone, k)
 	}
 	for k in gone do set_expanded(k, false)
 	if expand_all do for p in projects do set_expanded(p.path, true)
-	set_status(fmt.tprintf("%d projects", len(projects)))
+	set_status(hub, fmt.tprintf("%d projects", len(projects)))
 }

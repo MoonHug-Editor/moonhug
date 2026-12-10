@@ -60,12 +60,15 @@ The project commands run from anywhere. The others run on the project of the cur
 
 ## mh-hub
 
-`tools/mh-hub` is a window over mh: the project list, Run (`mh open`), Remove from list (`mh remove`), New from a template (`mh new`), Add existing (`mh add`), and the output of each command. It builds mh first and keeps no state of its own.
+`tools/mh-hub` is a window over mh: the project list, each project's command, New from a template (`mh new`), Add existing (`mh add`), Remove from list (`mh remove`), and the output of every command. It builds mh first.
 
-- The list is a table with Name, Folder and Engine columns, one line per project with Run at its end. A click on a line expands it to the full folder, the engine (its commit, and submodule or the link's target), the problem's explanation when there is one, Run and Remove from list.
+- The list is a table with Name, Folder, Engine and Command columns, then three buttons: the terminal toggle, Run (Stop while it runs) and the cog menu with Change command and Remove from list. A click on a line expands it to the full folder, the engine (its commit, and submodule or the link's target), the command, the problem's explanation when there is one, and the same actions as buttons.
+- A project's command is a shell line run in the project folder, `make run` until it is changed. The project's Makefile hands it to the engine's mh, so `make debug` or `make play` work too.
+- Run shows the output in the project's own tab under the list. Several projects run at once, each in its tab, and a running project's line is tinted blue. Stop ends the command and every process it started. With the terminal toggle on, Run opens the system terminal in the project folder instead, and the hub does not watch it.
+- Output text is selectable: drag over it, Cmd+C (Ctrl+C) copies, Cmd+A (Ctrl+A) selects the whole tab.
 - A problem shows as an icon before the name, its explanation in a tooltip. An error stops Run: the folder is gone, or the project has no engine. A warning does not: the engine has no imgui library, so the editor build fails until it is built.
-
 - New project and Add existing open a dialog with a folder box, and New also the template. A folder dropped on the window fills the box and opens Add when no dialog is open. A relative path is next to the engine checkout, and `~` is the home folder. Enter confirms and Esc cancels.
+- Each project's command and terminal toggle are saved in `hub.json`, next to mh's `projects.json`.
 - Its colors are the editor's Spectrum Dark palette.
 
 ```sh
@@ -73,7 +76,7 @@ odin run tools/mh-hub -out:builds/tools/mh-hub
 ```
 
 - It uses raylib and raygui from Odin's `vendor:raylib`, so it builds with Odin alone on macOS and Windows. Linux needs raygui installed as a system library, since Odin ships none for Linux.
-- `--screenshot=<png>` saves the window once mh is built and the list is loaded, then quits. `--dialog=new` or `--dialog=add` opens that dialog first, `--expand-all` expands every line, and `--show-tip` shows the first problem's tooltip.
+- `--screenshot=<png>` saves the window once mh is built and the list is loaded, then quits. `--dialog=new` or `--dialog=add` opens that dialog first, `--expand-all` expands every line, `--show-tip` shows the first problem's tooltip, and `--run=<name>` runs that project once the list is loaded.
 
 ## Templates
 
