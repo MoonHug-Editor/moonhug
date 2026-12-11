@@ -29,7 +29,7 @@ engine:
 	git -C "$$repo" worktree prune; \
 	test -d "$$worktree" || { echo "installing the engine $$version"; git -C "$$repo" worktree add -q --detach "$$worktree" "$$version"; }; \
 	printf %s "$(CURDIR)" > "$$worktree.project"; \
-	for name in odin-imgui tracy; do \
+	for name in odin-imgui; do \
 		sub="moonhug/external/$$name"; shared="$(ENGINES)/external/git/$$name.git"; \
 		commit=$$(git -C "$$worktree" rev-parse "HEAD:$$sub"); \
 		if git -C "$$shared" cat-file -e "$$commit^{commit}" 2>/dev/null; then \
@@ -40,4 +40,4 @@ engine:
 		else git -C "$$worktree" submodule update --init -q "$$sub"; fi; \
 	done; \
 	ln -s "$$worktree" engine; \
-	echo "the engine is installed. On macOS and Linux it needs the imgui library, built once per machine: when the next command reports it missing, run python3 build.py in engine/moonhug/external/odin-imgui"
+	echo "the engine is installed. make setup builds what it needs once per machine, then make run"

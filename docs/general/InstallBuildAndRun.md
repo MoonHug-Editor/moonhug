@@ -16,25 +16,10 @@ Install [Odin](https://odin-lang.org/docs/install/)
 MacOS:  and SDL3 (`brew install sdl3`).  
 Windows: Odin's release ships SDL3.
 
-#### Update IMGUI submodule
-Then, in a fresh clone:
+#### IMGUI
+The editor's UI is Dear ImGui through the `odin-imgui` submodule. `make setup`, the next step, fetches the submodule and on macOS and Linux builds its library, which takes a few minutes and needs Python 3, git, clang and network access.
 
-```sh
-git submodule update --init moonhug/external/odin-imgui
-```
-
-> The editor's UI is Dear ImGui through the `odin-imgui` submodule, and a plain `git clone` leaves its folder empty.
-
-#### Build IMGUI
-macOS and Linux build the Dear ImGui library once, which takes a few minutes and needs Python 3, git, clang and network access:
-
-```sh
-cd moonhug/external/odin-imgui
-python3 build.py
-cd ../../..
-```
-
-> `build.py` downloads Dear ImGui and the backend headers, then writes `imgui_darwin_arm64.a` (or the Linux library) into the submodule folder. Windows needs no build: the submodule ships `imgui_windows_x64.lib`. `make projects-new` copies the library into a new project's engine, so a project made from this checkout needs no second build.
+> The library is built once per machine. It is kept in the machine's engine store, and every engine folder links it, so a project's own engine needs no second build ([Projects](../core/Projects.md), External dependencies). Windows needs no build: the submodule ships `imgui_windows_x64.lib`. By hand it is `python3 build.py` in `moonhug/external/odin-imgui`.
 
 #### Use setup command via make or directly
 All commands can be run using `make <command>`, see `make help` for complete list.

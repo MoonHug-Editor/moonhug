@@ -281,8 +281,8 @@ has_imgui_library :: proc(engine: string) -> bool {
 	entries, err := os.read_all_directory_by_path(dir, context.temp_allocator)
 	if err != nil do return false
 	for e in entries {
-		ext := filepath.ext(e.name)
-		if strings.has_prefix(e.name, "imgui_") && (ext == ".a" || ext == ".lib") do return true
+		// This platform's kind: the submodule ships a Windows .lib on every platform.
+		if strings.has_prefix(e.name, "imgui_") && filepath.ext(e.name) == (".lib" when ODIN_OS == .Windows else ".a") do return true
 	}
 	return false
 }

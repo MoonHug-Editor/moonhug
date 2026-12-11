@@ -6,7 +6,8 @@ package mh
 // Odin's own vendor folders carry a build_*.sh and a build.bat per library —
 // which is exactly the split this tool exists to avoid, so setup picks the one
 // that matches the host. stb and cgltf are plain makefiles; box2d needs cmake;
-// box3d needs clang. A plugin's own native library (CoACD for physics3d)
+// box3d needs clang. The imgui library is built by odin-imgui's build.py
+// and shared through the engine store. A plugin's own native library (CoACD for physics3d)
 // builds into the plugin's folder instead, and only on request: its flag
 // (--coacd) names it.
 //
@@ -188,6 +189,31 @@ cmd_setup :: proc(args: []string) -> int {
 		}
 		if lib.name == "coacd" do coacd_built(root, coacd_tree)
 		built += 1
+	}
+
+	// The imgui library, which the editor links. Built in the odin-imgui
+	// submodule by its own script, then shared through the store, so the
+	// next engine on this machine links it. Windows needs none: the
+	// submodule ships its own.
+	when ODIN_OS != .Windows {
+		if !has_imgui_library(root) || (force && has_flag(args, "--imgui")) {
+			fmt.println("  imgui   building (the editor's UI library, needs Python 3, git, clang and network, a few minutes, once per machine)")
+			if !os.exists(IMGUI_PATH + "/build.py") do _ = external_submodule(root, IMGUI_PATH, "")
+			if code := run_in(IMGUI_PATH, "python3", "build.py"); code != 0 || !has_imgui_library(root) {
+				fmt.eprintfln("  imgui   FAILED (exit %d)", code)
+				failed += 1
+			} else {
+				external_sync(root)
+				// What build.py downloaded to build from, about 750 MB. Git ignores these.
+				for work in ([4]string{"backend_deps", "imgui", "dear_bindings", "temp"}) {
+					path := strings.concatenate({IMGUI_PATH, "/", work}, context.temp_allocator)
+					if info, err := os.lstat(path, context.temp_allocator); err == nil && info.type == .Directory do _ = os.remove_all(path)
+				}
+				built += 1
+			}
+		} else {
+			fmt.println("  imgui   already built")
+		}
 	}
 
 	fmt.println()

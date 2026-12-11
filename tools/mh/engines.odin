@@ -169,18 +169,16 @@ engine_install :: proc(project, local: string) -> (worktree: string, ok: bool) {
 		if run("git", "-C", repo, "worktree", "add", "-q", "--detach", worktree, commit) != 0 do return "", false
 	}
 	engine_record(worktree, project)
-	// The engine's own submodules the editor build needs, and what they
-	// build, both from the store (external.odin).
-	for path in ([2]string{IMGUI_PATH, TRACY_PATH}) {
-		if !external_submodule(worktree, path, local) {
-			fmt.eprintfln("mh: cannot fetch the engine's submodule %s into %s", path, worktree)
-			return "", false
-		}
+	// The submodule the editor build needs, and what it builds, both from
+	// the store (external.odin). The others are fetched by what uses them.
+	if !external_submodule(worktree, IMGUI_PATH, local) {
+		fmt.eprintfln("mh: cannot fetch the engine's submodule %s into %s", IMGUI_PATH, worktree)
+		return "", false
 	}
 	if local != "" do external_sync(local)
 	external_sync(worktree)
 	when ODIN_OS != .Windows {
-		if !has_imgui_library(worktree) do fmt.printfln("mh: no imgui library is built on this machine yet, run python3 build.py in %s/%s", worktree, IMGUI_PATH)
+		if !has_imgui_library(worktree) do fmt.printfln("mh: no imgui library is built on this machine yet, make setup in %s builds it", project)
 	}
 	return worktree, true
 }

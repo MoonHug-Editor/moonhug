@@ -194,7 +194,7 @@ external_submodule :: proc(engine, path, local: string) -> bool {
 
 // The Tracy client library for a profiling build: the engine's own when it
 // is newer than its build script, else the store's, built there first when
-// missing. The engine gets a copy, not a link: `mh clean` empties builds/.
+// missing, from the tracy submodule. The engine gets a copy, not a link: `mh clean` empties builds/.
 tracy_client :: proc() -> bool {
 	fresh :: proc(lib: string) -> bool {
 		built, berr := os.modification_time_by_path(lib)
@@ -206,6 +206,9 @@ tracy_client :: proc() -> bool {
 	if built == "" do return step("tracy client", "sh", TRACY_SCRIPT, TRACY_LIB)
 	shared := strings.concatenate({built, "/libtracy.a"}, context.temp_allocator)
 	if !fresh(shared) {
+		// Its source is fetched only now: an engine that never builds the
+		// client holds no copy of it.
+		if !os.exists(TRACY_PATH + "/public/TracyClient.cpp") && !external_submodule(".", TRACY_PATH, "") do return false
 		_ = os.make_directory_all(built)
 		if !step("tracy client", "sh", TRACY_SCRIPT, shared) do return false
 	}

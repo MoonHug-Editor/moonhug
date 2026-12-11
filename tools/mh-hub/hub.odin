@@ -391,7 +391,7 @@ problem_of :: proc(p: Project) -> (Problem, string) {
 		return .Error, "The project names no engine version (ProjectSettings/engine.json) and has no engine. Use engine checkout in the cog menu gives it one."
 	}
 	if !p.imgui {
-		return .Warning, "The engine has no imgui library, so the editor build fails. Build it once with python3 build.py in engine/moonhug/external/odin-imgui (Install, Build and Run)."
+		return .Warning, "The engine has no imgui library, so the editor build fails. make setup in the project folder builds it, once per machine (Install, Build and Run)."
 	}
 	if engine_behind(p) {
 		return .Warning, fmt.tprintf("The project names the engine %s and its installed engine is at %s. Use pinned engine in the cog menu brings it to %s.", p.pinned, p.engine, p.pinned)

@@ -45,7 +45,7 @@ my-game/
 - `version` is a release tag or a commit. `url` is the engine repo it comes from.
 - The machine keeps one clone of the engine repo, the store, in `~/.moonhug/engines/moonhug.git` (`MH_ENGINES` names another folder). It is a bare repo: history only.
 - Each project gets its own git worktree of the store at its version, in `~/.moonhug/engines/worktrees/`. The history is stored once, and every project has its own engine files, generated code and builds. Two projects on one version are two worktrees, so both can be open at once.
-- `engine` in the project is a link to that worktree. Git ignores it, so a clone of a project has none: the first `make` command installs the version and makes the link, as does Run in mh-hub and `mh projects-engine <project> --pinned`.
+- `engine` in the project is a link to that worktree. Git ignores it, so a clone of a project has none: the first `make` command installs the version and makes the link, as does Run in mh-hub and `mh projects-engine <project> --pinned`. On a machine with no engine yet, `make setup` in the project then builds what the engine needs.
 - For engine work the link points at an engine checkout instead: `mh projects-engine <project> <checkout>`, or Use engine checkout in mh-hub. `--pinned` goes back to the project's own install. The version file does not change either way.
 - `mh projects-engine <project> --version=<tag or commit>` changes the version and brings the project's install to it.
 - A version must be in the repo `url` names before another machine can install it. On the machine that made it, mh also fetches from the checkout that runs it, so a commit not pushed yet works there.
@@ -70,8 +70,8 @@ The engine's dependencies are git submodules, and some build a library or a tool
 - An engine's submodule is cloned from the store's repo of that dependency, a copy between two folders. The store's repo holds the one commit an engine names, not the dependency's history. It gets a commit from the checkout that runs mh when that has it, else from the dependency's own url.
 - A built file is named by the dependency's commit and the platform, so two engine versions on one commit of a dependency share it, and a new commit gets its own.
 - An engine that has a built file gives the store a copy when the store has none. An engine that has none gets a link to the store's. Every mh command that builds does both, so a library built in a checkout reaches every install, and the other way.
-- The imgui library is built by hand once per machine, `python3 build.py` in `engine/moonhug/external/odin-imgui` (Install, Build and Run). Windows needs no build.
-- The Tracy client is built on the first profiling build (`PROF=zones`), into the store.
+- `mh setup` builds the imgui library when no engine on the machine has it, with odin-imgui's `build.py`, and removes what the script downloaded to build from, about 750 MB. Windows needs no build.
+- The Tracy client is built on the first profiling build (`PROF=zones`), into the store. The tracy submodule is fetched only then, so an engine that never builds the client holds no copy of it.
 - `mh setup --coacd` builds CoACD in the store. Its build tree, about 1 GB of downloads, is removed once the tool is built.
 - `mh engines` lists the cached dependencies with their sizes and whether an engine on this machine uses them. `mh engines --prune-external` removes the built ones none uses. `--prune` never touches them, since getting one back costs a download or a long build. The repos in `external/git` stay.
 - The libraries Odin ships as source (stb, cgltf, box2d, box3d) are built in the Odin install by `mh setup`, once for every engine.
