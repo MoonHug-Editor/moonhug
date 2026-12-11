@@ -355,34 +355,133 @@ store_worktrees :: proc() -> []Store_Worktree {
 	return out[:]
 }
 
-// mh engines [--prune] [--prune-external]: the store's worktrees, each with
-// its version and its project, then the cached external dependencies. In use
-// means the project's `engine` link points at the worktree, or the project
-// uses a checkout for now and comes back to it. --prune removes the rest:
-// the project is gone, or has another engine. It leaves the dependencies,
-// which cost a download or a long build to get back: --prune-external
-// removes the built ones no engine on this machine uses.
-cmd_engines :: proc(args: []string) -> int {
-	prune := has_flag(args, "--prune")
-	worktrees := store_worktrees()
-	if len(worktrees) == 0 do fmt.printfln("mh: no engines installed in %s", engines_dir())
-	for w in worktrees {
-		version := "?"
-		if head, code := run_capture("git", "-C", w.path, "rev-parse", "--short=8", "HEAD"); code == 0 {
-			version = strings.trim_space(head)
-			if tag := version_tag(w.path); tag != "" do version = tag
-		}
-		used := false
+// One engine installed for a project.
+Engine_Install :: struct {
+	name:    string, // its folder's name in the store
+	path:    string,
+	version: string, // the tag at its commit, else its short commit
+	project: string, // the project it is for, "" when not recorded
+	in_use:  bool,
+	size:    i64,
+}
+
+// An engine checkout that listed projects use.
+Engine_Checkout :: struct {
+	path:     string,
+	version:  string,
+	projects: []string, // their names in the list
+}
+
+// What mh engines shows, and what mh-hub reads as --json.
+Engines_Report :: struct {
+	store:     string,
+	size:      i64, // of the whole store
+	installs:  []Engine_Install,
+	checkouts: []Engine_Checkout,
+	external:  []External_Entry,
+}
+
+// An engine's version as lists show it: the tag at its commit, else its
+// short commit, "?" when it has no commit to read.
+engine_version :: proc(dir: string) -> string {
+	head, code := run_capture("git", "-C", dir, "rev-parse", "--short=8", "HEAD")
+	if code != 0 do return "?"
+	if tag := version_tag(dir); tag != "" do return tag
+	return strings.trim_space(head)
+}
+
+// In use means the project's `engine` link points at the install, or the
+// project uses a checkout for now and comes back to it. Temp.
+engines_report :: proc() -> Engines_Report {
+	r := Engines_Report{store = engines_dir()}
+	installs := make([dynamic]Engine_Install, context.temp_allocator)
+	for w in store_worktrees() {
+		i := Engine_Install{name = filepath.base(w.path), path = w.path, version = engine_version(w.path), project = w.project, size = dir_size(w.path)}
 		if w.project != "" && is_project(w.project) {
 			target, err := os.read_link(strings.concatenate({w.project, "/engine"}, context.temp_allocator), context.temp_allocator)
-			used = err == nil && (target == w.path || !is_store_worktree(target))
+			i.in_use = err == nil && (target == w.path || !is_store_worktree(target))
 		}
-		fmt.printfln("  %-10s %-8s %s  for %s", version, "in use" if used else "unused", w.path, w.project if w.project != "" else "no recorded project")
-		if prune && !used {
-			if run("git", "-C", engines_repo(), "worktree", "remove", "--force", w.path) != 0 do return 1
-			_ = os.remove(strings.concatenate({w.path, ".project"}, context.temp_allocator))
-			fmt.printfln("mh: removed %s", w.path)
+		append(&installs, i)
+	}
+	r.installs = installs[:]
+	checkouts := make([dynamic]Engine_Checkout, context.temp_allocator)
+	for p in projects_load().projects {
+		path := engine_checkout(p.path)
+		if path == "" do continue
+		found := -1
+		for c, i in checkouts do if c.path == path do found = i
+		if found < 0 {
+			append(&checkouts, Engine_Checkout{path = path, version = engine_version(path)})
+			found = len(checkouts) - 1
+		}
+		names := make([dynamic]string, context.temp_allocator)
+		append(&names, ..checkouts[found].projects)
+		append(&names, p.name)
+		checkouts[found].projects = names[:]
+	}
+	r.checkouts = checkouts[:]
+	r.external = externals_report()
+	r.size = dir_size(r.store)
+	return r
+}
+
+@(private = "file")
+_install_remove :: proc(i: Engine_Install) -> bool {
+	if i.in_use {
+		fmt.eprintfln("mh: %s is in use by %s, so it stays", i.name, i.project)
+		return false
+	}
+	if run("git", "-C", engines_repo(), "worktree", "remove", "--force", i.path) != 0 do return false
+	_ = os.remove(strings.concatenate({i.path, ".project"}, context.temp_allocator))
+	fmt.printfln("mh: removed %s", i.path)
+	return true
+}
+
+// mh engines [--json] [--prune] [--prune-external] [--remove=<install>]
+// [--remove-external=<name>]: the engines installed for projects, the engine
+// checkouts projects use, and the cached external dependencies.
+// --prune removes the installs no project uses: the project is gone, or has
+// another engine. It leaves the dependencies, which cost a download or a long
+// build to get back: --prune-external removes the built ones no engine on
+// this machine uses. --remove and --remove-external take one, by the name
+// the list shows, and refuse one that is in use.
+cmd_engines :: proc(args: []string) -> int {
+	r := engines_report()
+	changed := false
+	failed := false
+	remove := flag_value(args, "--remove")
+	remove_external := flag_value(args, "--remove-external")
+	for i in r.installs {
+		if (has_flag(args, "--prune") && !i.in_use) || (remove != "" && i.name == remove) {
+			if _install_remove(i) do changed = true
+			else do failed = true
 		}
 	}
-	return externals_list(has_flag(args, "--prune-external"))
+	for e in r.external {
+		if (has_flag(args, "--prune-external") && e.kind == "built" && !e.in_use) || (remove_external != "" && e.name == remove_external) {
+			if external_remove(e) do changed = true
+			else do failed = true
+		}
+	}
+	if failed do return 1
+	if changed do r = engines_report()
+	if has_flag(args, "--json") {
+		data, err := json.marshal(r, {pretty = true}, context.temp_allocator)
+		if err != nil do return 1
+		fmt.println(string(data))
+		return 0
+	}
+	fmt.printfln("mh: the engine store is %s, %s", r.store, size_text(r.size))
+	if len(r.installs) == 0 do fmt.println("mh: no engines installed for projects")
+	for i in r.installs {
+		fmt.printfln("  %-10s %-8s %9s  %s  for %s", i.version, "in use" if i.in_use else "unused", size_text(i.size), i.path, i.project if i.project != "" else "no recorded project")
+	}
+	for c in r.checkouts {
+		fmt.printfln("  %-10s %-8s %9s  %s  used by %s", c.version, "checkout", "", c.path, strings.join(c.projects, ", ", context.temp_allocator))
+	}
+	if len(r.external) == 0 do fmt.println("mh: no external dependencies cached")
+	for e in r.external {
+		fmt.printfln("  %-44s %9s  %s", e.name, size_text(e.size), "downloads, shared by every engine" if e.kind == "downloads" else ("in use" if e.in_use else "unused"))
+	}
+	return 0
 }

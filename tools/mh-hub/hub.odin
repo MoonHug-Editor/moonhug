@@ -104,9 +104,12 @@ ICON_SETTINGS :: rune(0xe8b8)
 ICON_EDIT :: rune(0xf097)
 ICON_CLOSE :: rune(0xe5cd)
 ICON_LINK :: rune(0xe250)
+ICON_STORAGE :: rune(0xe1db)
+ICON_DELETE :: rune(0xe872)
 ICONS := [?]rune {
 	ICON_ADD, ICON_FOLDER_OPEN, ICON_PLAY, ICON_STOP, ICON_REFRESH, ICON_REMOVE, ICON_COLLAPSED, ICON_EXPANDED,
 	ICON_ERROR, ICON_WARNING, ICON_TERMINAL, ICON_SETTINGS, ICON_EDIT, ICON_CLOSE, ICON_LINK,
+	ICON_STORAGE, ICON_DELETE,
 }
 icon_font: rl.Font
 
@@ -173,6 +176,7 @@ Dialog :: enum {
 	Add,     // an existing project folder
 	Command, // a project's command
 	Engine,  // an engine checkout for a project
+	Remove,  // an unused install or built dependency, from the Engines page
 }
 
 engine_root: string
@@ -196,6 +200,10 @@ expand_all: bool
 show_tip: bool
 // --run=<name>: runs that project once the list is loaded.
 run_at_start: string
+// --page=engines: opens on that page once mh is built.
+page_at_start: Page
+// --dialog=remove: opens the Remove dialog on the first unused dependency.
+remove_at_start: bool
 // The project Run starts once its engine is installed, by folder.
 run_after_install: string
 // The cog menu: the project it is open for, "" when closed.
@@ -261,20 +269,38 @@ main :: proc() {
 		if a == "--expand-all" do expand_all = true
 		if a == "--show-tip" do show_tip = true
 		if strings.has_prefix(a, "--run=") do run_at_start = a[len("--run="):]
+		if a == "--page=engines" do page_at_start = .Engines
+		if a == "--dialog=remove" {
+			page_at_start = .Engines
+			remove_at_start = true
+		}
 	}
 	frames_idle := 0
 
 	for !rl.WindowShouldClose() {
 		poll_jobs()
+		if page_at_start != .Projects && job_of("") == nil {
+			set_page(page_at_start)
+			page_at_start = .Projects
+			if remove_at_start {
+				for e in engines.external do if e.kind == "built" && !e.in_use {
+					ask_remove(e.name, true)
+					break
+				}
+			}
+		}
 		if run_at_start != "" && job_of("") == nil {
 			for p in projects do if p.name == run_at_start do run_project(p)
 			run_at_start = ""
 		}
 		if rl.IsFileDropped() {
 			files := rl.LoadDroppedFiles()
-			if files.count > 0 {
+			if files.count > 0 && dialog != .Remove {
 				set_folder(string(files.paths[0]))
-				if dialog == .None do open_dialog(.Add)
+				if dialog == .None {
+					page = .Projects
+					open_dialog(.Add)
+				}
 			}
 			rl.UnloadDroppedFiles(files)
 		}
@@ -348,15 +374,21 @@ draw :: proc() {
 	text_at("MoonHug Hub", .Title, {PAD + 4, (TOP_BAR - TEXT_PT[.Title]) / 2}, GRAY900)
 	new_rect := rl.Rectangle{w - PAD - 160, (TOP_BAR - BUTTON_H) / 2, 160, BUTTON_H}
 	add_rect := rl.Rectangle{new_rect.x - 10 - 160, new_rect.y, 160, BUTTON_H}
-	if button(new_rect, "New project", .Primary, !hub_busy, ICON_ADD) do open_dialog(.New)
-	if button(add_rect, "Add existing", .Secondary, !hub_busy, ICON_FOLDER_OPEN) do open_dialog(.Add)
+	if page == .Projects {
+		if button(new_rect, "New project", .Primary, !hub_busy, ICON_ADD) do open_dialog(.New)
+		if button(add_rect, "Add existing", .Secondary, !hub_busy, ICON_FOLDER_OPEN) do open_dialog(.Add)
+	}
 
-	// The projects over the output tabs.
+	// The pages at the left edge, then the page over the output tabs.
+	draw_rail(h)
 	output_h := max(170, (h - TOP_BAR) * 0.32)
 	list_top := f32(TOP_BAR + PAD)
-	list := rl.Rectangle{PAD, list_top, w - 2 * PAD, h - list_top - PAD - output_h - PAD}
-	draw_project_list(list, hub_busy)
-	draw_output({PAD, h - PAD - output_h, w - 2 * PAD, output_h})
+	list := rl.Rectangle{RAIL_W + PAD, list_top, w - RAIL_W - 2 * PAD, h - list_top - PAD - output_h - PAD}
+	switch page {
+	case .Projects: draw_project_list(list, hub_busy)
+	case .Engines: draw_engines_page(list, hub_busy)
+	}
+	draw_output({RAIL_W + PAD, h - PAD - output_h, w - RAIL_W - 2 * PAD, output_h})
 
 	if menu_for != "" do draw_menu(hub_busy)
 
@@ -592,6 +624,7 @@ draw_details :: proc(p: Project, kind: Problem, why: string, at: rl.Rectangle, h
 SHOW_FOLDER_LABEL :: "Show in Finder" when ODIN_OS == .Darwin else "Show in Explorer" when ODIN_OS == .Windows else "Open folder"
 
 show_folder :: proc(p: Project) {
+	// The project's own tab takes the error, so this is not open_folder.
 	opener := "open" when ODIN_OS == .Darwin else "explorer" when ODIN_OS == .Windows else "xdg-open"
 	// explorer exits with 1 even when it opens the folder, so only a failed
 	// start is an error.
@@ -904,12 +937,21 @@ draw_dialog :: proc(w, h: f32, hub_busy: bool) {
 	case .Add: title = "Add an existing project"
 	case .Command: title = fmt.tprintf("Command for %s", dialog_project.name)
 	case .Engine: title = fmt.tprintf("Engine checkout for %s", dialog_project.name)
+	case .Remove: title = "Remove from the engine store"
 	case .None:
 	}
 	text_at(elide_right(title, .Title, inner), .Title, {x, y}, GRAY900)
 	y += 42
 
-	if dialog == .Command {
+	if dialog == .Remove {
+		text_at(elide_right(remove_name, .Body, inner), .Body, {x, y}, GRAY900)
+		y += 32
+		note := "A built dependency. The next engine that needs it builds it again, which can take minutes and a download." if remove_external else "An engine installed for a project. The project installs it again on its next run."
+		for line in wrap(note, .Body, inner) {
+			text_at(line, .Body, {x, y}, GRAY700)
+			y += DETAIL_LINE
+		}
+	} else if dialog == .Command {
 		text_at("Command", .Small, {x, y}, GRAY600)
 		y += 20
 		if rl.GuiTextBox({x, y, inner, 38}, cstring(&command_buf[0]), len(command_buf), text_edit) do text_edit = !text_edit
@@ -951,6 +993,9 @@ draw_dialog :: proc(w, h: f32, hub_busy: bool) {
 	case .Engine:
 		ok_label = "Use"
 		ok_enabled = folder != "" && can_change_engine(dialog_project, hub_busy)
+	case .Remove:
+		ok_label = "Remove"
+		ok_enabled = !hub_busy
 	case .Command, .None:
 	}
 	ok := rl.Rectangle{box.x + box.width - 24 - 110, box.y + box.height - 22 - BUTTON_H, 110, BUTTON_H}
@@ -973,6 +1018,8 @@ draw_dialog :: proc(w, h: f32, hub_busy: bool) {
 			set_project(dialog_project, {fmt.tprintf("--command=%s", command)})
 		case .Engine:
 			use_engine(dialog_project, folder)
+		case .Remove:
+			remove_confirmed()
 		case .None:
 		}
 		dialog = .None

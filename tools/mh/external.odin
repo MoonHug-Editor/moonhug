@@ -260,34 +260,49 @@ _used_built :: proc() -> []string {
 	return used[:]
 }
 
-// The external part of mh engines: each built dependency with its size and
-// whether an engine uses it. `prune` removes the unused ones. The git repos
-// stay: installed engines read their submodules' objects from them.
-externals_list :: proc(prune: bool) -> int {
+// One folder of the store's external/: what a dependency built, or "git",
+// the downloads.
+External_Entry :: struct {
+	name:   string,
+	kind:   string, // "built" or "downloads"
+	in_use: bool,   // an engine on this machine uses it. The downloads always are.
+	size:   i64,
+}
+
+// The store's external dependencies. Temp.
+externals_report :: proc() -> []External_Entry {
+	out := make([dynamic]External_Entry, context.temp_allocator)
 	entries, err := os.read_all_directory_by_path(external_dir(), context.temp_allocator)
-	if err != nil || len(entries) == 0 {
-		fmt.printfln("mh: no external dependencies cached in %s", external_dir())
-		return 0
-	}
+	if err != nil do return out[:]
 	used := _used_built()
-	fmt.printfln("mh: external dependencies in %s", external_dir())
 	for e in entries {
-		path := strings.concatenate({external_dir(), "/", e.name}, context.temp_allocator)
 		if e.type != .Directory do continue
+		path := strings.concatenate({external_dir(), "/", e.name}, context.temp_allocator)
+		entry := External_Entry{name = e.name, kind = "built", size = dir_size(path)}
 		if e.name == "git" {
-			fmt.printfln("  %-44s %9s  downloads, shared by every engine", "git", size_text(dir_size(path)))
-			continue
+			entry.kind = "downloads"
+			entry.in_use = true
+		} else {
+			for u in used do if u == e.name do entry.in_use = true
 		}
-		in_use := false
-		for u in used do if u == e.name do in_use = true
-		fmt.printfln("  %-44s %9s  %s", e.name, size_text(dir_size(path)), "in use" if in_use else "unused")
-		if prune && !in_use {
-			if rerr := os.remove_all(path); rerr != nil {
-				fmt.eprintfln("mh: cannot remove %s: %v", path, rerr)
-				return 1
-			}
-			fmt.printfln("mh: removed %s", path)
-		}
+		append(&out, entry)
 	}
-	return 0
+	return out[:]
+}
+
+// Removes one built dependency from the store. One an engine uses stays, and
+// so do the downloads: installed engines read their submodules from them.
+external_remove :: proc(e: External_Entry) -> bool {
+	if e.kind != "built" || e.in_use {
+		fmt.eprintfln("mh: %s is in use, so it stays", e.name)
+		return false
+	}
+	path := strings.concatenate({external_dir(), "/", e.name}, context.temp_allocator)
+	if info, err := os.lstat(path, context.temp_allocator); err != nil || info.type != .Directory do return false
+	if rerr := os.remove_all(path); rerr != nil {
+		fmt.eprintfln("mh: cannot remove %s: %v", path, rerr)
+		return false
+	}
+	fmt.printfln("mh: removed %s", path)
+	return true
 }
