@@ -42,6 +42,10 @@ Config :: struct {
 	package_path: string,
 	out:          string,   // project relative, e.g. "builds/app" (no suffix)
 	flags:        []string,
+	// A browser build's page template, project relative. Empty is the
+	// engine's own (moonhug/editor/runconfig/web/shell.html), the file to
+	// copy and change: Emscripten puts the game's script at {{{ SCRIPT }}}.
+	web_page:     string,
 }
 
 // The engine root, which every config path is relative to: the checkout this

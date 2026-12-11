@@ -167,7 +167,7 @@ The `.glsl` ASSET importer runs the same two tools with different flags (`plugin
 
 ## Browser builds
 
-A run config that calls `rc.play_web` exports the game as a web page. The rendering, animation, physics2d and physics3d samples each ship one, named `web`:
+A run config that calls `rc.play_web` exports the game as a web page. The rendering, animation, physics2d, physics3d and save samples each ship one, named `web`:
 
 ```bash
 mh web-libs
@@ -181,6 +181,9 @@ mh play rendering_sample:web
 - The second compiles the game for wasm, exports the data, links the page into `builds/rendering_sample_web` in the project, serves it on port 6931 with Emscripten's `emrun` and opens the default browser. `--build-only` stops before serving.
 - The folder holds `index.html`, `index.js`, `index.wasm` and `index.data`. Any web server can serve it.
 - The page needs a browser with WebGPU and JSPI, which Chrome has.
+- The canvas fills the page, follows its size and draws at the screen's pixel density. A bar at the bottom shows the download.
+- `web_page` in the run config names the project's own page template. It starts as a copy of `moonhug/editor/runconfig/web/shell.html`.
+- Prefs and saves are kept in the browser's storage (IndexedDB), per site address. They are written after a file closes and read back before the game starts.
 - A browser build has no dev run: it reads only exported data.
 - Shader assets need their WGSL form, which the importer writes when naga is installed.
 - SDL is patched in three places. Its WebGPU backend drops the depth test of a pipeline that does not write depth, makes no mipmaps for cube and array textures, and hands out no swapchain texture once two command buffers are pending, which a frame with skinning always has. The patch is `moonhug/editor/runconfig/web/sdl_webgpu.patch`.

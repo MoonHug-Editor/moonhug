@@ -109,12 +109,20 @@ build_web :: proc(cfg: Config, scene := "") -> bool {
 	if spawn(cmd[:]) != 0 do return false
 
 	if !export_data(cfg.out, scene) do return false
-	return _web_link(out_abs, obj_dir, object)
+	return _web_link(out_abs, obj_dir, object, cfg.web_page)
 }
 
 @(private = "file")
-_web_link :: proc(out_abs, obj_dir, object: string) -> bool {
+_web_link :: proc(out_abs, obj_dir, object: string, page := "") -> bool {
 	project := project_dir() or_return
+	shell := WEB_KIT + "/shell.html"
+	if page != "" {
+		shell = fmt.tprintf("%s/%s", project, page)
+		if !os.exists(shell) {
+			fmt.eprintfln("the page template %s is not in the project", page)
+			return false
+		}
+	}
 	libs := _web_libs_dir() or_return
 
 	// What the object imports by module, written `<module>..<name>`. The
@@ -169,8 +177,8 @@ _web_link :: proc(out_abs, obj_dir, object: string) -> bool {
 	append(&cmd, _em("em++"), first, shim, "-lc", object)
 	for o in WEB_VENDOR_OBJECTS do append(&cmd, fmt.tprintf("%s/vendor/%s", strings.trim_right(ODIN_ROOT, "/\\"), o))
 	for l in WEB_LIBS do append(&cmd, fmt.tprintf("%s/%s", libs, l))
-	append(&cmd, "--use-port=emdawnwebgpu", "--js-library", lib_js, "--pre-js", names_js, "--pre-js", WEB_KIT + "/pre.js", "--shell-file", WEB_KIT + "/shell.html")
-	append(&cmd, "-sJSPI", "-sALLOW_MEMORY_GROWTH", "-sMALLOC=none", "-sFORCE_FILESYSTEM", "-sINITIAL_MEMORY=256MB", "-sSTACK_SIZE=4MB")
+	append(&cmd, "--use-port=emdawnwebgpu", "--js-library", lib_js, "--pre-js", names_js, "--pre-js", WEB_KIT + "/pre.js", "--shell-file", shell)
+	append(&cmd, "-lidbfs.js", "-sJSPI", "-sALLOW_MEMORY_GROWTH", "-sMALLOC=none", "-sFORCE_FILESYSTEM", "-sINITIAL_MEMORY=256MB", "-sSTACK_SIZE=4MB")
 	// The WASI calls are undefined at link time: pre.js adds them when the
 	// module starts. Every other undefined name fails the build below.
 	append(&cmd, "-sERROR_ON_UNDEFINED_SYMBOLS=0", "-Wl,--allow-multiple-definition")

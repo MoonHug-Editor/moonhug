@@ -41,6 +41,8 @@ _platform_init :: proc(title: cstring, width, height: i32, show := true, adopt: 
 		_ = sdl.SetHint(sdl.HINT_MOUSE_FOCUS_CLICKTHROUGH, "1")
 		flags := sdl.WindowFlags{.RESIZABLE, .HIGH_PIXEL_DENSITY}
 		if !show do flags += {.HIDDEN}
+		// In a browser the canvas takes the whole page and follows its size.
+		when ODIN_ARCH == .wasm32 do flags += {.FILL_DOCUMENT}
 		_platform.window = sdl.CreateWindow(title, width, height, flags)
 		if _platform.window == nil {
 			sdl.Quit()

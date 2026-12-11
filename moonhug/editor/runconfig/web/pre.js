@@ -68,6 +68,11 @@ Module['instantiateWasm'] = (imports, done) => {
     path_remove_directory: (dirfd, ptr, len) => { try { FS.rmdir(abs(ptr, len)); return OK; } catch (e) { return errno(e); } },
     path_unlink_file: (dirfd, ptr, len) => { try { FS.unlink(abs(ptr, len)); return OK; } catch (e) { return errno(e); } },
     path_rename: (fd, ptr, len, nfd, nptr, nlen) => { try { FS.rename(abs(ptr, len), abs(nptr, nlen)); return OK; } catch (e) { return errno(e); } },
+    // Emscripten's own fd_sync waits on the browser, which a frame cannot
+    // do. The user data folder is written to browser storage after a file
+    // closes (the mount at the end of this file), so there is nothing to wait for.
+    fd_sync: () => OK,
+    fd_datasync: () => OK,
   };
   for (const [name, fn] of Object.entries(mine)) wasi[name] = fn;
 
@@ -96,3 +101,16 @@ Module['instantiateWasm'] = (imports, done) => {
   });
   return {};
 };
+
+// The game's own files (prefs and saves) are under SDL's pref path, which is
+// below /libsdl. That folder is kept in the browser's IndexedDB: read back
+// before the game starts, and written after a file in it closes.
+Module['preRun'] = (Module['preRun'] || []).concat(() => {
+  FS.mkdir('/libsdl');
+  FS.mount(IDBFS, { autoPersist: true }, '/libsdl');
+  addRunDependency('mh-user-data');
+  FS.syncfs(true, (err) => {
+    if (err) console.error('user data is not read from browser storage: ' + err);
+    removeRunDependency('mh-user-data');
+  });
+});

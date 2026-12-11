@@ -9,11 +9,13 @@ html, body { margin: 0; height: 100%; background: #111; color: #ccc; font: 14px 
 body { display: flex; align-items: center; justify-content: center; }
 canvas { display: block; max-width: 100%; max-height: 100%; outline: none; }
 #status { position: fixed; left: 12px; bottom: 10px; }
+#bar { position: fixed; left: 0; bottom: 0; height: 3px; width: 0; background: #6a9cff; transition: width 0.1s; }
 </style>
 </head>
 <body>
 <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
 <div id="status">Loading</div>
+<div id="bar"></div>
 <script>
 // The first distinct warnings and errors, kept for a test or a person to read
 // after the console has scrolled past them.
@@ -38,7 +40,13 @@ var Module = {
   canvas: document.getElementById('canvas'),
   print: (...a) => console.log(a.join(' ')),
   printErr: (...a) => console.error(a.join(' ')),
-  setStatus: (text) => { document.getElementById('status').textContent = text; },
+  // Emscripten reports a download as "<what> (<loaded>/<total>)" and ends
+  // with an empty text.
+  setStatus: (text) => {
+    const part = /\((\d+(?:\.\d+)?)\/(\d+)\)/.exec(text);
+    document.getElementById('bar').style.width = part ? (100 * part[1] / part[2]) + '%' : '0';
+    document.getElementById('status').textContent = part ? 'Loading' : text;
+  },
 };
 if (!navigator.gpu) Module.setStatus = () => {}, document.getElementById('status').textContent = 'This browser has no WebGPU.';
 else if (!WebAssembly.promising) Module.setStatus = () => {}, document.getElementById('status').textContent = 'This browser has no JSPI (WebAssembly.promising).';
