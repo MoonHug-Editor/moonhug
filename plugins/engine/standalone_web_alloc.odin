@@ -44,3 +44,13 @@ _web_builtin_free :: proc "c" (ptr: rawptr) {
 	context = runtime.default_context()
 	runtime.mem_free(ptr)
 }
+
+// Emscripten's C library calls these names from inside itself.
+@(export, link_name = "__libc_malloc")
+_web_libc_malloc :: proc "c" (size: uint) -> rawptr { return _web_aligned(16, size) }
+
+@(export, link_name = "__libc_calloc")
+_web_libc_calloc :: proc "c" (num, size: uint) -> rawptr { return _web_builtin_calloc(num, size) }
+
+@(export, link_name = "__libc_free")
+_web_libc_free :: proc "c" (ptr: rawptr) { _web_builtin_free(ptr) }
