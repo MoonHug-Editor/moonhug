@@ -126,7 +126,7 @@ The no-plugins editor's Relaunch rebuilds the same editor. `PROF` and `OPT` do n
 
 1. **prune**: drop imports of removed package generators. A stale one fails the prebuild compile before prebuild can heal the file itself, so it runs as its own program first.
 2. **prebuild**: run the code generators (docs/core/PrebuildGenerator.md). Skipping this does not error, it silently produces a stale binary.
-3. **shaders**: only when `glslc` and `spirv-cross` are both on PATH, and only for shaders whose source is newer than their compiled output.
+3. **shaders**: only when `glslc` and `spirv-cross` are both on PATH, and only for shaders whose source is newer than their compiled output. The WGSL output is written when `naga` is on PATH too.
 4. **compile**: `odin build moonhug/editor`, output `builds/MoonHug`. On Windows it is `builds/MoonHug.exe`, with the SDL3 and SDL3_mixer DLLs copied beside it.
 
 The editor is built and then run as a child process rather than with `odin run`, which would keep the ~1GB compiler resident for the whole life of the editor just to wait on it.
@@ -138,13 +138,28 @@ The editor is built and then run as a child process rather than with `odin run`,
 - **Vendored C libraries**, built by `make setup`: stb (image decoding), cgltf (glTF mesh import), box2d (physics2d package, needs cmake, a WASM warning is harmless), box3d (physics3d package, clang only). Odin ships these as source and expects them built once per installation. `setup` skips ones already built, so it is safe to re-run. Odin's Windows release ships them built, so there `setup` finds them all already built.
 - **Plugin tools**, OPTIONAL: a plugin that needs a tool of its own says how to build it in its docs, such as CoACD for the physics3d plugin's [hull files](/plugins/physics3d/docs/assets/HullFiles.md#coacd).
 - **glslc + spirv-cross** (`brew install shaderc spirv-cross`; on Windows the LunarG Vulkan SDK, with its `Bin` on PATH): OPTIONAL. Compiled shaders are committed, so this is needed only to CHANGE a shader. Builds skip the step when it is absent.
+- **naga** (`brew install naga-cli`, elsewhere `cargo install naga-cli`): OPTIONAL, with the two above. It writes the WGSL form of a shader, which the web target loads. Without it a changed shader gets its SPIR-V and MSL and keeps its old WGSL, and `make shaders` says so.
 - **Hugo 0.166 or newer** (`brew install hugo`; on Windows `winget install Hugo.Hugo.Extended`, then a new terminal so `hugo` is on PATH): OPTIONAL, used only by `make docs`, which builds the documentation site into `builds/docs` for reading from the file system, and `make docs OPEN=1`, which serves it with search and opens the browser. The theme is the git submodule `tools/docs/themes/hextra`, which a fresh clone fetches first with `git submodule update --init tools/docs/themes/hextra`. Without it Hugo finds no layouts and the pages come out unstyled.
 
 ## Shaders
 
-`make shaders` compiles the built-in GLSL to what SDL_GPU consumes: SPIR-V (Vulkan) via glslc, MSL (Metal) via spirv-cross. Windows renders through Vulkan with the same SPIR-V. DXIL would only be needed for a Direct3D 12 backend. Output under `compiled/` is committed.
+`make shaders` compiles the built-in GLSL to what SDL_GPU consumes: SPIR-V (Vulkan) via glslc, MSL (Metal) via spirv-cross and WGSL (WebGPU) via naga. Windows renders through Vulkan with the same SPIR-V. DXIL would only be needed for a Direct3D 12 backend. Output under `compiled/` is committed.
 
-Builds compile only shaders whose `.glsl` is newer than both of its outputs, so an unchanged shader costs nothing. `make shaders` always recompiles all of them. The check compares a shader against its own source only. If these ever gain `#include`s, it needs to learn about them.
+Builds compile only shaders whose `.glsl` is newer than its outputs, so an unchanged shader costs nothing. `make shaders` always recompiles all of them. A change to one of the included files (`surface.glsl`, `surface_main.glsl`, `env_common.glsl`, `ui_clip.glsl`) recompiles every shader.
+
+### WGSL
+
+naga reads no combined sampler, so the WGSL form of a shader is made from its GLSL in three steps:
+
+1. `glslc -E` flattens the includes.
+2. Each `layout(set = S, binding = N) uniform samplerX name;` becomes a texture at binding `2N`, a sampler at `2N + 1` and a macro that joins the two under the old name. That is the order SDL's WebGPU backend binds a sampler slot in.
+3. `glslc -E` expands the macros and naga writes the WGSL. The entry point stays `main`.
+
+Rules this puts on a shader:
+
+- A function takes no sampler parameter, since the macro has nothing to pass. `SHADOW_PCF` in `surface.glsl` makes one function per shadow map from one body for this reason.
+- A sampler is declared on one line, with `set` and `binding`, and not as an array.
+- naga's GLSL reader accepts less than glslc. A shader it refuses fails the shader step with naga's message.
 
 The `.glsl` ASSET importer runs the same two tools with different flags (`plugins/engine/editor/importers/importer_shader.odin` adds `--reflect` for binding indices). They stay separate: same tools, different output contracts.
 

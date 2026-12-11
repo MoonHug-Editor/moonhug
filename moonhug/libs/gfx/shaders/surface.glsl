@@ -416,18 +416,24 @@ vec3 view_dir() {
 // 3x3 comparison taps (each a filtered 2x2 compare) around `uv`, a point of
 // one atlas tile `rect` (atlas uv x, y, w, h), clamped 1.5 texels inside the
 // tile so no tap reads a neighbouring tile. 1 lit, 0 shadowed.
-float shadow_pcf(sampler2DShadow map, vec4 rect, vec2 uv, float depth, float texel) {
-    vec2 lo = rect.xy + vec2(texel * 1.5);
-    vec2 hi = rect.xy + rect.zw - vec2(texel * 1.5);
-    vec2 c = rect.xy + uv * rect.zw;
-    float lit = 0.0;
-    for (int y = -1; y <= 1; ++y) {
-        for (int x = -1; x <= 1; ++x) {
-            lit += texture(map, vec3(clamp(c + vec2(x, y) * texel, lo, hi), depth));
-        }
-    }
-    return lit / 9.0;
+// One function per shadow map, from one body: a function takes no sampler
+// parameter, because the WGSL form of a sampler is a texture and a sampler
+// joined by a macro (tools/mh/shaders.odin), which has nothing to pass.
+#define SHADOW_PCF(NAME, MAP) \
+float NAME(vec4 rect, vec2 uv, float depth, float texel) { \
+    vec2 lo = rect.xy + vec2(texel * 1.5); \
+    vec2 hi = rect.xy + rect.zw - vec2(texel * 1.5); \
+    vec2 c = rect.xy + uv * rect.zw; \
+    float lit = 0.0; \
+    for (int y = -1; y <= 1; ++y) { \
+        for (int x = -1; x <= 1; ++x) { \
+            lit += texture(MAP, vec3(clamp(c + vec2(x, y) * texel, lo, hi), depth)); \
+        } \
+    } \
+    return lit / 9.0; \
 }
+SHADOW_PCF(shadow_pcf_map, shadow_map)
+SHADOW_PCF(shadow_pcf_atlas, shadow_atlas)
 
 // The directional light's shadow at a surface point with geometric normal
 // `n`: the first cascade whose tile holds the point, looked up a few of that
@@ -447,7 +453,7 @@ float cascade_shadow(vec3 world_pos, vec3 n) {
         vec2 uv = vec2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
         float margin = 2.0 * shadow_params.x / cascade_rects[c].z; // two texels, in the tile's uv
         if (uv.x < margin || uv.x > 1.0 - margin || uv.y < margin || uv.y > 1.0 - margin || ndc.z < 0.0 || ndc.z > 1.0) continue;
-        float lit = shadow_pcf(shadow_map, cascade_rects[c], uv, ndc.z - cascade_params[c].y, shadow_params.x);
+        float lit = shadow_pcf_map(cascade_rects[c], uv, ndc.z - cascade_params[c].y, shadow_params.x);
         return mix(lit, 1.0, fade);
     }
     return 1.0;
@@ -479,5 +485,5 @@ float punctual_shadow(GpuLight l, vec3 world_pos, vec3 n) {
     // depth (gfx.matrix4_perspective_z01: far / (far - near) * (1 - near / w)).
     float w = max(lp.w - atlas_params.y, tp.x);
     float depth = tp.y / (tp.y - tp.x) * (1.0 - tp.x / w);
-    return shadow_pcf(shadow_atlas, tile_rects[tile], uv, depth, atlas_params.x);
+    return shadow_pcf_atlas(tile_rects[tile], uv, depth, atlas_params.x);
 }
