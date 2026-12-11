@@ -1,3 +1,9 @@
+## [0.190.1](https://github.com/MoonHug-Editor/moonhug/compare/v0.190.0...v0.190.1) (2026-12-11)
+
+### Bug Fixes
+
+* **projects:** a project's engine.json gets a GitHub remote in its https form, so a clone installs the engine without an SSH key. ([e7935be](https://github.com/MoonHug-Editor/moonhug/commit/e7935be0eea7784548f2fdfe39c09384adec29dc))
+
 ## [0.190.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.189.0...v0.190.0) (2026-12-11)
 
 ### Features
