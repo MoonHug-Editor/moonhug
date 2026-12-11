@@ -1,3 +1,4 @@
+diagnostic(off, derivative_uniformity);
 struct Params {
     proj: mat4x4<f32>,
     inv_proj: mat4x4<f32>,

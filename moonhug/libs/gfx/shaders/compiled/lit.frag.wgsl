@@ -1,3 +1,4 @@
+diagnostic(off, derivative_uniformity);
 struct GpuLight {
     pos_type: vec4<f32>,
     dir_range: vec4<f32>,
@@ -85,13 +86,13 @@ var<uniform> global_1: DrawUBO;
 var<uniform> global_2: ClusterUBO;
 var<private> gl_FragCoord_1: vec4<f32>;
 @group(2) @binding(14)
-var shadow_map_texture: texture_depth_2d;
+var shadow_map_texture: texture_2d<f32>;
 @group(2) @binding(15)
-var shadow_map_sampler: sampler_comparison;
+var shadow_map_sampler: sampler;
 @group(2) @binding(20)
-var shadow_atlas_texture: texture_depth_2d;
+var shadow_atlas_texture: texture_2d<f32>;
 @group(2) @binding(21)
-var shadow_atlas_sampler: sampler_comparison;
+var shadow_atlas_sampler: sampler;
 @group(2) @binding(24)
 var scene_color_texture: texture_2d<f32>;
 @group(2) @binding(25)
@@ -887,9 +888,16 @@ fn shadow_pcf_map(rect: vec4<f32>, uv_1: vec2<f32>, depth: f32, texel: f32) -> f
                     let _e171 = hi;
                     let _e172 = clamp((_e161 + (vec2<f32>(f32(_e162), f32(_e163)) * _e167)), _e170, _e171);
                     let _e173 = depth_1;
-                    let _e176 = vec3<f32>(_e172.x, _e172.y, _e173);
-                    let _e179 = textureSampleCompare(shadow_map_texture, shadow_map_sampler, _e176.xy, _e176.z);
-                    lit = (_e160 + _e179);
+                    let _e178 = c_7;
+                    let _e179 = x_1;
+                    let _e180 = y;
+                    let _e184 = texel_1;
+                    let _e187 = lo;
+                    let _e188 = hi;
+                    let _e189 = clamp((_e178 + (vec2<f32>(f32(_e179), f32(_e180)) * _e184)), _e187, _e188);
+                    let _e190 = depth_1;
+                    let _e195 = textureSample(shadow_map_texture, shadow_map_sampler, vec3<f32>(_e189.x, _e189.y, _e190).xy);
+                    lit = (_e160 + step(vec3<f32>(_e172.x, _e172.y, _e173).z, _e195.x));
                 }
                 continuing {
                     let _e157 = x_1;
@@ -902,8 +910,8 @@ fn shadow_pcf_map(rect: vec4<f32>, uv_1: vec2<f32>, depth: f32, texel: f32) -> f
             y = (_e147 + 1i);
         }
     }
-    let _e181 = lit;
-    return (_e181 / 9f);
+    let _e199 = lit;
+    return (_e199 / 9f);
 }
 
 fn shadow_pcf_atlas(rect_2: vec4<f32>, uv_3: vec2<f32>, depth_2: f32, texel_2: f32) -> f32 {
@@ -955,9 +963,16 @@ fn shadow_pcf_atlas(rect_2: vec4<f32>, uv_3: vec2<f32>, depth_2: f32, texel_2: f
                     let _e171 = hi_1;
                     let _e172 = clamp((_e161 + (vec2<f32>(f32(_e162), f32(_e163)) * _e167)), _e170, _e171);
                     let _e173 = depth_3;
-                    let _e176 = vec3<f32>(_e172.x, _e172.y, _e173);
-                    let _e179 = textureSampleCompare(shadow_atlas_texture, shadow_atlas_sampler, _e176.xy, _e176.z);
-                    lit_1 = (_e160 + _e179);
+                    let _e178 = c_8;
+                    let _e179 = x_2;
+                    let _e180 = y_1;
+                    let _e184 = texel_3;
+                    let _e187 = lo_1;
+                    let _e188 = hi_1;
+                    let _e189 = clamp((_e178 + (vec2<f32>(f32(_e179), f32(_e180)) * _e184)), _e187, _e188);
+                    let _e190 = depth_3;
+                    let _e195 = textureSample(shadow_atlas_texture, shadow_atlas_sampler, vec3<f32>(_e189.x, _e189.y, _e190).xy);
+                    lit_1 = (_e160 + step(vec3<f32>(_e172.x, _e172.y, _e173).z, _e195.x));
                 }
                 continuing {
                     let _e157 = x_2;
@@ -970,8 +985,8 @@ fn shadow_pcf_atlas(rect_2: vec4<f32>, uv_3: vec2<f32>, depth_2: f32, texel_2: f
             y_1 = (_e147 + 1i);
         }
     }
-    let _e181 = lit_1;
-    return (_e181 / 9f);
+    let _e199 = lit_1;
+    return (_e199 / 9f);
 }
 
 fn cascade_shadow(world_pos_2: vec3<f32>, n_8: vec3<f32>) -> f32 {

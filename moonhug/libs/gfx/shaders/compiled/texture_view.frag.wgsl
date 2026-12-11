@@ -1,3 +1,4 @@
+diagnostic(off, derivative_uniformity);
 struct Params {
     uv: vec4<f32>,
     channels: vec4<f32>,

@@ -41,20 +41,23 @@ recorder_frame_Recorder_ImageSequence :: proc(r: ^Recorder_ImageSequence, s: ^Se
 	if f.pixels == nil do return
 	path := strings.clone_to_cstring(output_path(s, r.path, f.index), context.temp_allocator)
 	ok: c.int
-	if r.alpha {
-		ok = stbi.write_png(path, c.int(f.width), c.int(f.height), 4, raw_data(f.pixels), c.ptrdiff_t(f.width * 4))
-	} else {
-		n := f.width * f.height
-		if len(r.rgb) != n * 3 {
-			delete(r.rgb)
-			r.rgb = make([]u8, n * 3)
+	// stb's file writer is not built for wasm: a browser build writes no frames.
+	when ODIN_ARCH != .wasm32 {
+		if r.alpha {
+			ok = stbi.write_png(path, c.int(f.width), c.int(f.height), 4, raw_data(f.pixels), c.ptrdiff_t(f.width * 4))
+		} else {
+			n := f.width * f.height
+			if len(r.rgb) != n * 3 {
+				delete(r.rgb)
+				r.rgb = make([]u8, n * 3)
+			}
+			for i in 0 ..< n {
+				r.rgb[i * 3 + 0] = f.pixels[i * 4 + 0]
+				r.rgb[i * 3 + 1] = f.pixels[i * 4 + 1]
+				r.rgb[i * 3 + 2] = f.pixels[i * 4 + 2]
+			}
+			ok = stbi.write_png(path, c.int(f.width), c.int(f.height), 3, raw_data(r.rgb), c.ptrdiff_t(f.width * 3))
 		}
-		for i in 0 ..< n {
-			r.rgb[i * 3 + 0] = f.pixels[i * 4 + 0]
-			r.rgb[i * 3 + 1] = f.pixels[i * 4 + 1]
-			r.rgb[i * 3 + 2] = f.pixels[i * 4 + 2]
-		}
-		ok = stbi.write_png(path, c.int(f.width), c.int(f.height), 3, raw_data(r.rgb), c.ptrdiff_t(f.width * 3))
 	}
 	if ok == 0 do log.errorf("Recorder: frame %d could not be written to %s", f.index, path)
 }

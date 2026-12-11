@@ -1,3 +1,4 @@
+diagnostic(off, derivative_uniformity);
 struct DrawUBO {
     draw_params: vec4<f32>,
     fog_color: vec4<f32>,

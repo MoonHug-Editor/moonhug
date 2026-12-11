@@ -121,7 +121,8 @@ poll_events :: proc(event_cb: proc(e: ^sdl.Event) = nil, wait_ms: u32 = 0, wake_
 				had_event = true
 			}
 		} else {
-			sdl.Delay(wait_ms)
+			// A browser paces the frames itself, and a frame there must not block.
+			when ODIN_ARCH != .wasm32 do sdl.Delay(wait_ms)
 		}
 	}
 	for sdl.PollEvent(&e) {

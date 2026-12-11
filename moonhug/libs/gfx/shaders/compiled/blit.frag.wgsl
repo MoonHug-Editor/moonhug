@@ -1,3 +1,4 @@
+diagnostic(off, derivative_uniformity);
 struct FragmentOutput {
     @location(0) out_color: vec4<f32>,
 }

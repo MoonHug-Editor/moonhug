@@ -29,7 +29,7 @@ Skin_Vertex :: struct #packed {
 #assert(size_of(Skin_Vertex) == 24)
 
 @(private) _SKIN_COMP_SPV := #load("shaders/compiled/skin.comp.spv")
-@(private) _SKIN_COMP_MSL := #load("shaders/compiled/skin.comp.msl")
+@(private) _SKIN_COMP_MSL := #load("shaders/compiled/skin.comp." + SHADER_TEXT_EXT)
 
 @(private) _SKIN_THREADS :: 64 // local_size_x in the shader
 
@@ -67,19 +67,9 @@ _skinning_init :: proc() -> bool {
 		threadcount_y                 = 1,
 		threadcount_z                 = 1,
 	}
-	if .MSL in formats {
-		info.format = {.MSL}
-		info.entrypoint = "main0"
-		info.code = raw_data(_SKIN_COMP_MSL)
-		info.code_size = len(_SKIN_COMP_MSL)
-	} else if .SPIRV in formats {
-		info.format = {.SPIRV}
-		info.entrypoint = "main"
-		info.code = raw_data(_SKIN_COMP_SPV)
-		info.code_size = len(_SKIN_COMP_SPV)
-	} else {
-		return false
-	}
+	ok: bool
+	info.format, info.entrypoint, info.code, info.code_size, ok = _shader_code(formats, _SKIN_COMP_SPV, _SKIN_COMP_MSL)
+	if !ok do return false
 	_gfx.skin_pipeline = sdl.CreateGPUComputePipeline(_gfx.device, info)
 	return _gfx.skin_pipeline != nil
 }

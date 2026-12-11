@@ -1,3 +1,4 @@
+diagnostic(off, derivative_uniformity);
 struct Bind {
     bind: array<u32>,
 }

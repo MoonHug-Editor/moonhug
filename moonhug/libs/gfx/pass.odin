@@ -735,7 +735,13 @@ pass_begin_swapchain :: proc(clear: Maybe([4]f32), depth := true, raw := false) 
 	swap_tex: ^sdl.GPUTexture
 	w, h: u32
 	acquire := time.tick_now()
-	acquired := sdl.WaitAndAcquireGPUSwapchainTexture(_gfx.cmd, _platform.window, &swap_tex, &w, &h)
+	// A browser frame must not block: there the texture is taken when it is
+	// free, and a frame without one draws nothing to the screen.
+	when ODIN_ARCH == .wasm32 {
+		acquired := sdl.AcquireGPUSwapchainTexture(_gfx.cmd, _platform.window, &swap_tex, &w, &h)
+	} else {
+		acquired := sdl.WaitAndAcquireGPUSwapchainTexture(_gfx.cmd, _platform.window, &swap_tex, &w, &h)
+	}
 	_stats_wait(acquire)
 	if !acquired do return false
 	if swap_tex == nil do return false

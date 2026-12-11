@@ -298,7 +298,7 @@ init :: proc(title: cstring, width, height: i32, show := true, gpu_debug := ODIN
 		// With the last frame of the session before (reload_frame.odin).
 		_reload_frame_take_over()
 	} else {
-		_gfx.device = sdl.CreateGPUDevice({.SPIRV, .MSL}, gpu_debug, nil)
+		_gfx.device = sdl.CreateGPUDevice(_device_shader_formats(), gpu_debug, nil)
 		if _gfx.device == nil do return false
 		if !sdl.ClaimWindowForGPUDevice(_gfx.device, _platform.window) do return false
 	}
@@ -330,15 +330,19 @@ init :: proc(title: cstring, width, height: i32, show := true, gpu_debug := ODIN
 	// Shadow maps: each lookup compares a reference depth with the map's
 	// texels and filters the results, so one tap is a 2x2 percentage-closer
 	// filter. Clamped: the shaders keep taps inside their tile.
+	//
+	// A browser build has no comparison sampler: there the sampler reads the
+	// nearest depth and the shader compares (SHADOW_TAP in surface.glsl), so
+	// one tap is one texel.
 	_gfx.sampler_shadow = sdl.CreateGPUSampler(_gfx.device, sdl.GPUSamplerCreateInfo{
-		min_filter     = .LINEAR,
-		mag_filter     = .LINEAR,
+		min_filter     = .NEAREST when ODIN_ARCH == .wasm32 else .LINEAR,
+		mag_filter     = .NEAREST when ODIN_ARCH == .wasm32 else .LINEAR,
 		mipmap_mode    = .NEAREST,
 		address_mode_u = .CLAMP_TO_EDGE,
 		address_mode_v = .CLAMP_TO_EDGE,
 		address_mode_w = .CLAMP_TO_EDGE,
 		compare_op     = .LESS_OR_EQUAL,
-		enable_compare = true,
+		enable_compare = ODIN_ARCH != .wasm32,
 	})
 	if _gfx.sampler_shadow == nil do return false
 	if !_samplers_init() do return false

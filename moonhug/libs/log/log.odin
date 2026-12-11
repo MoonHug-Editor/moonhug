@@ -3,7 +3,6 @@ package mh_log
 import "base:builtin"
 import "base:runtime"
 import "core:c"
-import "core:c/libc"
 import trace "core:debug/trace"
 import "core:fmt"
 import "core:strconv"
@@ -68,8 +67,6 @@ _next_id: u64
 // from another thread.
 _pending: [dynamic]Entry
 _pending_mutex: sync.Mutex
-// libc localtime returns a buffer shared by every caller on macOS and Linux.
-_localtime_mutex: sync.Mutex
 
 // Each level takes a message, then what it is about: nothing, one item, or
 // the items: log.error("...", item). The formatted forms take them by name
@@ -122,22 +119,6 @@ _log :: proc(level: Level, msg: string, loc: runtime.Source_Code_Location, items
 	frames := _capture_frames(_log_alloc())
 	_emit_stdout(level, msg, loc, _frames_name(frames, context.temp_allocator) if stdout_tagged else nil)
 	append_entry(level, msg, loc, items = items, frames = frames)
-}
-
-// Converts an absolute timestamp into the machine's local wall-clock time.
-// Uses the C library's localtime, not core:time/timezone: on Windows that
-// package links icu.lib, which Windows SDKs before 10.0.18362 lack.
-local_clock_from_time :: proc(t: time.Time) -> (hour, min, sec: int) {
-	secs := libc.time_t(time.to_unix_seconds(t))
-
-	sync.mutex_lock(&_localtime_mutex)
-	defer sync.mutex_unlock(&_localtime_mutex)
-
-	if lt := libc.localtime(&secs); lt != nil {
-		return int(lt.tm_hour), int(lt.tm_min), int(lt.tm_sec)
-	}
-	// Fall back to UTC if the C library cannot convert the time.
-	return time.clock_from_time(t)
 }
 
 _emit_stdout :: proc(level: Level, msg: string, loc: runtime.Source_Code_Location, stack: []string) {

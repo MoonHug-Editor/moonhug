@@ -1,3 +1,4 @@
+diagnostic(off, derivative_uniformity);
 struct Params {
     reproject: mat4x4<f32>,
     params: vec4<f32>,

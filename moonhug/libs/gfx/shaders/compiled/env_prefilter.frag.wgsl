@@ -1,3 +1,4 @@
+diagnostic(off, derivative_uniformity);
 struct Params {
     face_rough: vec4<f32>,
 }

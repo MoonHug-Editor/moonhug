@@ -1,3 +1,4 @@
+diagnostic(off, derivative_uniformity);
 struct Params {
     params: vec4<f32>,
 }

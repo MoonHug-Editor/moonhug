@@ -1,3 +1,4 @@
+diagnostic(off, derivative_uniformity);
 struct Params {
     face_lod: vec4<f32>,
 }

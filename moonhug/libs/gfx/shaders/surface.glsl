@@ -419,6 +419,16 @@ vec3 view_dir() {
 // One function per shadow map, from one body: a function takes no sampler
 // parameter, because the WGSL form of a sampler is a texture and a sampler
 // joined by a macro (tools/mh/shaders.odin), which has nothing to pass.
+// One shadow lookup: 1 where `P.z` is no farther than the map's depth at
+// `P.xy`. A browser build has no comparison sampler, so there the shader
+// reads the depth and compares (MAP_texture and MAP_sampler are the two
+// parts `mh shaders` splits a sampler into for WGSL).
+#ifdef MH_WGSL
+#define SHADOW_TAP(MAP, P) step((P).z, texture(sampler2D(MAP##_texture, MAP##_sampler), (P).xy).r)
+#else
+#define SHADOW_TAP(MAP, P) texture(MAP, P)
+#endif
+
 #define SHADOW_PCF(NAME, MAP) \
 float NAME(vec4 rect, vec2 uv, float depth, float texel) { \
     vec2 lo = rect.xy + vec2(texel * 1.5); \
@@ -427,7 +437,7 @@ float NAME(vec4 rect, vec2 uv, float depth, float texel) { \
     float lit = 0.0; \
     for (int y = -1; y <= 1; ++y) { \
         for (int x = -1; x <= 1; ++x) { \
-            lit += texture(MAP, vec3(clamp(c + vec2(x, y) * texel, lo, hi), depth)); \
+            lit += SHADOW_TAP(MAP, vec3(clamp(c + vec2(x, y) * texel, lo, hi), depth)); \
         } \
     } \
     return lit / 9.0; \

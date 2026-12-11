@@ -10,6 +10,7 @@ import "core:testing"
 import gfx "moonhug:libs/gfx"
 import "moonhug:packages/engine"
 import "moonhug:packages/engine/editor/importers"
+import "moonhug:libs/wgsl"
 
 _toolchain_available :: proc() -> bool {
 	state, _, _, err := os.process_exec({command = []string{"glslc", "--version"}}, context.temp_allocator)
@@ -62,6 +63,13 @@ test_shader_import_compiles_fixture :: proc(t: ^testing.T) {
 	// SPIR-V magic word.
 	magic := (^u32)(raw_data(spv))^
 	testing.expect_value(t, magic, u32(0x07230203))
+
+	// The WGSL form, when naga is installed: the sampler as its two parts at
+	// the bindings SDL's WebGPU backend expects.
+	if wgsl.available() {
+		text, _ := engine._shader_artifact_wgsl(blob, header)
+		testing.expect(t, strings.contains(string(text), "@group(2) @binding(0)") && strings.contains(string(text), "@group(2) @binding(1)"), "WGSL blob missing or without the split sampler")
+	}
 }
 
 // A shader with a MaterialUBO at set=3 binding=1: reflected member offsets
@@ -194,6 +202,7 @@ test_shader_artifact_parse_roundtrip :: proc(t: ^testing.T) {
 	prop_name := "wobble"
 
 	tex_name := "noise_tex"
+	wgsl_text := "fn main() {}"
 
 	header := engine.Shader_Artifact_Header{
 		spv_len             = u32(len(spv)),
@@ -203,6 +212,7 @@ test_shader_artifact_parse_roundtrip :: proc(t: ^testing.T) {
 		block_size          = 16,
 		property_count      = 1,
 		texture_count       = 1,
+		wgsl_len            = u32(len(wgsl_text)),
 	}
 	copy(header.magic[:], engine.SHADER_ARTIFACT_MAGIC)
 
@@ -211,6 +221,7 @@ test_shader_artifact_parse_roundtrip :: proc(t: ^testing.T) {
 	append(&blob, ..header_bytes[:])
 	append(&blob, ..spv)
 	append(&blob, ..msl)
+	append(&blob, ..transmute([]u8)wgsl_text)
 	prop_offset, prop_size, name_len: u32 = 4, 4, u32(len(prop_name))
 	append(&blob, ..(^[4]u8)(&prop_offset)[:])
 	append(&blob, ..(^[4]u8)(&prop_size)[:])
@@ -229,6 +240,8 @@ test_shader_artifact_parse_roundtrip :: proc(t: ^testing.T) {
 	testing.expect(t, len(p_msl) == 3 && p_msl[2] == 11, "msl view wrong")
 	testing.expect(t, len(props) == 1 && props[0].name == "wobble" && props[0].offset == 4, "property round-trip")
 	testing.expect(t, len(texs) == 1 && texs[0].name == "noise_tex" && texs[0].binding == 1, "texture round-trip")
+	p_wgsl, p_caster_wgsl := engine._shader_artifact_wgsl(blob[:], parsed)
+	testing.expect(t, string(p_wgsl) == wgsl_text && len(p_caster_wgsl) == 0, "wgsl view wrong")
 
 	_, _, _, _, _, bad := engine._shader_artifact_parse(blob[:len(blob) - 1], context.temp_allocator)
 	testing.expect(t, !bad, "truncated blob accepted")

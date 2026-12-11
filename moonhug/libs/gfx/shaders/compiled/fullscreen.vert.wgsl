@@ -1,3 +1,4 @@
+diagnostic(off, derivative_uniformity);
 struct VertexOutput {
     @location(0) frag_uv: vec2<f32>,
     @builtin(position) gl_Position: vec4<f32>,

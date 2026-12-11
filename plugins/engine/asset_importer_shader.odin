@@ -50,14 +50,15 @@ Shader_Texture :: struct {
 SHADER_MAX_SAMPLERS :: gfx.MAX_FRAGMENT_SAMPLERS
 
 // Artifact layout (little-endian): header | spirv | msl | caster spirv |
-// caster msl | property table (per property: offset u32 | size u32 |
+// caster msl | wgsl | caster wgsl | property table (per property: offset u32 | size u32 |
 // name_len u32 | name bytes) | texture table (per texture: binding u32 |
 // name_len u32 | name bytes).
 // v2 added the property table + block_size; v3 fixed MSL buffer indices
 // (--msl-decoration-binding); v4 added the texture table (multi-texture
-// materials); v5 added the caster (a surface shader's depth-pass variant).
+// materials); v5 added the caster (a surface shader's depth-pass variant);
+// v6 added the WGSL forms.
 // Stale artifacts fail the magic check and shader_load reimports from source.
-SHADER_ARTIFACT_MAGIC :: "MHSHDR5\x00"
+SHADER_ARTIFACT_MAGIC :: "MHSHDR6\x00"
 
 Shader_Artifact_Header :: struct #packed {
     magic:               [8]u8,
@@ -75,6 +76,10 @@ Shader_Artifact_Header :: struct #packed {
     caster_msl_len:             u32,
     caster_samplers:            u32,
     caster_uniform_buffers:     u32,
+    // The WGSL forms, which a browser build loads. Zero lengths when the
+    // importing machine has no naga, or naga refuses the shader.
+    wgsl_len:                   u32,
+    caster_wgsl_len:            u32,
 }
 
 // The caster blobs of a parsed artifact (views into it), empty when it has
@@ -86,6 +91,15 @@ _shader_artifact_caster :: proc(blob: []u8, header: Shader_Artifact_Header) -> (
     return
 }
 
+// The WGSL blobs of a parsed artifact (views into it): the shader's and its
+// caster's. Empty when the artifact holds none.
+_shader_artifact_wgsl :: proc(blob: []u8, header: Shader_Artifact_Header) -> (wgsl, caster_wgsl: []u8) {
+    start := size_of(Shader_Artifact_Header) + int(header.spv_len) + int(header.msl_len) + int(header.caster_spv_len) + int(header.caster_msl_len)
+    wgsl = blob[start:][:header.wgsl_len]
+    caster_wgsl = blob[start + int(header.wgsl_len):][:header.caster_wgsl_len]
+    return
+}
+
 
 // Validates an artifact blob; spv/msl are views into it, property/texture
 // names are CLONED with `allocator` (callers keep them past the blob).
@@ -94,7 +108,7 @@ _shader_artifact_parse :: proc(blob: []u8, allocator := context.allocator) -> (h
     if len(blob) < size_of(Shader_Artifact_Header) do return
     header = (^Shader_Artifact_Header)(raw_data(blob))^
     if string(header.magic[:]) != SHADER_ARTIFACT_MAGIC do return
-    blobs_end := size_of(Shader_Artifact_Header) + int(header.spv_len) + int(header.msl_len) + int(header.caster_spv_len) + int(header.caster_msl_len)
+    blobs_end := size_of(Shader_Artifact_Header) + int(header.spv_len) + int(header.msl_len) + int(header.caster_spv_len) + int(header.caster_msl_len) + int(header.wgsl_len) + int(header.caster_wgsl_len)
     if len(blob) < blobs_end do return
 
     spv = blob[size_of(Shader_Artifact_Header):][:header.spv_len]

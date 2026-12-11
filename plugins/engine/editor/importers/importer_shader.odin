@@ -20,6 +20,7 @@ import "moonhug:libs/assets"
 import "moonhug:packages/engine"
 import gfx "moonhug:libs/gfx"
 import "moonhug:libs/log"
+import "moonhug:libs/wgsl"
 
 _import_shader :: proc(source_path: string, artifact_path: string, settings: rawptr) -> bool {
     source, read_err := os.read_entire_file(source_path, context.temp_allocator)
@@ -109,14 +110,20 @@ shader_compile_source :: proc(source: string, source_path: string, artifact_path
         return false
     }
 
+    // The WGSL form, which a browser build loads. It is left out, with a
+    // warning, when naga refuses the shader: naga reads less GLSL than glslc,
+    // and a shader the desktop runs must still import.
+    wgsl_text := _compile_wgsl(compile_path, {clip_define, "-I", _surface_include_dir(artifact_path)}, source_path, artifact_path)
+
     // A surface shader's caster: the same surface() in the template's
     // depth-pass main, what depth passes (shadow casters, the depth prepass)
     // draw an alpha-clipped material with.
     caster_spv, caster_msl: []u8
+    caster_wgsl: string
     caster_reflect: _Shader_Reflect
     if _is_surface_shader(source) {
         ok: bool
-        caster_spv, caster_msl, caster_reflect, ok = _compile_caster(source, source_path, artifact_path)
+        caster_spv, caster_msl, caster_wgsl, caster_reflect, ok = _compile_caster(source, source_path, artifact_path)
         if !ok do return false
     }
 
@@ -146,6 +153,8 @@ shader_compile_source :: proc(source: string, source_path: string, artifact_path
         caster_msl_len         = u32(len(caster_msl)),
         caster_samplers        = caster_reflect.num_samplers,
         caster_uniform_buffers = caster_reflect.num_uniform_buffers,
+        wgsl_len               = u32(len(wgsl_text)),
+        caster_wgsl_len        = u32(len(caster_wgsl)),
     }
     copy(header.magic[:], engine.SHADER_ARTIFACT_MAGIC)
 
@@ -156,6 +165,8 @@ shader_compile_source :: proc(source: string, source_path: string, artifact_path
     append(&blob, ..msl)
     append(&blob, ..caster_spv)
     append(&blob, ..caster_msl)
+    append(&blob, ..transmute([]u8)wgsl_text)
+    append(&blob, ..transmute([]u8)caster_wgsl)
     for prop in reflect.properties {
         _blob_append_u32(&blob, prop.offset)
         _blob_append_u32(&blob, prop.size)
@@ -183,7 +194,7 @@ shader_compile_source :: proc(source: string, source_path: string, artifact_path
 // The shader importer's version: 1 plus a hash of the surface template, so
 // an artifact compiled against an older template reimports (the artifact
 // key hashes the importer version).
-shader_compile_version :: 3
+shader_compile_version :: 4
 shader_importer_version :: proc() -> int {
 	h := hash.fnv32a(transmute([]u8)gfx.SURFACE_GLSL)
 	h = hash.fnv32a(transmute([]u8)gfx.SURFACE_MAIN_GLSL, h)
@@ -342,7 +353,7 @@ _CASTER_TMP_SUFFIX  :: ".caster.glsl.tmp"
 // A surface shader's caster variant: SPIR-V, MSL and its reflected resource
 // counts (temp-allocated). Its errors are the main variant's, which compiled
 // first, so a failure here is reported the same way.
-_compile_caster :: proc(source, source_path, artifact_path: string) -> (spv, msl: []u8, reflect: _Shader_Reflect, ok: bool) {
+_compile_caster :: proc(source, source_path, artifact_path: string) -> (spv, msl: []u8, wgsl_text: string, reflect: _Shader_Reflect, ok: bool) {
     assembled := _surface_assemble(source, artifact_path, caster = true) or_return
     defer os.remove(assembled)
     tmp_spv := strings.concatenate({artifact_path, ".caster.spv.tmp"}, context.temp_allocator)
@@ -365,7 +376,24 @@ _compile_caster :: proc(source, source_path, artifact_path: string) -> (spv, msl
     }
     reflect, ok = _shader_reflect(reflect_data)
     if !ok do log.errorf("[Pipeline] Failed to parse the caster's reflection: %s", source_path)
+    wgsl_text = _compile_wgsl(assembled, {"-I", _surface_include_dir(artifact_path)}, source_path, artifact_path)
     return
+}
+
+// The WGSL of the GLSL file at `compile_path` (temp-allocated), or "" with a
+// warning: once per run when naga is not installed, per shader when naga
+// refuses it.
+_compile_wgsl :: proc(compile_path: string, glslc_args: []string, source_path, artifact_path: string) -> string {
+    @(static) told: bool
+    if !wgsl.available() {
+        if !told do log.warning("[Pipeline] naga is not on PATH, so imported shaders get no WGSL form and a browser build cannot draw with them (brew install naga-cli)")
+        told = true
+        return ""
+    }
+    work := strings.concatenate({artifact_path, ".wgsl.tmp"}, context.temp_allocator)
+    text, why := wgsl.convert(compile_path, "frag", glslc_args, work, "shader", context.temp_allocator)
+    if why != "" do log.warningf("[Pipeline] %s has no WGSL form, so a browser build cannot draw with it: %s", source_path, why)
+    return text
 }
 
 // A surface shader declares surface() and leaves main() to the template.

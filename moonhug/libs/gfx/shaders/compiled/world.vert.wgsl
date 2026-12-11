@@ -1,3 +1,4 @@
+diagnostic(off, derivative_uniformity);
 struct UBO {
     view_proj: mat4x4<f32>,
     vert_params: vec4<f32>,

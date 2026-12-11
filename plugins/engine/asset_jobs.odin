@@ -120,7 +120,7 @@ asset_job_start :: proc(ref: PPtr, path: string, finish: Asset_Job_Finish, work:
 	_threads_ensure()
 	sync.lock(&_job_mutex)
 	append(&_job_queue, job)
-	sync.cond_signal(&_job_wake)
+	when _JOB_THREADS do sync.cond_signal(&_job_wake)
 	sync.unlock(&_job_mutex)
 }
 
@@ -200,6 +200,16 @@ asset_jobs_finish :: proc(budget_ms: f64) {
 	if len(_jobs) == 0 do return
 	start := time.tick_now()
 	for {
+		when !_JOB_THREADS {
+			// One thread: the next queued job's work runs here, inside the budget.
+			if len(_job_queue) > 0 {
+				j := _job_queue[0]
+				ordered_remove(&_job_queue, 0)
+				j.state = .Working
+				_job_work(j)
+				j.state = .Worked
+			}
+		}
 		found: ^Asset_Job
 		sync.lock(&_job_mutex)
 		for j, i in _jobs {
@@ -322,10 +332,17 @@ _job_worker :: proc() {
 
 @(private = "file")
 _threads_ensure :: proc() {
-	if len(_job_threads) > 0 do return
-	context.allocator = runtime.default_allocator()
-	count := clamp(os.get_processor_core_count() - 1, 1, _JOB_THREADS_MAX)
-	for _ in 0 ..< count {
-		append(&_job_threads, thread.create_and_start(_job_worker))
+	when _JOB_THREADS {
+		if len(_job_threads) > 0 do return
+		context.allocator = runtime.default_allocator()
+		count := clamp(os.get_processor_core_count() - 1, 1, _JOB_THREADS_MAX)
+		for _ in 0 ..< count {
+			append(&_job_threads, thread.create_and_start(_job_worker))
+		}
 	}
 }
+
+// A browser page runs on one thread. There a job's work runs on the main
+// thread: in asset_jobs_finish, or at once in a wait.
+@(private = "file")
+_JOB_THREADS :: ODIN_ARCH != .wasm32

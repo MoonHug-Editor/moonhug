@@ -304,31 +304,57 @@ _generate_host :: proc(w: ^db.World, host: gen_facts.Runnable_Pkg, frame_rows, l
 
 	// The standalone player (plugins/engine/standalone.odin): the phases
 	// around the loop and the loop itself, with this package's phase_run and
-	// ticks. A game's main calls it.
-	strings.write_string(&b, "// The standalone player: phases, boot scene and the frame loop (plugins/engine/standalone.odin).\n")
-	strings.write_string(&b, "__standalone_run :: proc() {\n")
-	strings.write_string(&b, "\t__register_render_steps() // render_steps_generated.odin\n")
-	strings.write_string(&b, "\t__register_render_collectors() // render_collectors_generated.odin\n")
-	strings.write_string(&b, "\t__register_canvas() // canvas_generated.odin\n")
-	strings.write_string(&b, "\t__register_asset_loads() // asset_loads_generated.odin\n")
-	strings.write_string(&b, "\tengine.standalone_prepare()\n")
-	strings.write_string(&b, "\tif !engine.standalone_window_open() do return\n")
-	strings.write_string(&b, "\tdefer engine.standalone_window_close()\n")
-	strings.write_string(&b, "\tphase_run(.EngineInit)\n")
-	// user_ptr is set before the EngineShutdown defer: a deferred call runs
-	// with the context of its defer statement, and the engine teardown reads
-	// the user context through it.
-	strings.write_string(&b, "\tcontext.user_ptr = core.user_context\n")
-	strings.write_string(&b, "\tdefer phase_run(.EngineShutdown)\n")
-	strings.write_string(&b, "\tphase_run(.Init)\n")
-	strings.write_string(&b, "\tdefer phase_run(.Shutdown)\n")
-	strings.write_string(&b, "\tif engine.standalone_load_boot_scene() do phase_run(.SceneLoaded)\n")
-	strings.write_string(&b, "\tfor engine.standalone_frame_begin() {\n")
-	strings.write_string(&b, "\t\tengine.frame_tick(__ticks, engine.standalone_frame_dt())\n")
-	strings.write_string(&b, "\t\tengine.standalone_render(proc() { if engine.debug_draw_enabled do phase_run(.DebugDraw) })\n")
-	strings.write_string(&b, "\t\tengine.standalone_frame_end()\n")
-	strings.write_string(&b, "\t}\n")
-	strings.write_string(&b, "}\n")
+	// ticks. A game's main calls __standalone_run. It is three procedures so
+	// a browser build can call the frame from the page's own loop.
+	strings.write_string(&b, `// The standalone player: phases, boot scene and the frame loop (plugins/engine/standalone.odin).
+__standalone_run :: proc() {
+	if !__standalone_start() do return
+	context.user_ptr = core.user_context
+	for __standalone_frame() {}
+	__standalone_stop()
+}
+
+// Everything before the first frame. False when no window opens.
+__standalone_start :: proc() -> bool {
+	__register_render_steps() // render_steps_generated.odin
+	__register_render_collectors() // render_collectors_generated.odin
+	__register_canvas() // canvas_generated.odin
+	__register_asset_loads() // asset_loads_generated.odin
+	engine.standalone_prepare()
+	if !engine.standalone_window_open() do return false
+	phase_run(.EngineInit)
+	// The engine reads the user context through context.user_ptr.
+	context.user_ptr = core.user_context
+	phase_run(.Init)
+	if engine.standalone_load_boot_scene() do phase_run(.SceneLoaded)
+	return true
+}
+
+// One frame. False once the window is closed.
+__standalone_frame :: proc() -> bool {
+	if !engine.standalone_frame_begin() do return false
+	engine.frame_tick(__ticks, engine.standalone_frame_dt())
+	engine.standalone_render(proc() { if engine.debug_draw_enabled do phase_run(.DebugDraw) })
+	engine.standalone_frame_end()
+	return true
+}
+
+__standalone_stop :: proc() {
+	phase_run(.Shutdown)
+	phase_run(.EngineShutdown)
+	engine.standalone_window_close()
+}
+
+// A browser build has no main: the page calls these, one frame per callback
+// (plugins/engine/standalone_web.odin).
+when ODIN_ARCH == .wasm32 {
+	@(export)
+	mh_web_start :: proc "c" () -> bool { return engine.web_start(__standalone_start) }
+
+	@(export)
+	mh_web_frame :: proc "c" () -> bool { return engine.web_frame(__standalone_frame) }
+}
+`)
 
 	db.emit(w, fmt.tprintf("%s/update_generated.odin", host.path), strings.to_string(b))
 }

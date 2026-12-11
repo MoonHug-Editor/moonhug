@@ -1,3 +1,4 @@
+diagnostic(off, derivative_uniformity);
 struct Params {
     face_mode: vec4<f32>,
     sky_top: vec4<f32>,

@@ -1,3 +1,4 @@
+diagnostic(off, derivative_uniformity);
 struct Params {
     inv_view_proj: mat4x4<f32>,
     fog_color: vec4<f32>,

@@ -1,4 +1,5 @@
 #+build !windows
+#+build !wasm32
 package recorder
 
 import "core:sys/posix"

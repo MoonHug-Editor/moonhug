@@ -1,3 +1,4 @@
+diagnostic(off, derivative_uniformity);
 struct Motion {
     to_prev: mat4x4<f32>,
     view_proj: mat4x4<f32>,
