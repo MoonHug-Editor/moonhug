@@ -63,14 +63,25 @@ engine_pin_save :: proc(project: string, pin: Engine_Pin) -> bool {
 }
 
 // What a project made from the engine at `dir` pins: the version tag on its
-// commit, else the commit, and its origin remote. Temp.
+// commit, else the commit, and its origin remote, in the form anyone can
+// read. Temp.
 engine_pin_of :: proc(dir: string) -> (pin: Engine_Pin, ok: bool) {
 	head, code := run_capture("git", "-C", dir, "rev-parse", "HEAD")
 	if code != 0 do return {}, false
 	pin.version = strings.trim_space(head)
 	if tag := version_tag(dir); tag != "" do pin.version = tag
-	if url, ucode := run_capture("git", "-C", dir, "remote", "get-url", "origin"); ucode == 0 do pin.url = strings.trim_space(url)
+	if url, ucode := run_capture("git", "-C", dir, "remote", "get-url", "origin"); ucode == 0 do pin.url = public_url(strings.trim_space(url))
 	return pin, true
+}
+
+// A GitHub remote in its https form, which needs no SSH key to read:
+// git@github.com:owner/repo.git and ssh://git@github.com/owner/repo.git
+// become https://github.com/owner/repo.git. Any other url stays. Temp.
+public_url :: proc(url: string) -> string {
+	for prefix in ([2]string{"git@github.com:", "ssh://git@github.com/"}) {
+		if strings.has_prefix(url, prefix) do return strings.concatenate({"https://github.com/", url[len(prefix):]}, context.temp_allocator)
+	}
+	return url
 }
 
 // A version as lists show it: a tag as it is, a commit cut to 8 characters.

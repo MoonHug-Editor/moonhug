@@ -38,11 +38,11 @@ my-game/
 ```json
 {
 	"version": "v0.190.0",
-	"url": "git@github.com:MoonHug-Editor/moonhug.git"
+	"url": "https://github.com/MoonHug-Editor/moonhug.git"
 }
 ```
 
-- `version` is a release tag or a commit. `url` is the engine repo it comes from.
+- `version` is a release tag or a commit. `url` is the engine repo it comes from. `mh projects-new` writes the engine checkout's `origin`, a GitHub SSH remote in its https form, so a clone of the project installs the engine without an SSH key.
 - The machine keeps one clone of the engine repo, the store, in `~/.moonhug/engines/moonhug.git` (`MH_ENGINES` names another folder). It is a bare repo: history only.
 - Each project gets its own git worktree of the store at its version, in `~/.moonhug/engines/worktrees/`. The history is stored once, and every project has its own engine files, generated code and builds. Two projects on one version are two worktrees, so both can be open at once.
 - `engine` in the project is a link to that worktree. Git ignores it, so a clone of a project has none: the first `make` command installs the version and makes the link, as does Run in mh-hub and `mh projects-engine <project> --pinned`. On a machine with no engine yet, `make setup` in the project then builds what the engine needs.
