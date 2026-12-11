@@ -87,6 +87,7 @@ The toolbar's rightmost button, past the separator after the run configs, rebuil
 | `make build` | build the editor without launching it | `OPT=<level>`, `DEBUG=1` builds with `-debug`, `NOPLUGINS=1` builds the editor with no plugin (`builds/MoonHug-noplugins`) |
 | `make check-noplugins` | build the editor with the packages folder ignored (`prebuild --no-packages`, nothing moved on disk), run it for a few seconds and close it, one row per stage, PASS or FAIL with the failed stage's output | |
 | `make play` | run a package's run configuration, the editor's Play button from the terminal (`make play` alone when one package ships them, or else picks the package that declares `main`) | `PKG=<pkg>:<config>` picks the configuration, `FLAGS=--dev\|--run-only\|--build-only` are the Play button's Alt, Shift and Alt+Shift, `OPT=<level>` |
+| `mh web-libs` | build the libraries a browser build links (SDL with its WebGPU backend, SDL_mixer, Box2D) with Emscripten into the engine store, once per machine | `--force` rebuilds libraries that are already built |
 | `make test` | run the test suite. A test whose optional tool is missing, such as a plugin tool that is not built, skips, and `test` lists it under the summary, which counts it as passed | `NAME=pkg.test_name` runs one test |
 | `make test-asan` | the same under AddressSanitizer: a read or write of freed heap memory or past an allocation's end aborts the run with the stacks of the access, the free and the allocation. About four times slower, so it is for after allocator, pool, cache or lifetime changes and before a batch of commits, not after every edit. Leak detection is off (macOS on arm64 has none) and the temp allocator is invisible to it | `NAME=pkg.test_name` runs one test |
 | `make test-scenarios` | run the editor scenarios: tests that start the real editor with a hidden window on a project of their own and drive it through the MCP bridge (see [Scenarios](../core/Scenarios.md)) | `NAME=<test>` runs one scenario, `JOBS=<n>` runs n at once (4 by default), `SHOW=1` puts the editor's window on screen, `SOAK=1` runs the soak alone: one editor plays every demo scene and reloads after each, twice over, in about 3 minutes |
@@ -139,6 +140,7 @@ The editor is built and then run as a child process rather than with `odin run`,
 - **Plugin tools**, OPTIONAL: a plugin that needs a tool of its own says how to build it in its docs, such as CoACD for the physics3d plugin's [hull files](/plugins/physics3d/docs/assets/HullFiles.md#coacd).
 - **glslc + spirv-cross** (`brew install shaderc spirv-cross`; on Windows the LunarG Vulkan SDK, with its `Bin` on PATH): OPTIONAL. Compiled shaders are committed, so this is needed only to CHANGE a shader. Builds skip the step when it is absent.
 - **naga** (`brew install naga-cli`, elsewhere `cargo install naga-cli`): OPTIONAL, with the two above. It writes the WGSL form of a shader, which the web target loads. Without it a changed shader gets its SPIR-V and MSL and keeps its old WGSL, and `make shaders` says so.
+- **Emscripten** (the emsdk, any install): OPTIONAL, for a browser build only. Its `emsdk_env` script sets `EMSDK`, which `mh web-libs` and a browser run config read. `mh web-libs` also needs git, cmake, make, curl and tar.
 - **Hugo 0.166 or newer** (`brew install hugo`; on Windows `winget install Hugo.Hugo.Extended`, then a new terminal so `hugo` is on PATH): OPTIONAL, used only by `make docs`, which builds the documentation site into `builds/docs` for reading from the file system, and `make docs OPEN=1`, which serves it with search and opens the browser. The theme is the git submodule `tools/docs/themes/hextra`, which a fresh clone fetches first with `git submodule update --init tools/docs/themes/hextra`. Without it Hugo finds no layouts and the pages come out unstyled.
 
 ## Shaders
@@ -162,6 +164,27 @@ Rules this puts on a shader:
 - naga's GLSL reader accepts less than glslc. A shader it refuses fails the shader step with naga's message.
 
 The `.glsl` ASSET importer runs the same two tools with different flags (`plugins/engine/editor/importers/importer_shader.odin` adds `--reflect` for binding indices). They stay separate: same tools, different output contracts.
+
+## Browser builds
+
+A run config that calls `rc.play_web` exports the game as a web page. The rendering sample ships one:
+
+```bash
+mh web-libs
+```
+
+```bash
+mh play rendering_sample:web
+```
+
+- The first command runs once per machine. It fetches SDL, SDL_mixer and Box2D at pinned versions into `external/web/src` in the engine store and builds them there. `MH_WEB_LIBS` names another folder.
+- The second compiles the game for wasm, exports the data, links the page into `builds/rendering_sample_web` in the project, serves it on port 6931 with Emscripten's `emrun` and opens the default browser. `--build-only` stops before serving.
+- The folder holds `index.html`, `index.js`, `index.wasm` and `index.data`. Any web server can serve it.
+- The page needs a browser with WebGPU and JSPI, which Chrome has.
+- A browser build has no dev run: it reads only exported data.
+- Shader assets need their WGSL form, which the importer writes when naga is installed.
+- SDL is patched: its WebGPU backend drops the depth test of a pipeline that does not write depth. The patch is `moonhug/editor/runconfig/web/sdl_depth_test.patch`.
+- How the link works, and why, is in the header of `moonhug/editor/runconfig/web.odin`.
 
 ## Derived data
 
