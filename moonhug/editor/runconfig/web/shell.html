@@ -29,6 +29,10 @@ var mhErrors = [];
       original(...a);
     };
   }
+  // An Odin panic or a failed assert stops the wasm with an exception, which
+  // never reaches console.error.
+  window.addEventListener('error', (e) => { mhErrors.push('uncaught: ' + (e.error && e.error.stack || e.message)); });
+  window.addEventListener('unhandledrejection', (e) => { mhErrors.push('uncaught: ' + (e.reason && e.reason.stack || e.reason)); });
 })();
 var Module = {
   canvas: document.getElementById('canvas'),

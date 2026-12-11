@@ -167,7 +167,7 @@ The `.glsl` ASSET importer runs the same two tools with different flags (`plugin
 
 ## Browser builds
 
-A run config that calls `rc.play_web` exports the game as a web page. The rendering sample ships one:
+A run config that calls `rc.play_web` exports the game as a web page. The rendering, animation, physics2d and physics3d samples each ship one, named `web`:
 
 ```bash
 mh web-libs
@@ -183,7 +183,7 @@ mh play rendering_sample:web
 - The page needs a browser with WebGPU and JSPI, which Chrome has.
 - A browser build has no dev run: it reads only exported data.
 - Shader assets need their WGSL form, which the importer writes when naga is installed.
-- SDL is patched in two places: its WebGPU backend drops the depth test of a pipeline that does not write depth, and makes no mipmaps for cube and array textures. The patch is `moonhug/editor/runconfig/web/sdl_webgpu.patch`.
+- SDL is patched in three places. Its WebGPU backend drops the depth test of a pipeline that does not write depth, makes no mipmaps for cube and array textures, and hands out no swapchain texture once two command buffers are pending, which a frame with skinning always has. The patch is `moonhug/editor/runconfig/web/sdl_webgpu.patch`.
 - How the link works, and why, is in the header of `moonhug/editor/runconfig/web.odin`.
 
 ## Derived data
