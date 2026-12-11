@@ -347,6 +347,9 @@ render_pipeline_active :: proc() -> ^Pipeline_Runtime {
 	// picked up.
 	layers_sync()
 	want := rendering_settings.pipeline
+	// An export made for a target names its own pipeline (a run config's
+	// render_pipeline), which wins over the project's setting.
+	if exported := asset_db_render_pipeline(); exported != {} do want = exported
 	if want == {} && render_pipeline_default != {} {
 		if _, installed := asset_db_get_path(uuid.Identifier(render_pipeline_default)); installed do want = render_pipeline_default
 	}

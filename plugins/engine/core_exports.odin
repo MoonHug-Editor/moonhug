@@ -240,6 +240,7 @@ asset_db_init                     :: assets.asset_db_init
 asset_db_shutdown                 :: assets.asset_db_shutdown
 asset_db_init_from_catalog        :: assets.asset_db_init_from_catalog
 asset_db_boot_scene               :: assets.asset_db_boot_scene
+asset_db_render_pipeline          :: assets.asset_db_render_pipeline
 asset_db_package_roots            :: assets.asset_db_package_roots
 asset_db_get_path                 :: assets.asset_db_get_path
 asset_db_get_guid                 :: assets.asset_db_get_guid

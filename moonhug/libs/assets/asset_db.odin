@@ -32,6 +32,8 @@ AssetDB :: struct {
     // The catalog's pinned boot scene ({} = none) — what the app loads under
     // the catalog pipeline when no scene argument is given.
     boot_scene:   core.Asset_GUID,
+    // The catalog's render pipeline ({} = the project's Rendering setting).
+    render_pipeline: core.Asset_GUID,
     // Running from an export (a relocatable catalog): a missing artifact file
     // was left out by the export walk (artifact_read.odin).
     exported:     bool,

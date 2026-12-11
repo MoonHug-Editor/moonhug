@@ -10,6 +10,10 @@ path: engine/concepts/rendering
 
 A render pipeline is an asset that describes one frame: which render steps run, in which order, with which settings. The project renders through one pipeline (Project Settings > Rendering, the essentials plugin's `Default.renderpipeline` when unset). A camera names a slot of it (`Camera.slot`, `Main` by default) and renders through that slot's lane. The editor's Scene window renders through the `Editor` slot when the pipeline declares one, `Main` otherwise.
 
+## A pipeline per export
+
+A run config can name the pipeline its export draws through: `render_pipeline` in the config, the asset's guid. The export ships that pipeline and writes its guid into the exported catalog, and a game that runs from the export uses it in place of the project's Rendering setting. This is how one target draws with fewer steps than another: a browser build names a lighter pipeline, and the desktop build keeps the project's.
+
 ## The asset
 
 `.renderpipeline` is JSON: `slots` (names), `steps` (placed instances), `next_id`. A placed step is `{id, step, slot, binds, settings}`: `step` names a registered `@(render_step)` proc, `slot` the lane (`""` is the frame lane), `binds` the ports bound to another target name than the step declares, `settings` the values of the step's settings struct (absent keys keep the step's defaults).

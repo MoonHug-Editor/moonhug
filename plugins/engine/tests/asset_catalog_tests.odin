@@ -484,6 +484,59 @@ test_asset_catalog_export_rejects_unknown_boot_scene :: proc(t: ^testing.T) {
 		"a boot scene missing from the catalog should fail the export")
 }
 
+// The pipeline a run config names ships with the export though nothing in
+// the boot asset names it, and the exported catalog carries its guid.
+@(test)
+test_asset_catalog_export_carries_the_render_pipeline :: proc(t: ^testing.T) {
+	src_dir :: "moonhug/tests/fixtures/_catalog_pipeline_tmp"
+	boot :: src_dir + "/boot.png"
+	other :: src_dir + "/other.png"
+	data_dir :: src_dir + "_data"
+	os.make_directory(src_dir)
+	data, rerr := os.read_entire_file("moonhug/tests/fixtures/textures/circle-256.png", context.temp_allocator)
+	testing.expect(t, rerr == nil)
+	if rerr != nil do return
+	testing.expect(t, os.write_entire_file(boot, data) == nil)
+	testing.expect(t, os.write_entire_file(other, data) == nil)
+	defer {
+		os.remove(boot)
+		os.remove(boot + ".meta")
+		os.remove(other)
+		os.remove(other + ".meta")
+		os.remove(src_dir)
+		_remove_tree(data_dir)
+		_remove_tree(engine.library_dir())
+	}
+
+	asset_pipeline.asset_pipeline_init()
+	engine.asset_db_init(src_dir)
+	_ = asset_pipeline.asset_pipeline_import_asset(boot)
+	_ = asset_pipeline.asset_pipeline_import_asset(other)
+	other_guid, gok := engine.asset_db_get_guid(other)
+	testing.expect(t, gok)
+	testing.expect(t, catalog.build_to_file("", {src_dir}, engine.library_dir(), engine.asset_catalog_path()))
+	engine.asset_db_shutdown()
+	named := uuid.to_string(other_guid, context.temp_allocator)
+
+	testing.expect(t, catalog.export_from(engine.asset_catalog_path(), data_dir, boot_scene = boot, render_pipeline = named))
+	bytes, cerr := os.read_entire_file(data_dir + "/catalog.json", context.temp_allocator)
+	testing.expect(t, cerr == nil)
+	cf, pok := catalog.parse(bytes)
+	testing.expect(t, pok)
+	testing.expect_value(t, cf.render_pipeline, named)
+	testing.expect(t, named in cf.assets, "the named pipeline ships")
+
+	testing.expect(t, catalog.export_from(engine.asset_catalog_path(), data_dir, boot_scene = boot))
+	bytes, cerr = os.read_entire_file(data_dir + "/catalog.json", context.temp_allocator)
+	testing.expect(t, cerr == nil)
+	cf, pok = catalog.parse(bytes)
+	testing.expect(t, pok)
+	testing.expect(t, named not_in cf.assets, "without the name the unused asset stays out")
+
+	testing.expect(t, !catalog.export_from(engine.asset_catalog_path(), data_dir, boot_scene = boot, render_pipeline = "00000000-0000-4000-8000-000000000001"),
+		"a pipeline missing from the catalog should fail the export")
+}
+
 @(test)
 test_asset_catalog_version_mismatch_rejected :: proc(t: ^testing.T) {
 	src_dir :: "moonhug/tests/fixtures/_catalog_ver_tmp"

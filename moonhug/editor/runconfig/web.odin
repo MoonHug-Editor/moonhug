@@ -153,7 +153,7 @@ build_web :: proc(cfg: Config, scene := "") -> bool {
 	append(&cmd, fmt.tprintf("-o:%s", opt), fmt.tprintf("-out:%s", object))
 	if spawn(cmd[:]) != 0 do return false
 
-	if !export_data(cfg.out, scene) do return false
+	if !export_data(cfg.out, scene, cfg.render_pipeline) do return false
 	if !_web_link(out_abs, obj_dir, object, cfg.web_page) do return false
 	_web_size_report(out_abs)
 	return true

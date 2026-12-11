@@ -49,6 +49,10 @@ Config :: struct {
 	// The image a browser build's frame is compared with by --smoke, project
 	// relative. --smoke-write writes it.
 	web_frame:    string,
+	// The render pipeline asset this export draws through, by guid, in place
+	// of the project's Rendering setting. Empty keeps the setting. A target
+	// with a weaker device names a pipeline with fewer steps here.
+	render_pipeline: string,
 }
 
 // The engine root, which every config path is relative to: the checkout this
@@ -211,7 +215,7 @@ play :: proc(cfg: Config, scene := "") {
 		}
 	}
 	if _, ok := build(cfg); !ok do exit_build_failed(cfg.package_path if cfg.package_path != "" else "the runnable package")
-	if !export_data(cfg.out, scene) do exit_build_failed(strings.concatenate({cfg.out, " data"}, context.temp_allocator))
+	if !export_data(cfg.out, scene, cfg.render_pipeline) do exit_build_failed(strings.concatenate({cfg.out, " data"}, context.temp_allocator))
 	run_build(cfg.out)
 }
 
@@ -256,7 +260,7 @@ write_dev_catalog :: proc() -> bool {
 // (scene_arg, the editor's live snapshot, which the run procs forward)
 // stages its assets too: it is not a catalog entry, so without that the run
 // would boot a scene whose meshes and materials are not there.
-export_data :: proc(out: string, scene := "") -> bool {
+export_data :: proc(out: string, scene := "", render_pipeline := "") -> bool {
 	if !chdir_repo_root() do return false
 	out_abs := out_path(out) or_return
 	data_dir := fmt.tprintf("%s_data", out_abs)
@@ -283,7 +287,7 @@ export_data :: proc(out: string, scene := "") -> bool {
 		if name != "player.json" do append(&extra, strings.concatenate({"ProjectSettings/", name}, context.temp_allocator))
 	}
 	library, _ := filepath.join({project, "library"}, context.temp_allocator)
-	if !catalog.export(&cf, library, data_dir, scene, root = project, extra_roots = extra[:]) {
+	if !catalog.export(&cf, library, data_dir, scene, root = project, extra_roots = extra[:], render_pipeline = render_pipeline) {
 		fmt.eprintf("run config: data export failed for %s\n", out)
 		return false
 	}

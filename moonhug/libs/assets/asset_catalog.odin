@@ -71,6 +71,12 @@ asset_db_init_from_catalog :: proc(catalog_path := "") -> bool {
 		}
 	}
 
+	if cf.render_pipeline != "" {
+		if guid, perr := uuid.read(cf.render_pipeline); perr == nil {
+			asset_db.render_pipeline = core.Asset_GUID(guid)
+		}
+	}
+
 	for guid_str, entry in cf.assets {
 		guid, perr := uuid.read(guid_str)
 		if perr != nil {
@@ -97,4 +103,10 @@ asset_db_init_from_catalog :: proc(catalog_path := "") -> bool {
 // The exported boot scene ({} outside a catalog pipeline or when none was pinned).
 asset_db_boot_scene :: proc() -> core.Asset_GUID {
 	return asset_db.boot_scene
+}
+
+// The render pipeline the export was made for ({} outside a catalog pipeline
+// or when the run config named none).
+asset_db_render_pipeline :: proc() -> core.Asset_GUID {
+	return asset_db.render_pipeline
 }
