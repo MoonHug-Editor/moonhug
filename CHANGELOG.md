@@ -1,3 +1,9 @@
+## [0.191.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.190.1...v0.191.0) (2026-12-11)
+
+### Features
+
+* **hub:** mh-hub has a Projects page and an Engines page. The Engines page shows the engine store: installed engines, the engine checkouts projects use and the external dependencies, with sizes, and removes an unused one after asking. mh engines reports sizes and checkouts, prints --json and removes one item with --remove and --remove-external. A project's Makefile uses the install the store already has for its folder. ([b4c310f](https://github.com/MoonHug-Editor/moonhug/commit/b4c310f4d5ccc4452b3266b8ae89b4767116dde3))
+
 ## [0.190.1](https://github.com/MoonHug-Editor/moonhug/compare/v0.190.0...v0.190.1) (2026-12-11)
 
 ### Bug Fixes
