@@ -54,8 +54,7 @@ draw_mesh_collider_wires :: proc(c: ^MeshCollider, color: [4]f32) {
 	gizmos.with_color(color)
 	gizmos.in_local_space(c.owner)
 	if c.convex && !engine.asset_guid_is_empty(c.hulls.guid) {
-		key := c.hulls if c.hulls.local_id != 0 else engine.PPtr{guid = c.hulls.guid, local_id = _HULL_FILE_KEY}
-		for e in _hull_wire(key, nil) do gizmos.line(e[0], e[1])
+		for e in _hull_wire(c.hulls, nil) do gizmos.line(e[0], e[1])
 		return
 	}
 	geom, ok := engine.mesh_geometry_of(ref)
@@ -75,13 +74,12 @@ draw_mesh_collider_wires :: proc(c: ^MeshCollider, color: [4]f32) {
 }
 
 // The edges of a mesh's hull, or of the hulls `hulls` names (no geometry: a
-// whole hull file keyed by its guid and _HULL_FILE_KEY, since the file is a
+// whole hull file keyed by its guid and HULL_FILE, since the file is a
 // model whose own hull a collider can also take, a hull part by itself,
 // whose wire is the same either way), built once per reference the
 // way the shapes build them and kept until the model is reimported. Mesh
 // space, unscaled.
 @(private = "file") _hull_wires: map[engine.PPtr][][2][3]f32
-@(private = "file") _HULL_FILE_KEY :: engine.Local_ID(-1)
 
 @(private = "file")
 _hull_wire :: proc(ref: engine.PPtr, geom: ^engine.Mesh_Geometry) -> [][2][3]f32 {
@@ -92,7 +90,7 @@ _hull_wire :: proc(ref: engine.PPtr, geom: ^engine.Mesh_Geometry) -> [][2][3]f32
 	if geom == nil {
 		// Nothing for a hull file that cannot be loaded, which builds no
 		// shape either.
-		hulls, ok := mesh_hulls(engine.PPtr{guid = ref.guid, local_id = ref.local_id if ref.local_id != _HULL_FILE_KEY else 0})
+		hulls, ok := mesh_hulls(ref)
 		if !ok {
 			delete(list)
 			return nil

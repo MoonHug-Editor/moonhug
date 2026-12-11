@@ -511,6 +511,11 @@ _under_resources :: proc(path: string) -> bool {
 
 GUID_LEN :: 36
 
+// The local id of a PPtr that names every part of an asset: a field whose
+// reader takes all of a file's sub-assets and so can name none of them (a
+// MeshCollider's hull file, physics3d.HULL_FILE). The asset ships whole.
+WHOLE :: -1
+
 // The empty guid: in a sub-asset's file, a reference to another sub-asset
 // of the same asset (a model's material on the model's own image).
 EMPTY_GUID :: "00000000-0000-0000-0000-000000000000"
@@ -580,7 +585,10 @@ _harvest_guids :: proc(text: string, src: ^File, ship: ^[dynamic]string, seen: ^
 				seen[g] = true
 				append(ship, g)
 			}
-			if id := _local_id_beside(text, at, at + GUID_LEN); id != 0 {
+			id := _local_id_beside(text, at, at + GUID_LEN)
+			if id == WHOLE {
+				uses.whole[g] = true
+			} else if id != 0 {
 				if g not_in uses.ids do uses.ids[g] = make([dynamic]i64, context.temp_allocator)
 				append(&uses.ids[g], id)
 			} else {
@@ -594,10 +602,11 @@ _harvest_guids :: proc(text: string, src: ^File, ship: ^[dynamic]string, seen: ^
 // How the export walk saw each shipped asset referenced.
 @(private = "file")
 _Uses :: struct {
-	// A root, an asset under a resources folder, or every asset of an export
-	// with no boot scene: code may load any part of it, so all of it ships.
+	// A root, an asset under a resources folder, an asset a PPtr names with
+	// the local id WHOLE, or every asset of an export with no boot scene:
+	// code may load any part of it, so all of it ships.
 	whole:  map[string]bool,
-	// Named with no local id (bare, or id 0): the asset itself, whose data is
+	// Named with no local id (a bare guid): the asset itself, whose data is
 	// its main artifact.
 	itself: map[string]bool,
 	// The local ids references name. A PPtr is written

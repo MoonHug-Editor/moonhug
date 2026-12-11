@@ -50,7 +50,7 @@ hull_file_row :: proc(c: ^physics3d.MeshCollider) {
 		im.OpenPopup("hull_picker")
 	}
 	widgets.tooltip("The single convex hull of the mesh, a hull file (a model whose every mesh is one hull, made from the mesh with Compute or by hand), or one part of any model, which is one hull. Several hulls follow a concave shape, for a Rigidbody.")
-	if clicked && has_value do engine.inspector_request_ping_asset(c.hulls.guid, c.hulls.local_id)
+	if clicked && has_value do engine.inspector_request_ping_asset(c.hulls.guid, max(c.hulls.local_id, 0))
 	if cleared do _set_hulls(c, {})
 	if dropped != "" && _is_model_file(dropped) {
 		if guid, gok := engine.asset_db_get_guid(dropped); gok do _set_hulls(c, {guid = engine.Asset_GUID(guid)})
@@ -72,7 +72,7 @@ hull_file_row :: proc(c: ^physics3d.MeshCollider) {
 				if src, ok := hull_source(file); ok {
 					if stale, sok := hull_source_stale(src); sok && stale do label = fmt.tprintf("%s (stale)", label)
 				}
-				if im.Selectable(strings.clone_to_cstring(fmt.tprintf("%s##%v", label, file), context.temp_allocator), c.hulls == {guid = file}) {
+				if im.Selectable(strings.clone_to_cstring(fmt.tprintf("%s##%v", label, file), context.temp_allocator), c.hulls == {guid = file, local_id = physics3d.HULL_FILE}) {
 					_set_hulls(c, {guid = file})
 				}
 			}
@@ -91,7 +91,8 @@ hull_file_row :: proc(c: ^physics3d.MeshCollider) {
 	if open_pick do im.OpenPopup("hull_mesh_picker")
 	if im.BeginPopup("hull_mesh_picker") {
 		search := inspector.picker_search_bar()
-		if picked, ok := mesh_editor.mesh_picker_rows(search, c.hulls); ok {
+		// The picker's row of a whole model has local id 0.
+		if picked, ok := mesh_editor.mesh_picker_rows(search, {guid = c.hulls.guid, local_id = max(c.hulls.local_id, 0)}); ok {
 			_set_hulls(c, picked)
 			im.CloseCurrentPopup()
 		}
@@ -110,7 +111,7 @@ hull_file_row :: proc(c: ^physics3d.MeshCollider) {
 	if has {
 		for line in hull_jobs_of(ref) do _job_line(line)
 	}
-	if !has_value || c.hulls.local_id != 0 do return
+	if !has_value || c.hulls.local_id != physics3d.HULL_FILE do return
 	src, known := hull_source(c.hulls.guid)
 	if !known do return
 	if has && src.mesh != ref {
@@ -146,6 +147,10 @@ coacd_missing_dialog :: proc() {
 
 @(private = "file")
 _set_hulls :: proc(c: ^physics3d.MeshCollider, hulls: engine.PPtr) {
+	// A reference with no part names the whole file, which `hulls` writes as
+	// HULL_FILE: the id that makes an export ship every part of the file.
+	hulls := hulls
+	if hulls.local_id == 0 && !engine.asset_guid_is_empty(hulls.guid) do hulls.local_id = physics3d.HULL_FILE
 	if c.hulls == hulls do return
 	c.hulls = hulls
 	inspector.mark_inspector_changed()
@@ -267,7 +272,7 @@ _hull_file_section :: proc(guid: engine.Asset_GUID, path: string, src: Hull_Sour
 // A model as its file's name, a part as "model/part". Temp-allocated.
 @(private = "file")
 _hulls_name :: proc(ref: engine.PPtr) -> string {
-	if ref.local_id == 0 do return _file_name(ref.guid)
+	if ref.local_id == physics3d.HULL_FILE do return _file_name(ref.guid)
 	for p in engine.mesh_parts(ref.guid) do if p.id == ref.local_id do return fmt.tprintf("%s/%s", _file_name(ref.guid), p.name)
 	return fmt.tprintf("%s/(missing part)", _file_name(ref.guid))
 }

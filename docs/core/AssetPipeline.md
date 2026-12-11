@@ -180,7 +180,7 @@ A sub-asset is something inside an asset that a reference can name on its own: a
 - the main artifact ships when a reference names the asset itself
 - an asset with no `_s` file at all keeps its sub-assets in its main artifact, so a reference to one of its ids ships the main artifact (a slice reads its texture's main artifact)
 - an asset with at least one `_s` file has one for every sub-asset. A referenced id without its file (a file an importer forgot) FAILS the export, naming the asset, the id and the expected file: compute or reimport it first, or remove the reference. An artifact folder that cannot be listed fails it too. Every check runs before the data dir is touched, so a failed export leaves the last one in place
-- an asset used whole ships every file: a root, anything under `resources`, every asset of an export with no boot scene
+- an asset used whole ships every file: a root, anything under `resources`, an asset a PPtr names with local id -1 (`catalog.WHOLE`), every asset of an export with no boot scene
 - a fan-out file without the `_s` marker holds data several sub-assets share and always ships with its asset
 - the walk reads `local_id` on either side of a `"guid"` key, so the rule does not depend on a writer's key order. A quote may be escaped (`\"`), since a scene can hold a component's fields as a JSON string, and a PPtr inside one is still a PPtr. Any other place a guid appears names the asset itself
 
@@ -188,6 +188,7 @@ The rule needs no importer knowledge, so a new importer gets per-sub-asset shipp
 
 - a `_s<id>` file holds only what that sub-asset needs. Data it shares with others goes in the main artifact or an unmarked fan-out
 - whatever names a sub-asset stores a PPtr, never a bare id field next to a guid field. The walk cannot pair the two, and the file would not ship
+- a field whose reader takes every part of a file names the file with local id -1, since it can name no part: a MeshCollider's hull file (`physics3d.HULL_FILE`)
 
 ## Read/write split
 

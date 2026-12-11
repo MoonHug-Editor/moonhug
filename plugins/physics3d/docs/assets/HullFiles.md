@@ -50,3 +50,5 @@ CoACD (MIT) is the command line tool the editor runs to compute hull files. Only
 ## In the game
 
 A hull file is a model like any other: an export ships it when a scene names it, and a game reads it with no CoACD.
+
+A collider names a whole hull file with local id -1 in `hulls` (`physics3d.HULL_FILE`), and one part of a model with the part's id. The Hulls row writes it. The export ships every mesh of a file named with -1, since the collider reads them all. A generator or a test that fills `hulls` itself writes `HULL_FILE` too: a guid with local id 0 loads no hulls.

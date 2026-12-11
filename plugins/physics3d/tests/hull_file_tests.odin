@@ -85,7 +85,7 @@ _drop_u :: proc(tc: ^common.TestCtx, mesh, hulls: engine.Asset_GUID) -> (body: e
 	mc = cast(^physics3d.MeshCollider)mc_ptr
 	mc.mesh = engine.PPtr{guid = mesh}
 	mc.convex = true
-	mc.hulls = engine.PPtr{guid = hulls}
+	mc.hulls = engine.PPtr{guid = hulls, local_id = physics3d.HULL_FILE}
 	return
 }
 
@@ -109,7 +109,7 @@ physics3d_hull_file_carries_a_u :: proc(t: ^testing.T) {
 	file, fok := engine.asset_db_get_guid(_HULLS)
 	testing.expect(t, fok, "the hull file is beside the model and registered")
 	if !fok do return
-	hulls, hok := physics3d.mesh_hulls({guid = engine.Asset_GUID(file)})
+	hulls, hok := physics3d.mesh_hulls({guid = engine.Asset_GUID(file), local_id = physics3d.HULL_FILE})
 	testing.expect(t, hok, "the hull file loads as a model")
 	for h in hulls {
 		lo, hi := h[0], h[0]
@@ -166,7 +166,7 @@ physics3d_hull_file_jobs :: proc(t: ^testing.T) {
 	_, again := physics3d_editor.hull_file_made(asker, {guid = guid}, {})
 	testing.expect(t, !again, "once")
 
-	hulls, hok := physics3d.mesh_hulls({guid = file})
+	hulls, hok := physics3d.mesh_hulls({guid = file, local_id = physics3d.HULL_FILE})
 	testing.expectf(t, hok && len(hulls) == 3, "one hull per mesh, got %d", len(hulls))
 	if len(hulls) == 3 {
 		// The bar, as the stand-in writes it, through the file and its import.

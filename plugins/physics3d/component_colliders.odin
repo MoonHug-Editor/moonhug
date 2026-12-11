@@ -133,7 +133,8 @@ type_cleanup_CapsuleCollider :: proc(comp: ^CapsuleCollider) {
 // holds (HULL_MAX_VERTICES): the shape a Rigidbody can carry. A convex
 // collider can take a hull file instead (`hulls`, a model, mesh_hulls.odin):
 // several hulls that follow a concave shape, one hull shape per mesh of the
-// file. Or one part of any model, one hull. The hulls are in the space of
+// file, named with the local id HULL_FILE. Or one part of any model, one
+// hull, named with the part's id. The hulls are in the space of
 // the collider's mesh. Not convex, the
 // triangles collide as they are, which box3d allows on a static body only,
 // so it needs no Rigidbody above it. Transform scale applies per axis.

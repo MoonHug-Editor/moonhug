@@ -12,17 +12,24 @@ package physics3d
 
 import "moonhug:packages/engine"
 
+// The local id a `hulls` reference has when it names a whole hull file. An
+// id above 0 names one part. The export ships every part of an asset a PPtr
+// names with this id (moonhug/libs/catalog), since no reference names the
+// parts one by one.
+HULL_FILE :: engine.Local_ID(-1)
+
 // The hulls `hulls` names: for a model, the positions of each of its
 // meshes, for a part, its positions alone. Owned by the engine's geometry
 // cache (engine.mesh_geometry), the outer slice temp-allocated. ok=false when
 // the model or one of its meshes cannot be loaded, or when it has no mesh.
 mesh_hulls :: proc(ref: engine.PPtr) -> (hulls: [][][3]f32, ok: bool) {
-	if ref.local_id != 0 {
+	if ref.local_id > 0 {
 		geom := engine.mesh_geometry_of(ref) or_return
 		out := make([][][3]f32, 1, context.temp_allocator)
 		out[0] = geom.positions
 		return out, true
 	}
+	if ref.local_id != HULL_FILE do return nil, false
 	guid := ref.guid
 	parts := engine.mesh_parts(guid)
 	if len(parts) == 0 do return nil, false
