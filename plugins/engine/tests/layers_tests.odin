@@ -99,7 +99,7 @@ test_layers_assets_parse :: proc(t: ^testing.T) {
 // installed.
 @(test)
 test_shipped_default_layers :: proc(t: ^testing.T) {
-	render_path :: "plugins/essentials/assets/rendering/DefaultRenderLayers.asset"
+	render_path :: "plugins/essentials/assets/resources/rendering/DefaultRenderLayers.asset"
 	if !os.exists(render_path) do return
 	r, rok := engine.layers_load_file(render_path)
 	defer engine.type_cleanup_Render_Layers(&r)

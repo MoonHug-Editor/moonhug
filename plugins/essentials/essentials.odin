@@ -20,12 +20,12 @@ DEFAULT_MATERIAL_GUID :: "86518465-b823-4eb9-b3f5-c0deef450fc6"
 // Material).
 PBR_SHADER_GUID :: "d85e072d-e69c-421f-ace2-83b602c98eb0"
 
-// assets/rendering/Default.renderpipeline — the frame a project renders
+// assets/resources/rendering/Default.renderpipeline — the frame a project renders
 // through until its Rendering setting names a pipeline of its own: the
 // engine's scene nodes, the postfx chain, the final blit.
 DEFAULT_PIPELINE_GUID :: "2f6a9c41-8b3d-4a7e-9d15-c0e4b7a2d938"
 
-// assets/rendering/DefaultRenderLayers.asset — the names of the render
+// assets/resources/rendering/DefaultRenderLayers.asset — the names of the render
 // layers until the project's Layers setting names a Render Layers asset of its
 // own: layer 0 "Default", layer 31 "Editor".
 DEFAULT_RENDER_LAYERS_GUID :: "df291cbd-037a-46f5-bad4-f27e885029c0"
@@ -46,7 +46,8 @@ essentials_default_layers :: proc() {
 }
 
 // The default pipeline and layers are used by guid from the engine, which no
-// scene names: they are kept for the whole run, with the files they name, so
+// scene names. Their files are under a resources folder, so every export
+// ships them. They are kept for the whole run, with the files they name, so
 // no scene unload frees them. The primitives and the default material are
 // used by guid only from editor menus: a scene that uses one names it.
 @(phase={key=EngineInit, order=-1})

@@ -115,9 +115,7 @@ shader_load :: proc(guid: Asset_GUID) -> (^Shader_Runtime, bool) {
 	// A leftover registration (cache cleared without unregister) is reused.
 	if !gfx.shader_exists(guid_str) {
 		caster_spv, caster_msl := _shader_artifact_caster(blob, header)
-		// A browser build loads the WGSL forms as the text forms. An artifact
-		// without them (imported on a machine with no naga) registers nothing.
-		when ODIN_ARCH == .wasm32 do msl, caster_msl = _shader_artifact_wgsl(blob, header)
+		when ODIN_ARCH == .wasm32 do _, caster_msl = _shader_artifact_wgsl(blob, header)
 		if !gfx.shader_register_fragment(guid_str, spv, msl, header.num_samplers, header.num_uniform_buffers, caster_spv, caster_msl, header.caster_samplers, header.caster_uniform_buffers, clip_sampler) {
 			for prop in properties do delete(prop.name)
 			delete(properties)
@@ -219,6 +217,9 @@ _shader_artifact_load :: proc(guid: Asset_GUID) -> (blob: []u8, header: Shader_A
 		return
 	}
 	if !artifact_load(guid, 0, "shader", &r, parse) do return
+	// A browser build loads the WGSL form as the text form. An artifact
+	// without it (imported on a machine with no naga) registers nothing.
+	when ODIN_ARCH == .wasm32 do r.msl, _ = _shader_artifact_wgsl(r.blob, r.header)
 	return r.blob, r.header, r.spv, r.msl, r.properties, r.textures, true
 }
 

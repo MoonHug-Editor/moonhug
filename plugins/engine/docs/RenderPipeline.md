@@ -156,5 +156,5 @@ A camera naming a slot the pipeline lacks renders through `Main` with one warnin
 - `plugins/engine/render_steps.odin`, `render_shadow.odin`: the engine's steps
 - `plugins/engine/gen/render_step_gen.odin`: the prebuild checks and registrations
 - `plugins/engine/editor/window_render_pipeline`: the window
-- `plugins/essentials/assets/rendering/Default.renderpipeline`: the default
+- `plugins/essentials/assets/resources/rendering/Default.renderpipeline`: the default
 - [SDL3 Renderer](SDL3Renderer.md): the gfx seam below

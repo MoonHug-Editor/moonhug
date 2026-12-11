@@ -58,7 +58,7 @@ cmd_web_libs :: proc(args: []string) -> int {
 	sdl := fmt.tprintf("%s/SDL", src)
 	if force || !os.exists(fmt.tprintf("%s/libSDL3.a", dir)) {
 		if !_web_fetch(sdl, SDL_URL, SDL_COMMIT) do return 1
-		if !step("SDL patch", "git", "-C", sdl, "apply", fmt.tprintf("%s/%s/sdl_depth_test.patch", engine, WEB_KIT)) do return 1
+		if !step("SDL patch", "git", "-C", sdl, "apply", fmt.tprintf("%s/%s/sdl_webgpu.patch", engine, WEB_KIT)) do return 1
 		if !step("SDL configure", fmt.tprintf("%s/emcmake", em), "cmake", "-S", sdl, "-B", fmt.tprintf("%s/build-web", sdl), "-DCMAKE_BUILD_TYPE=Release", "-DSDL_WEBGPU=ON", "-DSDL_SHARED=OFF", "-DSDL_STATIC=ON", "-DSDL_TESTS=OFF", "-DSDL_EXAMPLES=OFF") do return 1
 		if !step("SDL build", "cmake", "--build", fmt.tprintf("%s/build-web", sdl), "--parallel") do return 1
 		if !_web_put(fmt.tprintf("%s/build-web/libSDL3.a", sdl), fmt.tprintf("%s/libSDL3.a", dir)) do return 1

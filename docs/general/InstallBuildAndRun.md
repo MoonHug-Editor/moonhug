@@ -183,7 +183,7 @@ mh play rendering_sample:web
 - The page needs a browser with WebGPU and JSPI, which Chrome has.
 - A browser build has no dev run: it reads only exported data.
 - Shader assets need their WGSL form, which the importer writes when naga is installed.
-- SDL is patched: its WebGPU backend drops the depth test of a pipeline that does not write depth. The patch is `moonhug/editor/runconfig/web/sdl_depth_test.patch`.
+- SDL is patched in two places: its WebGPU backend drops the depth test of a pipeline that does not write depth, and makes no mipmaps for cube and array textures. The patch is `moonhug/editor/runconfig/web/sdl_webgpu.patch`.
 - How the link works, and why, is in the header of `moonhug/editor/runconfig/web.odin`.
 
 ## Derived data

@@ -15,6 +15,21 @@ canvas { display: block; max-width: 100%; max-height: 100%; outline: none; }
 <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
 <div id="status">Loading</div>
 <script>
+// The first distinct warnings and errors, kept for a test or a person to read
+// after the console has scrolled past them.
+var mhErrors = [];
+(() => {
+  const seen = new Set();
+  for (const kind of ['warn', 'error']) {
+    const original = console[kind].bind(console);
+    console[kind] = (...a) => {
+      const text = a.join(' ');
+      const key = text.slice(0, 200);
+      if (!seen.has(key) && mhErrors.length < 100) { seen.add(key); mhErrors.push(text.slice(0, 2000)); }
+      original(...a);
+    };
+  }
+})();
 var Module = {
   canvas: document.getElementById('canvas'),
   print: (...a) => console.log(a.join(' ')),

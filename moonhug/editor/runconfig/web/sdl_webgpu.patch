@@ -1,0 +1,24 @@
+diff --git a/src/gpu/webgpu/SDL_gpu_webgpu.c b/src/gpu/webgpu/SDL_gpu_webgpu.c
+index bb0a5cf..8a4f6ab 100644
+--- a/src/gpu/webgpu/SDL_gpu_webgpu.c
++++ b/src/gpu/webgpu/SDL_gpu_webgpu.c
+@@ -3418,7 +3418,7 @@ static void WEBGPU_INTERNAL_EnsureGraphicsPipelineExists(WebGPURenderer *rendere
+         .depthBias = (Uint32)pipeline->createInfo.rasterizer_state.depth_bias_constant_factor,
+         .depthBiasClamp = pipeline->createInfo.rasterizer_state.depth_bias_clamp,
+         .depthBiasSlopeScale = pipeline->createInfo.rasterizer_state.depth_bias_slope_factor,
+-        .depthCompare = pipeline->createInfo.depth_stencil_state.enable_depth_test && pipeline->createInfo.depth_stencil_state.enable_depth_write ? SDLToWebGPU_CompareFunc[pipeline->createInfo.depth_stencil_state.compare_op] : WGPUCompareFunction_Always,
++        .depthCompare = pipeline->createInfo.depth_stencil_state.enable_depth_test ? SDLToWebGPU_CompareFunc[pipeline->createInfo.depth_stencil_state.compare_op] : WGPUCompareFunction_Always,
+         .depthWriteEnabled = pipeline->createInfo.depth_stencil_state.enable_depth_write,
+         .stencilBack = pipeline->createInfo.depth_stencil_state.enable_stencil_test ? (WGPUStencilFaceState){
+                                                                                           .compare = SDLToWebGPU_CompareFunc[pipeline->createInfo.depth_stencil_state.back_stencil_state.compare_op],
+@@ -4205,8 +4205,8 @@ static void WEBGPU_GenerateMipmaps(SDL_GPUCommandBuffer *commandBuffer, SDL_GPUT
+     WebGPUCommandBuffer *cmdBuf = (WebGPUCommandBuffer *)commandBuffer;
+     WebGPUTexture *texture = ((WebGPUTextureContainer *)_texture)->activeTexture;
+ 
+-    if (texture->type != SDL_GPU_TEXTURETYPE_2D) {
+-        SDL_LogError(SDL_LOG_CATEGORY_GPU, "GenerateMipmaps currently only supports non-array 2D textures!");
++    if (texture->type == SDL_GPU_TEXTURETYPE_3D) {
++        SDL_LogError(SDL_LOG_CATEGORY_GPU, "GenerateMipmaps does not support 3D textures!");
+         return;
+     }
+ 

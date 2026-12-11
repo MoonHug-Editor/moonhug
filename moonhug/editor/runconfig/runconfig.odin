@@ -256,14 +256,22 @@ export_data :: proc(out: string, scene := "") -> bool {
 		}
 		return true
 	}
-	// The array outlives the `if`: a slice literal lives in its block.
-	live := [1]string{scene_arg()}
-	extra := live[:] if live[0] != "" else nil
 	cf, cok := project_catalog()
 	if !cok do return false
 	project := project_dir() or_return
+	// More roots than the boot scene: the invoker's scene, and the assets the
+	// project's settings name (layers, the render pipeline), which no scene
+	// names. player.json is left out: it names the project's own boot scene,
+	// and this export boots the config's.
+	extra := make([dynamic]string, context.temp_allocator)
+	if live := scene_arg(); live != "" do append(&extra, live)
+	settings, _ := filepath.glob(filepath.join({project, "ProjectSettings", "*.json"}, context.temp_allocator) or_else "", context.temp_allocator)
+	for file in settings {
+		name := filepath.base(file)
+		if name != "player.json" do append(&extra, strings.concatenate({"ProjectSettings/", name}, context.temp_allocator))
+	}
 	library, _ := filepath.join({project, "library"}, context.temp_allocator)
-	if !catalog.export(&cf, library, data_dir, scene, root = project, extra_roots = extra) {
+	if !catalog.export(&cf, library, data_dir, scene, root = project, extra_roots = extra[:]) {
 		fmt.eprintf("run config: data export failed for %s\n", out)
 		return false
 	}
