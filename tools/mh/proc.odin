@@ -312,6 +312,9 @@ chdir_repo_root :: proc() -> bool {
 		return false
 	}
 	if !link_engine_to_project(root, project) do return false
+	// A project that moved: its install's record follows it, as the link above did.
+	engine_record(root, project)
+	external_sync(root)
 	PROJECT = strings.clone(project, context.allocator)
 	os.set_env("MH_PROJECT", PROJECT)
 	return true

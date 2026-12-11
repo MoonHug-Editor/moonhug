@@ -13,6 +13,7 @@ import "core:fmt"
 import "core:os"
 import "core:path/filepath"
 import "core:strings"
+import "core:time"
 
 Project_Entry :: struct {
 	name:     string,
@@ -45,6 +46,34 @@ projects_load :: proc() -> Project_List {
 	return list
 }
 
+// The list is read, changed and written by one mh at a time: a lock file
+// beside it, held for the length of a change. A lock older than 30 seconds
+// is a leftover of an mh that was killed, and is taken over.
+projects_lock :: proc() -> bool {
+	path := strings.concatenate({projects_file(), ".lock"}, context.temp_allocator)
+	{
+		context.allocator = context.temp_allocator
+		_ = os.make_directory_all(filepath.dir(path))
+	}
+	for attempt in 0 ..< 100 {
+		if f, err := os.open(path, {.Write, .Create, .Excl}, os.Permissions_Default_File); err == nil {
+			os.close(f)
+			return true
+		}
+		if made, merr := os.modification_time_by_path(path); merr == nil && time.diff(made, time.now()) > 30 * time.Second {
+			_ = os.remove(path)
+			continue
+		}
+		time.sleep(50 * time.Millisecond)
+	}
+	fmt.eprintfln("mh: another mh is changing the project list (%s)", path)
+	return false
+}
+
+projects_unlock :: proc() {
+	_ = os.remove(strings.concatenate({projects_file(), ".lock"}, context.temp_allocator))
+}
+
 projects_save :: proc(list: Project_List) -> bool {
 	data, merr := json.marshal(list, {pretty = true}, context.temp_allocator)
 	if merr != nil do return false
@@ -53,7 +82,13 @@ projects_save :: proc(list: Project_List) -> bool {
 		context.allocator = context.temp_allocator
 		_ = os.make_directory_all(filepath.dir(path))
 	}
-	if err := os.write_entire_file(path, data); err != nil {
+	// Written under another name, then renamed: a reader never sees half a list.
+	part := strings.concatenate({path, ".part"}, context.temp_allocator)
+	if err := os.write_entire_file(part, data); err != nil {
+		fmt.eprintfln("mh: cannot write %s: %v", part, err)
+		return false
+	}
+	if err := os.rename(part, path); err != nil {
 		fmt.eprintfln("mh: cannot write %s: %v", path, err)
 		return false
 	}
@@ -88,6 +123,8 @@ projects_add :: proc(dir: string) -> bool {
 		fmt.eprintfln("mh: %s is not a project (no packages/ and ProjectSettings/)", abs)
 		return false
 	}
+	if !projects_lock() do return false
+	defer projects_unlock()
 	list := projects_load()
 	if projects_find(list, abs) >= 0 {
 		fmt.printfln("mh: %s is already listed", abs)
@@ -119,6 +156,8 @@ cmd_projects_config :: proc(args: []string) -> int {
 		fmt.eprintln("mh: mh projects-config <project name or folder> [--command=<line>] [--terminal=on|off]")
 		return 1
 	}
+	if !projects_lock() do return 1
+	defer projects_unlock()
 	list := projects_load()
 	i := projects_find(list, args[0])
 	if i < 0 {
@@ -151,6 +190,8 @@ cmd_projects_remove :: proc(args: []string) -> int {
 		fmt.eprintln("mh: mh projects-remove <project name or folder>")
 		return 1
 	}
+	if !projects_lock() do return 1
+	defer projects_unlock()
 	list := projects_load()
 	i := projects_find(list, args[0])
 	if i < 0 {
@@ -236,7 +277,7 @@ version_tag :: proc(dir: string) -> string {
 // True when the engine's odin-imgui folder holds a built library: build.py's
 // output on macOS and Linux, the committed one on Windows.
 has_imgui_library :: proc(engine: string) -> bool {
-	dir := strings.concatenate({engine, "/", IMGUI_DIR}, context.temp_allocator)
+	dir := strings.concatenate({engine, "/", IMGUI_PATH}, context.temp_allocator)
 	entries, err := os.read_all_directory_by_path(dir, context.temp_allocator)
 	if err != nil do return false
 	for e in entries {
@@ -315,6 +356,18 @@ cmd_projects_new :: proc(args: []string) -> int {
 			return 1
 		}
 	}
+	// A project that fails half way leaves no folder behind, when the folder
+	// is this command's own. One that was there, empty, only loses what was put in.
+	made_here := !os.exists(dir)
+	done := false
+	defer if !done {
+		if made_here {
+			_ = os.remove_all(dir)
+			fmt.eprintfln("mh: removed the unfinished %s", dir)
+		} else {
+			fmt.eprintfln("mh: %s is unfinished, empty it before another try", dir)
+		}
+	}
 	if !copy_tree(template, dir) do return 1
 	name := game_name(filepath.base(dir))
 	has_game := os.is_dir(strings.concatenate({dir, "/packages/game"}, context.temp_allocator))
@@ -341,6 +394,7 @@ cmd_projects_new :: proc(args: []string) -> int {
 	}
 	if !link_engine_to_project(engine, dir) do return 1
 	if !projects_add(dir) do return 1
+	done = true
 	fmt.printfln("mh: made %s from the %s template", dir, template_name)
 	if has_game do fmt.printfln("mh: the game plugin is packages/%s", name)
 	fmt.printfln("mh: cd %s, then make run (or odin run engine/tools/mh -- run)", dir)
@@ -377,13 +431,21 @@ rename_game :: proc(dir, name: string) -> bool {
 			return false
 		}
 	}
-	ok := true
-	game := name
+	Rename :: struct {
+		name: string,
+		ok:   bool,
+	}
+	state := Rename{name, true}
 	walk_files(to, proc(path: string, data: rawptr) {
-		name := (cast(^string)data)^
+		state := cast(^Rename)data
+		name := state.name
 		if filepath.ext(path) != ".odin" && filepath.base(path) != "mh_plugin.json" do return
 		text, err := os.read_entire_file(path, context.temp_allocator)
-		if err != nil do return
+		if err != nil {
+			fmt.eprintfln("mh: cannot read %s: %v", path, err)
+			state.ok = false
+			return
+		}
 		out := string(text)
 		out, _ = strings.replace_all(out, "package game", strings.concatenate({"package ", name}, context.temp_allocator), context.temp_allocator)
 		out, _ = strings.replace_all(out, "moonhug:packages/game", strings.concatenate({"moonhug:packages/", name}, context.temp_allocator), context.temp_allocator)
@@ -394,9 +456,12 @@ rename_game :: proc(dir, name: string) -> bool {
 			guid := uuid.to_string(uuid.generate_v4(), context.temp_allocator)
 			out, _ = strings.replace_all(out, "00000000-0000-0000-0000-000000000000", guid, context.temp_allocator)
 		}
-		_ = os.write_entire_file(path, transmute([]u8)out)
-	}, &game)
-	return ok
+		if werr := os.write_entire_file(path, transmute([]u8)out); werr != nil {
+			fmt.eprintfln("mh: cannot write %s: %v", path, werr)
+			state.ok = false
+		}
+	}, &state)
+	return state.ok
 }
 
 // Calls `visit` on every file below `dir`, links not followed.
@@ -447,23 +512,4 @@ copy_tree :: proc(from, to: string) -> bool {
 		}
 	}
 	return true
-}
-
-// odin-imgui's build.py writes its library into the submodule, untracked. A
-// new install has none, so it comes from the engine that runs mh when it has one.
-IMGUI_DIR :: "moonhug/external/odin-imgui"
-
-copy_imgui_build :: proc(from_engine, to_engine: string) {
-	from := strings.concatenate({from_engine, "/", IMGUI_DIR}, context.temp_allocator)
-	to := strings.concatenate({to_engine, "/", IMGUI_DIR}, context.temp_allocator)
-	entries, err := os.read_all_directory_by_path(from, context.temp_allocator)
-	if err != nil do return
-	present := 0
-	for e in entries {
-		ext := filepath.ext(e.name)
-		if ext != ".a" && ext != ".lib" do continue
-		dst := strings.concatenate({to, "/", e.name}, context.temp_allocator)
-		if os.exists(dst) || os.copy_file(dst, strings.concatenate({from, "/", e.name}, context.temp_allocator)) == nil do present += 1
-	}
-	if present == 0 do fmt.printfln("mh: %s has no imgui library to copy, run python3 build.py in %s/%s", from_engine, to_engine, IMGUI_DIR)
 }

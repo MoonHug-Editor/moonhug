@@ -50,7 +50,31 @@ my-game/
 - `mh projects-engine <project> --version=<tag or commit>` changes the version and brings the project's install to it.
 - A version must be in the repo `url` names before another machine can install it. On the machine that made it, mh also fetches from the checkout that runs it, so a commit not pushed yet works there.
 - `mh engines` lists the installs with their versions and projects, and `mh engines --prune` removes those no project uses.
-- An install's imgui library is built outside git. mh copies it from the checkout that runs it. An install made by the Makefile alone has none on macOS and Linux until `python3 build.py` runs in `engine/moonhug/external/odin-imgui`.
+- A project folder can move or be renamed. The engine's path is fixed, so the `engine` link stays right, and the plugin links in `packages/` are relative to it. Two things name the project's folder from outside: the engine's `moonhug/packages` link and the install's record of its project. The next mh command run in the project sets both, and the project's entry in the list follows.
+
+## External dependencies
+
+The engine's dependencies are git submodules, and some build a library or a tool. Each is downloaded once and built once per machine, in the store's `external/` folder, and every engine folder uses that copy: the installs and an engine checkout alike.
+
+```
+~/.moonhug/engines/
+  moonhug.git/                              ← the engine's history
+  worktrees/                                ← one engine folder per project
+  external/
+    git/odin-imgui.git, tracy.git, ...      ← one repo per dependency
+    odin-imgui-<commit>-<os>-<arch>/        ← the built imgui library
+    tracy-<commit>-<os>-<arch>/             ← the built Tracy client
+    coacd-<commit>-<os>-<arch>/             ← the built CoACD tool
+```
+
+- An engine's submodule is cloned from the store's repo of that dependency, a copy between two folders. The store's repo holds the one commit an engine names, not the dependency's history. It gets a commit from the checkout that runs mh when that has it, else from the dependency's own url.
+- A built file is named by the dependency's commit and the platform, so two engine versions on one commit of a dependency share it, and a new commit gets its own.
+- An engine that has a built file gives the store a copy when the store has none. An engine that has none gets a link to the store's. Every mh command that builds does both, so a library built in a checkout reaches every install, and the other way.
+- The imgui library is built by hand once per machine, `python3 build.py` in `engine/moonhug/external/odin-imgui` (Install, Build and Run). Windows needs no build.
+- The Tracy client is built on the first profiling build (`PROF=zones`), into the store.
+- `mh setup --coacd` builds CoACD in the store. Its build tree, about 1 GB of downloads, is removed once the tool is built.
+- `mh engines` lists the cached dependencies with their sizes and whether an engine on this machine uses them. `mh engines --prune-external` removes the built ones none uses. `--prune` never touches them, since getting one back costs a download or a long build. The repos in `external/git` stay.
+- The libraries Odin ships as source (stb, cgltf, box2d, box3d) are built in the Odin install by `mh setup`, once for every engine.
 
 ## The engine and the project
 
@@ -74,14 +98,16 @@ The project commands run from anywhere. The others run on the project of the cur
 | `mh projects-remove <name or folder>` | Takes a project off the list. The folder is untouched. |
 | `mh projects [--json]` | Lists the projects: name, state, folder, the version of the engine in use (its tag, or its commit when it has none), the version the project names, an engine checkout in use, and whether the engine has its imgui library. `--json` prints them as an array, the form mh-hub reads. |
 | `mh projects-engine <name or folder> [<checkout> \| --pinned] [--version=<tag or commit>]` | A project's engine. A checkout points `engine` at it, for engine work. `--pinned` installs the version the project names and points `engine` at that. `--version` changes the named version first. With no option it says what the project names and what it uses. |
-| `mh engines [--prune]` | Lists the engines installed for projects: version, in use or not, folder, project. `--prune` removes the unused ones. |
+| `mh engines [--prune] [--prune-external]` | Lists the engines installed for projects (version, in use or not, folder, project) and the cached external dependencies with their sizes. `--prune` removes the unused engines, `--prune-external` the built dependencies no engine uses. |
 | `mh projects-config <name or folder> [--command=<line>] [--terminal=on\|off]` | Changes how mh-hub runs a listed project: the shell line it runs in the project folder (an empty one is `make run`), and whether it runs in an external terminal. |
 | `mh projects-open [<name or folder>]` | Builds the project's editor with the project's own engine and starts it. No argument opens the project of the current folder. |
 
 - The list is `projects.json` in the per-machine settings folder, beside `shortcuts.json` (`~/Library/Application Support/MoonHug/` on macOS).
-- Through make: `make projects-new DIR=<folder> TEMPLATE=<name> ENGINE=<checkout>`, `make projects-add DIR=<folder>`, `make projects-remove NAME=<name>`, `make projects-config NAME=<name> COMMAND=<line> TERMINAL=on|off`, `make projects`, `make projects-open NAME=<name>`, `make projects-engine NAME=<name> ENGINE=<checkout>` (`VERSION=<tag or commit>` changes the version, neither uses the pinned engine), `make engines PRUNE=1`.
+- Through make: `make projects-new DIR=<folder> TEMPLATE=<name> ENGINE=<checkout>`, `make projects-add DIR=<folder>`, `make projects-remove NAME=<name>`, `make projects-config NAME=<name> COMMAND=<line> TERMINAL=on|off`, `make projects`, `make projects-open NAME=<name>`, `make projects-engine NAME=<name> ENGINE=<checkout>` (`VERSION=<tag or commit>` changes the version, neither uses the pinned engine), `make engines PRUNE=1 PRUNE_EXTERNAL=1`.
 - A new project is a git repo whose first commit holds the template's files and the version file. Without git's `user.name` and `user.email` the files stay staged, and `mh projects-new` says so.
-- odin-imgui's `build.py` writes its library into the engine's submodule folder, untracked. mh copies it from the checkout that runs it into each install it makes, so the new engine builds without Python.
+- A new project's engine gets its submodules and its imgui library from the store (External dependencies), so it builds without a download and without Python once one engine on the machine has them.
+- A project that fails half way is removed, when `mh projects-new` made its folder.
+- `projects.json` is changed by one mh at a time: a `projects.json.lock` file beside it is held for the length of a change.
 
 ## mh-hub
 

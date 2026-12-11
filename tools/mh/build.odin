@@ -248,12 +248,6 @@ _remove_aside_loaders :: proc(out: string) {
 TRACY_LIB :: "builds/tracy/libtracy.a"
 TRACY_SCRIPT :: "moonhug/libs/prof/build_tracy.sh"
 
-tracy_client :: proc() -> bool {
-	built, berr := os.modification_time_by_path(TRACY_LIB)
-	script, serr := os.modification_time_by_path(TRACY_SCRIPT)
-	if berr == nil && serr == nil && time.diff(script, built) >= 0 do return true
-	return step("tracy client", "sh", TRACY_SCRIPT, TRACY_LIB)
-}
 
 // Build then run as a CHILD process, not `odin run`: `odin run` keeps the
 // ~1GB compiler resident for the whole life of the editor just to wait on it.
@@ -445,6 +439,13 @@ cmd_clean :: proc(args: []string) -> int {
 	os.make_directory_all("builds")
 	_ = os.write_entire_file("builds/.gitkeep", []u8{})
 	fmt.println("mh: emptied builds/")
+	// The project's builds: games its run configs built and exported. Only a
+	// real folder is emptied, never what a link there points at.
+	games := project_path("builds")
+	if info, err := os.lstat(games, context.temp_allocator); err == nil && info.type == .Directory {
+		os.remove_all(games)
+		fmt.printfln("mh: removed %s", games)
+	}
 	if has_flag(args, "--all") {
 		os.remove_all(project_path("library"))
 		fmt.printfln("mh: removed %s", project_path("library"))

@@ -110,7 +110,7 @@ The toolbar's rightmost button, past the separator after the run configs, rebuil
 | `make shaders` | recompile the built-in GLSL shaders | |
 | `make docs` | build the documentation site into `builds/docs` (see [Documentation](Documentation.md)) | `OPEN=1` serves the site with search and opens the browser |
 | `make mcp` | build and run the MCP stdio shim | |
-| `make clean` | empty `builds/` | |
+| `make clean` | empty the engine's `builds/` and remove the project's | |
 | `make distclean` | empty `builds/` and drop the project's library cache | |
 | `make projects-new` | make a project from a template and list it (see [Projects](../core/Projects.md)) | `DIR=<folder>`, `TEMPLATE=3d\|2d` (`3d` by default), `ENGINE=<checkout>` uses an engine checkout, not an install of the version |
 | `make projects-add` | list an existing project folder | `DIR=<folder>` |
@@ -118,7 +118,7 @@ The toolbar's rightmost button, past the separator after the run configs, rebuil
 | `make projects-config` | change how mh-hub runs a project | `NAME=<name or folder>`, `COMMAND=<line>`, `TERMINAL=on\|off` |
 | `make projects` | list the projects: name, state, folder, engine version | |
 | `make projects-engine` | point a project at an engine checkout, or at its own install of the version it names | `NAME=<name or folder>`, `ENGINE=<checkout>`, `VERSION=<tag or commit>` |
-| `make engines` | list the engines installed for projects | `PRUNE=1` removes the unused ones |
+| `make engines` | list the engines installed for projects and the cached external dependencies | `PRUNE=1` removes the unused engines, `PRUNE_EXTERNAL=1` the built dependencies no engine uses |
 | `make projects-open` | build and start a project's editor with its own engine | `NAME=<name or folder>`, none opens the project of the current folder |
 | `make hub` | build mh-hub when its sources changed and start it | none |
 | `make hub-install` | add a MoonHug Hub app that runs `mh hub` in this checkout (`~/Applications` on macOS) | none |
@@ -133,7 +133,7 @@ The no-plugins editor's Relaunch rebuilds the same editor. `PROF` and `OPT` do n
 
 - Odin has no build cache, so compiling a tool on every call would cost about 0.5 s each.
 - `tools/mh` builds prebuild, the generator pruner and the dependency gatherer once and rebuilds one when a source file is newer than its binary. Prebuild's sources include every installed package's `gen/`.
-- `make clean` empties `builds/`. The next command rebuilds the tools.
+- `make clean` empties the engine's `builds/` and removes the project's `builds/`. The next command rebuilds the tools.
 
 ## What a build does
 
@@ -165,7 +165,7 @@ The `.glsl` ASSET importer runs the same two tools with different flags (`plugin
 
 ## Derived data
 
-`builds/` in the engine is build output and the project's `library/` is the derived-data cache (README "library"). Both are gitignored and rebuild on the next run. `make clean` empties the first, `make distclean` both.
+`builds/` in the engine is build output and the project's `library/` is the derived-data cache (README "library"). Both are gitignored and rebuild on the next run. `make clean` empties the first and the project's `builds/`, `make distclean` those and the cache.
 
 ## MCP
 

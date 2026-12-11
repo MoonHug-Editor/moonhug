@@ -168,15 +168,45 @@ engine_install :: proc(project, local: string) -> (worktree: string, ok: bool) {
 		fmt.printfln("mh: installing the engine %s for %s", version_short(pin.version), project)
 		if run("git", "-C", repo, "worktree", "add", "-q", "--detach", worktree, commit) != 0 do return "", false
 	}
-	// Who uses the worktree, for mh engines.
-	_ = write_text(strings.concatenate({worktree, ".project"}, context.temp_allocator), project)
-	// The engine's own submodules the editor build needs.
-	if run("git", "-C", worktree, "submodule", "update", "--init", "-q", "moonhug/external/odin-imgui", "moonhug/external/tracy") != 0 {
-		fmt.eprintfln("mh: cannot fetch the engine's submodules into %s", worktree)
-		return "", false
+	engine_record(worktree, project)
+	// The engine's own submodules the editor build needs, and what they
+	// build, both from the store (external.odin).
+	for path in ([2]string{IMGUI_PATH, TRACY_PATH}) {
+		if !external_submodule(worktree, path, local) {
+			fmt.eprintfln("mh: cannot fetch the engine's submodule %s into %s", path, worktree)
+			return "", false
+		}
 	}
-	if local != "" do copy_imgui_build(local, worktree)
+	if local != "" do external_sync(local)
+	external_sync(worktree)
+	when ODIN_OS != .Windows {
+		if !has_imgui_library(worktree) do fmt.printfln("mh: no imgui library is built on this machine yet, run python3 build.py in %s/%s", worktree, IMGUI_PATH)
+	}
 	return worktree, true
+}
+
+// Writes down which project an install is for, beside its folder, for
+// mh engines. Nothing happens for an engine outside the store, or a record
+// that says so already. A record that named another folder, now gone, is a
+// project that moved, and its entry in the project list gets the new folder.
+engine_record :: proc(engine, project: string) {
+	if !is_store_worktree(engine) do return
+	clean, _ := filepath.clean(engine, context.temp_allocator)
+	file := strings.concatenate({clean, ".project"}, context.temp_allocator)
+	before := ""
+	if data, err := os.read_entire_file(file, context.temp_allocator); err == nil do before = strings.trim_space(string(data))
+	if before == project do return
+	_ = write_text(file, project)
+	// The project moved: its entry in the list moves too.
+	if before == "" || is_project(before) || !projects_lock() do return
+	defer projects_unlock()
+	list := projects_load()
+	for &p in list.projects {
+		if p.path != before do continue
+		p.path = project
+		if projects_save(list) do fmt.printfln("mh: the project moved from %s, its entry in the list follows", before)
+		return
+	}
 }
 
 // Points a project's `engine` link at `target`. Only a link is replaced: a
@@ -316,17 +346,17 @@ store_worktrees :: proc() -> []Store_Worktree {
 	return out[:]
 }
 
-// mh engines [--prune]: the store's worktrees, each with its version and its
-// project. In use means the project's `engine` link points at it, or the
-// project uses a checkout for now and comes back to it. --prune removes the
-// rest: the project is gone, or has another engine.
+// mh engines [--prune] [--prune-external]: the store's worktrees, each with
+// its version and its project, then the cached external dependencies. In use
+// means the project's `engine` link points at the worktree, or the project
+// uses a checkout for now and comes back to it. --prune removes the rest:
+// the project is gone, or has another engine. It leaves the dependencies,
+// which cost a download or a long build to get back: --prune-external
+// removes the built ones no engine on this machine uses.
 cmd_engines :: proc(args: []string) -> int {
 	prune := has_flag(args, "--prune")
 	worktrees := store_worktrees()
-	if len(worktrees) == 0 {
-		fmt.printfln("mh: no engines installed in %s", engines_dir())
-		return 0
-	}
+	if len(worktrees) == 0 do fmt.printfln("mh: no engines installed in %s", engines_dir())
 	for w in worktrees {
 		version := "?"
 		if head, code := run_capture("git", "-C", w.path, "rev-parse", "--short=8", "HEAD"); code == 0 {
@@ -345,5 +375,5 @@ cmd_engines :: proc(args: []string) -> int {
 			fmt.printfln("mh: removed %s", w.path)
 		}
 	}
-	return 0
+	return externals_list(has_flag(args, "--prune-external"))
 }

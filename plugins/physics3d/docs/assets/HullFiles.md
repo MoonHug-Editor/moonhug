@@ -42,7 +42,7 @@ CoACD (MIT) is the command line tool the editor runs to compute hull files. Only
 
 - `make setup COACD=1` (`mh setup --coacd`) builds it with cmake into `plugins/physics3d/external/bin`. Plain `make setup` skips it.
 - The source is the git submodule `plugins/physics3d/external/CoACD`. A clone without it fetches it with `git submodule update --init plugins/physics3d/external/CoACD`.
-- The first build downloads its dependencies (OpenVDB, TBB, Boost, zlib, spdlog) into `builds/coacd`, about 1 GB, and takes a few minutes. On Windows it also needs the MSVC C++ build tools.
+- The build downloads its dependencies (OpenVDB, TBB, Boost, zlib, spdlog), about 1 GB, and takes a few minutes. It happens once per machine: the tool is kept in the machine's engine store, every engine folder links it, and the build tree is removed once the tool is built ([Projects](/docs/core/Projects.md), External dependencies). On Windows it also needs the MSVC C++ build tools.
 - Without it, Compute and Recompute open a dialog that says how to build it, with Copy Command, which copies `make setup COACD=1`.
 - The environment variable `MH_COACD` names another tool for the editor's jobs. Scenarios set it to a missing path to see the editor without CoACD.
 - Tests that need it skip without it.

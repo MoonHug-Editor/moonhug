@@ -73,14 +73,14 @@ distclean: $(MH_BIN) ; @$(MH) clean --all
 # ENGINE=<checkout>, make projects-add DIR=<folder>, make projects-remove NAME=<name or folder>,
 # make projects-open NAME=<name or folder>, make projects-engine NAME=<name or folder>
 # ENGINE=<checkout> (VERSION=<tag or commit> changes the pin, neither uses the pinned
-# engine), make engines PRUNE=1.
+# engine), make engines PRUNE=1 PRUNE_EXTERNAL=1.
 projects-new: $(MH_BIN) ; @$(MH) projects-new $(DIR) $(if $(TEMPLATE),--template=$(TEMPLATE),) $(if $(ENGINE),--engine=$(ENGINE),)
 projects-add: $(MH_BIN) ; @$(MH) projects-add $(DIR)
 projects-remove: $(MH_BIN) ; @$(MH) projects-remove $(NAME)
 projects:  $(MH_BIN) ; @$(MH) projects
 projects-config: $(MH_BIN) ; @$(MH) projects-config $(NAME) $(if $(COMMAND),--command="$(COMMAND)",) $(if $(TERMINAL),--terminal=$(TERMINAL),)
 projects-engine: $(MH_BIN) ; @$(MH) projects-engine $(NAME) $(if $(ENGINE),$(ENGINE),$(if $(VERSION),--version=$(VERSION),--pinned))
-engines:   $(MH_BIN) ; @$(MH) engines $(if $(PRUNE),--prune,)
+engines:   $(MH_BIN) ; @$(MH) engines $(if $(PRUNE),--prune,) $(if $(PRUNE_EXTERNAL),--prune-external,)
 projects-open: $(MH_BIN) ; @$(MH) projects-open $(NAME)
 hub:       $(MH_BIN) ; @$(MH) hub
 hub-install: $(MH_BIN) ; @$(MH) hub-install

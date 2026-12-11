@@ -4,7 +4,8 @@ ENGINE_MAKE = @MH_PROJECT="$(CURDIR)" $(MAKE) --no-print-directory -C engine
 
 # `engine` is a link git ignores. When it is missing, as after a clone, the
 # version ProjectSettings/engine.json names is installed into this machine's
-# engine store and linked. mh projects-engine and mh-hub do the same and more.
+# engine store and linked, its submodules read from the store's copies when it
+# has them. mh projects-engine and mh-hub do the same and more.
 ENGINES ?= $(HOME)/.moonhug/engines
 
 help: | engine
@@ -28,6 +29,15 @@ engine:
 	git -C "$$repo" worktree prune; \
 	test -d "$$worktree" || { echo "installing the engine $$version"; git -C "$$repo" worktree add -q --detach "$$worktree" "$$version"; }; \
 	printf %s "$(CURDIR)" > "$$worktree.project"; \
-	git -C "$$worktree" submodule update --init -q moonhug/external/odin-imgui moonhug/external/tracy; \
+	for name in odin-imgui tracy; do \
+		sub="moonhug/external/$$name"; shared="$(ENGINES)/external/git/$$name.git"; \
+		commit=$$(git -C "$$worktree" rev-parse "HEAD:$$sub"); \
+		if git -C "$$shared" cat-file -e "$$commit^{commit}" 2>/dev/null; then \
+			key=$$(git -C "$$worktree" config -f .gitmodules --get-regexp '\.path$$' | awk -v p="$$sub" '$$2 == p { print $$1 }' | sed 's/^submodule\.//; s/\.path$$//'); \
+			git -C "$$worktree" submodule --quiet init "$$sub"; \
+			git -C "$$worktree" config "submodule.$$key.url" "$$shared"; \
+			git -C "$$worktree" -c protocol.file.allow=always submodule --quiet update "$$sub"; \
+		else git -C "$$worktree" submodule update --init -q "$$sub"; fi; \
+	done; \
 	ln -s "$$worktree" engine; \
-	echo "the engine is installed: on macOS and Linux build its imgui library once, python3 build.py in engine/moonhug/external/odin-imgui"
+	echo "the engine is installed. On macOS and Linux it needs the imgui library, built once per machine: when the next command reports it missing, run python3 build.py in engine/moonhug/external/odin-imgui"

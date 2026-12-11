@@ -3,13 +3,14 @@
 # which the editor runs for convex decompositions, and copies it to
 # bin/<os>-<arch>/coacd.
 # CMake downloads CoACD's dependencies (OpenVDB, TBB, Boost, zlib, spdlog)
-# into the build tree, builds/coacd at the repository root, about 1 GB.
-# `mh setup` runs this. Run from the repository root.
+# into the build tree, about 1 GB: $COACD_BUILD, else builds/coacd at the
+# repository root. `mh setup --coacd` runs this with a build tree in the
+# machine's engine store and removes the tree once the tool is built.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
-build="$root/builds/coacd"
+build="${COACD_BUILD:-$root/builds/coacd}"
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
 arch=$(uname -m)
 out="$here/bin/$os-$arch"

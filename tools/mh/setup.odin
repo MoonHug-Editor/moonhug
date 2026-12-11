@@ -15,12 +15,15 @@ package mh
 import "core:fmt"
 import "core:slice"
 import "core:os"
+import "core:strings"
 
 Vendor_Lib :: struct {
 	name:     string,
 	// Existing file that means "already built", in Odin's vendor folder, or
 	// in the repository when `in_repo` is set.
 	artifact: string,
+	// The same under the name an earlier Odin gives it, "" for none.
+	artifact_before: string,
 	in_repo:  bool,
 	// Directory the build runs in.
 	dir:      string,
@@ -66,7 +69,9 @@ vendor_libs :: proc() -> []Vendor_Lib {
 		},
 		Vendor_Lib {
 			name = "box2d",
-			artifact = fmt.tprintf("box2d/lib/box2d_%s_%s.a", lib_dir, "arm64" when ODIN_ARCH == .arm64 else "amd64") if ODIN_OS != .Windows else "box2d/lib/box2d_windows_amd64.lib",
+			// Box2D 3.2 has one library per platform, earlier ones one per architecture.
+			artifact = "box2d/lib/box2d_windows_amd64.lib" when ODIN_OS == .Windows else "box2d/lib/box2d_darwin.a" when ODIN_OS == .Darwin else "box2d/lib/box2d_other_amd64.a" when ODIN_ARCH == .amd64 else "box2d/lib/box2d_other.a",
+			artifact_before = fmt.tprintf("box2d/lib/box2d_%s_%s.a", lib_dir, "arm64" when ODIN_ARCH == .arm64 else "amd64") if ODIN_OS != .Windows else "",
 			dir = odin_vendor("box2d"),
 			unix_cmd = _cmd("sh", "build_box2d.sh"),
 			win_cmd = _cmd("cmd", "/C", "build_box2d.bat"),
@@ -83,17 +88,12 @@ vendor_libs :: proc() -> []Vendor_Lib {
 		},
 		Vendor_Lib {
 			name = "coacd",
-			artifact = fmt.tprintf(
-                "plugins/physics3d/external/bin/%s-%s/coacd%s",
-                ODIN_OS_STRING,
-                "arm64" when ODIN_ARCH == .arm64 else "x86_64",
-                EXE,
-            ),
+			artifact = COACD_TOOL,
 			in_repo = true,
 			on_request = true,
 			dir = "plugins/physics3d/external",
 			unix_cmd = _cmd("sh", "build_coacd.sh"),
-			note = "physics3d hull files, computed in the editor, needs cmake, downloads about 1 GB into builds/coacd the first time",
+			note = "physics3d hull files, computed in the editor, needs cmake, downloads about 1 GB while it builds, once per machine",
 		},
 	)
 	return libs[:]
@@ -121,9 +121,20 @@ cmd_setup :: proc(args: []string) -> int {
 	}
 	fmt.println()
 
+	// What another engine on this machine built already is linked in first.
+	external_sync(root)
+	// CoACD builds in the store: its tree of downloads is about 1 GB, and it
+	// goes away once the tool is built.
+	coacd_tree := ""
+	if built := external_built(root, COACD_PATH); built != "" {
+		coacd_tree = strings.concatenate({built, "/build"}, context.temp_allocator)
+		os.set_env("COACD_BUILD", coacd_tree)
+	}
+
 	fmt.printfln("mh: vendored libraries under %s", odin_vendor())
 	for lib in vendor_libs() {
 		artifact := lib.artifact if lib.in_repo else odin_vendor(lib.artifact)
+		if lib.artifact_before != "" && !os.exists(artifact) && os.exists(odin_vendor(lib.artifact_before)) do artifact = odin_vendor(lib.artifact_before)
 		if lib.on_request && !has_flag(args, fmt.tprintf("--%s", lib.name)) {
 			if os.exists(artifact) {
 				fmt.printfln("  %-7s already built", lib.name)
@@ -141,9 +152,14 @@ cmd_setup :: proc(args: []string) -> int {
 			continue
 		}
 		fmt.printfln("  %-7s building (%s)", lib.name, lib.note)
+		// Its source, from the store's copy of its history when it has one.
+		if lib.name == "coacd" && !os.exists(strings.concatenate({COACD_PATH, "/CMakeLists.txt"}, context.temp_allocator)) {
+			_ = external_submodule(root, COACD_PATH, "")
+		}
         when ODIN_OS == .Windows {
             if lib.name == "coacd" {
-                if build_coacd_windows(artifact) {
+                if build_coacd_windows(artifact, coacd_tree if coacd_tree != "" else "builds/coacd") {
+                    coacd_built(root, coacd_tree)
                     built += 1
                 } else {
                     failed += 1
@@ -170,6 +186,7 @@ cmd_setup :: proc(args: []string) -> int {
 			failed += 1
 			continue
 		}
+		if lib.name == "coacd" do coacd_built(root, coacd_tree)
 		built += 1
 	}
 
@@ -205,7 +222,17 @@ cmd_setup :: proc(args: []string) -> int {
 }
 
 // Separate builder for Windows as CoACD needs proper builds based on their instructions on Windows.
-build_coacd_windows :: proc(artifact: string) -> bool {
+// After a CoACD build: the store gets the tool, and the build tree in the
+// store, about 1 GB of downloads and objects, is removed.
+coacd_built :: proc(engine, tree: string) {
+	external_sync(engine)
+	if tree == "" do return
+	if info, err := os.lstat(tree, context.temp_allocator); err == nil && info.type == .Directory {
+		_ = os.remove_all(tree)
+	}
+}
+
+build_coacd_windows :: proc(artifact, tree: string) -> bool {
 	fmt.println("  coacd: configuring CMake")
 
 	if code := run(
@@ -213,7 +240,7 @@ build_coacd_windows :: proc(artifact: string) -> bool {
 		"-S",
 		"plugins/physics3d/external/CoACD",
 		"-B",
-		"builds/coacd",
+		tree,
 		"-DCMAKE_POLICY_VERSION_MINIMUM:STRING=3.5",
 		"-DCMAKE_BUILD_TYPE=Release",
 		"-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded",
@@ -230,7 +257,7 @@ build_coacd_windows :: proc(artifact: string) -> bool {
 	if code := run(
 		"cmake",
 		"--build",
-		"builds/coacd",
+		tree,
 		"--target",
 		"main",
 		"--config",
@@ -242,9 +269,9 @@ build_coacd_windows :: proc(artifact: string) -> bool {
 		return false
 	}
 
-	source := "builds/coacd/Release/main.exe"
+	source := strings.concatenate({tree, "/Release/main.exe"}, context.temp_allocator)
 	if !os.is_file(source) {
-		source = "builds/coacd/main.exe"
+		source = strings.concatenate({tree, "/main.exe"}, context.temp_allocator)
 	}
 
 	if !os.is_file(source) {
