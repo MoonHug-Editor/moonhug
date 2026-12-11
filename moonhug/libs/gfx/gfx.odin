@@ -332,8 +332,8 @@ init :: proc(title: cstring, width, height: i32, show := true, gpu_debug := ODIN
 	// filter. Clamped: the shaders keep taps inside their tile.
 	//
 	// A browser build has no comparison sampler: there the sampler reads the
-	// nearest depth and the shader compares (SHADOW_TAP in surface.glsl), so
-	// one tap is one texel.
+	// nearest depth, and the shader compares and filters
+	// (SHADOW_PCF in surface.glsl), with the same result.
 	_gfx.sampler_shadow = sdl.CreateGPUSampler(_gfx.device, sdl.GPUSamplerCreateInfo{
 		min_filter     = .NEAREST when ODIN_ARCH == .wasm32 else .LINEAR,
 		mag_filter     = .NEAREST when ODIN_ARCH == .wasm32 else .LINEAR,

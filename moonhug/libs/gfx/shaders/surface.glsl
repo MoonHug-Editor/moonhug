@@ -419,16 +419,34 @@ vec3 view_dir() {
 // One function per shadow map, from one body: a function takes no sampler
 // parameter, because the WGSL form of a sampler is a texture and a sampler
 // joined by a macro (tools/mh/shaders.odin), which has nothing to pass.
-// One shadow lookup: 1 where `P.z` is no farther than the map's depth at
-// `P.xy`. A browser build has no comparison sampler, so there the shader
-// reads the depth and compares (MAP_texture and MAP_sampler are the two
-// parts `mh shaders` splits a sampler into for WGSL).
+// A browser build has no comparison sampler: the backend binds the depth
+// texture as plain data under a nearest sampler, and the shader compares
+// (MAP_texture and MAP_sampler are the two parts `mh shaders` splits a
+// sampler into for WGSL). The nine filtered taps cover 4x4 texels, so that
+// form reads each of the 16 once, at its centre, and weights it as the nine
+// bilinear taps together do: 1 - f, 1, 1, f along each axis, f the position
+// inside the texel. Same result as the comparison sampler's, away from a
+// tile's edge.
 #ifdef MH_WGSL
-#define SHADOW_TAP(MAP, P) step((P).z, texture(sampler2D(MAP##_texture, MAP##_sampler), (P).xy).r)
+#define SHADOW_PCF(NAME, MAP) \
+float NAME(vec4 rect, vec2 uv, float depth, float texel) { \
+    vec2 lo = rect.xy + vec2(texel * 1.5); \
+    vec2 hi = rect.xy + rect.zw - vec2(texel * 1.5); \
+    vec2 t = clamp(rect.xy + uv * rect.zw, lo, hi) / texel - 0.5; \
+    vec2 f = fract(t); \
+    vec2 first = (floor(t) - 0.5) * texel; \
+    vec4 wx = vec4(1.0 - f.x, 1.0, 1.0, f.x); \
+    vec4 wy = vec4(1.0 - f.y, 1.0, 1.0, f.y); \
+    float lit = 0.0; \
+    for (int y = 0; y < 4; ++y) { \
+        for (int x = 0; x < 4; ++x) { \
+            float d = texture(sampler2D(MAP##_texture, MAP##_sampler), first + vec2(x, y) * texel).r; \
+            lit += wx[x] * wy[y] * step(depth, d); \
+        } \
+    } \
+    return lit / 9.0; \
+}
 #else
-#define SHADOW_TAP(MAP, P) texture(MAP, P)
-#endif
-
 #define SHADOW_PCF(NAME, MAP) \
 float NAME(vec4 rect, vec2 uv, float depth, float texel) { \
     vec2 lo = rect.xy + vec2(texel * 1.5); \
@@ -437,11 +455,12 @@ float NAME(vec4 rect, vec2 uv, float depth, float texel) { \
     float lit = 0.0; \
     for (int y = -1; y <= 1; ++y) { \
         for (int x = -1; x <= 1; ++x) { \
-            lit += SHADOW_TAP(MAP, vec3(clamp(c + vec2(x, y) * texel, lo, hi), depth)); \
+            lit += texture(MAP, vec3(clamp(c + vec2(x, y) * texel, lo, hi), depth)); \
         } \
     } \
     return lit / 9.0; \
 }
+#endif
 SHADOW_PCF(shadow_pcf_map, shadow_map)
 SHADOW_PCF(shadow_pcf_atlas, shadow_atlas)
 

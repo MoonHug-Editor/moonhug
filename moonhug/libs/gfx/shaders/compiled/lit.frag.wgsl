@@ -846,10 +846,15 @@ fn shadow_pcf_map(rect: vec4<f32>, uv_1: vec2<f32>, depth: f32, texel: f32) -> f
     var texel_1: f32;
     var lo: vec2<f32>;
     var hi: vec2<f32>;
-    var c_7: vec2<f32>;
+    var t_5: vec2<f32>;
+    var f_1: vec2<f32>;
+    var first: vec2<f32>;
+    var wx: vec4<f32>;
+    var wy: vec4<f32>;
     var lit: f32 = 0f;
-    var y: i32 = -1i;
+    var y: i32 = 0i;
     var x_1: i32;
+    var d_3: f32;
 
     rect_1 = rect;
     uv_2 = uv_1;
@@ -865,53 +870,62 @@ fn shadow_pcf_map(rect: vec4<f32>, uv_1: vec2<f32>, depth: f32, texel: f32) -> f
     let _e130 = rect_1;
     let _e132 = uv_2;
     let _e133 = rect_1;
-    c_7 = (_e130.xy + (_e132 * _e133.zw));
+    let _e137 = lo;
+    let _e138 = hi;
+    let _e140 = texel_1;
+    t_5 = ((clamp((_e130.xy + (_e132 * _e133.zw)), _e137, _e138) / vec2(_e140)) - vec2(0.5f));
+    let _e147 = t_5;
+    f_1 = fract(_e147);
+    let _e150 = t_5;
+    let _e155 = texel_1;
+    first = ((floor(_e150) - vec2(0.5f)) * _e155);
+    let _e159 = f_1;
+    let _e164 = f_1;
+    wx = vec4<f32>((1f - _e159.x), 1f, 1f, _e164.x);
+    let _e169 = f_1;
+    let _e174 = f_1;
+    wy = vec4<f32>((1f - _e169.y), 1f, 1f, _e174.y);
     loop {
-        let _e143 = y;
-        if !((_e143 <= 1i)) {
+        let _e182 = y;
+        if !((_e182 < 4i)) {
             break;
         }
         {
-            x_1 = -1i;
+            x_1 = 0i;
             loop {
-                let _e153 = x_1;
-                if !((_e153 <= 1i)) {
+                let _e191 = x_1;
+                if !((_e191 < 4i)) {
                     break;
                 }
                 {
-                    let _e160 = lit;
-                    let _e161 = c_7;
-                    let _e162 = x_1;
-                    let _e163 = y;
-                    let _e167 = texel_1;
-                    let _e170 = lo;
-                    let _e171 = hi;
-                    let _e172 = clamp((_e161 + (vec2<f32>(f32(_e162), f32(_e163)) * _e167)), _e170, _e171);
-                    let _e173 = depth_1;
-                    let _e178 = c_7;
-                    let _e179 = x_1;
-                    let _e180 = y;
-                    let _e184 = texel_1;
-                    let _e187 = lo;
-                    let _e188 = hi;
-                    let _e189 = clamp((_e178 + (vec2<f32>(f32(_e179), f32(_e180)) * _e184)), _e187, _e188);
-                    let _e190 = depth_1;
-                    let _e195 = textureSample(shadow_map_texture, shadow_map_sampler, vec3<f32>(_e189.x, _e189.y, _e190).xy);
-                    lit = (_e160 + step(vec3<f32>(_e172.x, _e172.y, _e173).z, _e195.x));
+                    let _e198 = first;
+                    let _e199 = x_1;
+                    let _e200 = y;
+                    let _e204 = texel_1;
+                    let _e207 = textureSample(shadow_map_texture, shadow_map_sampler, (_e198 + (vec2<f32>(f32(_e199), f32(_e200)) * _e204)));
+                    d_3 = _e207.x;
+                    let _e210 = lit;
+                    let _e211 = x_1;
+                    let _e213 = wx[_e211];
+                    let _e214 = y;
+                    let _e216 = wy[_e214];
+                    let _e218 = depth_1;
+                    let _e219 = d_3;
+                    lit = (_e210 + ((_e213 * _e216) * step(_e218, _e219)));
                 }
                 continuing {
-                    let _e157 = x_1;
-                    x_1 = (_e157 + 1i);
+                    let _e195 = x_1;
+                    x_1 = (_e195 + 1i);
                 }
             }
         }
         continuing {
-            let _e147 = y;
-            y = (_e147 + 1i);
+            let _e186 = y;
+            y = (_e186 + 1i);
         }
     }
-    let _e199 = lit;
-    return (_e199 / 9f);
+    let _e223 = lit;
+    return (_e223 / 9f);
 }
 
 fn shadow_pcf_atlas(rect_2: vec4<f32>, uv_3: vec2<f32>, depth_2: f32, texel_2: f32) -> f32 {
@@ -921,10 +935,15 @@ fn shadow_pcf_atlas(rect_2: vec4<f32>, uv_3: vec2<f32>, depth_2: f32, texel_2: f
     var texel_3: f32;
     var lo_1: vec2<f32>;
     var hi_1: vec2<f32>;
-    var c_8: vec2<f32>;
+    var t_6: vec2<f32>;
+    var f_2: vec2<f32>;
+    var first_1: vec2<f32>;
+    var wx_1: vec4<f32>;
+    var wy_1: vec4<f32>;
     var lit_1: f32 = 0f;
-    var y_1: i32 = -1i;
+    var y_1: i32 = 0i;
     var x_2: i32;
+    var d_4: f32;
 
     rect_3 = rect_2;
     uv_4 = uv_3;
@@ -940,53 +959,62 @@ fn shadow_pcf_atlas(rect_2: vec4<f32>, uv_3: vec2<f32>, depth_2: f32, texel_2: f
     let _e130 = rect_3;
     let _e132 = uv_4;
     let _e133 = rect_3;
-    c_8 = (_e130.xy + (_e132 * _e133.zw));
+    let _e137 = lo_1;
+    let _e138 = hi_1;
+    let _e140 = texel_3;
+    t_6 = ((clamp((_e130.xy + (_e132 * _e133.zw)), _e137, _e138) / vec2(_e140)) - vec2(0.5f));
+    let _e147 = t_6;
+    f_2 = fract(_e147);
+    let _e150 = t_6;
+    let _e155 = texel_3;
+    first_1 = ((floor(_e150) - vec2(0.5f)) * _e155);
+    let _e159 = f_2;
+    let _e164 = f_2;
+    wx_1 = vec4<f32>((1f - _e159.x), 1f, 1f, _e164.x);
+    let _e169 = f_2;
+    let _e174 = f_2;
+    wy_1 = vec4<f32>((1f - _e169.y), 1f, 1f, _e174.y);
     loop {
-        let _e143 = y_1;
-        if !((_e143 <= 1i)) {
+        let _e182 = y_1;
+        if !((_e182 < 4i)) {
             break;
         }
         {
-            x_2 = -1i;
+            x_2 = 0i;
             loop {
-                let _e153 = x_2;
-                if !((_e153 <= 1i)) {
+                let _e191 = x_2;
+                if !((_e191 < 4i)) {
                     break;
                 }
                 {
-                    let _e160 = lit_1;
-                    let _e161 = c_8;
-                    let _e162 = x_2;
-                    let _e163 = y_1;
-                    let _e167 = texel_3;
-                    let _e170 = lo_1;
-                    let _e171 = hi_1;
-                    let _e172 = clamp((_e161 + (vec2<f32>(f32(_e162), f32(_e163)) * _e167)), _e170, _e171);
-                    let _e173 = depth_3;
-                    let _e178 = c_8;
-                    let _e179 = x_2;
-                    let _e180 = y_1;
-                    let _e184 = texel_3;
-                    let _e187 = lo_1;
-                    let _e188 = hi_1;
-                    let _e189 = clamp((_e178 + (vec2<f32>(f32(_e179), f32(_e180)) * _e184)), _e187, _e188);
-                    let _e190 = depth_3;
-                    let _e195 = textureSample(shadow_atlas_texture, shadow_atlas_sampler, vec3<f32>(_e189.x, _e189.y, _e190).xy);
-                    lit_1 = (_e160 + step(vec3<f32>(_e172.x, _e172.y, _e173).z, _e195.x));
+                    let _e198 = first_1;
+                    let _e199 = x_2;
+                    let _e200 = y_1;
+                    let _e204 = texel_3;
+                    let _e207 = textureSample(shadow_atlas_texture, shadow_atlas_sampler, (_e198 + (vec2<f32>(f32(_e199), f32(_e200)) * _e204)));
+                    d_4 = _e207.x;
+                    let _e210 = lit_1;
+                    let _e211 = x_2;
+                    let _e213 = wx_1[_e211];
+                    let _e214 = y_1;
+                    let _e216 = wy_1[_e214];
+                    let _e218 = depth_3;
+                    let _e219 = d_4;
+                    lit_1 = (_e210 + ((_e213 * _e216) * step(_e218, _e219)));
                 }
                 continuing {
-                    let _e157 = x_2;
-                    x_2 = (_e157 + 1i);
+                    let _e195 = x_2;
+                    x_2 = (_e195 + 1i);
                 }
             }
         }
         continuing {
-            let _e147 = y_1;
-            y_1 = (_e147 + 1i);
+            let _e186 = y_1;
+            y_1 = (_e186 + 1i);
         }
     }
-    let _e199 = lit_1;
-    return (_e199 / 9f);
+    let _e223 = lit_1;
+    return (_e223 / 9f);
 }
 
 fn cascade_shadow(world_pos_2: vec3<f32>, n_8: vec3<f32>) -> f32 {
@@ -996,7 +1024,7 @@ fn cascade_shadow(world_pos_2: vec3<f32>, n_8: vec3<f32>) -> f32 {
     var end: f32;
     var dist_3: f32;
     var fade: f32;
-    var c_9: i32 = 0i;
+    var c_7: i32 = 0i;
     var p_6: vec3<f32>;
     var lp: vec4<f32>;
     var ndc: vec3<f32>;
@@ -1027,7 +1055,7 @@ fn cascade_shadow(world_pos_2: vec3<f32>, n_8: vec3<f32>) -> f32 {
     let _e134 = dist_3;
     fade = smoothstep((_e130 * 0.9f), _e133, _e134);
     loop {
-        let _e139 = c_9;
+        let _e139 = c_7;
         let _e140 = count;
         if !((_e139 < _e140)) {
             break;
@@ -1035,11 +1063,11 @@ fn cascade_shadow(world_pos_2: vec3<f32>, n_8: vec3<f32>) -> f32 {
         {
             let _e146 = world_pos_3;
             let _e147 = n_9;
-            let _e148 = c_9;
+            let _e148 = c_7;
             let _e150 = global.cascade_params[_e148];
             let _e152 = global.atlas_params;
             p_6 = (_e146 + (_e147 * (_e150.x * _e152.w)));
-            let _e158 = c_9;
+            let _e158 = c_7;
             let _e160 = global.cascade_vp[_e158];
             let _e161 = p_6;
             lp = (_e160 * vec4<f32>(_e161.x, _e161.y, _e161.z, 1f));
@@ -1050,7 +1078,7 @@ fn cascade_shadow(world_pos_2: vec3<f32>, n_8: vec3<f32>) -> f32 {
             let _e183 = ndc;
             uv_5 = vec2<f32>(((_e176.x * 0.5f) + 0.5f), (0.5f - (_e183.y * 0.5f)));
             let _e191 = global.shadow_params;
-            let _e194 = c_9;
+            let _e194 = c_7;
             let _e196 = global.cascade_rects[_e194];
             margin = ((2f * _e191.x) / _e196.z);
             let _e200 = uv_5;
@@ -1066,11 +1094,11 @@ fn cascade_shadow(world_pos_2: vec3<f32>, n_8: vec3<f32>) -> f32 {
             if ((((((_e200.x < _e202) || (_e204.x > (1f - _e207))) || (_e211.y < _e213)) || (_e216.y > (1f - _e219))) || (_e223.z < 0f)) || (_e228.z > 1f)) {
                 continue;
             }
-            let _e233 = c_9;
+            let _e233 = c_7;
             let _e235 = global.cascade_rects[_e233];
             let _e236 = uv_5;
             let _e237 = ndc;
-            let _e239 = c_9;
+            let _e239 = c_7;
             let _e241 = global.cascade_params[_e239];
             let _e244 = global.shadow_params;
             let _e246 = shadow_pcf_map(_e235, _e236, (_e237.z - _e241.y), _e244.x);
@@ -1080,8 +1108,8 @@ fn cascade_shadow(world_pos_2: vec3<f32>, n_8: vec3<f32>) -> f32 {
             return mix(_e248, 1f, _e250);
         }
         continuing {
-            let _e143 = c_9;
-            c_9 = (_e143 + 1i);
+            let _e143 = c_7;
+            c_7 = (_e143 + 1i);
         }
     }
     return 1f;
@@ -1093,7 +1121,7 @@ fn punctual_shadow(l_4: GpuLight, world_pos_4: vec3<f32>, n_10: vec3<f32>) -> f3
     var n_11: vec3<f32>;
     var count_1: i32;
     var tile_2: i32;
-    var d_3: vec3<f32>;
+    var d_5: vec3<f32>;
     var a_6: vec3<f32>;
     var local_8: i32;
     var local_9: i32;
@@ -1119,11 +1147,11 @@ fn punctual_shadow(l_4: GpuLight, world_pos_4: vec3<f32>, n_10: vec3<f32>) -> f3
     tile_2 = i32((_e120.params.y + 0.5f));
     let _e127 = world_pos_5;
     let _e128 = l_5;
-    d_3 = (_e127 - _e128.pos_type.xyz);
+    d_5 = (_e127 - _e128.pos_type.xyz);
     let _e133 = count_1;
     if (_e133 == 6i) {
         {
-            let _e136 = d_3;
+            let _e136 = d_5;
             a_6 = abs(_e136);
             let _e139 = a_6;
             let _e141 = a_6;
@@ -1131,7 +1159,7 @@ fn punctual_shadow(l_4: GpuLight, world_pos_4: vec3<f32>, n_10: vec3<f32>) -> f3
             let _e146 = a_6;
             if ((_e139.x >= _e141.y) && (_e144.x >= _e146.z)) {
                 let _e150 = tile_2;
-                let _e151 = d_3;
+                let _e151 = d_5;
                 if (_e151.x > 0f) {
                     local_8 = 0i;
                 } else {
@@ -1144,7 +1172,7 @@ fn punctual_shadow(l_4: GpuLight, world_pos_4: vec3<f32>, n_10: vec3<f32>) -> f3
                 let _e162 = a_6;
                 if (_e160.y >= _e162.z) {
                     let _e165 = tile_2;
-                    let _e166 = d_3;
+                    let _e166 = d_5;
                     if (_e166.y > 0f) {
                         local_9 = 2i;
                     } else {
@@ -1154,7 +1182,7 @@ fn punctual_shadow(l_4: GpuLight, world_pos_4: vec3<f32>, n_10: vec3<f32>) -> f3
                     tile_2 = (_e165 + _e173);
                 } else {
                     let _e175 = tile_2;
-                    let _e176 = d_3;
+                    let _e176 = d_5;
                     if (_e176.z > 0f) {
                         local_10 = 4i;
                     } else {
@@ -1172,7 +1200,7 @@ fn punctual_shadow(l_4: GpuLight, world_pos_4: vec3<f32>, n_10: vec3<f32>) -> f3
     let _e189 = world_pos_5;
     let _e190 = n_11;
     let _e191 = tp;
-    let _e193 = d_3;
+    let _e193 = d_5;
     let _e196 = global.atlas_params;
     p_7 = (_e189 + (_e190 * ((_e191.z * length(_e193)) * _e196.z)));
     let _e202 = tile_2;
@@ -1225,7 +1253,7 @@ fn D_GGX(NoH: f32, a_7: f32) -> f32 {
     var NoH_1: f32;
     var a_8: f32;
     var a2_: f32;
-    var f_1: f32;
+    var f_3: f32;
 
     NoH_1 = NoH;
     a_8 = a_7;
@@ -1236,10 +1264,10 @@ fn D_GGX(NoH: f32, a_7: f32) -> f32 {
     let _e113 = a2_;
     let _e115 = NoH_1;
     let _e117 = NoH_1;
-    f_1 = ((((_e112 * _e113) - _e115) * _e117) + 1f);
+    f_3 = ((((_e112 * _e113) - _e115) * _e117) + 1f);
     let _e122 = a2_;
-    let _e123 = f_1;
-    let _e125 = f_1;
+    let _e123 = f_3;
+    let _e125 = f_3;
     return (_e122 / ((PI * _e123) * _e125));
 }
 
@@ -1442,7 +1470,7 @@ fn main_1() {
     var l_6: GpuLight;
     var L: vec3<f32>;
     var dist_4: f32;
-    var d_4: vec3<f32>;
+    var d_6: vec3<f32>;
     var to_light: vec3<f32>;
     var NoL_2: f32;
     var atten: f32;
@@ -1550,10 +1578,10 @@ fn main_1() {
                         {
                             let _e238 = frag_world_pos_1;
                             let _e239 = l_6;
-                            d_4 = (_e238 - _e239.pos_type.xyz);
-                            let _e244 = d_4;
+                            d_6 = (_e238 - _e239.pos_type.xyz);
+                            let _e244 = d_6;
                             dist_4 = length(_e244);
-                            let _e246 = d_4;
+                            let _e246 = d_6;
                             let _e247 = dist_4;
                             L = (_e246 / vec3(max(_e247, 0.000001f)));
                         }

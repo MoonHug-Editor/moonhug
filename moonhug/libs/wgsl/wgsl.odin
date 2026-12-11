@@ -14,7 +14,7 @@
 //   - A sampler is declared on one line, with set and binding, not as an array.
 //   - A shadow sampler gets no macro. The backend binds a depth texture as
 //     float data under a plain sampler, so the shader compares the depth
-//     itself under MH_WGSL (SHADOW_TAP in gfx's surface.glsl).
+//     itself under MH_WGSL (SHADOW_PCF in gfx's surface.glsl).
 package wgsl
 
 import "core:fmt"
