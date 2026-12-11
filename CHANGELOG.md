@@ -1,3 +1,9 @@
+## [0.191.1](https://github.com/MoonHug-Editor/moonhug/compare/v0.191.0...v0.191.1) (2026-12-11)
+
+### Bug Fixes
+
+* **editor:** Edit Script and the Console's source links find an engine file from a project outside the engine. An engine-relative source path is joined onto the engine folder, which assets.engine_root returns. ([1c0306d](https://github.com/MoonHug-Editor/moonhug/commit/1c0306d72c5ac579c4d30b747e8346b8232496ff))
+
 ## [0.191.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.190.1...v0.191.0) (2026-12-11)
 
 ### Features
