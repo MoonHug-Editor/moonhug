@@ -32,6 +32,7 @@ import "core:strings"
 import "core:time"
 import im "moonhug:external/odin-imgui"
 import "moonhug:editor/widgets"
+import "moonhug:libs/assets"
 import "moonhug:libs/log"
 
 @(private = "file")
@@ -124,15 +125,9 @@ _no_plugins_editor :: proc() -> bool {
 	return strings.has_prefix(filepath.base(_loader_library()), "libMoonHug-noplugins")
 }
 
-// The engine root: the folder above the loader's builds/ folder. A loader
-// started by hand without MH_LIBRARY falls back to the checkout this editor
-// was compiled from. The working directory is the project's, never the
-// engine's.
+// The engine root, assets.engine_root.
 engine_root :: proc() -> string {
-	if lib := _loader_library(); lib != "" do return filepath.dir(filepath.dir(lib))
-	context.allocator = context.temp_allocator
-	// #directory ends with a separator.
-	return filepath.dir(filepath.dir(strings.trim_right(#directory, "/\\")))
+	return assets.engine_root()
 }
 
 // `flip` does the opposite of the Reload setting after the build.

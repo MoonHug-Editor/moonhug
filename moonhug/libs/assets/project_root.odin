@@ -23,6 +23,19 @@ import "moonhug:libs/log"
 // and every GameObject menu item is a silent no-op because there is no active
 // scene to create into.
 
+// The engine folder, the one that holds moonhug/ and plugins/: the folder
+// above the builds/ folder of the library the loader runs (MH_LIBRARY), else
+// the folder this code was compiled from. The working directory is the
+// project's, never the engine's. Temp.
+engine_root :: proc() -> string {
+    context.allocator = context.temp_allocator // filepath.dir takes no allocator
+    if lib := os.lookup_env("MH_LIBRARY", context.temp_allocator) or_else ""; lib != "" {
+        return filepath.dir(filepath.dir(lib))
+    }
+    // #directory is <engine>/moonhug/libs/assets/ and ends with a separator.
+    return filepath.dir(filepath.dir(filepath.dir(strings.trim_right(#directory, "/\\"))))
+}
+
 // Directories that together identify the moonhug source root. Both are
 // committed (ProjectSettings holds a .gitkeep), so a fresh clone has them.
 // Requiring BOTH avoids matching an unrelated "assets" folder on the way up.

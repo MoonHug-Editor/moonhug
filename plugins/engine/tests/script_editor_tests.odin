@@ -37,6 +37,16 @@ test_component_source_is_the_plugin_file :: proc(t: ^testing.T) {
 	testing.expectf(t, strings.has_prefix(path, "plugins/engine/"), "Camera's source is %s", path)
 }
 
+// The working directory is the project's, so a recorded source is found in
+// the engine folder.
+@(test)
+test_recorded_source_resolves_to_an_engine_file :: proc(t: ^testing.T) {
+	path, _, ok := core.type_source(engine.Camera)
+	testing.expect(t, ok, "Camera has a recorded source")
+	abs := script_editor.repo_path(path)
+	testing.expectf(t, os.exists(abs), "%s exists", abs)
+}
+
 @(test)
 test_script_editor_command_fills_file_and_line :: proc(t: ^testing.T) {
 	cmd := script_editor.script_editor_command("code -g {file}:{line}", "/tmp/a b/camera.odin", 12)

@@ -58,17 +58,13 @@ open_type_source :: proc(T: typeid) -> bool {
 	return open_source(abs, line)
 }
 
-// A repo-relative path, such as a recorded type source, as an absolute path.
-// The editor runs in moonhug/ and the tests at the repo root, so the root is
-// found from the project directory rather than assumed to be the cwd.
+// An engine-relative path, such as the recorded source of an engine or plugin
+// type ("plugins/engine/camera.odin"), as an absolute path. A project's own
+// types record absolute paths. The working directory is the project's, so the
+// engine folder is asked for, not assumed.
 repo_path :: proc(path: string) -> string {
 	if filepath.is_abs(path) do return path
-	cwd, err := os.get_working_directory(context.temp_allocator)
-	if err != nil do return path
-	project, ok := assets.project_root_find(cwd)
-	if !ok do return path
-	context.allocator = context.temp_allocator // filepath.dir takes no allocator
-	joined, _ := filepath.join({filepath.dir(project), path})
+	joined, _ := filepath.join({assets.engine_root(), path}, context.temp_allocator)
 	return joined
 }
 
