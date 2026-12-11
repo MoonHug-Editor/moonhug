@@ -46,6 +46,9 @@ Config :: struct {
 	// engine's own (moonhug/editor/runconfig/web/shell.html), the file to
 	// copy and change: Emscripten puts the game's script at {{{ SCRIPT }}}.
 	web_page:     string,
+	// The image a browser build's frame is compared with by --smoke, project
+	// relative. --smoke-write writes it.
+	web_frame:    string,
 }
 
 // The engine root, which every config path is relative to: the checkout this
@@ -109,6 +112,10 @@ FLAGS :: [?]string{"--dev", "--run-only", "--build-only"}
 build_only :: proc() -> bool { return _flag("--build-only") }
 run_only   :: proc() -> bool { return _flag("--run-only") }
 dev_run    :: proc() -> bool { return _flag("--dev") }
+// A browser build's check in headless Chrome, and the run that writes the
+// image the check compares with (web.odin).
+smoke_run   :: proc() -> bool { return _flag("--smoke") }
+smoke_write :: proc() -> bool { return _flag("--smoke-write") }
 
 @(private = "file")
 _flag :: proc(name: string) -> bool {
@@ -121,6 +128,7 @@ _flag :: proc(name: string) -> bool {
 @(private = "file")
 _is_rc_flag :: proc(arg: string) -> bool {
 	for f in FLAGS do if arg == f do return true
+	if arg == "--smoke" || arg == "--smoke-write" do return true
 	return strings.has_prefix(arg, "--opt=") || strings.has_prefix(arg, "--host=")
 }
 

@@ -190,6 +190,7 @@ mh play rendering_sample:web
 - Shader assets need their WGSL form, which the importer writes when naga is installed.
 - SDL is patched in three places. Its WebGPU backend drops the depth test of a pipeline that does not write depth, makes no mipmaps for cube and array textures, and hands out no swapchain texture once two command buffers are pending, which a frame with skinning always has. The patch is `moonhug/editor/runconfig/web/sdl_webgpu.patch`.
 - `mh check-web` type-checks the game for the browser target in about a second, with no Emscripten installed. `mh test` runs it first, so code that uses the system outside what a browser build has fails there.
+- `mh play rendering_sample:web --smoke` checks the page in place of serving it. Headless Chrome opens it, and the run fails when the page logs a warning or an error, draws nothing, or its frame is far from the image `web_frame` names in the run config. `--smoke-write` writes that image. It uses the Node that Emscripten ships and Chrome, whose executable `CHROME` can name. Add `--run-only` to check the last build.
 - How the link works, and why, is in the header of `moonhug/editor/runconfig/web.odin`.
 
 ## Derived data

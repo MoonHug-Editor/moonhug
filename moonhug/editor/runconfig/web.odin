@@ -65,6 +65,11 @@ WEB_PORT :: "6931"
 // page into the folder `cfg.out`, then serve it and open a browser.
 // --build-only stops before serving, --run-only serves the last build. A
 // browser build has no dev run: --dev is refused. Does not return.
+//
+// --smoke checks the page in place of serving it: headless Chrome opens it,
+// and the run fails when the page logs a warning or an error, draws nothing,
+// or its frame is far from the image `cfg.web_frame` names (web/smoke.mjs).
+// --smoke-write writes that image from this run.
 play_web :: proc(cfg: Config, scene := "") {
 	if dev_run() {
 		fmt.eprintf("run config: a browser build reads only exported data, run it without --dev (mh play <package>:<config>)\n")
@@ -80,8 +85,45 @@ play_web :: proc(cfg: Config, scene := "") {
 		os.exit(1)
 	}
 	if build_only() do os.exit(0)
+	if smoke, write := smoke_run(), smoke_write(); smoke || write {
+		os.exit(_web_smoke(cfg, out_abs, write))
+	}
 	fmt.printf("run config: serving %s on http://localhost:%s/index.html\n", out_abs, WEB_PORT)
 	os.exit(spawn({_em("emrun"), "--port", WEB_PORT, fmt.tprintf("%s/index.html", out_abs)}))
+}
+
+@(private = "file")
+_web_smoke :: proc(cfg: Config, out_abs: string, write: bool) -> int {
+	project, ok := project_dir()
+	if !ok do return 1
+	cmd := make([dynamic]string, context.temp_allocator)
+	append(&cmd, _web_node(), WEB_KIT + "/smoke.mjs", out_abs, fmt.tprintf("--shot=%s_obj/smoke.png", out_abs))
+	frame := fmt.tprintf("%s/%s", project, cfg.web_frame)
+	switch {
+	case write && cfg.web_frame == "":
+		fmt.eprintf("run config: --smoke-write needs web_frame in the config, the image to write\n")
+		return 1
+	case write:
+		cmd[3] = fmt.tprintf("--shot=%s", frame)
+	case cfg.web_frame != "" && !os.exists(frame):
+		fmt.eprintf("run config: no image at %s, write it with --smoke-write\n", cfg.web_frame)
+		return 1
+	case cfg.web_frame != "":
+		append(&cmd, fmt.tprintf("--expect=%s", frame))
+	}
+	return spawn(cmd[:])
+}
+
+// Node, which Emscripten's SDK ships: the one in the emsdk folder, else the
+// one on PATH.
+@(private = "file")
+_web_node :: proc() -> string {
+	context.allocator = context.temp_allocator
+	if sdk, found := os.lookup_env("EMSDK", context.temp_allocator); found && sdk != "" {
+		found_nodes, _ := filepath.glob(fmt.tprintf("%s/node/*/bin/node*", strings.trim_right(sdk, "/\\")))
+		if len(found_nodes) > 0 do return found_nodes[0]
+	}
+	return "node"
 }
 
 // Compiles, exports and links: the page folder at `cfg.out`, with the wasm
