@@ -52,7 +52,7 @@ $(MH_BIN): $(wildcard tools/mh/*.odin) $(wildcard moonhug/prebuild/gen_core/*.od
 	@$(TOOLS_DIR) && odin build tools/mh -out:$@
 
 
-.PHONY: help setup run debug build check-noplugins play test test-scenarios prebuild deps shaders docs mcp clean distclean projects projects-new projects-add projects-remove projects-config projects-engine projects-open engines hub hub-install hub-remove
+.PHONY: help setup run debug build check-noplugins check-web play test test-scenarios prebuild deps shaders docs mcp clean distclean projects projects-new projects-add projects-remove projects-config projects-engine projects-open engines hub hub-install hub-remove
 
 help:      $(MH_BIN) ; @$(MH) help
 setup:     $(MH_BIN) ; @$(MH) setup $(if $(FORCE),--force,) $(if $(COACD),--coacd,)
@@ -60,6 +60,7 @@ run:       $(MH_BIN) ; @$(MH) run $(if $(NOPLUGINS),--no-plugins,) $(if $(PROF),
 debug:     $(MH_BIN) ; @$(MH) debug $(if $(NOPLUGINS),--no-plugins,) $(if $(PROF),--prof=$(PROF),) $(if $(OPT),--opt=$(OPT),)
 build:     $(MH_BIN) ; @$(MH) build $(if $(DEBUG),--debug,) $(if $(NOPLUGINS),--no-plugins,) $(if $(PROF),--prof=$(PROF),) $(if $(OPT),--opt=$(OPT),)
 check-noplugins: $(MH_BIN) ; @$(MH) check-noplugins
+check-web: $(MH_BIN) ; @$(MH) check-web
 play:      $(MH_BIN) ; @$(MH) play $(PKG) $(FLAGS) $(if $(OPT),--opt=$(OPT),)
 prebuild:  $(MH_BIN) ; @$(MH) prebuild
 deps:      $(MH_BIN) ; @$(MH) deps $(NAME)

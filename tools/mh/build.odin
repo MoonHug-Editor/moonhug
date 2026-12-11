@@ -307,6 +307,8 @@ cmd_deps :: proc(args: []string) -> int {
 // types.
 cmd_test :: proc(args: []string) -> int {
 	if !prebuild() do return 1
+	// Under a second, and the test suite itself never compiles for the browser.
+	if !check_web() do return 1
     when ODIN_OS == .Windows {
         if !stage_sdl_runtime() do return 1
     }

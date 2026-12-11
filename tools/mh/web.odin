@@ -14,6 +14,7 @@ package mh
 
 import "core:fmt"
 import "core:os"
+import "../../moonhug/libs/runnable"
 import "core:strings"
 
 WEB_KIT :: "moonhug/editor/runconfig/web"
@@ -119,4 +120,27 @@ _web_put :: proc(from, to: string) -> bool {
 		return false
 	}
 	return true
+}
+
+// Type-checks every runnable package for the browser target, with the flags
+// a browser build compiles with (moonhug/editor/runconfig/web.odin). Code
+// that uses the system outside what the web target has fails here in under a
+// second, with no Emscripten installed. `mh test` runs it first.
+cmd_check_web :: proc(args: []string) -> int {
+	if !prebuild() do return 1
+	return 0 if check_web() else 1
+}
+
+check_web :: proc() -> bool {
+	handle, err := os.open(PACKAGES_DIR)
+	if err != nil do return true // no project: nothing to check
+	defer os.close(handle)
+	entries, _ := os.read_dir(handle, -1, context.temp_allocator)
+	ok := true
+	for e in entries {
+		path := strings.concatenate({PACKAGES_DIR, "/", e.name}, context.temp_allocator)
+		if !runnable.declares_main(path) do continue
+		if !step(fmt.tprintf("web check of %s", e.name), "odin", "check", path, "-target:wasi_wasm32", "-define:SDL3_WASM_LIB=env.o", attributes_flag(), COLLECTION) do ok = false
+	}
+	return ok
 }

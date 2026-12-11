@@ -88,6 +88,7 @@ The toolbar's rightmost button, past the separator after the run configs, rebuil
 | `make check-noplugins` | build the editor with the packages folder ignored (`prebuild --no-packages`, nothing moved on disk), run it for a few seconds and close it, one row per stage, PASS or FAIL with the failed stage's output | |
 | `make play` | run a package's run configuration, the editor's Play button from the terminal (`make play` alone when one package ships them, or else picks the package that declares `main`) | `PKG=<pkg>:<config>` picks the configuration, `FLAGS=--dev\|--run-only\|--build-only` are the Play button's Alt, Shift and Alt+Shift, `OPT=<level>` |
 | `mh web-libs` | build the libraries a browser build links (SDL with its WebGPU backend, SDL_mixer, Box2D) with Emscripten into the engine store, once per machine | `--force` rebuilds libraries that are already built |
+| `mh check-web` | type-check the game for the browser target, as a browser build compiles it |
 | `make test` | run the test suite. A test whose optional tool is missing, such as a plugin tool that is not built, skips, and `test` lists it under the summary, which counts it as passed | `NAME=pkg.test_name` runs one test |
 | `make test-asan` | the same under AddressSanitizer: a read or write of freed heap memory or past an allocation's end aborts the run with the stacks of the access, the free and the allocation. About four times slower, so it is for after allocator, pool, cache or lifetime changes and before a batch of commits, not after every edit. Leak detection is off (macOS on arm64 has none) and the temp allocator is invisible to it | `NAME=pkg.test_name` runs one test |
 | `make test-scenarios` | run the editor scenarios: tests that start the real editor with a hidden window on a project of their own and drive it through the MCP bridge (see [Scenarios](../core/Scenarios.md)) | `NAME=<test>` runs one scenario, `JOBS=<n>` runs n at once (4 by default), `SHOW=1` puts the editor's window on screen, `SOAK=1` runs the soak alone: one editor plays every demo scene and reloads after each, twice over, in about 3 minutes |
@@ -188,6 +189,7 @@ mh play rendering_sample:web
 - A browser build has no dev run: it reads only exported data.
 - Shader assets need their WGSL form, which the importer writes when naga is installed.
 - SDL is patched in three places. Its WebGPU backend drops the depth test of a pipeline that does not write depth, makes no mipmaps for cube and array textures, and hands out no swapchain texture once two command buffers are pending, which a frame with skinning always has. The patch is `moonhug/editor/runconfig/web/sdl_webgpu.patch`.
+- `mh check-web` type-checks the game for the browser target in about a second, with no Emscripten installed. `mh test` runs it first, so code that uses the system outside what a browser build has fails there.
 - How the link works, and why, is in the header of `moonhug/editor/runconfig/web.odin`.
 
 ## Derived data

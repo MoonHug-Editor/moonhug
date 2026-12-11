@@ -41,6 +41,7 @@ COMMANDS := []Command {
 	{"check-noplugins", "check that the editor shell builds with every plugin set aside: one row per stage, PASS or FAIL with the first errors", cmd_check_noplugins, true},
 	{"play", "run a package's run configuration: mh play [pkg[:config]] [--dev|--run-only|--build-only] [--opt=speed]", cmd_play, true},
 	{"web-libs", "build the libraries a browser build links (SDL, SDL_mixer, Box2D) with Emscripten, once per machine (--force rebuilds)", cmd_web_libs, true},
+	{"check-web", "type-check the game for the browser target, as a browser build compiles it", cmd_check_web, true},
 	{"test", "run the test suite (--name=pkg.test runs one)", cmd_test, true},
 	{"test-asan", "run the test suite under AddressSanitizer, four times slower (--name=pkg.test runs one)", cmd_test_asan, true},
 	{"test-scenarios", "run the editor scenarios: tests that drive the real editor (--name=<test> runs one, --jobs=<n> runs n at once (4), --show shows its window, --soak runs the soak alone)", cmd_test_scenarios, true},
