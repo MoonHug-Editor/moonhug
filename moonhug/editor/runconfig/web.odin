@@ -43,7 +43,10 @@ package runconfig
 import "core:fmt"
 import "core:os"
 import "core:path/filepath"
+import "core:slice"
+import "core:strconv"
 import "core:strings"
+import "moonhug:libs/catalog"
 
 @(private = "file")
 WEB_KIT :: "moonhug/editor/runconfig/web"
@@ -109,7 +112,55 @@ build_web :: proc(cfg: Config, scene := "") -> bool {
 	if spawn(cmd[:]) != 0 do return false
 
 	if !export_data(cfg.out, scene) do return false
-	return _web_link(out_abs, obj_dir, object, cfg.web_page)
+	if !_web_link(out_abs, obj_dir, object, cfg.web_page) do return false
+	_web_size_report(out_abs)
+	return true
+}
+
+// What the page costs to download: each file as it is and gzipped, which is
+// about what a web server sends, then the largest files of the data.
+@(private = "file")
+_web_size_report :: proc(out_abs: string) {
+	context.allocator = context.temp_allocator
+	mb :: proc(n: i64) -> f64 { return f64(n) / (1024 * 1024) }
+	fmt.println("run config: the page")
+	for name in ([]string{"index.wasm", "index.data", "index.js"}) {
+		path := fmt.tprintf("%s/%s", out_abs, name)
+		raw: i64
+		if st, err := os.stat(path, context.temp_allocator); err == nil do raw = st.size
+		zipped := "?"
+		if text, ok := _capture({"sh", "-c", fmt.tprintf("gzip -9 -c %q | wc -c", path)}, quiet = true); ok {
+			if n, nok := strconv.parse_i64(strings.trim_space(text)); nok do zipped = fmt.tprintf("%.1f", mb(n))
+		}
+		fmt.printfln("  %-11s %6.1f MB, %s MB gzipped", name, mb(raw), zipped)
+	}
+
+	data_dir := fmt.tprintf("%s_data", out_abs)
+	names := make(map[string]string) // artifact key -> asset path
+	if bytes, err := os.read_entire_file(fmt.tprintf("%s/catalog.json", data_dir), context.temp_allocator); err == nil {
+		if cf, ok := catalog.parse(bytes); ok {
+			for _, e in cf.assets do if e.artifact != "" do names[e.artifact] = e.path
+		}
+	}
+	Sized :: struct { size: i64, name: string }
+	files := make([dynamic]Sized)
+	w := os.walker_create(data_dir)
+	defer os.walker_destroy(&w)
+	for info in os.walker_walk(&w) {
+		if info.type != .Regular do continue
+		name, _ := filepath.rel(data_dir, info.fullpath)
+		// An artifact file is `<key>.bin` or `<key>_<part>.bin`: say whose.
+		stem := filepath.stem(info.name)
+		key := stem[:strings.index_byte(stem, '_')] if strings.contains_rune(stem, '_') else stem
+		if asset, known := names[key]; known do name = fmt.tprintf("%s (%s)", asset, info.name)
+		append(&files, Sized{info.size, strings.clone(name)})
+	}
+	slice.sort_by(files[:], proc(a, b: Sized) -> bool { return a.size > b.size })
+	fmt.println("run config: the largest files of the data")
+	for f, i in files {
+		if i == 8 do break
+		fmt.printfln("  %6.1f MB  %s", mb(f.size), f.name)
+	}
 }
 
 @(private = "file")

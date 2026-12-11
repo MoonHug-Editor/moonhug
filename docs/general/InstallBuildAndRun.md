@@ -180,6 +180,7 @@ mh play rendering_sample:web
 - The first command runs once per machine. It fetches SDL, SDL_mixer and Box2D at pinned versions into `external/web/src` in the engine store and builds them there. `MH_WEB_LIBS` names another folder.
 - The second compiles the game for wasm, exports the data, links the page into `builds/rendering_sample_web` in the project, serves it on port 6931 with Emscripten's `emrun` and opens the default browser. `--build-only` stops before serving.
 - The folder holds `index.html`, `index.js`, `index.wasm` and `index.data`. Any web server can serve it.
+- The export ends with a size report: each file as it is and gzipped, which is about what a web server sends, then the largest files of the data with the asset each comes from. `--opt=size` makes the wasm about 6% smaller gzipped and slower.
 - The page needs a browser with WebGPU and JSPI, which Chrome has.
 - The canvas fills the page, follows its size and draws at the screen's pixel density. A bar at the bottom shows the download.
 - `web_page` in the run config names the project's own page template. It starts as a copy of `moonhug/editor/runconfig/web/shell.html`.
