@@ -64,7 +64,8 @@ plugin_manifest_sync :: proc(p: Plugin_Folder, found: []string) -> (r: Plugin_Ma
 	return r, true, true
 }
 
-// The manifest in a fixed key order, one list per line.
+// The manifest in a fixed key order, one list per line. native_libraries is
+// written only when the manifest names one, its targets sorted.
 plugin_manifest_write :: proc(path: string, m: Plugin_Manifest) -> bool {
 	quote :: proc(s: string) -> string {
 		data, err := json.marshal(s, allocator = context.temp_allocator)
@@ -83,6 +84,22 @@ plugin_manifest_write :: proc(path: string, m: Plugin_Manifest) -> bool {
 	list(&b, "dependencies", m.dependencies)
 	strings.write_string(&b, ",\n")
 	list(&b, "dependencies_custom", m.dependencies_custom)
+	if len(m.native_libraries) > 0 {
+		targets := make([dynamic]string, context.temp_allocator)
+		for target in m.native_libraries do append(&targets, target)
+		slice.sort(targets[:])
+		strings.write_string(&b, ",\n  \"native_libraries\": {")
+		for target, i in targets {
+			if i > 0 do strings.write_string(&b, ", ")
+			fmt.sbprintf(&b, "%s: [", quote(target))
+			for file, j in m.native_libraries[target] {
+				if j > 0 do strings.write_string(&b, ", ")
+				strings.write_string(&b, quote(file))
+			}
+			strings.write_string(&b, "]")
+		}
+		strings.write_string(&b, "}")
+	}
 	strings.write_string(&b, "\n}\n")
 	return os.write_entire_file(path, transmute([]byte)strings.to_string(b)) == nil
 }

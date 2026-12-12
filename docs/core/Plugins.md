@@ -170,10 +170,53 @@ A build profile is a run configuration written as data: a `.buildprofile` file a
 - A build that draws through another pipeline overrides the Rendering setting: `{name = "Rendering", values = "{\"pipeline\": \"<guid>\"}"}` in a program's `Config.settings`, or the same entry in a profile.
 - One runner builds every profile: `moonhug/editor/runconfig/run_configs/profile.odin`, which reads the file with `rc.profile_read` and calls `rc.play` or `rc.play_web`. The flags a program gets apply the same way, and a `--opt=` passed in wins over the profile's optimization.
 - `mh play <package>:<name>` and the toolbar's list find profiles beside programs, as `<package>: <name>`. A program with the same package and name wins. Two profiles with one name in a package are an error that names both files.
-- The Build Profiles window (Window/General/Build Profiles, `moonhug/editor/build_profiles.odin`) lists every profile and program of the project: package, name, target, output, and the size on disk of its last build (the binary and `<out>_data` for Desktop, the `<out>` folder for Web), measured when the window opens, on Refresh and when a build it started ends. Build builds and stages a config without running it (`--build-only`), Run runs it as a click on the Play button does, a Web profile as Alt+click does, since a page reads only exported data, and a click on a profile's name selects its file. Its output goes to the Output window, as the toolbar's does.
+- The Build Profiles window (Window/General/Build Profiles, `moonhug/editor/build_profiles.odin`) lists every profile and program of the project: package, name, target, output, and the size of its last build, read when the window opens, on Refresh and when a build it started ends. The size is the total of the build's report, or with no report the size on disk (the binary and `<out>_data` for Desktop, the `<out>` folder for Web). Build builds and stages a config without running it (`--build-only`), Run runs it as a click on the Play button does, a Web profile as Alt+click does, since a page reads only exported data. A click on a profile's name selects its file and shows its last build's report below the table: the plugins with why each is there and the library each links, the ten largest files and the ten largest functions. Its output goes to the Output window, as the toolbar's does.
 - The toolbar's list and the window read one listing, `run_configs_scan`, and start a build through one proc, `run_config_launch`. One build runs at a time: while it runs, the window names it and disables its buttons.
 - The type is `runconfig.Build_Profile`, part of the editor shell, so it exists with zero plugins and no game build holds it. The runner reads the JSON by key, without the type registry.
 - A program stays the full override: a build that needs more than these fields writes its own `run_configs/<name>.odin`.
+
+### Build reports
+
+Every build that `rc.play`, `rc.play_web` or a profile makes writes a report, `<out>_report.json` beside its output: beside the binary for Desktop, beside the page folder for Web, never inside a folder that ships. `--build-only`, `--smoke` and `--dev` builds write one too, `--run-only` builds nothing and writes none. Every path in it is project relative.
+
+- `name` (the profile's file, or the program's name), `target`, `optimization`, `time` (RFC 3339, UTC) and `seconds`, how long the build took.
+- `plugins`: every package of the build with one reason: `the game`, `a guid of it in scene <path>`, `the scene's own plugin, scene <path>`, `an import in the game's code, <file>:<line>`, `the game's dependencies_custom`, `the game's manifest list` (a build that takes the whole list), `the profile's extra plugins`, or `dependency of <plugin>`. `plugin_facts.build_reasons` gives them from the walk that makes the set (`build_plugins`), so the two hold the same names.
+- `native_libraries`: every library the link took and the plugin whose manifest names it, `""` for the runner's own (SDL and SDL_mixer for the web).
+- `files`: every file that ships with its size, largest first. A web build lists the page's files (with their gzipped size for `index.wasm`, `index.data` and `index.js`) and the data files packed into `index.data` (`packed` names it). `asset` names the asset an artifact file belongs to.
+- `totals`: `binary` (the executable or `index.wasm`), `data` (the data folder or `index.data`), `total` (every file that ships) and `wasm_gzip`. `assets_left_out` counts the assets of the project the export did not pack.
+- `functions`: the 30 largest, with sizes. Web reads the game object `<out>_obj/game.wasm.o` with Emscripten's `emnm`. Desktop reads the binary with the system `nm`, a function's size taken as the distance to the next symbol, since a Mach-O binary holds no sizes. `functions_note` says which, or why the list is empty (no `nm` on Windows).
+- After a build the console shows the page's sizes for a web build, the largest data files, and one line: total, wasm gzipped for the web, plugin count and the report's path. These lines are printed from the report.
+- `rc.report_read(path)` reads a report, the window and the tests use it.
+
+### Where code steps into a build
+
+A build has three places for code of its own:
+
+- Before the compile: a plugin's `gen/` folder. It compiles into prebuild and writes generated files for the build (`gen/` under [Folder structure](#folder-structure)).
+- At the link: a plugin's library goes in its manifest, `native_libraries` ([Plugin manifest](#plugin-manifest)). The runner links the libraries of the plugins in the build and no others.
+- After the build: a run config program that wraps its profile. `rc.build_profile(path)` builds the profile the way the runner does, without running it and without ending the process, and returns a `Build_Result`: `ok`, `target`, `out` (the binary or the page folder), `data` (the data folder or the page folder) and `report`. The program goes on from there.
+
+`rc.play`, `rc.play_web` and `rc.play_profile` return the same result with `--build-only`. Every other mode runs what it built (the game, the page's server, the `--smoke` check) and ends the process with its exit code, so it does not return. A failed build ends the process with 1. `rc.build_result` and `rc.build_web_result` are the build steps of `rc.play` and `rc.play_web` alone, for a program that builds a `Config` and goes on.
+
+A program that builds the tween sample's web page and zips it, `packages/<package>/run_configs/web_zip.odin`:
+
+```odin
+package web_zip
+
+import "core:fmt"
+import "core:os"
+import rc "moonhug:editor/runconfig"
+
+main :: proc() {
+	result := rc.build_profile("packages/tween_sample/assets/build/web.buildprofile")
+	if !result.ok do os.exit(1)
+	if report, ok := rc.report_read(result.report); ok {
+		fmt.printfln("%s: %d plugins, wasm %d bytes gzipped", report.name, len(report.plugins), report.totals.wasm_gzip)
+	}
+	zip := fmt.tprintf("%s.zip", result.data)
+	os.exit(rc.spawn({"sh", "-c", fmt.tprintf("cd %q && rm -f %q && zip -qr %q .", result.data, zip, zip)}))
+}
+```
 
 ## Install model
 
@@ -199,6 +242,7 @@ Every plugin and every sample has an `mh_plugin.json` at its root:
 - `guid` is the plugin's identity, minted when the manifest is made. Nothing reads it yet.
 - `dependencies` are the plugins the scan finds this one needs, integrations left out (an integration subpackage is optional by design). The tools rewrite the list in full, an entry nothing needs any more goes.
 - `dependencies_custom` are yours. The tools never touch the list. A plugin needs both lists.
+- `native_libraries` is optional and yours too: a map from a target to the native library files the plugin links there, such as `"native_libraries": {"web": ["box2d_wasm.o"]}`. A web build links the libraries the plugins in its build name for `web` and no others. A name is a file in the web libraries folder (`MH_WEB_LIBS`, or `external/web` in the engine store, which `mh web-libs` fills), or `vendor:<path>` for a file in Odin's `vendor/` folder (physics3d names `vendor:box3d/lib/box3d_wasm.o`). A desktop build reads `desktop` and the name of the OS (`darwin`, `linux`, `windows`), each a path in the plugin's folder, and passes them to the linker. A library missing on disk stops the build with the plugin and the file. The tools keep the field when they rewrite the manifest. SDL and SDL_mixer belong to the engine shell, and the web runner links them itself.
 
 Prebuild syncs `dependencies` on every build, from the same scan that builds the package inspector's table, and prints one line per manifest it changed. `mh deps` (or `make deps`) does the same on demand for every plugin and sample in `plugins/`, installed or not, and prints why each entry is there. `mh deps <name> ...` does only those. The scan finds a dependency two ways:
 

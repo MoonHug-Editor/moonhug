@@ -3,5 +3,6 @@
   "guid": "c09c3411-f32a-47f8-a342-ac7391da45d3",
   "description": "3D physics on box3d: Rigidbody, box, sphere, capsule and mesh colliders, joints, physics materials, collision layers and contact events",
   "dependencies": ["engine"],
-  "dependencies_custom": []
+  "dependencies_custom": [],
+  "native_libraries": {"web": ["vendor:box3d/lib/box3d_wasm.o"]}
 }

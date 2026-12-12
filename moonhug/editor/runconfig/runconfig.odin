@@ -29,6 +29,7 @@ import "core:strings"
 import "moonhug:libs/catalog"
 import core "moonhug:libs/core"
 import "moonhug:libs/runnable"
+import "moonhug:prebuild/plugin_facts"
 
 // Appended to every `out` path, so one config source names one binary on every
 // platform and nothing depends on whether the compiler adds a suffix itself.
@@ -64,6 +65,8 @@ Config :: struct {
 	// The optimization level when the invoker passes no --opt=, "" for the
 	// runner's own choice (a build profile's optimization).
 	opt:          string,
+	// The name the build report gives the build, "" for the program's name.
+	name:         string,
 }
 
 // The engine root, which every config path is relative to: the checkout this
@@ -209,28 +212,65 @@ scene_arg :: proc() -> string {
 // build, or a build with no run, so one config file and one toolbar button
 // cover every way of playing. `scene` is the pinned boot scene: its asset
 // guid, or its moonhug-relative path. An invoker scene (the editor's live snapshot) is what the run
-// boots, and its assets are staged beside the pinned scene's. Does not
-// return.
-play :: proc(cfg: Config, scene := "") {
-	// The overrides are checked before the compile, which takes the longest.
-	if _, ok := settings_overrides(cfg.settings); !ok do exit_build_failed(cfg.out)
-	if !build_from_scene(cfg.package_path, scene, cfg.plugins, cfg.scenes) do exit_build_failed(cfg.package_path if cfg.package_path != "" else "the runnable package")
+// boots, and its assets are staged beside the pinned scene's.
+//
+// With --build-only it returns the build's result. Every other mode runs the
+// game and ends the process with the game's exit code, so it does not
+// return, and a failed build ends the process with 1. A program that wants
+// the result and goes on calls build_result.
+play :: proc(cfg: Config, scene := "") -> Build_Result {
+	result := build_result(cfg, scene)
+	if !result.ok do exit_build_failed(cfg.package_path if cfg.package_path != "" else "the runnable package")
+	if build_only() do return result
 	if dev_run() {
 		// No export: the game reads the project's files through
-		// library/catalog.json, built here from them. --catalog alone names
-		// that catalog: without it the game boots the export beside its
-		// binary (<out>_data) when an earlier run left one, however stale.
-		// The pinned scene applies when no invoker scene was passed.
-		if !write_dev_catalog(cfg.settings) do exit_build_failed(strings.concatenate({cfg.out, " catalog"}, context.temp_allocator))
-		if scene != "" && scene_arg() == "" {
-			build_and_run(cfg, "--catalog", scene)
-		} else {
-			build_and_run(cfg, "--catalog")
-		}
+		// library/catalog.json, which build_result writes from them.
+		// --catalog alone names that catalog: without it the game boots the
+		// export beside its binary (<out>_data) when an earlier run left one,
+		// however stale. The pinned scene applies when no invoker scene was
+		// passed.
+		if scene != "" && scene_arg() == "" do os.exit(run(result.out, "--catalog", scene))
+		os.exit(run(result.out, "--catalog"))
 	}
-	if _, ok := build(cfg); !ok do exit_build_failed(cfg.package_path if cfg.package_path != "" else "the runnable package")
-	if !export_data(cfg, scene) do exit_build_failed(strings.concatenate({cfg.out, " data"}, context.temp_allocator))
 	run_build(cfg.out)
+	return result // not reached: run_build ends the process
+}
+
+// The desktop build of play with no run and no exit: compiles, then exports
+// the data dir (with --dev, writes library/catalog.json in place of the
+// export), then writes the report. With --run-only it compiles nothing and
+// hands back the last build. ok=false, with the reason printed, when any step
+// fails.
+build_result :: proc(cfg: Config, scene := "") -> (result: Build_Result) {
+	_note_start()
+	result.target = .Desktop
+	// The overrides are checked before the compile, which takes the longest.
+	if _, ok := settings_overrides(cfg.settings); !ok do return
+	if !build_from_scene(cfg.package_path, scene, cfg.plugins, cfg.scenes) do return
+	dev := dev_run()
+	if dev && !write_dev_catalog(cfg.settings) {
+		fmt.eprintf("run config: cannot write the catalog of %s\n", cfg.out)
+		return
+	}
+	exe, ok := build(cfg)
+	if !ok do return
+	result.out = exe
+	result.report, _ = report_path(cfg.out)
+	if !dev {
+		if !export_data(cfg, scene) {
+			fmt.eprintf("run config: the data export of %s failed\n", cfg.out)
+			return
+		}
+		out_abs, _ := out_path(cfg.out)
+		result.data = fmt.tprintf("%s_data", out_abs)
+	}
+	if !run_only() {
+		opt := opt_level()
+		if opt == "" do opt = cfg.opt
+		if _, rok := report_write(cfg, .Desktop, opt, dev); !rok do return
+	}
+	result.ok = true
+	return
 }
 
 // Builds `cfg`, then runs the result and exits with ITS exit code, so the editor
@@ -346,6 +386,7 @@ export_data :: proc(cfg: Config, scene := "") -> bool {
 	}
 	cf, cok := project_catalog()
 	if !cok do return false
+	_note_assets_total(len(cf.assets))
 	// The export follows the game's build: the plugins it leaves out pack
 	// nothing, and a packed asset that needs one stops here (build_check.odin).
 	game := package_path
@@ -439,10 +480,35 @@ build :: proc(cfg: Config) -> (exe: string, ok: bool) {
 		optimized := opt == "size" || opt == "speed" || opt == "aggressive"
 		if optimized && !slice.contains(cfg.flags, "-use-single-module") do append(&cmd, "-use-separate-modules")
 	}
+	// The native libraries the plugins of the build name for the desktop or
+	// for this OS in their manifests.
+	libs := _desktop_plugin_libs(host_name(package_path)) or_return
+	if len(libs) > 0 do append(&cmd, fmt.tprintf("-extra-linker-flags:%s", strings.join(libs, " ", context.temp_allocator)))
 	append(&cmd, fmt.tprintf("-out:%s", abs))
 
 	if spawn(cmd[:]) != 0 do return "", false
 	return abs, true
+}
+
+// The files of the native libraries the plugins of `host`'s build name for
+// "desktop" or for this OS ("darwin", "linux", "windows"), each relative to
+// its plugin's folder (temp). ok=false, naming the plugin and the file, when
+// one is not on disk.
+@(private = "file")
+_desktop_plugin_libs :: proc(host: string) -> (files: []string, ok: bool) {
+	os_name := strings.to_lower(fmt.tprint(ODIN_OS), context.temp_allocator)
+	named := plugin_facts.build_native_libraries(host, {"desktop", os_name}) or_return
+	out := make([dynamic]string, context.temp_allocator)
+	for l in named {
+		file := strings.concatenate({PACKAGES, "/", l.plugin, "/", l.file}, context.temp_allocator)
+		if !os.is_file(file) {
+			fmt.eprintf("run config: the plugin %s names the native library %s in its %s, and there is no %s\n", l.plugin, l.file, plugin_facts.PLUGIN_MANIFEST, file)
+			return nil, false
+		}
+		append(&out, file)
+		_note_library(l.file, l.plugin)
+	}
+	return out[:], true
 }
 
 // Runs a built binary with THIS process's arguments appended after `extra` —

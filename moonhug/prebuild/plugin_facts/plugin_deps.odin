@@ -31,6 +31,10 @@ Plugin_Manifest :: struct {
 	description:         string,
 	dependencies:        []string, // the scan's, rewritten in full (plugin_manifest_sync)
 	dependencies_custom: []string, // written by hand, never touched by the tools
+	// Target name ("web", "desktop", or an OS such as "darwin") -> the files
+	// of the native libraries the plugin links on it. Written by hand, kept
+	// by the tools.
+	native_libraries:    map[string][]string,
 }
 
 // Both lists: what the manifest declares.

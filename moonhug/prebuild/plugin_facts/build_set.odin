@@ -11,6 +11,8 @@ package plugin_facts
 //
 // The editor and the tests are not a host: their lists hold every package.
 
+import "base:runtime"
+import "core:fmt"
 import "core:os"
 import "core:slice"
 import "core:strings"
@@ -19,9 +21,29 @@ import "core:strings"
 @(private = "file")
 _build_sets: map[string]map[string]bool
 
+// host name -> plugin -> why the build holds it (build_reasons). Written by the
+// same walk that writes the set.
+@(private = "file")
+_build_why: map[string]map[string]string
+
 // host name -> the plugins the build in progress starts from (build_roots_set).
 @(private = "file")
-_build_roots: map[string][]string
+_build_roots: map[string][]Build_Root
+
+// A plugin a build starts from and why: "a guid of it in scene <path>", "the
+// scene's own plugin", "the profile's extra plugins".
+Build_Root :: struct {
+	name: string,
+	why:  string,
+}
+
+// The reasons build_plugins gives besides a root's own.
+BUILD_WHY_GAME          :: "the game"
+BUILD_WHY_GAME_LIST     :: "the game's manifest list"
+BUILD_WHY_GAME_CUSTOM   :: "the game's dependencies_custom"
+BUILD_WHY_GAME_IMPORT   :: "an import in the game's code"
+BUILD_WHY_ROOT          :: "a root of the build"
+BUILD_WHY_DEPENDENCY_OF :: "dependency of "
 
 // A build that starts from a scene (docs/core/Plugins.md, "What a build
 // holds"). `roots` are the plugins the scene needs (build_scene_plugins). The
@@ -31,10 +53,64 @@ _build_roots: map[string][]string
 // need. One build at a time: the generated files of `host` are written for
 // these roots until the next prebuild.
 build_roots_set :: proc(host: string, roots: []string) {
-	kept := make([dynamic]string)
-	for r in roots do append(&kept, strings.clone(r))
-	_build_roots[strings.clone(host)] = kept[:]
-	delete_key(&_build_sets, host)
+	why := make([dynamic]Build_Root, context.temp_allocator)
+	for r in roots do append(&why, Build_Root{name = r, why = BUILD_WHY_ROOT})
+	build_roots_set_why(host, why[:])
+}
+
+// build_roots_set with the reason of each root, which build_reasons reports.
+build_roots_set_why :: proc(host: string, roots: []Build_Root) {
+	context.allocator = runtime.default_allocator()
+	kept := make([dynamic]Build_Root)
+	for r in roots do append(&kept, Build_Root{name = strings.clone(r.name), why = strings.clone(r.why)})
+	if old, had := _build_roots[host]; had {
+		for r in old {
+			delete(r.name)
+			delete(r.why)
+		}
+		delete(old)
+		_build_roots[host] = kept[:]
+	} else {
+		_build_roots[strings.clone(host)] = kept[:]
+	}
+	_build_forget(host)
+}
+
+// Undoes build_roots_set: the build of `host` holds its whole list again.
+build_roots_clear :: proc(host: string) {
+	context.allocator = runtime.default_allocator()
+	if host in _build_roots {
+		key, old := delete_key(&_build_roots, host)
+		for r in old {
+			delete(r.name)
+			delete(r.why)
+		}
+		delete(old)
+		delete(key)
+	}
+	_build_forget(host)
+}
+
+// Drops the set and the reasons kept for `host`, so the next build_plugins
+// walks again.
+@(private = "file")
+_build_forget :: proc(host: string) {
+	context.allocator = runtime.default_allocator()
+	if host in _build_sets {
+		key, set := delete_key(&_build_sets, host)
+		for name in set do delete(name)
+		delete(set)
+		delete(key)
+	}
+	if host in _build_why {
+		key, why := delete_key(&_build_why, host)
+		for name, text in why {
+			delete(name)
+			delete(text)
+		}
+		delete(why)
+		delete(key)
+	}
 }
 
 // `--game-roots=<host>:<plugin>,<plugin>`, the form prebuild and the run
@@ -84,34 +160,87 @@ build_scene_plugins :: proc(text: string, own: string, owners: map[string]Plugin
 }
 
 // The plugins `host`'s build holds. Read from the manifests once per host.
+// The same walk writes why each plugin is there (build_reasons).
 build_plugins :: proc(host: string) -> map[string]bool {
 	if set, has := _build_sets[host]; has do return set
+	context.allocator = runtime.default_allocator()
 	set := make(map[string]bool)
-	queue := make([dynamic]string, context.temp_allocator)
+	why := make(map[string]string)
+	// The walk is breadth first, so a plugin keeps the reason closest to the
+	// game: a root's own before "dependency of".
+	queue := make([dynamic]Build_Root, context.temp_allocator)
+	dir := strings.join({PLUGINS_ROOT, host}, "/", context.temp_allocator)
+	m, found, ok := plugin_manifest_read(dir)
 	if roots, rooted := _build_roots[host]; rooted {
 		// From a scene: the host's code, its own list and the scene's plugins.
-		set[strings.clone(host)] = true
+		append(&queue, Build_Root{host, BUILD_WHY_GAME})
 		append(&queue, ..roots)
-		dir := strings.join({PLUGINS_ROOT, host}, "/", context.temp_allocator)
-		if m, found, ok := plugin_manifest_read(dir); found && ok do append(&queue, ..m.dependencies_custom)
+		if found && ok do for c in m.dependencies_custom do append(&queue, Build_Root{c, BUILD_WHY_GAME_CUSTOM})
 		dirs := make(map[string]string, context.temp_allocator)
 		for f in plugin_installed_folders() do dirs[f.name] = f.dir
 		uses, _ := plugin_walk(host, dirs, game_only = true)
-		for u in uses do append(&queue, u.needs)
+		for u in uses {
+			file := strings.trim_prefix(u.file, "moonhug/")
+			append(&queue, Build_Root{u.needs, fmt.tprintf("%s, %s:%d", BUILD_WHY_GAME_IMPORT, file, u.line)})
+		}
 	} else {
-		append(&queue, host)
+		append(&queue, Build_Root{host, BUILD_WHY_GAME})
+		if found && ok {
+			for d in m.dependencies do append(&queue, Build_Root{d, BUILD_WHY_GAME_LIST})
+			for c in m.dependencies_custom do append(&queue, Build_Root{c, BUILD_WHY_GAME_CUSTOM})
+		}
 	}
 	for len(queue) > 0 {
-		name := pop(&queue)
-		if name in set do continue
-		set[strings.clone(name)] = true
-		dir := strings.join({PLUGINS_ROOT, name}, "/", context.temp_allocator)
-		m, found, ok := plugin_manifest_read(dir)
-		if !found || !ok do continue
-		for dep in plugin_manifest_declared(m) do append(&queue, dep)
+		next := pop_front(&queue)
+		if next.name in set do continue
+		set[strings.clone(next.name)] = true
+		why[strings.clone(next.name)] = strings.clone(next.why)
+		if next.name == host do continue // the host's own lists are queued above
+		pm, pfound, pok := plugin_manifest_read(strings.join({PLUGINS_ROOT, next.name}, "/", context.temp_allocator))
+		if !pfound || !pok do continue
+		by := strings.concatenate({BUILD_WHY_DEPENDENCY_OF, next.name}, context.temp_allocator)
+		for dep in plugin_manifest_declared(pm) do append(&queue, Build_Root{dep, by})
 	}
 	_build_sets[strings.clone(host)] = set
+	_build_why[strings.clone(host)] = why
 	return set
+}
+
+// Why `host`'s build holds each plugin of build_plugins: one reason per plugin,
+// written by the walk that makes the set, so the two hold the same names.
+build_reasons :: proc(host: string) -> map[string]string {
+	build_plugins(host)
+	return _build_why[host]
+}
+
+// A native library a plugin of a build links, as its manifest names it.
+Build_Native_Library :: struct {
+	plugin: string,
+	file:   string,
+}
+
+// The native libraries the plugins of `host`'s build name for any of
+// `targets` in their manifests (`native_libraries`), sorted by plugin, in the
+// order each manifest lists them (temp). ok=false, with the reason printed,
+// when a manifest of the set does not parse.
+build_native_libraries :: proc(host: string, targets: []string) -> (libs: []Build_Native_Library, ok: bool) {
+	out := make([dynamic]Build_Native_Library, context.temp_allocator)
+	names := make([dynamic]string, context.temp_allocator)
+	for name in build_plugins(host) do append(&names, name)
+	slice.sort(names[:])
+	for name in names {
+		dir := strings.join({PLUGINS_ROOT, name}, "/", context.temp_allocator)
+		m, found, mok := plugin_manifest_read(dir)
+		if !found do continue
+		if !mok {
+			fmt.eprintfln("%s/%s does not parse", dir, PLUGIN_MANIFEST)
+			return nil, false
+		}
+		for target in targets {
+			for file in m.native_libraries[target] do append(&out, Build_Native_Library{plugin = name, file = file})
+		}
+	}
+	return out[:], true
 }
 
 // True when `host`'s build holds the package: `pkg_name` as it is declared,

@@ -187,28 +187,35 @@ _Profile_Row :: struct {
     target: runconfig.Build_Target,
     known:  bool,   // a profile that reads: target and out are known
     out:    string, // project relative, owned
-    size:   i64,    // bytes on disk at out, -1 for none
+    // The last build's total from its report, else the bytes on disk at
+    // out, -1 for none.
+    size:   i64,
 }
 
-// One Build Profiles copy's own state. Its lists are owned, on the default
-// allocator, and freed by build_profiles_window_closed.
+// One Build Profiles copy's own state. Its lists and the report are owned, on
+// the default allocator, and freed by build_profiles_window_closed.
 @(private = "file")
 _Build_Profiles_Window :: struct {
-    configs: [dynamic]Run_Config,
-    rows:    [dynamic]_Profile_Row,
-    scanned: bool,
+    configs:  [dynamic]Run_Config,
+    rows:     [dynamic]_Profile_Row,
+    scanned:  bool,
     // A build this copy started has not ended yet.
-    waiting: bool,
+    waiting:  bool,
+    // The row whose report shows below the table, -1 for none.
+    selected: int,
+    // The selected row's report, read when the row is picked and on refresh.
+    report:   runconfig.Build_Report,
+    has_report: bool,
 }
 
 @(editor_window={id="Build Profiles", title="Build Profiles", icon="RUN_CONFIG", width=720, height=300, closed=build_profiles_window_closed})
 build_profiles_window_draw :: proc(w: ^wnd.Window) {
-    v := wnd.state(w, _Build_Profiles_Window{})
+    v := wnd.state(w, _Build_Profiles_Window{selected = -1})
     busy := play_busy()
     if !v.scanned || (v.waiting && !busy) do _build_profiles_refresh(v)
 
     if im.Button(icons.ICON_MD_REFRESH + " Refresh") do _build_profiles_refresh(v)
-    widgets.tooltip("Lists the run configs again and measures each output on disk")
+    widgets.tooltip("Lists the run configs again and reads each last build's report, or measures its output on disk when it has none")
     im.SameLine()
     im.AlignTextToFramePadding()
     if label := play_busy_label(); label != "" {
@@ -225,9 +232,23 @@ build_profiles_window_draw :: proc(w: ^wnd.Window) {
         return
     }
 
+    // A selected row shares the window with its report.
+    table_h: f32 = 0
+    if v.selected >= 0 && v.selected < len(v.configs) {
+        // As tall as its rows, up to half the window.
+        rows_h := f32(len(v.configs) + 1) * im.GetFrameHeightWithSpacing() + im.GetStyle().CellPadding.y * 2
+        table_h = max(min(rows_h, im.GetContentRegionAvail().y * 0.5), im.GetFrameHeightWithSpacing() * 3)
+    }
     flags := im.TableFlags_RowBg | im.TableFlags_ScrollY | im.TableFlags_SizingStretchProp | im.TableFlags_BordersInnerV | im.TableFlags_PadOuterX
-    if !im.BeginTable("##build_profiles", 6, flags) do return
-    defer im.EndTable()
+    if im.BeginTable("##build_profiles", 6, flags, {0, table_h}) {
+        _build_profiles_table(v, busy)
+        im.EndTable()
+    }
+    if table_h > 0 do _build_profiles_report(v)
+}
+
+@(private = "file")
+_build_profiles_table :: proc(v: ^_Build_Profiles_Window, busy: bool) {
     im.TableSetupScrollFreeze(0, 1)
     im.TableSetupColumn("Package")
     im.TableSetupColumn("Name")
@@ -262,10 +283,12 @@ _build_profiles_row :: proc(v: ^_Build_Profiles_Window, i: int, busy: bool) {
 
     im.TableNextColumn()
     if rc.profile != "" {
-        if im.Selectable(fmt.ctprintf("%s##name", name)) {
+        if im.Selectable(fmt.ctprintf("%s##name", name), v.selected == i) {
             if guid, ok := assets.asset_db_get_guid(rc.profile); ok do core.inspector_request_select_asset(core.Asset_GUID(guid))
+            v.selected = i
+            _build_profiles_report_load(v)
         }
-        widgets.tooltip(fmt.ctprintf("%s\nClick to select it in the Project window", rc.profile))
+        widgets.tooltip(fmt.ctprintf("%s\nClick to select it in the Project window and show its last build's report below", rc.profile))
     } else {
         im.TextUnformatted(fmt.ctprintf("%s", name))
         im.SameLine()
@@ -281,7 +304,7 @@ _build_profiles_row :: proc(v: ^_Build_Profiles_Window, i: int, busy: bool) {
 
     im.TableNextColumn()
     if row.size >= 0 {
-        im.TextUnformatted(fmt.ctprintf("%.1f MB", f64(row.size) / (1024 * 1024)))
+        im.TextUnformatted(fmt.ctprintf("%.1f MB", _mb(row.size)))
     } else {
         im.TextUnformatted("-")
     }
@@ -318,10 +341,122 @@ _build_profiles_refresh :: proc(v: ^_Build_Profiles_Window) {
                 row.known = true
                 row.target = p.target
                 row.out = strings.clone(p.out)
-                row.size = _build_size(p.target, p.out)
+                if r, rok := runconfig.report_read(_report_of(p.out)); rok {
+                    row.size = r.totals.total
+                } else {
+                    row.size = _build_size(p.target, p.out)
+                }
             }
         }
         append(&v.rows, row)
+    }
+    if v.selected >= len(v.configs) do v.selected = -1
+    _build_profiles_report_load(v)
+}
+
+// The report of a build whose output is `out` (project relative). Temp.
+@(private = "file")
+_report_of :: proc(out: string) -> string {
+    return strings.concatenate({strings.trim_right(out, "/\\"), runconfig.REPORT_SUFFIX}, context.temp_allocator)
+}
+
+@(private = "file")
+_mb :: proc(n: i64) -> f64 { return f64(n) / (1024 * 1024) }
+
+// Reads the selected row's report into the window's state, or drops the one
+// it held.
+@(private = "file")
+_build_profiles_report_load :: proc(v: ^_Build_Profiles_Window) {
+    alloc := runtime.default_allocator()
+    if v.has_report do runconfig.report_destroy(&v.report, alloc)
+    v.has_report = false
+    if v.selected < 0 || v.selected >= len(v.rows) do return
+    row := v.rows[v.selected]
+    if !row.known do return
+    v.report, v.has_report = runconfig.report_read(_report_of(row.out), alloc)
+}
+
+// The selected row's report: the plugins with why each is there, the largest
+// files and the largest functions.
+@(private = "file")
+_build_profiles_report :: proc(v: ^_Build_Profiles_Window) {
+    if !im.BeginChild("##build_report", {0, 0}) {
+        im.EndChild()
+        return
+    }
+    defer im.EndChild()
+    rc := v.configs[v.selected]
+    row := v.rows[v.selected]
+    if !v.has_report {
+        if row.known {
+            im.TextDisabledUnformatted(fmt.ctprintf("No report at %s: build %s to write one", _report_of(row.out), rc.label))
+        } else {
+            im.TextDisabledUnformatted(fmt.ctprintf("%s is a program: the window does not know its output", rc.label))
+        }
+        return
+    }
+    r := &v.report
+    im.TextUnformatted(fmt.ctprintf("%s, %s, %s", r.name, r.target, r.optimization))
+    im.SameLine()
+    im.TextDisabledUnformatted(fmt.ctprintf("built %s in %.0f s, %s", r.time, r.seconds, _report_of(row.out)))
+    if r.target == "web" {
+        im.TextUnformatted(fmt.ctprintf("%.1f MB in all, wasm %.1f MB, %.1f MB gzipped, data %.1f MB, %d assets left out", _mb(r.totals.total), _mb(r.totals.binary), _mb(r.totals.wasm_gzip), _mb(r.totals.data), r.assets_left_out))
+    } else {
+        im.TextUnformatted(fmt.ctprintf("%.1f MB in all, binary %.1f MB, data %.1f MB, %d assets left out", _mb(r.totals.total), _mb(r.totals.binary), _mb(r.totals.data), r.assets_left_out))
+    }
+
+    list_flags := im.TableFlags_RowBg | im.TableFlags_SizingStretchProp | im.TableFlags_BordersInnerV | im.TableFlags_PadOuterX
+    im.SeparatorText(fmt.ctprintf("Plugins (%d)", len(r.plugins)))
+    if im.BeginTable("##report_plugins", 2, list_flags) {
+        im.TableSetupColumn("Plugin")
+        im.TableSetupColumn("Why")
+        for p in r.plugins {
+            im.TableNextRow()
+            im.TableNextColumn()
+            im.TextUnformatted(fmt.ctprintf("%s", p.name))
+            im.TableNextColumn()
+            im.TextUnformatted(fmt.ctprintf("%s", p.why))
+            for l in r.native_libraries {
+                if l.plugin != p.name do continue
+                im.SameLine()
+                im.TextDisabledUnformatted(fmt.ctprintf("links %s", l.file))
+            }
+        }
+        im.EndTable()
+    }
+
+    im.SeparatorText("Largest files")
+    if im.BeginTable("##report_files", 2, list_flags) {
+        im.TableSetupColumn("Size", {.WidthFixed})
+        im.TableSetupColumn("File")
+        for f, i in r.files {
+            if i == 10 do break
+            im.TableNextRow()
+            im.TableNextColumn()
+            im.TextUnformatted(fmt.ctprintf("%.2f MB", _mb(f.size)))
+            im.TableNextColumn()
+            im.TextUnformatted(fmt.ctprintf("%s", f.asset if f.asset != "" else f.path))
+            if f.asset != "" do widgets.tooltip(fmt.ctprintf("%s", f.path))
+        }
+        im.EndTable()
+    }
+
+    im.SeparatorText("Largest functions")
+    if len(r.functions) == 0 {
+        im.TextDisabledUnformatted(fmt.ctprintf("None listed: %s", r.functions_note))
+    } else if im.BeginTable("##report_functions", 2, list_flags) {
+        im.TableSetupColumn("Size", {.WidthFixed})
+        im.TableSetupColumn("Function")
+        for f, i in r.functions {
+            if i == 10 do break
+            im.TableNextRow()
+            im.TableNextColumn()
+            im.TextUnformatted(fmt.ctprintf("%.1f KB", f64(f.size) / 1024))
+            im.TableNextColumn()
+            im.TextUnformatted(fmt.ctprintf("%s", f.name))
+        }
+        im.EndTable()
+        if r.functions_note != "" do im.TextDisabledUnformatted(fmt.ctprintf("%s", r.functions_note))
     }
 }
 
@@ -336,13 +471,15 @@ build_profiles_window_closed :: proc(w: ^wnd.Window) {
     if v == nil do return
     _build_profiles_rows_free(v)
     delete(v.rows)
+    if v.has_report do runconfig.report_destroy(&v.report, runtime.default_allocator())
     run_configs_free(&v.configs)
     delete(v.configs)
     free(v, runtime.default_allocator())
     w.data = nil
 }
 
-// The bytes a build left at `out` (project relative): the binary and its
+// The bytes a build left at `out` (project relative), for a build with no
+// report: the binary and its
 // `<out>_data` folder for a desktop build, the `<out>` folder for a web build.
 // -1 when none of it is there.
 @(private = "file")

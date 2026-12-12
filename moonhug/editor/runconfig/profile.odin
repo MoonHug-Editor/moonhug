@@ -222,29 +222,45 @@ profile_read :: proc(path: string) -> (p: Build_Profile, ok: bool) {
 	return p, true
 }
 
-// Builds and runs the profile at `path` (absolute, or project relative) with
-// the calls a run config program makes: play for a desktop target, play_web
-// for a web target. The flags the invoker passes apply as they do to a
-// program, and a --opt= among them wins over the profile's optimization.
-// Does not return.
-play_profile :: proc(path: string) {
-	p, ok := profile_read(path)
-	if !ok do os.exit(1)
-	cfg := Config {
+// What a build made, for a program that goes on after it. Paths are
+// absolute and temp.
+Build_Result :: struct {
+	ok:     bool,
+	target: Build_Target,
+	// The binary of a desktop build, the page folder of a web build.
+	out:    string,
+	// The data folder of a desktop build ("" for a dev build), the page
+	// folder of a web build.
+	data:   string,
+	// The build report, <out>_report.json (report_read reads it).
+	report: string,
+}
+
+// The Config and the start scene of the profile at `path` (absolute, or
+// project relative). Temp. ok=false, with the reason printed, when the file
+// does not read or a scene is empty.
+profile_config :: proc(path: string) -> (cfg: Config, scene: string, target: Build_Target, ok: bool) {
+	p := profile_read(path) or_return
+	cfg = Config {
 		out       = p.out,
 		flags     = p.flags[:],
 		plugins   = p.plugins[:],
 		settings  = p.settings[:],
 		web_page  = p.web_page,
 		web_frame = p.web_frame,
+		name      = path,
+	}
+	if filepath.is_abs(path) {
+		if project, pok := project_dir(); pok {
+			if rel, err := filepath.rel(project, path, context.temp_allocator); err == nil do cfg.name = rel
+		}
 	}
 	if p.optimization != .Default do cfg.opt = strings.to_lower(fmt.tprint(p.optimization), context.temp_allocator)
-	scene := ""
 	others := make([dynamic]string, context.temp_allocator)
 	for s, i in p.scenes {
 		if s.guid == {} {
 			fmt.eprintf("run config: the build profile %s: scene %d is empty\n", path, i + 1)
-			os.exit(1)
+			return {}, "", {}, false
 		}
 		g := uuid.to_string(uuid.Identifier(s.guid), context.temp_allocator)
 		if i == 0 {
@@ -254,11 +270,42 @@ play_profile :: proc(path: string) {
 		}
 	}
 	cfg.scenes = others[:]
-	switch p.target {
-	case .Desktop: play(cfg, scene)
-	case .Web:     play_web(cfg, scene)
+	return cfg, scene, p.target, true
+}
+
+// Builds and runs the profile at `path` (absolute, or project relative) with
+// the calls a run config program makes: play for a desktop target, play_web
+// for a web target. The flags the invoker passes apply as they do to a
+// program, and a --opt= among them wins over the profile's optimization.
+//
+// With --build-only it returns the build's result. A failed build ends the
+// process with 1. Every other mode runs what it built (the game, the page's
+// server, the --smoke check) and ends the process with that exit code, so it
+// does not return: a program that wants the result and goes on calls
+// build_profile.
+play_profile :: proc(path: string) -> Build_Result {
+	cfg, scene, target, ok := profile_config(path)
+	if !ok do os.exit(1)
+	switch target {
+	case .Desktop: return play(cfg, scene)
+	case .Web:     return play_web(cfg, scene)
 	}
-	os.exit(0)
+	return {}
+}
+
+// Builds the profile at `path` (absolute, or project relative) the way
+// play_profile does, without running it and without ending the process: the
+// call for a program that wraps a profile and goes on after the build (zips
+// the page, uploads it). The invoker's flags apply, --build-only is implied.
+// ok=false, with the reason printed, when the build fails.
+build_profile :: proc(path: string) -> Build_Result {
+	cfg, scene, target, ok := profile_config(path)
+	if !ok do return {target = target}
+	switch target {
+	case .Desktop: return build_result(cfg, scene)
+	case .Web:     return build_web_result(cfg, scene)
+	}
+	return {}
 }
 
 // The profile the runner was given, --profile=<path>, "" without one.

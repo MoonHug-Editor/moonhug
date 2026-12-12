@@ -62,7 +62,13 @@ build_from_scene :: proc(package_path: string, scene: string, plugins: []string 
 	host := host_name(game)
 	project := project_dir() or_return
 
-	roots := make([dynamic]string, context.temp_allocator)
+	// Each root with why the build holds it, for the report
+	// (plugin_facts.build_reasons). The first reason of a plugin wins.
+	roots := make([dynamic]plugin_facts.Build_Root, context.temp_allocator)
+	add :: proc(roots: ^[dynamic]plugin_facts.Build_Root, name, why: string) {
+		for r in roots do if r.name == name do return
+		append(roots, plugin_facts.Build_Root{name, why})
+	}
 	any, whole := false, false
 	names := make([dynamic]string, context.temp_allocator)
 	append(&names, scene, scene_arg())
@@ -83,12 +89,21 @@ build_from_scene :: proc(package_path: string, scene: string, plugins: []string 
 			return false
 		}
 		any = true
+		// The scene as the report names it: project relative.
+		shown := strings.trim_prefix(file, "moonhug/")
+		if filepath.is_abs(file) {
+			if rel, rerr := filepath.rel(project, file, context.temp_allocator); rerr == nil do shown = rel
+		}
 		for plugin in plugin_facts.build_scene_plugins(string(data), own, _owners()) {
 			// A scene of the game itself, or one that names the game's
 			// assets: those name each other in turn (a menu scene lists the
 			// game's other scenes), and the game's own list covers them all.
 			if plugin == host do whole = true
-			if !slice.contains(roots[:], plugin) do append(&roots, plugin)
+			if plugin == own {
+				add(&roots, plugin, fmt.tprintf("the scene's own plugin, scene %s", shown))
+			} else {
+				add(&roots, plugin, fmt.tprintf("a guid of it in scene %s", shown))
+			}
 		}
 	}
 	rooted := any && !whole
@@ -101,7 +116,7 @@ build_from_scene :: proc(package_path: string, scene: string, plugins: []string 
 				fmt.eprintf("run config: cannot read %s/%s/%s\n", PACKAGES, host, plugin_facts.PLUGIN_MANIFEST)
 				return false
 			}
-			for dep in m.dependencies do if !slice.contains(roots[:], dep) do append(&roots, dep)
+			for dep in m.dependencies do add(&roots, dep, plugin_facts.BUILD_WHY_GAME_LIST)
 			rooted = true
 		}
 		for plugin in plugins {
@@ -109,11 +124,13 @@ build_from_scene :: proc(package_path: string, scene: string, plugins: []string 
 				fmt.eprintf("run config: the extra plugin %s is not installed (no %s/%s)\n", plugin, PACKAGES, plugin)
 				return false
 			}
-			if !slice.contains(roots[:], plugin) do append(&roots, plugin)
+			add(&roots, plugin, "the profile's extra plugins")
 		}
 	}
-	slice.sort(roots[:])
-	if rooted do plugin_facts.build_roots_set(host, roots[:])
+	slice.sort_by(roots[:], proc(a, b: plugin_facts.Build_Root) -> bool { return a.name < b.name })
+	names_only := make([dynamic]string, context.temp_allocator)
+	for r in roots do append(&names_only, r.name)
+	if rooted do plugin_facts.build_roots_set_why(host, roots[:])
 	if run_only() do return true
 
 	// The game's generated files, written for this set.
@@ -127,7 +144,7 @@ build_from_scene :: proc(package_path: string, scene: string, plugins: []string 
 	// also undoes what an earlier build from a scene left.
 	cmd := make([dynamic]string, context.temp_allocator)
 	append(&cmd, mh, "prebuild")
-	if rooted do append(&cmd, fmt.tprintf("--game-roots=%s:%s", host, strings.join(roots[:], ",", context.temp_allocator)))
+	if rooted do append(&cmd, fmt.tprintf("--game-roots=%s:%s", host, strings.join(names_only[:], ",", context.temp_allocator)))
 	if spawn(cmd[:]) != 0 {
 		fmt.eprintf("run config: prebuild failed for %s\n", host)
 		return false

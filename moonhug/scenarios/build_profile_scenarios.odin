@@ -158,3 +158,68 @@ build_profiles_in_the_play_list :: proc(t: ^testing.T) {
 	for message in log_errors(r) do testing.expectf(t, false, "the editor reported: %s", message)
 	editor_quit(r)
 }
+
+// A build report the window reads: desk_main's last build, written where the
+// runner writes it, <out>_report.json.
+@(private = "file")
+_REPORT :: `{
+  "name": "packages/bp_game/assets/build/desk_main.buildprofile",
+  "target": "desktop",
+  "optimization": "default",
+  "time": "2026-12-12T10:00:00Z",
+  "seconds": 9.5,
+  "out": "builds/desk_out",
+  "data": "builds/desk_out_data",
+  "plugins": [
+    {"name": "bp_game", "why": "the game"},
+    {"name": "probe_physics", "why": "a guid of it in scene packages/bp_game/assets/probe.scene"}
+  ],
+  "native_libraries": [{"file": "probe_native.a", "plugin": "probe_physics"}],
+  "totals": {"binary": 3145728, "data": 2097152, "total": 5242880, "wasm_gzip": 0},
+  "assets_left_out": 3,
+  "files": [
+    {"path": "builds/desk_out", "size": 3145728, "gzip": 0, "asset": "", "packed": ""},
+    {"path": "builds/desk_out_data/artifacts/ab/abcdef.bin", "size": 2097152, "gzip": 0, "asset": "packages/bp_game/assets/probe_texture.png", "packed": ""}
+  ],
+  "functions": [{"name": "bp_game::probe_function_name", "size": 20480}],
+  "functions_note": "sizes are the distance from each function to the next symbol of the binary"
+}`
+
+// A row picked in the Build Profiles window shows its last build's report
+// below the table: the plugins with why each is there, the largest files and
+// the largest functions. Last Build reads the report's total.
+@(test)
+build_profiles_window_shows_report :: proc(t: ^testing.T) {
+	r := begin(t)
+	_project(r)
+	project_write(r, "builds/desk_out_report.json", _REPORT)
+	editor_start(r)
+	call(r, "invoke_menu", `{"path":"Window/General/Build Profiles"}`)
+	frames(r, 3)
+	call(r, "window_place", `{"window":"Build Profiles","x":40,"y":40,"width":900,"height":640}`)
+	frames(r, 3)
+	testing.expect(t, _same_row(r, "Build Profiles", "desk_main", "5.0 MB"), "Last Build shows the report's total")
+
+	name, ok := item_rect(r, "Build Profiles", "desk_main")
+	if !testing.expect(t, ok, "the desk_main row") do return
+	click(r, name.x + 4, name.y + name[3] / 2)
+	frames(r, 3)
+
+	_, header := item_rect(r, "Build Profiles", "Plugins (2)")
+	testing.expect(t, header, "the report's plugin list is drawn")
+	testing.expect(t, _same_row(r, "Build Profiles", "probe_physics", "a guid of it in scene packages/bp_game/assets/probe.scene"), "a plugin is drawn with its reason")
+	testing.expect(t, _same_row(r, "Build Profiles", "probe_physics", "links probe_native.a"), "and the native library it links")
+	testing.expect(t, _same_row(r, "Build Profiles", "packages/bp_game/assets/probe_texture.png", "2.00 MB"), "a file is drawn with its size")
+	// The functions are last: the report scrolls to them when the window is
+	// short.
+	if files, has_files := item_rect(r, "Build Profiles", "Largest files"); has_files {
+		call(r, "input", fmt.tprintf(`{{"steps":[{{"type":"move","x":%v,"y":%v}},{{"type":"wait","frames":1}},{{"type":"wheel","x":0,"y":-20}},{{"type":"wait","frames":3}}]}}`, files.x + 4, files.y + files[3] / 2))
+	}
+	_, function := item_rect(r, "Build Profiles", "bp_game::probe_function_name")
+	testing.expect(t, function, "a function is drawn")
+
+	call(r, "screenshot", `{"target":"window","window":"Build Profiles","max_size":900}`)
+	frames(r, 3)
+	for message in log_errors(r) do testing.expectf(t, false, "the editor reported: %s", message)
+	editor_quit(r)
+}

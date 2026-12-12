@@ -10,8 +10,9 @@ package runconfig
 //   2. The exported data folder and the project's settings are packed into
 //      index.data, which the page loads into Emscripten's file system at
 //      /data and /ProjectSettings.
-//   3. Emscripten links the object with SDL, SDL_mixer, Box2D and the wasm
-//      objects Odin ships for its other vendor libraries.
+//   3. Emscripten links the object with SDL, SDL_mixer, the stb objects Odin
+//      ships and the native libraries the plugins of the build name for the
+//      web in their manifests (`native_libraries`, Box2D for physics2d).
 //
 // The files of the link are in web/ beside this file:
 //
@@ -24,9 +25,11 @@ package runconfig
 // What the link needs on the machine:
 //
 //   Emscripten     EMSDK names the emsdk folder, or its tools are on PATH
-//   the libraries  libSDL3.a, libSDL3_mixer.a and box2d_wasm.o in one folder:
-//                  MH_WEB_LIBS, or external/web in the engine store, where
-//                  `mh web-libs` builds them
+//   the libraries  libSDL3.a, libSDL3_mixer.a and the plugins' libraries
+//                  (box2d_wasm.o) in one folder: MH_WEB_LIBS, or external/web
+//                  in the engine store, where `mh web-libs` builds them. A
+//                  plugin's library named `vendor:<path>` is Odin's
+//                  vendor/<path> (box3d_wasm.o for physics3d)
 //
 // Rules of the link, each one found the hard way:
 //
@@ -43,48 +46,47 @@ package runconfig
 import "core:fmt"
 import "core:os"
 import "core:path/filepath"
-import "core:slice"
-import "core:strconv"
 import "core:strings"
-import "moonhug:libs/catalog"
+import "moonhug:prebuild/plugin_facts"
 
 @(private = "file")
 WEB_KIT :: "moonhug/editor/runconfig/web"
 
-// The Odin vendor libraries a game links, as the wasm objects Odin ships.
-// Box2D's is built by `mh web-libs`: some Odin installs ship a placeholder.
+// The Odin vendor libraries the engine shell links, as the wasm objects Odin
+// ships. A plugin's own library is named in its manifest (_web_plugin_libs).
 @(private = "file")
-WEB_VENDOR_OBJECTS :: [?]string{"box3d/lib/box3d_wasm.o", "stb/lib/stb_image_wasm.o", "stb/lib/stb_truetype_wasm.o", "stb/lib/stb_rect_pack_wasm.o", "stb/lib/stb_sprintf_wasm.o"}
+WEB_VENDOR_OBJECTS :: [?]string{"stb/lib/stb_image_wasm.o", "stb/lib/stb_truetype_wasm.o", "stb/lib/stb_rect_pack_wasm.o", "stb/lib/stb_sprintf_wasm.o"}
 
+// The engine shell's libraries, in the web libraries folder.
 @(private = "file")
-WEB_LIBS :: [?]string{"box2d_wasm.o", "libSDL3_mixer.a", "libSDL3.a"}
+WEB_LIBS :: [?]string{"libSDL3_mixer.a", "libSDL3.a"}
+
+// A plugin's library under Odin's vendor folder: `vendor:<path>`.
+WEB_VENDOR_PREFIX :: "vendor:"
 
 WEB_PORT :: "6931"
 
 // The one-call config of a browser build: compile, export the data, link the
 // page into the folder `cfg.out`, then serve it and open a browser.
-// --build-only stops before serving, --run-only serves the last build. A
-// browser build has no dev run: --dev is refused. Does not return.
+// --build-only stops before serving and returns the build's result, --run-only
+// serves the last build. A browser build has no dev run: --dev is refused. A
+// failed build ends the process with 1. Every mode but --build-only ends the
+// process with the code of what it ran and does not return: a program that
+// wants the result of a build and goes on calls build_web_result.
 //
 // --smoke checks the page in place of serving it: headless Chrome opens it,
 // and the run fails when the page logs a warning or an error, draws nothing,
 // or its frame is far from the image `cfg.web_frame` names (web/smoke.mjs).
 // --smoke-write writes that image from this run.
-play_web :: proc(cfg: Config, scene := "") {
+play_web :: proc(cfg: Config, scene := "") -> Build_Result {
 	if dev_run() {
 		fmt.eprintf("run config: a browser build reads only exported data, run it without --dev (mh play <package>:<config>)\n")
 		os.exit(1)
 	}
-	if !chdir_repo_root() do os.exit(1)
-	out_abs, ok := out_path(cfg.out)
-	if !ok do os.exit(1)
-	if !run_only() {
-		if !build_web(cfg, scene) do exit_build_failed(cfg.out)
-	} else if !os.exists(fmt.tprintf("%s/index.html", out_abs)) {
-		fmt.eprintf("run config: no page at %s, build first (run without Shift)\n", out_abs)
-		os.exit(1)
-	}
-	if build_only() do os.exit(0)
+	result := build_web_result(cfg, scene)
+	if !result.ok do exit_build_failed(cfg.out)
+	if build_only() do return result
+	out_abs := result.out
 	if smoke, write := smoke_run(), smoke_write(); smoke || write {
 		os.exit(_web_smoke(cfg, out_abs, write))
 	}
@@ -136,9 +138,34 @@ _web_node :: proc() -> string {
 	return "node"
 }
 
+// The browser build of play_web with no serve and no exit: compiles, exports,
+// links and writes the report, or with --run-only finds the last build's
+// page. ok=false, with the reason printed, when any step fails.
+build_web_result :: proc(cfg: Config, scene := "") -> (result: Build_Result) {
+	result.target = .Web
+	if !chdir_repo_root() do return
+	out_abs, ok := out_path(cfg.out)
+	if !ok do return
+	result.out = out_abs
+	result.data = out_abs
+	result.report, _ = report_path(cfg.out)
+	if run_only() {
+		if !os.exists(fmt.tprintf("%s/index.html", out_abs)) {
+			fmt.eprintf("run config: no page at %s, build first (run without Shift)\n", out_abs)
+			return
+		}
+		result.ok = true
+		return
+	}
+	result.ok = build_web(cfg, scene)
+	return
+}
+
 // Compiles, exports and links: the page folder at `cfg.out`, with the wasm
-// object and the generated link files in <out>_obj.
+// object and the generated link files in <out>_obj, and the report beside the
+// page folder (report_write).
 build_web :: proc(cfg: Config, scene := "") -> bool {
+	_note_start()
 	if !chdir_repo_root() do return false
 	if !_web_tools_ready() do return false
 	if _, ok := settings_overrides(cfg.settings); !ok do return false
@@ -167,59 +194,36 @@ build_web :: proc(cfg: Config, scene := "") -> bool {
 	if spawn(cmd[:]) != 0 do return false
 
 	if !export_data(cfg, scene) do return false
-	if !_web_link(out_abs, obj_dir, object, cfg.web_page) do return false
-	_web_size_report(out_abs)
-	return true
+	if !_web_link(out_abs, obj_dir, object, host_name(package_path), cfg.web_page) do return false
+	_, rok := report_write(cfg, .Web, opt)
+	return rok
 }
 
-// What the page costs to download: each file as it is and gzipped, which is
-// about what a web server sends, then the largest files of the data.
+// The files of the native libraries the plugins of `host`'s build name for
+// the web, in the order of the link (temp). A name is a file in `libs`, the
+// web libraries folder, or `vendor:<path>`, a file in Odin's vendor folder.
+// ok=false, naming the plugin and the file, when one is not on disk.
 @(private = "file")
-_web_size_report :: proc(out_abs: string) {
-	context.allocator = context.temp_allocator
-	mb :: proc(n: i64) -> f64 { return f64(n) / (1024 * 1024) }
-	fmt.println("run config: the page")
-	for name in ([]string{"index.wasm", "index.data", "index.js"}) {
-		path := fmt.tprintf("%s/%s", out_abs, name)
-		raw: i64
-		if st, err := os.stat(path, context.temp_allocator); err == nil do raw = st.size
-		zipped := "?"
-		if text, ok := _capture({"sh", "-c", fmt.tprintf("gzip -9 -c %q | wc -c", path)}, quiet = true); ok {
-			if n, nok := strconv.parse_i64(strings.trim_space(text)); nok do zipped = fmt.tprintf("%.1f", mb(n))
+_web_plugin_libs :: proc(host, libs: string) -> (files: []string, ok: bool) {
+	named := plugin_facts.build_native_libraries(host, {"web"}) or_return
+	out := make([dynamic]string, context.temp_allocator)
+	for l in named {
+		file := fmt.tprintf("%s/%s", libs, l.file)
+		if strings.has_prefix(l.file, WEB_VENDOR_PREFIX) {
+			file = fmt.tprintf("%s/vendor/%s", strings.trim_right(ODIN_ROOT, "/\\"), l.file[len(WEB_VENDOR_PREFIX):])
 		}
-		fmt.printfln("  %-11s %6.1f MB, %s MB gzipped", name, mb(raw), zipped)
-	}
-
-	data_dir := fmt.tprintf("%s_data", out_abs)
-	names := make(map[string]string) // artifact key -> asset path
-	if bytes, err := os.read_entire_file(fmt.tprintf("%s/catalog.json", data_dir), context.temp_allocator); err == nil {
-		if cf, ok := catalog.parse(bytes); ok {
-			for _, e in cf.assets do if e.artifact != "" do names[e.artifact] = e.path
+		if !os.is_file(file) {
+			fmt.eprintf("run config: the plugin %s names the native library %s for the web in its %s, and there is no %s. Build the browser libraries with `mh web-libs`, or fix the name.\n", l.plugin, l.file, plugin_facts.PLUGIN_MANIFEST, file)
+			return nil, false
 		}
+		append(&out, file)
+		_note_library(l.file, l.plugin)
 	}
-	Sized :: struct { size: i64, name: string }
-	files := make([dynamic]Sized)
-	w := os.walker_create(data_dir)
-	defer os.walker_destroy(&w)
-	for info in os.walker_walk(&w) {
-		if info.type != .Regular do continue
-		name, _ := filepath.rel(data_dir, info.fullpath)
-		// An artifact file is `<key>.bin` or `<key>_<part>.bin`: say whose.
-		stem := filepath.stem(info.name)
-		key := stem[:strings.index_byte(stem, '_')] if strings.contains_rune(stem, '_') else stem
-		if asset, known := names[key]; known do name = fmt.tprintf("%s (%s)", asset, info.name)
-		append(&files, Sized{info.size, strings.clone(name)})
-	}
-	slice.sort_by(files[:], proc(a, b: Sized) -> bool { return a.size > b.size })
-	fmt.println("run config: the largest files of the data")
-	for f, i in files {
-		if i == 8 do break
-		fmt.printfln("  %6.1f MB  %s", mb(f.size), f.name)
-	}
+	return out[:], true
 }
 
 @(private = "file")
-_web_link :: proc(out_abs, obj_dir, object: string, page := "") -> bool {
+_web_link :: proc(out_abs, obj_dir, object, host: string, page := "") -> bool {
 	project := project_dir() or_return
 	shell := WEB_KIT + "/shell.html"
 	if page != "" {
@@ -230,6 +234,7 @@ _web_link :: proc(out_abs, obj_dir, object: string, page := "") -> bool {
 		}
 	}
 	libs := _web_libs_dir() or_return
+	plugin_libs := _web_plugin_libs(host, libs) or_return
 
 	// What the object imports by module, written `<module>..<name>`. The
 	// linker needs every one named, and SDL_mixer's become exports the page
@@ -282,7 +287,11 @@ _web_link :: proc(out_abs, obj_dir, object: string, page := "") -> bool {
 	cmd := make([dynamic]string, context.temp_allocator)
 	append(&cmd, _em("em++"), first, shim, "-lc", object)
 	for o in WEB_VENDOR_OBJECTS do append(&cmd, fmt.tprintf("%s/vendor/%s", strings.trim_right(ODIN_ROOT, "/\\"), o))
-	for l in WEB_LIBS do append(&cmd, fmt.tprintf("%s/%s", libs, l))
+	for l in plugin_libs do append(&cmd, l)
+	for l in WEB_LIBS {
+		append(&cmd, fmt.tprintf("%s/%s", libs, l))
+		_note_library(l, "")
+	}
 	append(&cmd, "--use-port=emdawnwebgpu", "--js-library", lib_js, "--pre-js", names_js, "--pre-js", WEB_KIT + "/pre.js", "--shell-file", shell)
 	append(&cmd, "-lidbfs.js", "-sJSPI", "-sALLOW_MEMORY_GROWTH", "-sMALLOC=none", "-sFORCE_FILESYSTEM", "-sINITIAL_MEMORY=32MB", "-sSTACK_SIZE=4MB")
 	// The WASI calls are undefined at link time: pre.js adds them when the
@@ -318,7 +327,7 @@ _web_link :: proc(out_abs, obj_dir, object: string, page := "") -> bool {
 }
 
 // An Emscripten tool: in the emsdk folder EMSDK names, else on PATH.
-@(private = "file")
+@(private)
 _em :: proc(tool: string) -> string {
 	if sdk, found := os.lookup_env("EMSDK", context.temp_allocator); found && sdk != "" {
 		// A relative EMSDK becomes a full path: Emscripten runs its own tools
@@ -370,7 +379,7 @@ _web_libs_dir :: proc() -> (dir: string, ok: bool) {
 	return dir, true
 }
 
-@(private = "file")
+@(private)
 _capture :: proc(command: []string, quiet := false) -> (out: string, ok: bool) {
 	state, stdout, stderr, err := os.process_exec({command = command}, context.temp_allocator)
 	if err != nil || state.exit_code != 0 {
