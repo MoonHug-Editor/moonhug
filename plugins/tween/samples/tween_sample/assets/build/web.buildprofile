@@ -1,0 +1,17 @@
+{
+  "__type_guid": "5265c5c7-f89d-41cd-9577-128c04618be8",
+  "target": 1,
+  "scenes": [
+    {
+      "guid": "00b9e2aa-40e2-42f7-a99e-22170d09e99c",
+      "local_id": 0
+    }
+  ],
+  "out": "builds/tween_sample_web",
+  "optimization": 0,
+  "flags": [],
+  "plugins": [],
+  "settings": [],
+  "web_page": "",
+  "web_frame": ""
+}

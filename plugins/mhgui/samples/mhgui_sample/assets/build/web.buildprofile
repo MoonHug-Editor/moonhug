@@ -1,0 +1,17 @@
+{
+  "__type_guid": "5265c5c7-f89d-41cd-9577-128c04618be8",
+  "target": 1,
+  "scenes": [
+    {
+      "guid": "f2995ecf-519b-4ac2-9538-dfdaf5d97f4b",
+      "local_id": 0
+    }
+  ],
+  "out": "builds/mhgui_sample_web",
+  "optimization": 0,
+  "flags": [],
+  "plugins": [],
+  "settings": [],
+  "web_page": "",
+  "web_frame": ""
+}

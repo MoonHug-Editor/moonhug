@@ -1,0 +1,17 @@
+{
+  "__type_guid": "5265c5c7-f89d-41cd-9577-128c04618be8",
+  "target": 0,
+  "scenes": [
+    {
+      "guid": "7f15bb0e-e2fa-4251-9df2-b324fbfbf722",
+      "local_id": 0
+    }
+  ],
+  "out": "builds/blackboard_sample",
+  "optimization": 0,
+  "flags": [],
+  "plugins": [],
+  "settings": [],
+  "web_page": "",
+  "web_frame": ""
+}

@@ -6,8 +6,8 @@ package input_actions_sample
 // screen that rebinds (input_demo_controls.odin), an on-screen stick and
 // button for a touch screen, and a second capsule a second player joins with
 // another device (input_demo_join.odin). assets/InputDemo.asset holds the actions,
-// Tools~/gen_demo_scene.py writes the scene, and run_configs/run.odin plays
-// the scene through the app runner.
+// Tools~/gen_demo_scene.py writes the scene, and assets/build/run.buildprofile
+// plays the scene through the app runner.
 
 // Load-bearing: prebuild discovers packages by scanned DECLARATIONS.
 INPUT_ACTIONS_SAMPLE :: true

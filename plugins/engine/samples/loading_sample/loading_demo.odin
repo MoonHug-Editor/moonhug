@@ -222,7 +222,7 @@ comp_update_LoadingDemoSkin :: proc(dt: f32, s: ^LoadingDemoSkin) {
 
 // --- Autoplay ------------------------------------------------------------------
 //
-// assets/demo_loading_autoplay.scene (run_configs/run_autoplay.odin) plays the demo with no
+// assets/demo_loading_autoplay.scene (assets/build/run_autoplay.buildprofile) plays the demo with no
 // keys, to check a build: every level spawns three enemies, destroys them,
 // and loads the other level once the Assets setting's unload_delay has freed
 // what the enemies and the level before left (with the 5 second default, a

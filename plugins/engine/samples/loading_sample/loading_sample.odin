@@ -4,7 +4,7 @@ package loading_sample
 // (plugins/engine/docs/LoadingAssets.md): assets/demo_loading.scene loads level
 // A, Space switches between two levels and E and K spawn and destroy an
 // enemy prefab, each with a material and a texture of its own (loading_demo.odin).
-// run_configs/run.odin plays it through the app runner.
+// assets/build/run.buildprofile plays it through the app runner.
 
 // Load-bearing: prebuild discovers packages by scanned DECLARATIONS.
 LOADING_SAMPLE :: true
