@@ -24,7 +24,8 @@ package runconfig
 //
 // What the link needs on the machine:
 //
-//   Emscripten     EMSDK names the emsdk folder, or its tools are on PATH
+//   Emscripten     EMSDK or the External Tools user setting names the emsdk
+//                  folder, or its tools are on PATH
 //   the libraries  libSDL3.a, libSDL3_mixer.a and the plugins' libraries
 //                  (box2d_wasm.o) in one folder: MH_WEB_LIBS, or external/web
 //                  in the engine store, where `mh web-libs` builds them. A
@@ -43,6 +44,7 @@ package runconfig
 //     calls itself.
 //   - The page runs in a browser with WebGPU and JSPI.
 
+import "core:encoding/json"
 import "core:fmt"
 import "core:os"
 import "core:path/filepath"
@@ -131,7 +133,7 @@ _web_smoke :: proc(cfg: Config, out_abs: string, write: bool) -> int {
 @(private = "file")
 _web_node :: proc() -> string {
 	context.allocator = context.temp_allocator
-	if sdk, found := os.lookup_env("EMSDK", context.temp_allocator); found && sdk != "" {
+	if sdk := emsdk_folder(); sdk != "" {
 		found_nodes, _ := filepath.glob(fmt.tprintf("%s/node/*/bin/node*", strings.trim_right(sdk, "/\\")))
 		if len(found_nodes) > 0 do return found_nodes[0]
 	}
@@ -326,20 +328,45 @@ _web_link :: proc(out_abs, obj_dir, object, host: string, page := "") -> bool {
 	return !failed
 }
 
-// An Emscripten tool: in the emsdk folder EMSDK names, else on PATH.
+// The emsdk folder: the EMSDK environment variable, else the `emsdk` field of
+// the External Tools user setting (UserSettings/external_tools.json in the
+// project), "" for neither. Temp.
+emsdk_folder :: proc() -> string {
+	if sdk, found := os.lookup_env("EMSDK", context.temp_allocator); found && sdk != "" do return sdk
+	project, ok := project_dir()
+	if !ok do return ""
+	data, err := os.read_entire_file(strings.concatenate({project, "/UserSettings/external_tools.json"}, context.temp_allocator), context.temp_allocator)
+	if err != nil do return ""
+	value, perr := json.parse(data, allocator = context.temp_allocator)
+	if perr != nil do return ""
+	obj, is_obj := value.(json.Object)
+	if !is_obj do return ""
+	text, _ := obj["emsdk"].(json.String)
+	return strings.trim_space(string(text))
+}
+
+// EM_CONFIG was set by _em, not by the user.
+@(private = "file") _em_config_ours: bool
+
+// An Emscripten tool: in the emsdk folder (emsdk_folder), else on PATH.
 @(private)
 _em :: proc(tool: string) -> string {
-	if sdk, found := os.lookup_env("EMSDK", context.temp_allocator); found && sdk != "" {
+	if sdk := emsdk_folder(); sdk != "" {
 		// A relative EMSDK becomes a full path: Emscripten runs its own tools
 		// from other folders, where a relative settings file is not found.
 		if !filepath.is_abs(sdk) {
-			if full, err := filepath.abs(sdk, context.temp_allocator); err == nil {
-				sdk = full
-				os.set_env("EMSDK", full)
-			}
+			if full, err := filepath.abs(sdk, context.temp_allocator); err == nil do sdk = full
 		}
-		// Emscripten's settings file is in the emsdk folder.
-		if _, set := os.lookup_env("EM_CONFIG", context.temp_allocator); !set do os.set_env("EM_CONFIG", fmt.tprintf("%s/.emscripten", strings.trim_right(sdk, "/\\")))
+		// The tools the build starts read EMSDK too, also when the folder
+		// comes from the user setting.
+		os.set_env("EMSDK", sdk)
+		// Emscripten's settings file is in the emsdk folder. One this process
+		// set follows the folder, since the editor asks again after the
+		// setting changes. One the user set stays.
+		if _, set := os.lookup_env("EM_CONFIG", context.temp_allocator); !set || _em_config_ours {
+			os.set_env("EM_CONFIG", fmt.tprintf("%s/.emscripten", strings.trim_right(sdk, "/\\")))
+			_em_config_ours = true
+		}
 		return fmt.tprintf("%s/upstream/emscripten/%s", strings.trim_right(sdk, "/\\"), tool)
 	}
 	return tool
@@ -359,10 +386,10 @@ _web_tools_ready :: proc() -> bool {
 // The editor asks before it starts a web build. Temp.
 web_tools_problem :: proc() -> string {
 	if _, ok := _capture({_em("emcc"), "--version"}, quiet = true); !ok {
-		if sdk, found := os.lookup_env("EMSDK", context.temp_allocator); found && sdk != "" {
-			return fmt.tprintf("a browser build needs Emscripten: EMSDK names %s, which has no working emcc (docs/general/InstallBuildAndRun.md)", sdk)
+		if sdk := emsdk_folder(); sdk != "" {
+			return fmt.tprintf("a browser build needs Emscripten: the emsdk folder is %s, which has no working emcc. It comes from EMSDK, else from Project Settings, External Tools (docs/general/InstallBuildAndRun.md)", sdk)
 		}
-		return "a browser build needs Emscripten: set EMSDK to the emsdk folder, or put emcc on PATH (docs/general/InstallBuildAndRun.md)"
+		return "a browser build needs Emscripten: name the emsdk folder in Project Settings, External Tools, or set EMSDK, or put emcc on PATH (docs/general/InstallBuildAndRun.md)"
 	}
 	_, problem := _web_libs_find()
 	return problem
