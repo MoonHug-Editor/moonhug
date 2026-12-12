@@ -285,8 +285,12 @@ _in_main_window :: proc(window_id: sdl.WindowID, x, y: f32) -> [2]f32 {
 // sync_global_mouse keeps mouse_pos following the cursor outside the window
 // while the window has focus (SDL stops sending motion at the edge), as a
 // windowed game expects when aiming. Called by the platform after the
-// frame's events. Skipped in relative mode, where the cursor is pinned.
+// frame's events. Skipped in relative mode, where the cursor is pinned, and
+// in a browser.
 sync_global_mouse :: proc() {
+	// A browser has no screen position of the pointer or of the page: the
+	// mouse events alone are right there.
+	when ODIN_ARCH == .wasm32 do return
 	if _window == nil || !_input.is_focused || _input.relative do return
 	gx, gy: f32
 	_ = sdl.GetGlobalMouseState(&gx, &gy)
