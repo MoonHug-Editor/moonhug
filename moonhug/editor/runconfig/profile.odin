@@ -136,8 +136,17 @@ profile_read :: proc(path: string) -> (p: Build_Profile, ok: bool) {
 	}
 	ref :: proc(v: json.Value, file, key: string, out: ^core.PPtr) -> bool {
 		if v == nil do return true
+		// A reference to a whole asset is also written as its guid alone:
+		// the editor saves it that way.
+		if s, is_text := v.(json.String); is_text {
+			if s == "" do return true
+			id, err := uuid.read(string(s))
+			if err != nil do return bad(file, key, "a reference, a guid or {\"guid\": ..., \"local_id\": 0}")
+			out.guid = core.Asset_GUID(id)
+			return true
+		}
 		inner, is_obj := v.(json.Object)
-		if !is_obj do return bad(file, key, "a reference, {\"guid\": ..., \"local_id\": 0}")
+		if !is_obj do return bad(file, key, "a reference, a guid or {\"guid\": ..., \"local_id\": 0}")
 		guid(inner, file, "guid", &out.guid) or_return
 		if id, has_id := inner["local_id"]; has_id {
 			n, is_n := id.(json.Integer)

@@ -209,7 +209,15 @@ build_profiles_window_shows_report :: proc(t: ^testing.T) {
 	testing.expect(t, header, "the report's plugin list is drawn")
 	testing.expect(t, _same_row(r, "Build Profiles", "probe_physics", "a guid of it in scene packages/bp_game/assets/probe.scene"), "a plugin is drawn with its reason")
 	testing.expect(t, _same_row(r, "Build Profiles", "probe_physics", "links probe_native.a"), "and the native library it links")
-	testing.expect(t, _same_row(r, "Build Profiles", "packages/bp_game/assets/probe_texture.png", "2.00 MB"), "a file is drawn with its size")
+	// The files and the functions are below the plugins: the report scrolls
+	// to them when the window is short.
+	file_drawn := false
+	for _ in 0 ..< 8 {
+		file_drawn = _same_row(r, "Build Profiles", "packages/bp_game/assets/probe_texture.png", "2.00 MB")
+		if file_drawn do break
+		call(r, "input", fmt.tprintf(`{{"steps":[{{"type":"move","x":%v,"y":%v}},{{"type":"wait","frames":1}},{{"type":"wheel","x":0,"y":-2}},{{"type":"wait","frames":3}}]}}`, name.x + 4, name.y + 60))
+	}
+	testing.expect(t, file_drawn, "a file is drawn with its size")
 	// The functions are last: the report scrolls to them when the window is
 	// short.
 	if files, has_files := item_rect(r, "Build Profiles", "Largest files"); has_files {

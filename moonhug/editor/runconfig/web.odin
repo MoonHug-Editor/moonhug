@@ -347,12 +347,25 @@ _em :: proc(tool: string) -> string {
 
 @(private = "file")
 _web_tools_ready :: proc() -> bool {
-	if _, ok := _capture({_em("emcc"), "--version"}, quiet = true); !ok {
-		fmt.eprintf("run config: a browser build needs Emscripten: set EMSDK to the emsdk folder, or put emcc on PATH (docs/general/InstallBuildAndRun.md)\n")
+	if problem := web_tools_problem(); problem != "" {
+		fmt.eprintf("run config: %s\n", problem)
 		return false
 	}
-	_, ok := _web_libs_dir()
-	return ok
+	return true
+}
+
+// What stops a browser build on this machine before it starts, "" when
+// nothing does: Emscripten does not run, or a browser library is missing.
+// The editor asks before it starts a web build. Temp.
+web_tools_problem :: proc() -> string {
+	if _, ok := _capture({_em("emcc"), "--version"}, quiet = true); !ok {
+		if sdk, found := os.lookup_env("EMSDK", context.temp_allocator); found && sdk != "" {
+			return fmt.tprintf("a browser build needs Emscripten: EMSDK names %s, which has no working emcc (docs/general/InstallBuildAndRun.md)", sdk)
+		}
+		return "a browser build needs Emscripten: set EMSDK to the emsdk folder, or put emcc on PATH (docs/general/InstallBuildAndRun.md)"
+	}
+	_, problem := _web_libs_find()
+	return problem
 }
 
 // The folder with the libraries built for the browser: MH_WEB_LIBS, else
@@ -360,6 +373,18 @@ _web_tools_ready :: proc() -> bool {
 // same rule as tools/mh/engines.odin). Temp.
 @(private = "file")
 _web_libs_dir :: proc() -> (dir: string, ok: bool) {
+	problem: string
+	dir, problem = _web_libs_find()
+	if problem != "" {
+		fmt.eprintf("run config: %s\n", problem)
+		return "", false
+	}
+	return dir, true
+}
+
+// The folder of _web_libs_dir, or what is missing in it. Temp.
+@(private = "file")
+_web_libs_find :: proc() -> (dir: string, problem: string) {
 	if env, found := os.lookup_env("MH_WEB_LIBS", context.temp_allocator); found && env != "" {
 		dir = env
 	} else {
@@ -373,10 +398,9 @@ _web_libs_dir :: proc() -> (dir: string, ok: bool) {
 	}
 	for l in WEB_LIBS {
 		if os.exists(fmt.tprintf("%s/%s", dir, l)) do continue
-		fmt.eprintf("run config: no %s in %s: build the browser libraries with `mh web-libs`\n", l, dir)
-		return "", false
+		return "", fmt.tprintf("no %s in %s: build the browser libraries with `mh web-libs`", l, dir)
 	}
-	return dir, true
+	return dir, ""
 }
 
 @(private)

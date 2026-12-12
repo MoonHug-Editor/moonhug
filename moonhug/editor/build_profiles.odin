@@ -13,6 +13,7 @@ import "core:slice"
 import "core:strings"
 import "core:sync"
 import "core:thread"
+import "moonhug:libs/log"
 import im "moonhug:external/odin-imgui"
 import assets "moonhug:libs/assets"
 import core "moonhug:libs/core"
@@ -157,6 +158,15 @@ _scan_build_profiles :: proc(list: ^[dynamic]Run_Config, pkg, dir: string) {
 // Profiles window start one. Does nothing while another build runs.
 run_config_launch :: proc(rc: Run_Config, mode: Run_Mode, with_current_scene := false) {
     if play_busy() do return
+    // A web build that cannot link on this machine does not start.
+    if rc.profile != "" {
+        if p, ok := runconfig.profile_read(rc.profile); ok && p.target == .Web {
+            if problem := runconfig.web_tools_problem(); problem != "" {
+                log.intake_remote(.Error, {}, "", 0, "", fmt.tprintf("%s is not built: %s", rc.label, problem))
+                return
+            }
+        }
+    }
     run_app_play(rc.id, rc.source, with_current_scene = with_current_scene, mode = mode, profile = rc.profile, clash = rc.clash)
     if !play_busy() do return
     context.allocator = runtime.default_allocator()
@@ -206,6 +216,9 @@ _Build_Profiles_Window :: struct {
     // The selected row's report, read when the row is picked and on refresh.
     report:   runconfig.Build_Report,
     has_report: bool,
+    // What stops a web build on this machine, "" when nothing does. Asked on
+    // refresh, owned.
+    web_problem: string,
 }
 
 @(editor_window={id="Build Profiles", title="Build Profiles", icon="RUN_CONFIG", width=720, height=300, closed=build_profiles_window_closed})
@@ -220,11 +233,24 @@ build_profiles_window_draw :: proc(w: ^wnd.Window) {
     im.AlignTextToFramePadding()
     if label := play_busy_label(); label != "" {
         phase := "running" if sync.atomic_load(&_play_phase) == .Running else "compiling"
-        im.TextDisabledUnformatted(fmt.ctprintf("Building %s (%s)", label, phase))
+        im.TextUnformatted(fmt.ctprintf("Building %s (%s), %.0f s", label, phase, play_elapsed_seconds()))
+        im.SameLine()
+        im.TextDisabledUnformatted(fmt.ctprintf("%s", play_progress_line()))
     } else if busy {
         im.TextDisabledUnformatted("A build is running")
+    } else if code := play_last_code(); code != 0 {
+        im.TextColoredUnformatted(_console_level_color(.Error), fmt.ctprintf("The last build failed (exit code %d)", code))
+        im.SameLine()
+        if im.SmallButton("Show Output") do wnd.open("Output")
+    } else if _launched != "" {
+        im.TextUnformatted(fmt.ctprintf("%s finished in %.0f s", _launched, play_last_seconds()))
     } else {
         im.TextDisabledUnformatted(fmt.ctprintf("%d run configs", len(v.configs)))
+    }
+    if v.web_problem != "" {
+        im.PushStyleColorImVec4(.Text, _console_level_color(.Warning))
+        im.TextWrapped("%s Web profiles do not build: %s", cstring(icons.ICON_MD_WARNING), fmt.ctprintf("%s", v.web_problem))
+        im.PopStyleColor()
     }
 
     if len(v.configs) == 0 {
@@ -310,19 +336,20 @@ _build_profiles_row :: proc(v: ^_Build_Profiles_Window, i: int, busy: bool) {
     }
 
     im.TableNextColumn()
-    im.BeginDisabled(busy)
+    blocked := row.known && row.target == .Web && v.web_problem != ""
+    im.BeginDisabled(busy || blocked)
     if im.SmallButton("Build") {
         run_config_launch(rc, .Build_Only)
         v.waiting = play_busy()
     }
-    widgets.tooltip(fmt.ctprintf("Builds %s without running it, output in the Output window", rc.label), im.HoveredFlags_AllowWhenDisabled)
+    widgets.tooltip(fmt.ctprintf("%s", v.web_problem) if blocked else fmt.ctprintf("Builds %s without running it, output in the Output window", rc.label), im.HoveredFlags_AllowWhenDisabled)
     im.SameLine()
     if im.SmallButton("Run") {
         // A web build has no run against the editor's assets: it runs its export.
         run_config_launch(rc, .Build_And_Run if row.known && row.target == .Web else .Dev)
         v.waiting = play_busy()
     }
-    widgets.tooltip(fmt.ctprintf("Builds and runs %s, as the toolbar's Play button does", rc.label), im.HoveredFlags_AllowWhenDisabled)
+    widgets.tooltip(fmt.ctprintf("%s", v.web_problem) if blocked else fmt.ctprintf("Builds and runs %s, as the toolbar's Play button does", rc.label), im.HoveredFlags_AllowWhenDisabled)
     im.EndDisabled()
 }
 
@@ -351,6 +378,12 @@ _build_profiles_refresh :: proc(v: ^_Build_Profiles_Window) {
         append(&v.rows, row)
     }
     if v.selected >= len(v.configs) do v.selected = -1
+    delete(v.web_problem)
+    v.web_problem = ""
+    for row in v.rows do if row.known && row.target == .Web {
+        v.web_problem = strings.clone(runconfig.web_tools_problem())
+        break
+    }
     _build_profiles_report_load(v)
 }
 
@@ -472,6 +505,7 @@ build_profiles_window_closed :: proc(w: ^wnd.Window) {
     _build_profiles_rows_free(v)
     delete(v.rows)
     if v.has_report do runconfig.report_destroy(&v.report, runtime.default_allocator())
+    delete(v.web_problem, runtime.default_allocator())
     run_configs_free(&v.configs)
     delete(v.configs)
     free(v, runtime.default_allocator())

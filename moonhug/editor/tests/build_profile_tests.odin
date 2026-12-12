@@ -68,6 +68,11 @@ test_build_profile_read_scenes_and_settings :: proc(t: ^testing.T) {
 // asset, or a settings list that is not a list of objects.
 @(test)
 test_build_profile_read_rejects_bad_fields :: proc(t: ^testing.T) {
+	// The editor saves a reference to a whole asset as its guid alone.
+	plain := _profile_write(t, "plain.buildprofile", `{"scenes": ["5addeff6-c57f-4ee7-ad67-1a35dfc96b8b"]}`)
+	if pp, pok := runconfig.profile_read(plain); testing.expect(t, pok, "a scene written as a guid reads") {
+		testing.expect_value(t, len(pp.scenes), 1)
+	}
 	sub := _profile_write(t, "sub.buildprofile", `{"scenes": [{"guid": "5addeff6-c57f-4ee7-ad67-1a35dfc96b8b", "local_id": 3}]}`)
 	flat := _profile_write(t, "flat.buildprofile", `{"settings": ["Physics 2D"]}`)
 	single := _profile_write(t, "single.buildprofile", `{"scenes": {"guid": "5addeff6-c57f-4ee7-ad67-1a35dfc96b8b", "local_id": 0}}`)

@@ -443,6 +443,7 @@ _run_play_thread_proc :: proc(user_data: rawptr) {
             n, read_err := os.read(fd, buf[:])
             if n > 0 {
                 output_window_append(nil, buf[:n])
+                _play_line_set(string(buf[:n]))
             }
             if read_err != nil || n == 0 do return
         }
@@ -499,6 +500,62 @@ _run_play_thread_proc :: proc(user_data: rawptr) {
     } else {
         output_window_append_line(fmt.tprintf("--- run config failed to build (exit code %d) ---", code))
     }
+    // A failure is a console error too: the status bar shows it, and the
+    // Output window is rarely in view.
+    sync.atomic_store(&_play_last_code, i32(code))
+    _play_last_seconds = time.duration_seconds(time.since(_play_started))
+    if code == 0 {
+        log.intake_remote(.Info, {}, "", 0, "", fmt.tprintf("Finished in %.0f s: %s", _play_last_seconds, strings.trim_prefix(play_progress_line(), "run config: ")))
+    }
+    if code != 0 {
+        what := "The build or the run it started failed" if build_ok else "The run config program failed to compile"
+        log.intake_remote(.Error, {}, "", 0, "", fmt.tprintf("%s (exit code %d). The Output window has the full text.", what, code))
+    }
+}
+
+// The exit code of the last build or run the play thread ended, 0 before the
+// first and after a good one.
+_play_last_code: i32
+
+// Progress of the build the play thread runs: when it started, how long the
+// last one took, and the last line it printed. The line is written by the
+// reader threads and read by the windows, under the mutex.
+_play_started:      time.Time
+_play_last_seconds: f64
+_play_line_mutex:   sync.Mutex
+_play_line_buf:     [200]byte
+_play_line_len:     int
+
+// Keeps the last non-empty line of `text` as the build's progress line.
+_play_line_set :: proc(text: string) {
+    t := strings.trim_right(text, "\r\n \t")
+    if i := strings.last_index_byte(t, '\n'); i >= 0 do t = t[i + 1:]
+    t = strings.trim_space(t)
+    if t == "" do return
+    sync.mutex_lock(&_play_line_mutex)
+    defer sync.mutex_unlock(&_play_line_mutex)
+    _play_line_len = copy(_play_line_buf[:], t)
+}
+
+// The last line the running build printed. Temp.
+play_progress_line :: proc() -> string {
+    sync.mutex_lock(&_play_line_mutex)
+    defer sync.mutex_unlock(&_play_line_mutex)
+    return strings.clone(string(_play_line_buf[:_play_line_len]), context.temp_allocator)
+}
+
+// Seconds since the running build started.
+play_elapsed_seconds :: proc() -> f64 {
+    return time.duration_seconds(time.since(_play_started))
+}
+
+// How long the last ended build or run took.
+play_last_seconds :: proc() -> f64 {
+    return _play_last_seconds
+}
+
+play_last_code :: proc() -> int {
+    return int(sync.atomic_load(&_play_last_code))
 }
 
 // Append a stdout chunk and dispatch every complete line in the buffer.
@@ -545,6 +602,7 @@ _play_dispatch_line :: proc(line: string) {
         }
     }
     output_window_append_line(l)
+    _play_line_set(l)
 }
 
 // Compiles the given run config (an Odin program, see Run_Config) and runs it —
@@ -662,6 +720,8 @@ run_app_play :: proc(id: string, source: string, with_current_scene := false, mo
 
     // Set before the spawn, not inside the thread, so there is no frame where the
     // thread is alive but the toolbar still reads Idle.
+    _play_started = time.now()
+    _play_line_len = 0
     sync.atomic_store(&_play_phase, Play_Phase.Compiling)
     _play_thread = thread.create_and_start_with_data(data, _run_play_thread_proc)
     if _play_thread == nil {
