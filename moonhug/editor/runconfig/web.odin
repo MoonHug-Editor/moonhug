@@ -271,7 +271,7 @@ _web_link :: proc(out_abs, obj_dir, object: string, page := "") -> bool {
 	for o in WEB_VENDOR_OBJECTS do append(&cmd, fmt.tprintf("%s/vendor/%s", strings.trim_right(ODIN_ROOT, "/\\"), o))
 	for l in WEB_LIBS do append(&cmd, fmt.tprintf("%s/%s", libs, l))
 	append(&cmd, "--use-port=emdawnwebgpu", "--js-library", lib_js, "--pre-js", names_js, "--pre-js", WEB_KIT + "/pre.js", "--shell-file", shell)
-	append(&cmd, "-lidbfs.js", "-sJSPI", "-sALLOW_MEMORY_GROWTH", "-sMALLOC=none", "-sFORCE_FILESYSTEM", "-sINITIAL_MEMORY=256MB", "-sSTACK_SIZE=4MB")
+	append(&cmd, "-lidbfs.js", "-sJSPI", "-sALLOW_MEMORY_GROWTH", "-sMALLOC=none", "-sFORCE_FILESYSTEM", "-sINITIAL_MEMORY=32MB", "-sSTACK_SIZE=4MB")
 	// The WASI calls are undefined at link time: pre.js adds them when the
 	// module starts. Every other undefined name fails the build below.
 	append(&cmd, "-sERROR_ON_UNDEFINED_SYMBOLS=0", "-Wl,--allow-multiple-definition")

@@ -1,5 +1,5 @@
 diff --git a/src/gpu/webgpu/SDL_gpu_webgpu.c b/src/gpu/webgpu/SDL_gpu_webgpu.c
-index bb0a5cf..9ea7309 100644
+index bb0a5cf..c96f5b4 100644
 --- a/src/gpu/webgpu/SDL_gpu_webgpu.c
 +++ b/src/gpu/webgpu/SDL_gpu_webgpu.c
 @@ -3275,18 +3275,6 @@ static bool WEBGPU_AcquireSwapchainTexture(SDL_GPUCommandBuffer *commandBuffer,
@@ -49,3 +49,14 @@ index bb0a5cf..9ea7309 100644
          return;
      }
  
+@@ -4309,6 +4298,10 @@ static void WEBGPU_ReleaseBuffer(SDL_GPURenderer *device, SDL_GPUBuffer *buffer)
+ static void WEBGPU_ReleaseTransferBuffer(SDL_GPURenderer *device, SDL_GPUTransferBuffer *buffer)
+ {
+     if (device != NULL && buffer != NULL) {
++        // The CPU copy is read only by an upload, which copies it at once,
++        // so it need not wait for the queued release at the next frame.
++        SDL_free(((WebGPUBufferContainer *)buffer)->pseudoMappedRange);
++        ((WebGPUBufferContainer *)buffer)->pseudoMappedRange = NULL;
+         WEBGPU_INTERNAL_QueueBufferContainerForRelease((WebGPURenderer *)device, (WebGPUBufferContainer *)buffer);
+     }
+ }
