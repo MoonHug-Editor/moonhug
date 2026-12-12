@@ -19,6 +19,7 @@ import assets "moonhug:libs/assets"
 import core "moonhug:libs/core"
 import wnd "moonhug:editor/window"
 import "moonhug:editor/runconfig"
+import "moonhug:editor/simulate"
 import "moonhug:editor/icons"
 import "moonhug:editor/widgets"
 
@@ -202,6 +203,22 @@ _Profile_Row :: struct {
     size:   i64,
 }
 
+// The package whose configs the Build Profiles window lists, "" for the
+// project's game package. Per developer.
+Build_Profiles_Settings :: struct {
+    package_name: string,
+}
+
+@(user_settings={name="Build Profiles"})
+build_profiles_settings: Build_Profiles_Settings
+
+// The package of a config id, "pkg/name".
+@(private = "file")
+_config_package :: proc(id: string) -> string {
+    if i := strings.index_byte(id, '/'); i >= 0 do return id[:i]
+    return id
+}
+
 // One Build Profiles copy's own state. Its lists and the report are owned, on
 // the default allocator, and freed by build_profiles_window_closed.
 @(private = "file")
@@ -219,6 +236,9 @@ _Build_Profiles_Window :: struct {
     // What stops a web build on this machine, "" when nothing does. Asked on
     // refresh, owned.
     web_problem: string,
+    // Every package with a config, and the one listed. Owned.
+    packages: [dynamic]string,
+    shown:    string,
 }
 
 @(editor_window={id="Build Profiles", title="Build Profiles", icon="RUN_CONFIG", width=720, height=300, closed=build_profiles_window_closed})
@@ -229,6 +249,23 @@ build_profiles_window_draw :: proc(w: ^wnd.Window) {
 
     if im.Button(icons.ICON_MD_REFRESH + " Refresh") do _build_profiles_refresh(v)
     widgets.tooltip("Lists the run configs again and reads each last build's report, or measures its output on disk when it has none")
+    im.SameLine()
+    im.SetNextItemWidth(180)
+    if im.BeginCombo("##package", fmt.ctprintf("%s", v.shown)) {
+        picked := ""
+        for name in v.packages {
+            if im.Selectable(fmt.ctprintf("%s", name), name == v.shown) do picked = name
+        }
+        im.EndCombo()
+        if picked != "" && picked != v.shown {
+            // A user setting's text is on the caller's allocator.
+            delete(build_profiles_settings.package_name)
+            build_profiles_settings.package_name = strings.clone(picked)
+            v.selected = -1
+            _build_profiles_refresh(v)
+        }
+    }
+    widgets.tooltip("The package whose build profiles and programs are listed. The project's game package at first, the choice is kept per developer")
     im.SameLine()
     im.AlignTextToFramePadding()
     if label := play_busy_label(); label != "" {
@@ -254,7 +291,7 @@ build_profiles_window_draw :: proc(w: ^wnd.Window) {
     }
 
     if len(v.configs) == 0 {
-        im.TextDisabledUnformatted("No build profiles (packages/*/assets/**/*.buildprofile) or programs (packages/*/run_configs/*.odin)")
+        im.TextDisabledUnformatted("No build profiles (packages/<package>/assets/**/*.buildprofile) or programs (packages/<package>/run_configs/*.odin)")
         return
     }
 
@@ -266,7 +303,7 @@ build_profiles_window_draw :: proc(w: ^wnd.Window) {
         table_h = max(min(rows_h, im.GetContentRegionAvail().y * 0.5), im.GetFrameHeightWithSpacing() * 3)
     }
     flags := im.TableFlags_RowBg | im.TableFlags_ScrollY | im.TableFlags_SizingStretchProp | im.TableFlags_BordersInnerV | im.TableFlags_PadOuterX
-    if im.BeginTable("##build_profiles", 6, flags, {0, table_h}) {
+    if im.BeginTable("##build_profiles", 5, flags, {0, table_h}) {
         _build_profiles_table(v, busy)
         im.EndTable()
     }
@@ -276,7 +313,6 @@ build_profiles_window_draw :: proc(w: ^wnd.Window) {
 @(private = "file")
 _build_profiles_table :: proc(v: ^_Build_Profiles_Window, busy: bool) {
     im.TableSetupScrollFreeze(0, 1)
-    im.TableSetupColumn("Package")
     im.TableSetupColumn("Name")
     im.TableSetupColumn("Target", {.WidthFixed})
     im.TableSetupColumn("Output")
@@ -301,13 +337,10 @@ _build_profiles_row :: proc(v: ^_Build_Profiles_Window, i: int, busy: bool) {
     im.PushIDInt(i32(i))
     defer im.PopID()
     im.TableNextRow()
-    pkg, _, name := strings.partition(rc.id, "/")
+    _, _, name := strings.partition(rc.id, "/")
 
     im.TableNextColumn()
     im.AlignTextToFramePadding()
-    im.TextUnformatted(fmt.ctprintf("%s", pkg))
-
-    im.TableNextColumn()
     if rc.profile != "" {
         if im.Selectable(fmt.ctprintf("%s##name", name), v.selected == i) {
             if guid, ok := assets.asset_db_get_guid(rc.profile); ok do core.inspector_request_select_asset(core.Asset_GUID(guid))
@@ -360,6 +393,7 @@ _build_profiles_refresh :: proc(v: ^_Build_Profiles_Window) {
     v.scanned = true
     v.waiting = false
     run_configs_scan(&v.configs)
+    _build_profiles_pick_package(v)
     _build_profiles_rows_free(v)
     for rc in v.configs {
         row := _Profile_Row{size = -1}
@@ -385,6 +419,41 @@ _build_profiles_refresh :: proc(v: ^_Build_Profiles_Window) {
         break
     }
     _build_profiles_report_load(v)
+}
+
+// Lists the packages that hold a config, picks the one to show and drops the
+// other packages' configs from v.configs. The one shown is the setting's, else
+// the project's game package, else the first that holds a config.
+@(private = "file")
+_build_profiles_pick_package :: proc(v: ^_Build_Profiles_Window) {
+    context.allocator = runtime.default_allocator()
+    for name in v.packages do delete(name)
+    clear(&v.packages)
+    for rc in v.configs {
+        name := _config_package(rc.id)
+        if !slice.contains(v.packages[:], name) do append(&v.packages, strings.clone(name))
+    }
+    slice.sort(v.packages[:])
+
+    want := build_profiles_settings.package_name
+    if !slice.contains(v.packages[:], want) {
+        want = ""
+        if host, ok := simulate.active_host(); ok do want = runconfig.host_name(host.path)
+    }
+    if !slice.contains(v.packages[:], want) do want = v.packages[0] if len(v.packages) > 0 else ""
+    delete(v.shown)
+    v.shown = strings.clone(want)
+
+    kept := make([dynamic]Run_Config)
+    drop := make([dynamic]Run_Config)
+    defer delete(drop)
+    for rc in v.configs {
+        if _config_package(rc.id) == v.shown do append(&kept, rc)
+        else do append(&drop, rc)
+    }
+    run_configs_free(&drop)
+    delete(v.configs)
+    v.configs = kept
 }
 
 // The report of a build whose output is `out` (project relative). Temp.
@@ -506,6 +575,9 @@ build_profiles_window_closed :: proc(w: ^wnd.Window) {
     delete(v.rows)
     if v.has_report do runconfig.report_destroy(&v.report, runtime.default_allocator())
     delete(v.web_problem, runtime.default_allocator())
+    for name in v.packages do delete(name, runtime.default_allocator())
+    delete(v.packages)
+    delete(v.shown, runtime.default_allocator())
     run_configs_free(&v.configs)
     delete(v.configs)
     free(v, runtime.default_allocator())
