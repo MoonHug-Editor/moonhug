@@ -1,0 +1,149 @@
+package runconfig
+
+// The export's side of the build filter (docs/core/Plugins.md, "What a build
+// holds"). A game's build holds the plugins its manifest reaches
+// (plugin_facts.build_plugins). The export follows the same set:
+//
+//   - The assets of a plugin the build leaves out are not packed, a
+//     `resources` folder of theirs included.
+//   - A packed asset that names a type or an asset of such a plugin stops the
+//     export. The game would meet a type it does not know, or miss a file.
+
+import "core:fmt"
+import "core:os"
+import "core:path/filepath"
+import "core:slice"
+import "core:strings"
+import "moonhug:libs/catalog"
+import "moonhug:prebuild/plugin_facts"
+
+// The game the export in progress is for, "" for none (no filter, no check).
+@(private = "file") _host: string
+
+PACKAGES :: "moonhug/packages"
+
+// The plugin a project relative asset path belongs to, "" for a file outside
+// packages/.
+@(private = "file")
+_asset_plugin :: proc(path: string) -> string {
+	PREFIX :: "packages/"
+	if !strings.has_prefix(path, PREFIX) do return ""
+	rest := path[len(PREFIX):]
+	if i := strings.index_byte(rest, '/'); i >= 0 do return rest[:i]
+	return rest
+}
+
+// The name of the game package at `package_path` ("moonhug/packages/app").
+host_name :: proc(package_path: string) -> string {
+	return filepath.base(strings.trim_right(package_path, "/\\"))
+}
+
+// Narrows `cf` to what `host`'s build holds and arms the check that
+// catalog.export calls (build_export_check). False when `scene`, the export's
+// start scene, belongs to a plugin the build leaves out.
+build_filter_catalog :: proc(cf: ^catalog.File, host: string, scene: string) -> bool {
+	_host = host
+	if host == "" do return true
+	set := plugin_facts.build_plugins(host)
+	drop := make([dynamic]string, context.temp_allocator)
+	for guid, entry in cf.assets {
+		plugin := _asset_plugin(entry.path)
+		if plugin == "" || plugin in set do continue
+		if scene != "" && (guid == scene || entry.path == scene) {
+			fmt.eprintf("run config: the start scene %s belongs to the plugin %s, which the build of %s leaves out.\n", entry.path, plugin, host)
+			fmt.eprintf("  Build the game package the scene belongs to, or add \"%s\" to dependencies_custom in packages/%s/mh_plugin.json.\n", plugin, host)
+			return false
+		}
+		append(&drop, guid)
+	}
+	for guid in drop do delete_key(&cf.assets, guid)
+	return true
+}
+
+// catalog.Export_Check: every guid in a packed text asset, and in the files
+// the walk started from, that a plugin outside the build owns.
+build_export_check :: proc(src: ^catalog.File, ship: []string, root: string, extra_roots: []string) -> bool {
+	if _host == "" do return true
+	set := plugin_facts.build_plugins(_host)
+
+	// Who owns each guid: every installed package's types and assets.
+	folders := make([dynamic]plugin_facts.Plugin_Folder, context.temp_allocator)
+	// An installed package is a folder or a link to one, so the entry's own
+	// type does not say: the path is asked.
+	if handle, err := os.open(PACKAGES); err == nil {
+		defer os.close(handle)
+		entries, _ := os.read_dir(handle, -1, context.temp_allocator)
+		for e in entries {
+			dir := strings.concatenate({PACKAGES, "/", e.name}, context.temp_allocator)
+			if strings.has_prefix(e.name, ".") || !os.is_dir(dir) do continue
+			append(&folders, plugin_facts.Plugin_Folder{name = strings.clone(e.name, context.temp_allocator), dir = dir})
+		}
+	}
+	owners := plugin_facts.plugin_owners(folders[:])
+
+	Problem :: struct {
+		file:   string,
+		plugin: string,
+		what:   string,
+		type:   bool,
+	}
+	problems := make([dynamic]Problem, context.temp_allocator)
+	scan :: proc(file, text: string, set: map[string]bool, owners: map[string]plugin_facts.Plugin_Owner, problems: ^[dynamic]Problem) {
+		ids := make([dynamic]string, context.temp_allocator)
+		plugin_facts.plugin_scan_uuids(text, &ids)
+		for id in ids {
+			owner, owned := owners[id]
+			if !owned do continue
+			in_build := owner.pkg in set
+			// A type of a subpackage follows the subpackage, which needs
+			// every plugin it imports (an integration's two sides).
+			if in_build && owner.type && owner.dir != "" {
+				in_build = plugin_facts.build_includes(_host, filepath.base(owner.dir), owner.dir)
+			}
+			if in_build do continue
+			seen := false
+			for p in problems do if p.file == file && p.what == owner.what && p.plugin == owner.pkg { seen = true; break }
+			if !seen do append(problems, Problem{file = file, plugin = owner.pkg, what = owner.what, type = owner.type})
+		}
+	}
+
+	for guid in ship {
+		entry := src.assets[guid]
+		// An imported asset's settings may name another asset.
+		if entry.settings != "" do scan(entry.path, entry.settings, set, owners, &problems)
+		if entry.artifact != "" do continue // read from its artifact, which holds no guid text
+		path := entry.path if root == "" else strings.concatenate({root, "/", entry.path}, context.temp_allocator)
+		if os.is_dir(path) do continue
+		data, err := os.read_entire_file(path, context.temp_allocator)
+		if err != nil do continue
+		scan(entry.path, string(data), set, owners, &problems)
+	}
+	for extra in extra_roots {
+		// A project setting is read by the plugin that owns it. The settings
+		// of a plugin the build leaves out are read by nobody, so what they
+		// name is not packed and is no problem.
+		if strings.has_prefix(extra, "ProjectSettings/") do continue
+		path := extra if root == "" || filepath.is_abs(extra) else strings.concatenate({root, "/", extra}, context.temp_allocator)
+		if !os.is_file(path) do continue
+		data, err := os.read_entire_file(path, context.temp_allocator)
+		if err != nil do continue
+		scan(extra, string(data), set, owners, &problems)
+	}
+	if len(problems) == 0 do return true
+
+	slice.sort_by(problems[:], proc(a, b: Problem) -> bool {
+		if a.plugin != b.plugin do return a.plugin < b.plugin
+		if a.file != b.file do return a.file < b.file
+		return a.what < b.what
+	})
+	fmt.eprintf("run config: the build of %s leaves out plugins its data needs:\n", _host)
+	plugins := make([dynamic]string, context.temp_allocator)
+	for p in problems {
+		fmt.eprintf("  %s names the %s %s of the plugin %s\n", p.file, p.type ? "type" : "asset", p.what, p.plugin)
+		if !slice.contains(plugins[:], p.plugin) do append(&plugins, p.plugin)
+	}
+	quoted := make([dynamic]string, context.temp_allocator)
+	for p in plugins do append(&quoted, fmt.tprintf("%q", p))
+	fmt.eprintf("  Add %s to dependencies_custom in packages/%s/mh_plugin.json, or remove what names them.\n", strings.join(quoted[:], ", ", context.temp_allocator), _host)
+	return false
+}

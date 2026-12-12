@@ -139,9 +139,14 @@ export_from :: proc(src_catalog: string, data_dir: string, boot_scene := "", roo
 	return export(&src, src_dir, data_dir, boot_scene, root, extra_roots, render_pipeline)
 }
 
+// A caller's say on what an export is about to pack: the shipped assets by
+// guid (entries of `src`) and the extra roots the walk started from, before
+// the data dir is touched. False stops the export. The caller prints why.
+Export_Check :: proc(src: ^File, ship: []string, root: string, extra_roots: []string) -> bool
+
 // The same from a catalog in memory (build), with `src_dir` the library
 // folder its artifact keys resolve in (its artifacts/ fan-out).
-export :: proc(src: ^File, src_dir: string, data_dir: string, boot_scene := "", root := "", extra_roots: []string = nil, render_pipeline := "") -> bool {
+export :: proc(src: ^File, src_dir: string, data_dir: string, boot_scene := "", root := "", extra_roots: []string = nil, render_pipeline := "", check: Export_Check = nil) -> bool {
 	if render_pipeline != "" && render_pipeline not_in src.assets {
 		fmt.eprintfln("[Catalog] export: render pipeline %s is not in the catalog", render_pipeline)
 		return false
@@ -162,6 +167,7 @@ export :: proc(src: ^File, src_dir: string, data_dir: string, boot_scene := "", 
 	uses: _Uses
 	ship, cok := _closure(src, src_dir, boot_guid, root, extra_roots, render_pipeline, &uses)
 	if !cok do return false
+	if check != nil && !check(src, ship[:], root, extra_roots) do return false
 
 	// Every artifact file to copy, decided before the data dir is touched: a
 	// missing artifact fails the export without leaving a half-made dir that

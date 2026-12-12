@@ -9,7 +9,7 @@ package main
 //
 // - Code: an import of another plugin from the package's root, editor/ (and
 //   the folders below it) or tests/, or from a subpackage those import
-//   (gen_facts.plugin_walk). Imports of the shell (`moonhug:editor/...`) and
+//   (plugin_facts.plugin_walk). Imports of the shell (`moonhug:editor/...`) and
 //   the libs (`moonhug:libs/...`) are not plugins and never count.
 // - Content: a guid in the package's assets or code that another package
 //   owns. A type guid (@(typ_guid)) is owned by the package declaring the
@@ -25,7 +25,7 @@ import "core:fmt"
 import "core:os"
 import "core:slice"
 import "core:strings"
-import "moonhug:prebuild/gen_facts"
+import "moonhug:prebuild/plugin_facts"
 
 PLUGINS_DIR :: "plugins"
 
@@ -35,16 +35,16 @@ main :: proc() {
 	pkgs := _packages()
 	dirs := make(map[string]string)
 	for p in pkgs do dirs[p.name] = p.dir
-	owners := gen_facts.plugin_owners(pkgs[:])
+	owners := plugin_facts.plugin_owners(pkgs[:])
 
-	targets := make([dynamic]gen_facts.Plugin_Folder)
+	targets := make([dynamic]plugin_facts.Plugin_Folder)
 	for arg in os.args[1:] {
 		dir, has := dirs[arg]
 		if !has {
 			fmt.eprintfln("mh deps: no plugin or sample named %q in %s/", arg, PLUGINS_DIR)
 			os.exit(1)
 		}
-		append(&targets, gen_facts.Plugin_Folder{name = arg, dir = dir})
+		append(&targets, plugin_facts.Plugin_Folder{name = arg, dir = dir})
 	}
 	if len(targets) == 0 do append(&targets, ..pkgs[:])
 
@@ -58,9 +58,9 @@ main :: proc() {
 
 // Every plugin and sample folder under plugins/, sorted by name. Kept for the
 // whole run, so the names and dirs are cloned off the temp allocator.
-_packages :: proc() -> [dynamic]gen_facts.Plugin_Folder {
-	out := make([dynamic]gen_facts.Plugin_Folder)
-	for p in gen_facts.plugin_folders(PLUGINS_DIR) do append(&out, gen_facts.Plugin_Folder{name = strings.clone(p.name), dir = strings.clone(p.dir)})
+_packages :: proc() -> [dynamic]plugin_facts.Plugin_Folder {
+	out := make([dynamic]plugin_facts.Plugin_Folder)
+	for p in plugin_facts.plugin_folders(PLUGINS_DIR) do append(&out, plugin_facts.Plugin_Folder{name = strings.clone(p.name), dir = strings.clone(p.dir)})
 	return out
 }
 
@@ -70,8 +70,8 @@ _packages :: proc() -> [dynamic]gen_facts.Plugin_Folder {
 
 
 
-_gather :: proc(p: gen_facts.Plugin_Folder, dirs: map[string]string, owners: map[string]gen_facts.Plugin_Owner) -> bool {
-	uses := gen_facts.plugin_all_uses(p, dirs, owners)
+_gather :: proc(p: plugin_facts.Plugin_Folder, dirs: map[string]string, owners: map[string]plugin_facts.Plugin_Owner) -> bool {
+	uses := plugin_facts.plugin_all_uses(p, dirs, owners)
 
 	// The first reason per dependency, in file order.
 	found := make([dynamic]string, context.temp_allocator)
@@ -82,7 +82,7 @@ _gather :: proc(p: gen_facts.Plugin_Folder, dirs: map[string]string, owners: map
 		reason[u.needs] = u.line > 0 ? fmt.tprintf("%s:%d imports it", u.file, u.line) : fmt.tprintf("%s %s", u.file, u.why)
 	}
 
-	r, changed, ok := gen_facts.plugin_manifest_sync(p, found[:])
+	r, changed, ok := plugin_facts.plugin_manifest_sync(p, found[:])
 	if !ok do return false
 	if r.made {
 		fmt.printfln("%s: made %s", p.name, r.path)

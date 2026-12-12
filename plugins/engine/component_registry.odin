@@ -164,6 +164,11 @@ _world_destroy_ext :: proc(w: ^World) {
 	}
 }
 
+// True in a game binary (standalone_prepare sets it): a component of a type
+// the game does not know stops it. The editor and the tests keep the record
+// and go on, since there a plugin can be uninstalled under a scene.
+unknown_component_stops: bool
+
 _ext_desc_for_value :: proc(v: json.Value) -> (Component_Desc, bool) {
 	obj, is_obj := v.(json.Object)
 	if !is_obj do return {}, false
@@ -235,6 +240,24 @@ _scene_load_ext_components :: proc(sf: ^SceneFile, s: ^Scene = nil, transforms: 
 	for &v in sf.components {
 		desc, ok := _ext_desc_for_value(v)
 		if !ok {
+			// A game holds only the plugins its build names, so a type it does
+			// not know is a plugin left out of the build. It stops here, with
+			// the type and the scene, and does not run without the component.
+			if unknown_component_stops {
+				guid := "?"
+				if obj, is_obj := v.(json.Object); is_obj {
+					if tv, has := obj[EXT_TYPE_KEY]; has {
+						if gs, is_str := tv.(json.String); is_str do guid = string(gs)
+					}
+				}
+				owner, _, _ := _ext_record_owner(sf, v)
+				file := "a nested prefab"
+				if s != nil {
+					file = s.path
+					if file == "" do file = fmt.tprintf("the scene %s", uuid.to_string(uuid.Identifier(s.asset_guid), context.temp_allocator))
+				}
+				fmt.panicf("[Scene] %q in %s holds a component of type %s, which this game does not know. The plugin that declares it is not in this build: add it to dependencies_custom in the game package's mh_plugin.json", owner, file, guid)
+			}
 			_stash_unknown_component(sf, s, v)
 			continue
 		}

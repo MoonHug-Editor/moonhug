@@ -20,6 +20,7 @@ import "core:strings"
 import "../gen_core"
 import db "../gen_db"
 import "../gen_facts"
+import "../plugin_facts"
 
 CreateAssetMenuData :: struct {
 	file_name: string,
@@ -426,13 +427,11 @@ _generate_type_registration :: proc(entries: []_TypeGuidRow, cleanup_bindings: [
 
 // host_name == "" writes the shared all-types package.
 _write_registration :: proc(entries: []_TypeGuidRow, cleanup_bindings: []_CleanupRow, ptypes: []gen_facts.Pointer_Type, w: ^db.World, pkg_name, out_dir, host_name: string, runnables: []gen_facts.Runnable_Pkg) {
-	included_pkg :: proc(pkg_name, host_name: string, runnables: []gen_facts.Runnable_Pkg) -> bool {
-		if host_name == "" do return true
-		if pkg_name == host_name do return true
-		return !gen_facts.is_runnable(runnables, pkg_name)
+	included_pkg :: proc(pkg_name, pkg_path, host_name: string, runnables: []gen_facts.Runnable_Pkg) -> bool {
+		return plugin_facts.build_includes(host_name, pkg_name, pkg_path)
 	}
 	included :: proc(e: _TypeGuidRow, host_name: string, runnables: []gen_facts.Runnable_Pkg) -> bool {
-		return included_pkg(e.pkg_name, host_name, runnables)
+		return included_pkg(e.pkg_name, e.pkg_path, host_name, runnables)
 	}
 
 	b := strings.builder_make()
@@ -469,7 +468,7 @@ _write_registration :: proc(entries: []_TypeGuidRow, cleanup_bindings: []_Cleanu
 	// library outside the scan ("core:math/linalg", imported by its path).
 	for p in ptypes {
 		if p.pkg_name == "" || p.pkg_name == "core" || p.pkg_name == host_name do continue
-		if !included_pkg(p.pkg_name, host_name, runnables) do continue
+		if !included_pkg(p.pkg_name, p.pkg_path, host_name, runnables) do continue
 		// A game never imports the editor: an editor type is the shared
 		// registration's alone.
 		if host_name != "" && p.editor do continue
@@ -507,7 +506,7 @@ _write_registration :: proc(entries: []_TypeGuidRow, cleanup_bindings: []_Cleanu
 	// Every type a registered type's value can hold (gen_facts.pointer_types),
 	// so undo, the clipboard and overrides can write any field back from JSON.
 	for p in ptypes {
-		if !included_pkg(p.pkg_name, host_name, runnables) do continue
+		if !included_pkg(p.pkg_name, p.pkg_path, host_name, runnables) do continue
 		if host_name != "" && p.editor do continue
 		forms := [8]string{"%s", "[2]%s", "[3]%s", "[4]%s", "[dynamic]%s", "[dynamic][2]%s", "[dynamic][3]%s", "[dynamic][4]%s"}
 		strings.write_string(&b, "\t\tcore.register_pointer_row({{")

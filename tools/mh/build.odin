@@ -293,7 +293,7 @@ cmd_prebuild :: proc(args: []string) -> int {
 // "Plugin manifest"). The work lives beside prebuild, which reads the same
 // imports: this tool imports nothing from the moonhug collection.
 cmd_deps :: proc(args: []string) -> int {
-	bin, ok := tool_bin("gather_plugin_deps", "moonhug/prebuild/gather_plugin_deps", {"moonhug/prebuild/gen_facts"}, COLLECTION)
+	bin, ok := tool_bin("gather_plugin_deps", "moonhug/prebuild/gather_plugin_deps", {"moonhug/prebuild/plugin_facts"}, COLLECTION)
 	if !ok do return 1
 	cmd := make([dynamic]string, context.temp_allocator)
 	append(&cmd, bin)

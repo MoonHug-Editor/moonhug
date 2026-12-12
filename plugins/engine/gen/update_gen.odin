@@ -8,8 +8,9 @@ package engine_gen
 //   generate - iterate the {decls, updates} join view, sort by order, build
 //              update_generated.odin with BOTH dispatchers, `__ticks` (the
 //              dispatchers as engine.Tick_Hooks) and `__frame_tick`, which runs
-//              a frame through engine.frame_tick. The game's loop and the
-//              editor's sim host table use those two, never the dispatchers.
+//              a frame through engine.frame_tick. The game's loop uses those
+//              two, never the dispatchers. The editor plays through its own
+//              copy in the registration bundle (_generate_editor).
 //
 // __update runs per frame (view-side work). __fixed_update runs per fixed
 // tick, driven by the app loop's accumulator (plugins/engine/fixed_tick.odin); a
@@ -36,6 +37,7 @@ import "core:strings"
 import "core:slice"
 import db "moonhug:prebuild/gen_db"
 import "moonhug:prebuild/gen_facts"
+import "moonhug:prebuild/plugin_facts"
 
 Update_Kind :: enum {
 	Frame, // @(update)
@@ -121,9 +123,9 @@ _UpdateRow :: struct {
 }
 
 // One dispatcher file PER RUNNABLE PACKAGE (a package with `main`, 0..N of
-// them — docs/core/Plugins.md): the host's own ticks call unqualified, library
-// package ticks go through collection imports, OTHER runnable packages are
-// excluded (they're separate programs).
+// them, docs/core/Plugins.md): the host's own ticks call unqualified, the
+// ticks of the plugins its build holds go through collection imports, and
+// every other package is left out (plugin_facts.build_includes).
 update_generate :: proc(w: ^db.World) -> bool {
 	frame_rows: [dynamic]_UpdateRow
 	late_rows:  [dynamic]_UpdateRow
@@ -189,6 +191,7 @@ update_generate :: proc(w: ^db.World) -> bool {
 	for host in runnables {
 		_generate_host(w, host, frame_rows[:], late_rows[:], fixed_rows[:], runnables[:])
 	}
+	_generate_editor(w, frame_rows[:], late_rows[:], fixed_rows[:], runnables[:])
 	return true
 }
 
@@ -213,12 +216,133 @@ _resolve_component :: proc(w: ^db.World, decls: ^db.Comps(db.DeclInfo), comps: ^
 	return false
 }
 
-_generate_host :: proc(w: ^db.World, host: gen_facts.Runnable_Pkg, frame_rows, late_rows, fixed_rows: []_UpdateRow, runnables: []gen_facts.Runnable_Pkg) {
-	// The host's slice of the rows: own entries + library packages.
-	_included :: proc(e: _UpdateRow, host: string, runnables: []gen_facts.Runnable_Pkg) -> bool {
-		return e.pkg == host || !gen_facts.is_runnable(runnables, e.pkg)
+// Whose tick a file holds.
+//   Game:   a game's own, in its package: what its build holds
+//           (plugin_facts.build_includes).
+//   Editor: the editor playing that game, in the registration bundle. The
+//           editor is not filtered, so it also ticks every package that is no
+//           program of its own: a scene of a plugin the game leaves out still
+//           plays in the editor.
+_Tick_For :: enum { Game, Editor }
+
+_row_included :: proc(e: _UpdateRow, host: string, runnables: []gen_facts.Runnable_Pkg, tick: _Tick_For) -> bool {
+	if tick == .Editor && (e.pkg == host || !gen_facts.is_runnable(runnables, e.pkg)) do return true
+	return plugin_facts.build_includes(host, e.pkg, e.path)
+}
+
+// The packages the included rows call into, `own` (the file's package) left out.
+_collect_tick_imports :: proc(imports: ^[dynamic]_UpdateRow, rows: []_UpdateRow, own, host: string, runnables: []gen_facts.Runnable_Pkg, tick: _Tick_For) {
+	_add_import :: proc(imports: ^[dynamic]_UpdateRow, pkg, path: string) {
+		for p in imports^ do if p.pkg == pkg do return
+		append(imports, _UpdateRow{pkg = pkg, path = path})
+	}
+	for e in rows {
+		if !_row_included(e, host, runnables, tick) do continue
+		if e.pkg != own do _add_import(imports, e.pkg, e.path)
+		// A per-item wrapper reaches the type's pool through its package.
+		if e.component != "" && e.comp_pkg != own do _add_import(imports, e.comp_pkg, e.comp_pkg_path)
+	}
+	// __ticks and __frame_tick are engine types, divisor guards read its tick
+	// counter, wrappers its world.
+	_add_import(imports, "engine", "moonhug/packages/engine")
+}
+
+_write_tick_imports :: proc(b: ^strings.Builder, imports: ^[dynamic]_UpdateRow) {
+	slice.cold_sort_by(imports[:], proc(a, b: _UpdateRow) -> bool { return a.pkg < b.pkg })
+	for p in imports {
+		fmt.sbprintf(b, "import %s \"moonhug:packages/%s\"\n", p.pkg, p.path[len(_PACKAGES_PREFIX):])
+	}
+}
+
+// The three dispatchers of `host`, `__ticks` and `__frame_tick`, each name
+// followed by `suffix`. `own` is the package the file is in: its procs are
+// called unqualified.
+_write_dispatchers :: proc(b: ^strings.Builder, own, host, suffix: string, frame_rows, late_rows, fixed_rows: []_UpdateRow, runnables: []gen_facts.Runnable_Pkg, tick: _Tick_For) {
+	// A row's name as a profiler zone (libs/prof): its package and proc.
+	_zone_name :: proc(e: _UpdateRow) -> string {
+		return fmt.tprintf("%s.%s", e.pkg, e.name)
 	}
 
+	// A system is called where it lives, a per-item proc through its wrapper.
+	_call_name :: proc(e: _UpdateRow, own: string, kind: Update_Kind) -> string {
+		if e.component != "" do return _wrapper_name(e, kind)
+		if e.pkg != own do return fmt.tprintf("%s.%s", e.pkg, e.name)
+		return e.name
+	}
+
+	_write_frame_dispatcher :: proc(b: ^strings.Builder, name: string, rows: []_UpdateRow, kind: Update_Kind, own, host: string, runnables: []gen_facts.Runnable_Pkg, tick: _Tick_For) {
+		fmt.sbprintf(b, "%s :: proc(dt: f32) {{\n", name)
+		for e in rows {
+			if !_row_included(e, host, runnables, tick) do continue
+			fmt.sbprintf(b, "\t{{ prof.zone_call(%q); %s(dt) }}\n", _zone_name(e), _call_name(e, own, kind))
+		}
+		strings.write_string(b, "}\n\n")
+	}
+	_write_frame_dispatcher(b, fmt.tprintf("__update%s", suffix), frame_rows, .Frame, own, host, runnables, tick)
+	strings.write_string(b, "// After __update, the last stage before the frame renders.\n")
+	_write_frame_dispatcher(b, fmt.tprintf("__late_update%s", suffix), late_rows, .Late, own, host, runnables, tick)
+
+	// Fixed-tick dispatcher (plugins/engine/docs/FixedTick.md): the app loop's accumulator
+	// calls this 0..k times per frame with the constant fixed_dt. divisor=N
+	// subscribers run every Nth tick at fixed_dt * N.
+	fmt.sbprintf(b, "__fixed_update%s :: proc(fixed_dt: f32) {{\n", suffix)
+	for e in fixed_rows {
+		if !_row_included(e, host, runnables, tick) do continue
+		if e.divisor > 1 {
+			fmt.sbprintf(b, "\tif engine.fixed_tick_index() %% %d == 0 {{ prof.zone_call(%q); %s(fixed_dt * %d) }}\n", e.divisor, _zone_name(e), _call_name(e, own, .Fixed), e.divisor)
+		} else {
+			fmt.sbprintf(b, "\t{{ prof.zone_call(%q); %s(fixed_dt) }}\n", _zone_name(e), _call_name(e, own, .Fixed))
+		}
+	}
+	strings.write_string(b, "}\n\n")
+
+	strings.write_string(b, "// The dispatchers as one value, and a frame of simulation through engine.frame_tick.\n")
+	fmt.sbprintf(b, "__ticks%s :: engine.Tick_Hooks{{fixed_update = __fixed_update%s, update = __update%s, late_update = __late_update%s}}\n\n", suffix, suffix, suffix, suffix)
+	fmt.sbprintf(b, "__frame_tick%s :: proc(dt: f32, step: bool) {{\n", suffix)
+	fmt.sbprintf(b, "\tengine.frame_tick(__ticks%s, dt, step)\n", suffix)
+	strings.write_string(b, "}\n\n")
+}
+
+// The editor's ticks, one set per runnable package, in the registration
+// bundle (moonhug/registration/update_generated.odin). The sim host table
+// names `__frame_tick_<host>` (sim_host_gen). A game's own file holds only
+// what its build holds, so the editor cannot play through it.
+_generate_editor :: proc(w: ^db.World, frame_rows, late_rows, fixed_rows: []_UpdateRow, runnables: []gen_facts.Runnable_Pkg) {
+	OWN :: "registration"
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "package registration\n\n")
+	strings.write_string(&b, "// Code generated by update_gen. Do not edit.\n")
+	strings.write_string(&b, "// The editor's tick of each runnable package: the game's own procs and every\n")
+	strings.write_string(&b, "// package that is no program of its own.\n\n")
+	if len(runnables) > 0 {
+		imports: [dynamic]_UpdateRow
+		defer delete(imports)
+		for host in runnables {
+			_collect_tick_imports(&imports, frame_rows, OWN, host.name, runnables, .Editor)
+			_collect_tick_imports(&imports, late_rows, OWN, host.name, runnables, .Editor)
+			_collect_tick_imports(&imports, fixed_rows, OWN, host.name, runnables, .Editor)
+		}
+		_write_tick_imports(&b, &imports)
+		strings.write_string(&b, "import \"moonhug:libs/prof\"\n\n")
+
+		// One wrapper per per-item row some host ticks, shared by the hosts.
+		_any_host :: proc(e: _UpdateRow, runnables: []gen_facts.Runnable_Pkg) -> bool {
+			for host in runnables do if _row_included(e, host.name, runnables, .Editor) do return true
+			return false
+		}
+		for e in frame_rows do if e.component != "" && _any_host(e, runnables) do _write_wrapper(&b, e, OWN, .Frame)
+		for e in late_rows do if e.component != "" && _any_host(e, runnables) do _write_wrapper(&b, e, OWN, .Late)
+		for e in fixed_rows do if e.component != "" && _any_host(e, runnables) do _write_wrapper(&b, e, OWN, .Fixed)
+
+		for host in runnables {
+			_write_dispatchers(&b, OWN, host.name, fmt.tprintf("_%s", host.name), frame_rows, late_rows, fixed_rows, runnables, .Editor)
+		}
+	}
+	db.emit(w, "moonhug/registration/update_generated.odin", strings.to_string(b))
+}
+
+_generate_host :: proc(w: ^db.World, host: gen_facts.Runnable_Pkg, frame_rows, late_rows, fixed_rows: []_UpdateRow, runnables: []gen_facts.Runnable_Pkg) {
 	b := strings.builder_make()
 	defer strings.builder_destroy(&b)
 
@@ -229,78 +353,18 @@ _generate_host :: proc(w: ^db.World, host: gen_facts.Runnable_Pkg, frame_rows, l
 	// the host's own ticks by order (docs/core/Plugins.md).
 	imports: [dynamic]_UpdateRow
 	defer delete(imports)
-	_add_import :: proc(imports: ^[dynamic]_UpdateRow, pkg, path: string) {
-		for p in imports^ do if p.pkg == pkg do return
-		append(imports, _UpdateRow{pkg = pkg, path = path})
-	}
-	_collect_imports :: proc(imports: ^[dynamic]_UpdateRow, rows: []_UpdateRow, host: string, runnables: []gen_facts.Runnable_Pkg) {
-		for e in rows {
-			if !_included(e, host, runnables) do continue
-			if e.pkg != host do _add_import(imports, e.pkg, e.path)
-			// A per-item wrapper reaches the type's pool through its package.
-			if e.component != "" && e.comp_pkg != host do _add_import(imports, e.comp_pkg, e.comp_pkg_path)
-		}
-	}
-	_collect_imports(&imports, frame_rows, host.name, runnables)
-	_collect_imports(&imports, late_rows, host.name, runnables)
-	_collect_imports(&imports, fixed_rows, host.name, runnables)
-	// __ticks and __frame_tick are engine types, divisor guards read its tick
-	// counter, wrappers its world.
-	_add_import(&imports, "engine", "moonhug/packages/engine")
-	slice.cold_sort_by(imports[:], proc(a, b: _UpdateRow) -> bool { return a.pkg < b.pkg })
-	for p in imports {
-		fmt.sbprintf(&b, "import %s \"moonhug:packages/%s\"\n", p.pkg, p.path[len(_PACKAGES_PREFIX):])
-	}
+	_collect_tick_imports(&imports, frame_rows, host.name, host.name, runnables, .Game)
+	_collect_tick_imports(&imports, late_rows, host.name, host.name, runnables, .Game)
+	_collect_tick_imports(&imports, fixed_rows, host.name, host.name, runnables, .Game)
+	_write_tick_imports(&b, &imports)
 	strings.write_string(&b, "import core \"moonhug:libs/core\"\n")
 	strings.write_string(&b, "import \"moonhug:libs/prof\"\n\n")
 
-	// A row's name as a profiler zone (libs/prof): its package and proc.
-	_zone_name :: proc(e: _UpdateRow) -> string {
-		return fmt.tprintf("%s.%s", e.pkg, e.name)
-	}
+	for e in frame_rows do if _row_included(e, host.name, runnables, .Game) && e.component != "" do _write_wrapper(&b, e, host.name, .Frame)
+	for e in late_rows do if _row_included(e, host.name, runnables, .Game) && e.component != "" do _write_wrapper(&b, e, host.name, .Late)
+	for e in fixed_rows do if _row_included(e, host.name, runnables, .Game) && e.component != "" do _write_wrapper(&b, e, host.name, .Fixed)
 
-	// A system is called where it lives, a per-item proc through its wrapper.
-	_call_name :: proc(e: _UpdateRow, host: string, kind: Update_Kind) -> string {
-		if e.component != "" do return _wrapper_name(e, kind)
-		if e.pkg != host do return fmt.tprintf("%s.%s", e.pkg, e.name)
-		return e.name
-	}
-
-	for e in frame_rows do if _included(e, host.name, runnables) && e.component != "" do _write_wrapper(&b, e, host.name, .Frame)
-	for e in late_rows do if _included(e, host.name, runnables) && e.component != "" do _write_wrapper(&b, e, host.name, .Late)
-	for e in fixed_rows do if _included(e, host.name, runnables) && e.component != "" do _write_wrapper(&b, e, host.name, .Fixed)
-
-	_write_frame_dispatcher :: proc(b: ^strings.Builder, name: string, rows: []_UpdateRow, kind: Update_Kind, host: string, runnables: []gen_facts.Runnable_Pkg) {
-		fmt.sbprintf(b, "%s :: proc(dt: f32) {{\n", name)
-		for e in rows {
-			if !_included(e, host, runnables) do continue
-			fmt.sbprintf(b, "\t{{ prof.zone_call(%q); %s(dt) }}\n", _zone_name(e), _call_name(e, host, kind))
-		}
-		strings.write_string(b, "}\n\n")
-	}
-	_write_frame_dispatcher(&b, "__update", frame_rows, .Frame, host.name, runnables)
-	strings.write_string(&b, "// After __update, the last stage before the frame renders.\n")
-	_write_frame_dispatcher(&b, "__late_update", late_rows, .Late, host.name, runnables)
-
-	// Fixed-tick dispatcher (plugins/engine/docs/FixedTick.md): the app loop's accumulator
-	// calls this 0..k times per frame with the constant fixed_dt. divisor=N
-	// subscribers run every Nth tick at fixed_dt * N.
-	strings.write_string(&b, "__fixed_update :: proc(fixed_dt: f32) {\n")
-	for e in fixed_rows {
-		if !_included(e, host.name, runnables) do continue
-		if e.divisor > 1 {
-			fmt.sbprintf(&b, "\tif engine.fixed_tick_index() %% %d == 0 {{ prof.zone_call(%q); %s(fixed_dt * %d) }}\n", e.divisor, _zone_name(e), _call_name(e, host.name, .Fixed), e.divisor)
-		} else {
-			fmt.sbprintf(&b, "\t{{ prof.zone_call(%q); %s(fixed_dt) }}\n", _zone_name(e), _call_name(e, host.name, .Fixed))
-		}
-	}
-	strings.write_string(&b, "}\n\n")
-
-	strings.write_string(&b, "// The dispatchers as one value, and a frame of simulation through engine.frame_tick.\n")
-	strings.write_string(&b, "__ticks :: engine.Tick_Hooks{fixed_update = __fixed_update, update = __update, late_update = __late_update}\n\n")
-	strings.write_string(&b, "__frame_tick :: proc(dt: f32, step: bool) {\n")
-	strings.write_string(&b, "\tengine.frame_tick(__ticks, dt, step)\n")
-	strings.write_string(&b, "}\n\n")
+	_write_dispatchers(&b, host.name, host.name, "", frame_rows, late_rows, fixed_rows, runnables, .Game)
 
 	// The standalone player (plugins/engine/standalone.odin): the phases
 	// around the loop and the loop itself, with this package's phase_run and
@@ -345,16 +409,19 @@ __standalone_stop :: proc() {
 	engine.standalone_window_close()
 }
 
-// A browser build has no main: the page calls these, one frame per callback
+`)
+	// Only in the package being built: a game that holds another runnable
+	// package as a library must not export that one's entry points too.
+	fmt.sbprintf(&b, `// A browser build has no main: the page calls these, one frame per callback
 // (plugins/engine/standalone_web.odin).
-when ODIN_ARCH == .wasm32 {
+when ODIN_ARCH == .wasm32 && ODIN_BUILD_PROJECT_NAME == %q {{
 	@(export)
-	mh_web_start :: proc "c" () -> bool { return engine.web_start(__standalone_start) }
+	mh_web_start :: proc "c" () -> bool {{ return engine.web_start(__standalone_start) }}
 
 	@(export)
-	mh_web_frame :: proc "c" () -> bool { return engine.web_frame(__standalone_frame) }
-}
-`)
+	mh_web_frame :: proc "c" () -> bool {{ return engine.web_frame(__standalone_frame) }}
+}}
+`, host.name)
 
 	db.emit(w, fmt.tprintf("%s/update_generated.odin", host.path), strings.to_string(b))
 }

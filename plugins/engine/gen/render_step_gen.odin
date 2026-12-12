@@ -24,6 +24,7 @@ import "core:strconv"
 import "core:strings"
 import db "moonhug:prebuild/gen_db"
 import "moonhug:prebuild/gen_facts"
+import "moonhug:prebuild/plugin_facts"
 
 // One parsed write, mirroring engine.Render_Target_Decl.
 Target_Decl :: struct {
@@ -251,7 +252,7 @@ _emit_host :: proc(w: ^db.World, host: gen_facts.Runnable_Pkg, rows: []_Step_Row
 	mine := make([dynamic]_Step_Row, context.temp_allocator)
 	for r in rows {
 		if r.editor do continue
-		if r.pkg != host.name && gen_facts.is_runnable(runnables, r.pkg) do continue
+		if !plugin_facts.build_includes(host.name, r.pkg, r.path) do continue
 		append(&mine, r)
 	}
 	b := strings.builder_make()

@@ -1,4 +1,4 @@
-package gen_facts
+package plugin_facts
 
 // Keeps a manifest's `dependencies` equal to what the scan finds
 // (plugin_uses.odin). Prebuild runs it on every build, `mh deps` on demand.

@@ -48,6 +48,7 @@ standalone_prepare :: proc() {
 	// Machine-tagged log lines: the editor's play pipe parses them back into
 	// its console (standalone runs just see the tagged text in the terminal).
 	log.stdout_tagged = true
+	unknown_component_stops = true
 	// Normalize the runtime cwd to moonhug/ (same as the editor): asset paths
 	// are moonhug-relative, and builds always run from the repo root so the
 	// packages: collection flag is one canonical spelling everywhere.

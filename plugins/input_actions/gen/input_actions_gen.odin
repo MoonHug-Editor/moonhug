@@ -25,6 +25,7 @@ import "core:strings"
 import "moonhug:prebuild/gen_core"
 import db "moonhug:prebuild/gen_db"
 import "moonhug:prebuild/gen_facts"
+import "moonhug:prebuild/plugin_facts"
 
 @(private = "file")
 _TYPE_GUID :: "c2f1a9e4-5b7d-4e83-9a06-1f4d8c2b7e65" // Input_Actions
@@ -64,7 +65,7 @@ names_generate :: proc(w: ^db.World) -> bool {
 			seen[decl.pkg_path] = true
 			rest := strings.trim_prefix(decl.pkg_path, _PACKAGES)
 			if rest == decl.pkg_path || strings.contains(rest, "/") do continue
-			if !os.exists(fmt.tprintf("%s/%s", decl.pkg_path, gen_facts.PLUGIN_MANIFEST)) do continue
+			if !os.exists(fmt.tprintf("%s/%s", decl.pkg_path, plugin_facts.PLUGIN_MANIFEST)) do continue
 			append(&roots, _Root{decl.pkg_path, decl.pkg.name})
 		}
 	}
@@ -111,7 +112,7 @@ _walk :: proc(dir: string, files: ^[dynamic]string) {
 		case "tests", "samples", "run_configs", "gen":
 			continue
 		}
-		if os.exists(fmt.tprintf("%s/%s", full, gen_facts.PLUGIN_MANIFEST)) do continue
+		if os.exists(fmt.tprintf("%s/%s", full, plugin_facts.PLUGIN_MANIFEST)) do continue
 		_walk(full, files)
 	}
 }

@@ -25,6 +25,7 @@ import "core:slice"
 import "core:strings"
 import db "moonhug:prebuild/gen_db"
 import "moonhug:prebuild/gen_facts"
+import "moonhug:prebuild/plugin_facts"
 
 // One proc's attribute: which of the two, and the types it handles.
 Asset_Load_GenComp :: struct {
@@ -126,7 +127,7 @@ asset_load_generate :: proc(w: ^db.World) -> bool {
 		mine := make([dynamic]_Load_Row, context.temp_allocator)
 		for r in rows {
 			if strings.has_suffix(r.path, "/editor") || strings.contains(r.path, "/editor/") do continue
-			if r.pkg != host.name && gen_facts.is_runnable(runnables[:], r.pkg) do continue
+			if !plugin_facts.build_includes(host.name, r.pkg, r.path) do continue
 			append(&mine, r)
 		}
 		b := strings.builder_make()

@@ -215,7 +215,7 @@ play :: proc(cfg: Config, scene := "") {
 		}
 	}
 	if _, ok := build(cfg); !ok do exit_build_failed(cfg.package_path if cfg.package_path != "" else "the runnable package")
-	if !export_data(cfg.out, scene, cfg.render_pipeline) do exit_build_failed(strings.concatenate({cfg.out, " data"}, context.temp_allocator))
+	if !export_data(cfg.out, scene, cfg.render_pipeline, cfg.package_path) do exit_build_failed(strings.concatenate({cfg.out, " data"}, context.temp_allocator))
 	run_build(cfg.out)
 }
 
@@ -260,7 +260,7 @@ write_dev_catalog :: proc() -> bool {
 // (scene_arg, the editor's live snapshot, which the run procs forward)
 // stages its assets too: it is not a catalog entry, so without that the run
 // would boot a scene whose meshes and materials are not there.
-export_data :: proc(out: string, scene := "", render_pipeline := "") -> bool {
+export_data :: proc(out: string, scene := "", render_pipeline := "", package_path := "") -> bool {
 	if !chdir_repo_root() do return false
 	out_abs := out_path(out) or_return
 	data_dir := fmt.tprintf("%s_data", out_abs)
@@ -274,6 +274,11 @@ export_data :: proc(out: string, scene := "", render_pipeline := "") -> bool {
 	}
 	cf, cok := project_catalog()
 	if !cok do return false
+	// The export follows the game's build: the plugins it leaves out pack
+	// nothing, and a packed asset that needs one stops here (build_check.odin).
+	game := package_path
+	if game == "" do game = host_package() or_return
+	if !build_filter_catalog(&cf, host_name(game), scene) do return false
 	project := project_dir() or_return
 	// More roots than the boot scene: the invoker's scene, and the assets the
 	// project's settings name (layers, the render pipeline), which no scene
@@ -287,7 +292,7 @@ export_data :: proc(out: string, scene := "", render_pipeline := "") -> bool {
 		if name != "player.json" do append(&extra, strings.concatenate({"ProjectSettings/", name}, context.temp_allocator))
 	}
 	library, _ := filepath.join({project, "library"}, context.temp_allocator)
-	if !catalog.export(&cf, library, data_dir, scene, root = project, extra_roots = extra[:], render_pipeline = render_pipeline) {
+	if !catalog.export(&cf, library, data_dir, scene, root = project, extra_roots = extra[:], render_pipeline = render_pipeline, check = build_export_check) {
 		fmt.eprintf("run config: data export failed for %s\n", out)
 		return false
 	}

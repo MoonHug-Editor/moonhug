@@ -1,4 +1,4 @@
-package gen_facts
+package plugin_facts
 
 // The types plugins declare, read from the source on disk: every
 // @(typ_guid) under plugins/, installed or not. plugin_types_gen turns them

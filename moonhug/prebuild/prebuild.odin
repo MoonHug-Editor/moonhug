@@ -25,6 +25,7 @@ import db "gen_db"
 // Importing each module pulls in its @(init) system registration. The blank
 // reference keeps the import alive without needing a symbol from each package.
 import "gen_facts"
+import "plugin_facts"
 import _ "menu_gen"
 import _ "phase_gen"
 import _ "clock_gen"
@@ -175,7 +176,7 @@ _package_gens_refresh :: proc() -> (changed: bool) {
 }
 
 // Every installed plugin's code dependencies are installed (the plugins it
-// imports, gen_facts.plugin_walk). Otherwise it names each missing plugin and
+// imports, plugin_facts.plugin_walk). Otherwise it names each missing plugin and
 // the imports that need it, before anything compiles: the Odin build would
 // only report a path that does not exist. Warnings, which let the build go on:
 // - a dependency the plugin's mh_plugin.json declares and no import needs is
@@ -190,32 +191,32 @@ _check_plugin_deps :: proc() -> bool {
 	dirs := make(map[string]string, context.temp_allocator)
 	for n in names do dirs[n] = _join({PACKAGES_DIR, n}, context.temp_allocator)
 
-	missing := make([dynamic]gen_facts.Plugin_Dep_Use, context.temp_allocator)
+	missing := make([dynamic]plugin_facts.Plugin_Dep_Use, context.temp_allocator)
 	errors := make([dynamic]string, context.temp_allocator)
 	warnings := make([dynamic]string, context.temp_allocator)
 	for name in names {
-		manifest_path := _join({dirs[name], gen_facts.PLUGIN_MANIFEST}, context.temp_allocator)
-		m, found, ok := gen_facts.plugin_manifest_read(dirs[name])
+		manifest_path := _join({dirs[name], plugin_facts.PLUGIN_MANIFEST}, context.temp_allocator)
+		m, found, ok := plugin_facts.plugin_manifest_read(dirs[name])
 		if found && !ok {
 			append(&errors, fmt.tprintf("%s does not parse as a plugin manifest", manifest_path))
 		} else if found && m.name != name {
 			append(&errors, fmt.tprintf("%s names the plugin %q, its folder is %q", manifest_path, m.name, name))
 		} else if !found {
-			append(&warnings, fmt.tprintf("%s has no %s (mh deps %s makes it)", name, gen_facts.PLUGIN_MANIFEST, name))
+			append(&warnings, fmt.tprintf("%s has no %s (mh deps %s makes it)", name, plugin_facts.PLUGIN_MANIFEST, name))
 		}
 
-		uses, _ := gen_facts.plugin_walk(name, dirs)
+		uses, _ := plugin_facts.plugin_walk(name, dirs)
 		undeclared := make(map[string]bool, context.temp_allocator)
 		for u in uses {
-			if !gen_facts.plugin_installed(u.needs) {
+			if !plugin_facts.plugin_installed(u.needs) {
 				append(&missing, u)
-			} else if found && ok && !slice.contains(gen_facts.plugin_manifest_declared(m), u.needs) && !undeclared[u.needs] {
+			} else if found && ok && !slice.contains(plugin_facts.plugin_manifest_declared(m), u.needs) && !undeclared[u.needs] {
 				undeclared[u.needs] = true
-				append(&warnings, fmt.tprintf("%s imports %s, which its %s does not list (%s:%d)", name, u.needs, gen_facts.PLUGIN_MANIFEST, u.file, u.line))
+				append(&warnings, fmt.tprintf("%s imports %s, which its %s does not list (%s:%d)", name, u.needs, plugin_facts.PLUGIN_MANIFEST, u.file, u.line))
 			}
 		}
-		for d in gen_facts.plugin_manifest_declared(m) {
-			if gen_facts.plugin_installed(d) do continue
+		for d in plugin_facts.plugin_manifest_declared(m) {
+			if plugin_facts.plugin_installed(d) do continue
 			needed_by_code := false
 			for u in uses do if u.needs == d { needed_by_code = true; break }
 			if !needed_by_code {
@@ -228,7 +229,7 @@ _check_plugin_deps :: proc() -> bool {
 
 	for e in errors do fmt.eprintfln("prebuild: %s", e)
 	if len(missing) > 0 {
-		slice.cold_sort_by(missing[:], proc(a, b: gen_facts.Plugin_Dep_Use) -> bool {
+		slice.cold_sort_by(missing[:], proc(a, b: plugin_facts.Plugin_Dep_Use) -> bool {
 			if a.plugin != b.plugin do return a.plugin < b.plugin
 			if a.needs != b.needs do return a.needs < b.needs
 			if a.file != b.file do return a.file < b.file
@@ -269,7 +270,7 @@ main :: proc() {
 	// The manifests' `dependencies` follow the source (docs/core/Plugins.md), so
 	// the check below reads current lists and a stale entry never lingers.
 	if !no_packages {
-		if !gen_facts.plugin_manifests_sync_all("prebuild: ") do os.exit(1)
+		if !plugin_facts.plugin_manifests_sync_all("prebuild: ") do os.exit(1)
 		step(&lap, "prebuild/manifest sync")
 		if !_check_plugin_deps() do os.exit(1)
 		step(&lap, "prebuild/dependency check")
@@ -298,7 +299,7 @@ _discover :: proc(list: ^[dynamic]string, dir: string) {
 		is_sub := len(parts) > 1
 		own_editor := len(parts) >= 2 && parts[1] == "editor"
 		if is_sub && !own_editor {
-			if missing, is_missing := gen_facts.plugin_dir_missing_dep(dir); is_missing {
+			if missing, is_missing := plugin_facts.plugin_dir_missing_dep(dir); is_missing {
 				fmt.printf("prebuild: %s skipped, needs the %s plugin\n", dir, missing)
 				return
 			}

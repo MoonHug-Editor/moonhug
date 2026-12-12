@@ -19,7 +19,7 @@ import "core:fmt"
 import "core:os"
 import "core:strings"
 import db "../gen_db"
-import "../gen_facts"
+import "../plugin_facts"
 
 @(init)
 _register :: proc "contextless" () {
@@ -32,7 +32,7 @@ _register :: proc "contextless" () {
 _STALE_FILE :: "moonhug/editor/plugin_types_generated.odin"
 
 generate :: proc(w: ^db.World) -> bool {
-	decls := gen_facts.plugin_types_on_disk()
+	decls := plugin_facts.plugin_types_on_disk()
 
 	b := strings.builder_make()
 	defer strings.builder_destroy(&b)
@@ -58,7 +58,7 @@ generate :: proc(w: ^db.World) -> bool {
 	strings.write_string(&b, "// tests/ only), content (a guid in assets/ or code). A manifest entry\n")
 	strings.write_string(&b, "// with none is hand-written.\n\n")
 	strings.write_string(&b, "plugin_deps := []Plugin_Dep{\n")
-	for r in gen_facts.plugin_deps_on_disk() {
+	for r in plugin_facts.plugin_deps_on_disk() {
 		fmt.sbprintf(&b, "\t{{\"%s\", \"%s\", %v, %v, %v}},\n", r.plugin, r.needs, r.compile, r.tests, r.content)
 	}
 	strings.write_string(&b, "}\n")

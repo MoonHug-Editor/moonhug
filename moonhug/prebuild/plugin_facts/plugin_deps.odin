@@ -1,4 +1,4 @@
-package gen_facts
+package plugin_facts
 
 // Plugin dependencies (docs/core/Plugins.md), read from import lines:
 //

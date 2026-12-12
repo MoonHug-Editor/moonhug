@@ -26,6 +26,7 @@ import "core:slice"
 import "core:strings"
 import db "../gen_db"
 import "../gen_facts"
+import "../plugin_facts"
 
 PACKAGES_PREFIX :: "moonhug/packages/"
 
@@ -155,9 +156,9 @@ generate :: proc(w: ^db.World) -> bool {
 			for n in list do if n == name do return true
 			return false
 		}
-		included :: proc(name, host_name: string, runnables: []gen_facts.Runnable_Pkg) -> bool {
-			if host_name == "" do return true
-			return name == host_name || !gen_facts.is_runnable(runnables, name)
+		// `path` is a subpackage's scan path, "" for a plugin's root.
+		included :: proc(name, host_name: string, runnables: []gen_facts.Runnable_Pkg, path := "") -> bool {
+			return plugin_facts.build_includes(host_name, name, path)
 		}
 		b := strings.builder_make()
 		defer strings.builder_destroy(&b)
@@ -173,7 +174,7 @@ generate :: proc(w: ^db.World) -> bool {
 			}
 		}
 		for sp in sub_pkgs {
-			if !sp.with_components || !included(sp.root, host_name, runnables) do continue
+			if !sp.with_components || !included(sp.alias, host_name, runnables, sp.path) do continue
 			fmt.sbprintf(&b, "import %s \"moonhug:%s\"\n", sp.alias, sp.path[len("moonhug/"):])
 		}
 		if len(runtime_pkgs) > 0 do strings.write_string(&b, "\n")
@@ -189,7 +190,7 @@ generate :: proc(w: ^db.World) -> bool {
 			}
 		}
 		for sp in sub_pkgs {
-			if !sp.with_components || !included(sp.root, host_name, runnables) do continue
+			if !sp.with_components || !included(sp.alias, host_name, runnables, sp.path) do continue
 			fmt.sbprintf(&b, "\t%s.register_%s_components()\n", sp.alias, sp.alias)
 		}
 		strings.write_string(&b, "}\n")
@@ -223,7 +224,7 @@ generate :: proc(w: ^db.World) -> bool {
 		for sp in sub_pkgs {
 			tests_dir := fmt.tprintf("%s/tests", sp.path)
 			if !_dir_has_odin(tests_dir) do continue
-			if dep, missing := gen_facts.plugin_dir_missing_dep(tests_dir); missing {
+			if dep, missing := plugin_facts.plugin_dir_missing_dep(tests_dir); missing {
 				fmt.printf("prebuild: %s skipped, needs the %s plugin\n", tests_dir, dep)
 				continue
 			}
