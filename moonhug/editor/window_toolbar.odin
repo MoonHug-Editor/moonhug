@@ -261,6 +261,9 @@ _toolbar_play :: proc() {
         im.AlignTextToFramePadding()
         im.TextDisabledUnformatted(phase_text)
         im.SameLine(0, im.GetStyle().ItemSpacing.x)
+        if im.Button(icons.ICON_MD_STOP + "##play_stop") do play_stop()
+        widgets.tooltip("Stops the build or the run in progress. A web run serves its page until it is stopped")
+        im.SameLine(0, im.GetStyle().ItemSpacing.x)
     }
 
     sel := _selected_run_config()
@@ -502,8 +505,13 @@ _run_play_thread_proc :: proc(user_data: rawptr) {
     }
     // A failure is a console error too: the status bar shows it, and the
     // Output window is rarely in view.
-    sync.atomic_store(&_play_last_code, i32(code))
     _play_last_seconds = time.duration_seconds(time.since(_play_started))
+    if sync.atomic_load(&_play_stopped) {
+        sync.atomic_store(&_play_last_code, 0)
+        log.intake_remote(.Info, {}, "", 0, "", fmt.tprintf("Stopped after %.0f s", _play_last_seconds))
+        return
+    }
+    sync.atomic_store(&_play_last_code, i32(code))
     if code == 0 {
         log.intake_remote(.Info, {}, "", 0, "", fmt.tprintf("Finished in %.0f s: %s", _play_last_seconds, strings.trim_prefix(play_progress_line(), "run config: ")))
     }
@@ -721,6 +729,7 @@ run_app_play :: proc(id: string, source: string, with_current_scene := false, mo
     // Set before the spawn, not inside the thread, so there is no frame where the
     // thread is alive but the toolbar still reads Idle.
     _play_started = time.now()
+    sync.atomic_store(&_play_stopped, false)
     _play_line_len = 0
     sync.atomic_store(&_play_phase, Play_Phase.Compiling)
     _play_thread = thread.create_and_start_with_data(data, _run_play_thread_proc)
@@ -729,6 +738,18 @@ run_app_play :: proc(id: string, source: string, with_current_scene := false, mo
         _destroy_run_play_data(data)
     }
 }
+
+// Stops the build or the run the play thread waits for: a web run serves its
+// page until it is stopped, and a game runs until its window closes. The
+// thread then ends on its own and the buttons come back.
+play_stop :: proc() {
+    sync.atomic_store(&_play_stopped, true)
+    sync.guard(&_play_child_lock)
+    if _play_child.pid != 0 do process_stop(_play_child)
+}
+
+// The user stopped the last build or run, so its exit code is no failure.
+_play_stopped: bool
 
 // On quit. The thread waits for the build or the game it started, so that
 // child is stopped first: the join would otherwise last until the user closes

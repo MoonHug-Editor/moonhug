@@ -270,6 +270,9 @@ build_profiles_window_draw :: proc(w: ^wnd.Window) {
     im.AlignTextToFramePadding()
     if label := play_busy_label(); label != "" {
         phase := "running" if sync.atomic_load(&_play_phase) == .Running else "compiling"
+        if im.SmallButton(icons.ICON_MD_STOP + " Stop") do play_stop()
+        widgets.tooltip("Stops the build or the run in progress. A web run serves its page until it is stopped, and the other builds wait for it")
+        im.SameLine()
         im.TextUnformatted(fmt.ctprintf("Building %s (%s), %.0f s", label, phase, play_elapsed_seconds()))
         im.SameLine()
         im.TextDisabledUnformatted(fmt.ctprintf("%s", play_progress_line()))
