@@ -1,5 +1,5 @@
 diff --git a/src/gpu/webgpu/SDL_gpu_webgpu.c b/src/gpu/webgpu/SDL_gpu_webgpu.c
-index bb0a5cf..083e820 100644
+index bb0a5cf..9ea7309 100644
 --- a/src/gpu/webgpu/SDL_gpu_webgpu.c
 +++ b/src/gpu/webgpu/SDL_gpu_webgpu.c
 @@ -3275,18 +3275,6 @@ static bool WEBGPU_AcquireSwapchainTexture(SDL_GPUCommandBuffer *commandBuffer,
@@ -30,7 +30,15 @@ index bb0a5cf..083e820 100644
          .depthWriteEnabled = pipeline->createInfo.depth_stencil_state.enable_depth_write,
          .stencilBack = pipeline->createInfo.depth_stencil_state.enable_stencil_test ? (WGPUStencilFaceState){
                                                                                            .compare = SDLToWebGPU_CompareFunc[pipeline->createInfo.depth_stencil_state.back_stencil_state.compare_op],
-@@ -4205,8 +4193,8 @@ static void WEBGPU_GenerateMipmaps(SDL_GPUCommandBuffer *commandBuffer, SDL_GPUT
+@@ -4119,6 +4107,7 @@ static void WEBGPU_INTERNAL_ReleaseTextureContainer(WebGPURenderer *renderer, We
+     for (int i = 0; i < container->textureCount; i++) {
+         WEBGPU_INTERNAL_ReleaseTexture(renderer, container->textures[i]);
+     }
++    SDL_DestroyProperties(container->header.info.props);
+     SDL_free(container->textures);
+     SDL_free(container);
+     container = NULL;
+@@ -4205,8 +4194,8 @@ static void WEBGPU_GenerateMipmaps(SDL_GPUCommandBuffer *commandBuffer, SDL_GPUT
      WebGPUCommandBuffer *cmdBuf = (WebGPUCommandBuffer *)commandBuffer;
      WebGPUTexture *texture = ((WebGPUTextureContainer *)_texture)->activeTexture;
  
