@@ -1,56 +1,67 @@
 ---
 title: "Install, Build and Run"
-description: "How to install Odin and SDL3, set up a fresh clone, and build, run and test everything with make"
+description: "How to install Odin and SDL3, set up a fresh clone, make a project in the hub, and build, run and test everything with make"
 weight: 1
 tags: ["build", "testing", "contributing"]
 path: general
 ---
 
-Everything the repo does from a terminal is a `make` command, such as `make setup` or `make run`, run from the engine checkout or from a project folder. The editor always works on a project (docs/core/Projects.md).
+The short way in is the MoonHug Hub: a small window that lists your projects, makes new ones and starts the editor on them. Everything it does is also a `make` command, so the terminal works just as well. The editor always works on a project ([Projects](../core/Projects.md)).
 
 ## First run
 
-Install [Odin](https://odin-lang.org/docs/install/)
+### 1. Install Odin and SDL3
 
-#### Install SDL3
-MacOS:  and SDL3 (`brew install sdl3`).  
-Windows: Odin's release ships SDL3.
+Install [Odin](https://odin-lang.org/docs/install/).
 
-#### IMGUI
-The editor's UI is Dear ImGui through the `odin-imgui` submodule. `make setup`, the next step, fetches the submodule and on macOS and Linux builds its library, which takes a few minutes and needs Python 3, git, clang and network access.
+- macOS: `brew install sdl3 sdl3_mixer`.
+- Windows: nothing more, Odin's release ships SDL3. For `make` itself: `winget install ezwinports.make`.
 
-> The library is built once per machine. It is kept in the machine's engine store, and every engine folder links it, so a project's own engine needs no second build ([Projects](../core/Projects.md), External dependencies). Windows needs no build: the submodule ships `imgui_windows_x64.lib`. By hand it is `python3 build.py` in `moonhug/external/odin-imgui`.
+No make? Every `make <command>` below is also `odin run tools/mh -- <command>`.
 
-#### Use setup command via make or directly
-All commands can be run using `make <command>`, see `make help` for complete list.
-Windows: `winget install ezwinports.make`.
-
-If you don't want to install make use `odin run tools/mh -- <command>` instead.
+### 2. Set up the clone
 
 ```sh
 make setup
 ```
 
-> `make setup` builds the vendored C libraries Odin ships as source, and repairs the plugin links of the current project when there is one.  
-On Windows, creating the links needs Developer Mode (Settings, For developers) or an elevated shell. `setup` says so when a link stays broken. Rerun it after enabling.
+This fetches the `odin-imgui` submodule, which is the editor's UI, and builds the C libraries Odin ships as source. On macOS and Linux it also builds the imgui library. That part takes a few minutes and needs Python 3, git, clang and a network connection.
 
-#### Make a project
-The engine repo holds no project, and every editor works on one. A game starts from a template, `3d` by default (`TEMPLATE=2d` for 2D):
+> The imgui library is built once per machine. It is kept in the machine's engine store and every engine links it, so a project's own engine needs no second build ([Projects](../core/Projects.md), External dependencies). Windows needs no build: the submodule ships `imgui_windows_x64.lib`. By hand it is `python3 build.py` in `moonhug/external/odin-imgui`.
+
+> On Windows, links need Developer Mode (Settings, For developers) or an elevated shell. `setup` says so when a link stays broken. Run it again after turning Developer Mode on.
+
+### 3. Open the hub
+
+```sh
+make hub
+```
+
+![The hub's Projects page](../../readme_files/hub_projects.png)
+
+`make hub-install` adds a MoonHug Hub app, so next time it starts like any other app with no terminal.
+
+### 4. Make a project and run it
+
+The engine repo holds no project of its own, so the first thing to do is make one.
+
+1. Press **New project**, pick a folder and a template (`3d` or `2d`).
+2. Press the Run button on the project's line.
+
+The first run takes a while: the hub installs the engine version the project names, builds the editor and opens it. The output shows in a tab under the list. Later runs only rebuild what changed.
+
+A project you already have, a clone of a game for example, goes on the list with **Add existing**.
+
+> A project names its engine version in `ProjectSettings/engine.json` and gets its own install of it. The Engines page shows these installs under Hub Managed, with their sizes.
+
+### The same from a terminal
+
 ```sh
 make projects-new DIR=../my-game
 ```
 
-> The project names this engine's version in `ProjectSettings/engine.json` and gets its own install of it, so later `make` commands run in the project folder. See [Projects](../core/Projects.md).
+`TEMPLATE=2d` picks the 2D template. Then, in the project folder:
 
-Engine work runs in a project too, most often the demo game, with the project pointed at this checkout:
-```sh
-make projects-engine NAME=../moonhug-demo ENGINE=.
-```
-
-> Every later command in the checkout then builds that project, through the engine's `moonhug/packages` link.
-
-#### Run editor
-`run` generates code, compiles the editor and launches it.
 ```sh
 # for regular run
 make run
@@ -62,6 +73,19 @@ make debug
 ```
 
 > A debug editor tracks every allocation and prints what was not freed when it quits, one line per place, nothing when all is freed.
+
+### Modifying the engine
+
+A project normally runs on its own copy of the engine, at the version it names. That copy is not the place to change engine code: it sits in the engine store, the hub replaces it when the version changes, and nothing you edit there reaches your clone.
+
+To change the engine, fix a bug in it or try a pull request, point a project at your clone instead. The project then builds and runs the code in the clone, so an edit shows up on the next Run, and you commit it from the clone as usual. The demo game is the usual project for this.
+
+- For a new project: `make projects-new DIR=../my-game ENGINE=.` uses this clone from the start.
+- For a project you already have: open its cog menu in the hub and pick **Use engine checkout**. **Use pinned engine** in the same menu goes back to the project's own copy. From a terminal the same two are `make projects-config NAME=../my-game ENGINE=.` and `ENGINE=pinned`.
+
+You can switch back and forth at any moment, and nothing in the project changes besides its `engine` link. The Engines page lists a clone used this way under Manually Managed.
+
+> While a project uses the clone, every `make` command run in the clone builds that project, through the engine's `moonhug/packages` link.
 
 #### Optional submodules
  The other submodules are optional and fetched when needed:
@@ -99,12 +123,11 @@ The toolbar's rightmost button, past the separator after the run configs, rebuil
 | `make mcp` | build and run the MCP stdio shim | |
 | `make clean` | empty the engine's `builds/` and remove the project's | |
 | `make distclean` | empty `builds/` and drop the project's library cache | |
-| `make projects-new` | make a project from a template and list it (see [Projects](../core/Projects.md)) | `DIR=<folder>`, `TEMPLATE=3d\|2d` (`3d` by default), `ENGINE=<checkout>` uses an engine checkout, not an install of the version |
+| `make projects-new` | make a project from a template and list it (see [Projects](../core/Projects.md)) | `DIR=<folder>`, `TEMPLATE=3d\|2d` (`3d` by default), `ENGINE=<checkout>` uses an engine checkout, not an install of the version, `VERSION=<tag or commit>` names another version than this engine's |
 | `make projects-add` | list an existing project folder | `DIR=<folder>` |
 | `make projects-remove` | take a project off the list, the folder stays | `NAME=<name or folder>` |
-| `make projects-config` | change how mh-hub runs a project | `NAME=<name or folder>`, `COMMAND=<line>`, `TERMINAL=on\|off` |
+| `make projects-config` | change a project's settings: the command mh-hub runs, and its engine | `NAME=<name or folder>`, `COMMAND=<line>`, `TERMINAL=on\|off`, `ENGINE=<checkout>` uses an engine checkout, `ENGINE=pinned` the project's own install, `VERSION=<tag or commit>` changes the version it names |
 | `make projects` | list the projects: name, state, folder, engine version | |
-| `make projects-engine` | point a project at an engine checkout, or at its own install of the version it names | `NAME=<name or folder>`, `ENGINE=<checkout>`, `VERSION=<tag or commit>` |
 | `make engines` | list the engines installed for projects and the cached external dependencies | `PRUNE=1` removes the unused engines, `PRUNE_EXTERNAL=1` the built dependencies no engine uses |
 | `make projects-open` | build and start a project's editor with its own engine | `NAME=<name or folder>`, none opens the project of the current folder |
 | `make hub` | build mh-hub when its sources changed and start it | none |
