@@ -1,3 +1,14 @@
+## [0.193.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.192.0...v0.193.0) (2026-12-12)
+
+### Features
+
+* **hub:** the Engines page names its sections Hub Managed and Manually Managed. An engine row shows its folder and its tooltip the project that uses it, and a tooltip is as wide as its longest line. ([b36fc9e](https://github.com/MoonHug-Editor/moonhug/commit/b36fc9e35efc3f95368986ded28b7a2b3e1d5e41))
+* **mh:** projects-config sets a project's engine. --engine takes a checkout or pinned and --version changes the named version, so the projects-engine command is gone. projects-new takes --version too. ([b01d8d4](https://github.com/MoonHug-Editor/moonhug/commit/b01d8d4d4b3c8024876bfe43d33d465f38e85740))
+
+### Bug Fixes
+
+* **web:** the page runs in desktop Safari, a relative EMSDK works, and the page opens in the default browser. The page no longer wraps an import that suspends the game: Safari makes one a plain function, so the wrapper took it and the first sleep failed. mh and the run config turn EMSDK into a full path. The system's opener shows the page, since emrun always starts Safari on macOS. A page that cannot run, or a game that stops, covers the page with a message. ([18ba562](https://github.com/MoonHug-Editor/moonhug/commit/18ba56232f309f0b7d96cd420e4ce44bd59ba26a))
+
 ## [0.192.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.191.1...v0.192.0) (2026-12-12)
 
 ### Features
