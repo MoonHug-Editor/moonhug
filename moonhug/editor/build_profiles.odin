@@ -115,10 +115,18 @@ _scan_build_profiles :: proc(list: ^[dynamic]Run_Config, pkg, dir: string) {
 run_config_launch :: proc(rc: Run_Config, mode: Run_Mode, with_current_scene := false) {
     if play_busy() do return
     // A web build that cannot link on this machine does not start.
+    mode := mode
     if p, ok := runconfig.profile_read(rc.profile); ok && p.target == .Web {
         if problem := runconfig.web_tools_problem(); problem != "" {
             log.intake_remote(.Error, {}, "", 0, "", fmt.tprintf("%s is not built: %s", rc.label, problem))
             return
+        }
+        // A page reads only exported data, so it has no run against the
+        // editor's assets: a plain click builds and serves the export, Shift
+        // serves the last one.
+        #partial switch mode {
+        case .Dev:      mode = .Build_And_Run
+        case .Run_Only: mode = .Run_Export
         }
     }
     run_app_play(rc.id, _PROFILE_RUNNER, with_current_scene = with_current_scene, mode = mode, profile = rc.profile, clash = rc.clash)
@@ -332,14 +340,19 @@ _build_profiles_row :: proc(v: ^_Build_Profiles_Window, i: int, busy: bool) {
         run_config_launch(rc, .Build_Only)
         v.waiting = play_busy()
     }
-    widgets.tooltip(fmt.ctprintf("%s", v.web_problem) if blocked else fmt.ctprintf("Builds %s without running it, output in the Output window", rc.label), im.HoveredFlags_AllowWhenDisabled)
+    widgets.tooltip(fmt.ctprintf("%s", v.web_problem) if blocked else fmt.ctprintf("Build (%s)\nCompiles and exports the data without running.\nThe output goes to the Output window, the report below the table", rc.label), im.HoveredFlags_AllowWhenDisabled)
     im.SameLine()
     if im.SmallButton("Run") {
-        // A web build has no run against the editor's assets: it runs its export.
-        run_config_launch(rc, .Build_And_Run if row.known && row.target == .Web else .Dev)
+        run_config_launch(rc, _run_mode_from_modifiers())
         v.waiting = play_busy()
     }
-    widgets.tooltip(fmt.ctprintf("%s", v.web_problem) if blocked else fmt.ctprintf("Builds and runs %s, as the toolbar's Play button does", rc.label), im.HoveredFlags_AllowWhenDisabled)
+    run_tip: cstring
+    switch {
+    case blocked:                       run_tip = fmt.ctprintf("%s", v.web_problem)
+    case row.known && row.target == .Web: run_tip = fmt.ctprintf("Build & Run (%s)" + WEB_MOD_HINT, rc.label)
+    case:                               run_tip = fmt.ctprintf("Build & Run (%s)" + MOD_HINT, rc.label)
+    }
+    widgets.tooltip(run_tip, im.HoveredFlags_AllowWhenDisabled)
     im.EndDisabled()
 }
 

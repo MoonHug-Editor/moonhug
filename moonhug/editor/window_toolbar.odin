@@ -214,6 +214,8 @@ draw_tool_bar :: proc() {
 // or a config is picked.
 
 MOD_HINT :: "\nRuns against the editor's assets.\nAlt: export the data and run the export\nShift: run the last build without building\nAlt+Shift: run the last export without building"
+// The same for a web profile: a page reads only exported data.
+WEB_MOD_HINT :: "\nBuilds the page and serves it in the browser until it is stopped.\nShift: serve the last build without building"
 NO_CONFIGS :: cstring("No run configs")
 
 // Explicit ### ids: the labels are icon-only, and imgui derives ids from
@@ -271,7 +273,11 @@ _toolbar_play :: proc() {
         run_config_launch(sel^, _run_mode_from_modifiers())
     }
     tip: cstring = "No build profiles found (packages/*/assets/**/*.buildprofile)"
-    if sel != nil do tip = fmt.ctprintf("Build & Run (%s)" + MOD_HINT, sel.label)
+    if sel != nil && im.IsItemHovered() {
+        hint: cstring = MOD_HINT
+        if p, ok := runconfig.profile_read(sel.profile); ok && p.target == .Web do hint = WEB_MOD_HINT
+        tip = fmt.ctprintf("Build & Run (%s)%s", sel.label, hint)
+    }
     widgets.tooltip(tip)
 }
 
