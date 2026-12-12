@@ -24,7 +24,7 @@ PACKAGES :: "moonhug/packages"
 
 // The plugin a project relative asset path belongs to, "" for a file outside
 // packages/.
-@(private = "file")
+@(private)
 _asset_plugin :: proc(path: string) -> string {
 	PREFIX :: "packages/"
 	if !strings.has_prefix(path, PREFIX) do return ""

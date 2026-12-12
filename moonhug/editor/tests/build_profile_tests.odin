@@ -105,6 +105,10 @@ test_build_step_adds_a_flag :: proc(t: ^testing.T) {
 		testing.expect_value(t, cfg.flags[0], "-debug")
 		testing.expect_value(t, cfg.flags[1], "-define:MH_ENGINE_VERSION=1.2.3")
 	}
+	// A plugin joins the build's extra plugins once.
+	runconfig.step_add_plugin(&b, "version_stamp")
+	runconfig.step_add_plugin(&b, "version_stamp")
+	if testing.expect_value(t, len(cfg.plugins), 1) do testing.expect_value(t, cfg.plugins[0], "version_stamp")
 }
 
 // The steps of a package are its procs marked @(build_step), and only those.

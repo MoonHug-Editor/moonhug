@@ -229,13 +229,21 @@ A profile lists the steps it runs in its `steps` field, in order, each as `<pack
 
 Each step runs twice:
 
-- `.Before`: the profile is read and nothing is compiled. The step changes `b.cfg`, the build's settings. `rc.step_add_flag` adds a compiler flag.
+- `.Before`: the profile is read and nothing is compiled. The step changes `b.cfg`, the build's settings. `rc.step_add_flag` adds a compiler flag. `rc.step_add_plugin` adds a plugin to the build.
 - `.After`: the build and its report are on disk. `b.result` is a `Build_Result`: `ok`, `target`, `out` (the binary or the page folder), `data` and `report`. `rc.report_read(b.result.report)` reads the report. A failed build runs no `.After`.
 
 The game reads a define with `#config`, so the step above gives it a string to show:
 
 ```odin
 ENGINE_VERSION :: #config(MH_ENGINE_VERSION, "")
+```
+
+A step runs in the build, not in the game, so it cannot make an object itself. A step that needs code in the game ships that code as a plugin and adds it with `rc.step_add_plugin`: the build then holds the plugin only when the profile runs the step. A plugin can hold both halves, the step in its `build_steps/` folder and the game code beside it. A step that shows the version in a corner of the screen adds a plugin whose update makes a canvas and a text in the active scene:
+
+```odin
+case .Before:
+	rc.step_add_flag(b, fmt.tprintf("-define:MH_ENGINE_VERSION=%s", version))
+	rc.step_add_plugin(b, "version_stamp")
 ```
 
 The constant is empty in a build with no step and in the editor's own Play, which compiles no game.

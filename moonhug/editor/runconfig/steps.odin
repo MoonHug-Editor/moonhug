@@ -51,6 +51,18 @@ step_add_flag :: proc(b: ^Build, flag: string) {
 	b.cfg.flags = flags[:]
 }
 
+// Adds a plugin to the build, as a name in the profile's `plugins` does: the
+// build then holds it though neither the game's code nor its scenes show it.
+// A step that needs code in the game ships that code as a plugin and adds it
+// here. Before only.
+step_add_plugin :: proc(b: ^Build, name: string) {
+	if slice.contains(b.cfg.plugins, name) do return
+	plugins := make([dynamic]string, context.temp_allocator)
+	append(&plugins, ..b.cfg.plugins)
+	append(&plugins, strings.clone(name, context.temp_allocator))
+	b.cfg.plugins = plugins[:]
+}
+
 // The engine's version, the text of moonhug/version. "" when it does not read.
 engine_version :: proc() -> string {
 	root, ok := find_repo_root()
@@ -167,7 +179,11 @@ _steps_run :: proc(path: string, steps: []string) -> int {
 	}
 	fmt.sbprintf(&b, "\nmain :: proc() {{\n\trc.play_profile_steps(%q, {{%s}})\n}}\n", path, strings.join(calls[:], ", ", context.temp_allocator))
 
-	slug, _ := strings.replace_all(filepath.stem(filepath.base(path)), " ", "_", context.temp_allocator)
+	// One program per profile: the package and the file name, since two
+	// packages may each hold a run.buildprofile.
+	slug := strings.trim_suffix(filepath.base(path), filepath.ext(path))
+	if owner := _asset_plugin(path); owner != "" do slug = strings.concatenate({owner, "_", slug}, context.temp_allocator)
+	slug, _ = strings.replace_all(slug, " ", "_", context.temp_allocator)
 	source := fmt.tprintf("builds/build_steps_%s.odin", slug)
 	exe := fmt.tprintf("builds/build_steps_%s%s", slug, EXE_SUFFIX)
 	os.make_directory("builds")
