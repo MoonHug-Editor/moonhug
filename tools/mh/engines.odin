@@ -8,7 +8,7 @@ package mh
 // worktree of it per project at the project's version: the history is stored
 // once, and every project has its own engine files, generated code and
 // builds. For engine work the link points at a checkout instead
-// (mh projects-engine).
+// (mh projects-config --engine).
 
 import "core:encoding/json"
 import "core:fmt"
@@ -256,81 +256,54 @@ ensure_engine :: proc(project: string) -> bool {
 	return ok && set_engine_link(project, worktree)
 }
 
-// mh projects-engine <name or folder> [<checkout> | --pinned] [--version=<tag or commit>]
-// With no option it says what the project pins and what it uses. --pinned
-// installs the pinned version and uses it. --version changes the pin first.
-// <checkout> uses an engine checkout, for engine work.
-cmd_projects_engine :: proc(args: []string) -> int {
-	if len(args) == 0 || strings.has_prefix(args[0], "--") {
-		fmt.eprintln("mh: mh projects-engine <project name or folder> [<engine checkout> | --pinned] [--version=<tag or commit>]")
-		return 1
-	}
-	list := projects_load()
-	project: string
-	if i := projects_find(list, args[0]); i >= 0 {
-		project = list.projects[i].path
-	} else {
-		project, _ = abs_path(args[0], context.temp_allocator)
-	}
-	if !is_project(project) {
-		fmt.eprintfln("mh: %s is not a project", project)
-		return 1
-	}
-	checkout := ""
-	pinned := false
-	for a in args[1:] {
-		switch {
-		case a == "--pinned":
-			pinned = true
-		case strings.has_prefix(a, "--version="):
-			pin, _ := engine_pin_load(project)
-			pin.version = a[len("--version="):]
-			if pin.url == "" {
-				if own, ok := engine_pin_of(engine_root()); ok do pin.url = own.url
-			}
-			if !engine_pin_save(project, pin) do return 1
-			pinned = true
-		case strings.has_prefix(a, "--"):
-			fmt.eprintfln("mh: mh projects-engine takes <checkout>, --pinned and --version=<tag or commit>, not %s", a)
-			return 1
-		case:
-			checkout, _ = abs_path(a, context.temp_allocator)
-		}
-	}
-	if checkout != "" && pinned {
-		fmt.eprintln("mh: name a checkout, or --pinned or --version, not both")
-		return 1
-	}
+// What the project names and what it uses, as mh projects-config prints it.
+project_engine_say :: proc(project: string) {
 	pin, has_pin := engine_pin_load(project)
-	if checkout == "" && !pinned {
-		fmt.printfln("mh: %s pins the engine %s", project, pin.version if has_pin else "at no version")
-		if current := engine_checkout(project); current != "" {
-			fmt.printfln("mh: it uses the engine checkout at %s", current)
-		} else if target, err := os.read_link(strings.concatenate({project, "/engine"}, context.temp_allocator), context.temp_allocator); err == nil {
-			fmt.printfln("mh: it uses its own engine at %s", target)
-		} else {
-			fmt.println("mh: it has no engine yet, mh projects-engine <project> --pinned installs it")
-		}
-		return 0
+	fmt.printfln("mh: %s names the engine %s", project, pin.version if has_pin else "at no version")
+	if current := engine_checkout(project); current != "" {
+		fmt.printfln("mh: it uses the engine checkout at %s", current)
+	} else if target, err := os.read_link(strings.concatenate({project, "/engine"}, context.temp_allocator), context.temp_allocator); err == nil {
+		fmt.printfln("mh: it uses its own engine at %s", target)
+	} else {
+		fmt.println("mh: it has no engine yet, mh projects-config <project> --engine=pinned installs it")
 	}
-	if checkout != "" {
+}
+
+// A project's engine, for mh projects-config. `checkout` is an engine
+// checkout's folder, for engine work, or "pinned": the project's own install
+// of the version it names, installed when missing. `version` changes the
+// named version first, and with no checkout the project then uses its install.
+project_engine_set :: proc(project, checkout, version: string) -> bool {
+	checkout := checkout
+	pinned := checkout == "pinned" || checkout == ""
+	if version != "" {
+		pin, _ := engine_pin_load(project)
+		pin.version = version
+		if pin.url == "" {
+			if own, ok := engine_pin_of(engine_root()); ok do pin.url = own.url
+		}
+		if !engine_pin_save(project, pin) do return false
+	}
+	if !pinned {
+		checkout, _ = abs_path(checkout, context.temp_allocator)
 		if !os.is_dir(strings.concatenate({checkout, "/tools/mh"}, context.temp_allocator)) {
 			fmt.eprintfln("mh: %s is not an engine checkout (no tools/mh)", checkout)
-			return 1
+			return false
 		}
 	} else {
 		worktree, ok := engine_install(project, engine_root())
-		if !ok do return 1
+		if !ok do return false
 		checkout = worktree
 	}
-	if !set_engine_link(project, checkout) do return 1
-	if !link_engine_to_project(checkout, project) do return 1
+	if !set_engine_link(project, checkout) do return false
+	if !link_engine_to_project(checkout, project) do return false
 	if pinned {
+		pin, has_pin := engine_pin_load(project)
 		fmt.printfln("mh: %s uses its pinned engine, %s", project, version_short(pin.version if has_pin else ""))
 	} else {
 		fmt.printfln("mh: %s uses the engine checkout at %s", project, checkout)
 	}
-	return 0
+	return true
 }
 
 Store_Worktree :: struct {

@@ -149,39 +149,80 @@ cmd_projects_add :: proc(args: []string) -> int {
 	return 0 if projects_add(args[0]) else 1
 }
 
-// mh projects-config <name or folder> [--command=<line>] [--terminal=on|off]: changes how
-// mh-hub runs a listed project. An empty command is make run again.
+// mh projects-config <name or folder> [--command=<line>] [--terminal=on|off]
+// [--engine=<checkout>|pinned] [--version=<tag or commit>]: changes how mh-hub
+// runs a listed project, and a project's engine. An empty command is make run
+// again. --engine takes an engine checkout, for engine work, or `pinned`, the
+// project's own install of the version it names. --version changes that
+// version first. With no option it says what the project runs and uses.
 cmd_projects_config :: proc(args: []string) -> int {
+	USAGE :: "mh projects-config <project name or folder> [--command=<line>] [--terminal=on|off] [--engine=<checkout>|pinned] [--version=<tag or commit>]"
 	if len(args) == 0 || strings.has_prefix(args[0], "--") {
-		fmt.eprintln("mh: mh projects-config <project name or folder> [--command=<line>] [--terminal=on|off]")
+		fmt.eprintln("mh:", USAGE)
 		return 1
 	}
-	if !projects_lock() do return 1
-	defer projects_unlock()
-	list := projects_load()
-	i := projects_find(list, args[0])
-	if i < 0 {
-		fmt.eprintfln("mh: no listed project %s", args[0])
-		return 1
-	}
-	entry := &list.projects[i]
+	command, terminal, engine, version: string
+	has_command := false
 	for a in args[1:] {
 		switch {
 		case strings.has_prefix(a, "--command="):
-			entry.command = strings.trim_space(a[len("--command="):])
-			if entry.command == "make run" do entry.command = ""
-		case a == "--terminal=on":
-			entry.terminal = true
-		case a == "--terminal=off":
-			entry.terminal = false
+			command = strings.trim_space(a[len("--command="):])
+			if command == "make run" do command = ""
+			has_command = true
+		case a == "--terminal=on" || a == "--terminal=off":
+			terminal = a[len("--terminal="):]
+		case strings.has_prefix(a, "--engine=") && len(a) > len("--engine="):
+			engine = a[len("--engine="):]
+		case strings.has_prefix(a, "--version=") && len(a) > len("--version="):
+			version = a[len("--version="):]
 		case:
-			fmt.eprintfln("mh: mh projects-config takes --command=<line> and --terminal=on|off, not %s", a)
+			fmt.eprintfln("mh: %s, not %s", USAGE, a)
 			return 1
 		}
 	}
-	if !projects_save(list) do return 1
-	command := entry.command if entry.command != "" else "make run"
-	fmt.printfln("mh: %s runs %s%s", entry.name, command, " in an external terminal" if entry.terminal else "")
+	// The project: a listed one by name or folder, and for its engine alone
+	// any project folder, since a clone has an engine before it is listed.
+	project := ""
+	listed := false
+	{
+		list := projects_load()
+		if i := projects_find(list, args[0]); i >= 0 {
+			project = list.projects[i].path
+			listed = true
+		} else {
+			project, _ = abs_path(args[0], context.temp_allocator)
+		}
+	}
+	if !listed && (has_command || terminal != "" || !is_project(project)) {
+		fmt.eprintfln("mh: no listed project %s", args[0])
+		return 1
+	}
+	if has_command || terminal != "" {
+		if !projects_lock() do return 1
+		defer projects_unlock()
+		list := projects_load()
+		i := projects_find(list, project)
+		if i < 0 {
+			fmt.eprintfln("mh: no listed project %s", args[0])
+			return 1
+		}
+		entry := &list.projects[i]
+		if has_command do entry.command = command
+		if terminal != "" do entry.terminal = terminal == "on"
+		if !projects_save(list) do return 1
+	}
+	// The engine after the list is released: an install writes the list too.
+	if engine != "" || version != "" {
+		if !project_engine_set(project, engine, version) do return 1
+	}
+	if listed {
+		list := projects_load()
+		if i := projects_find(list, project); i >= 0 {
+			entry := list.projects[i]
+			fmt.printfln("mh: %s runs %s%s", entry.name, entry.command if entry.command != "" else "make run", " in an external terminal" if entry.terminal else "")
+		}
+	}
+	if engine == "" && version == "" do project_engine_say(project)
 	return 0
 }
 
@@ -337,7 +378,7 @@ cmd_projects_open :: proc(args: []string) -> int {
 // mh projects-new <folder> [--template=<name>] [--engine=<checkout>]
 cmd_projects_new :: proc(args: []string) -> int {
 	if len(args) == 0 || strings.has_prefix(args[0], "--") {
-		fmt.eprintln("mh: mh projects-new <folder> [--template=<name>] [--engine=<checkout>]")
+		fmt.eprintln("mh: mh projects-new <folder> [--template=<name>] [--engine=<checkout>] [--version=<tag or commit>]")
 		return 1
 	}
 	dir, _ := abs_path(args[0], context.temp_allocator)
@@ -376,7 +417,10 @@ cmd_projects_new :: proc(args: []string) -> int {
 	// The project pins this engine's version. It uses its own install of it,
 	// or the checkout --engine names.
 	pin, pok := engine_pin_of(engine_src)
-	if !pok || !engine_pin_save(dir, pin) do return 1
+	if !pok do return 1
+	// --version names another version than this engine's.
+	if version := flag_value(args, "--version"); version != "" do pin.version = version
+	if !engine_pin_save(dir, pin) do return 1
 	engine := flag_value(args, "--engine")
 	if engine != "" {
 		engine, _ = abs_path(engine, context.temp_allocator)

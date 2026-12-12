@@ -1212,11 +1212,11 @@ can_change_engine :: proc(p: Project, hub_busy: bool) -> bool {
 }
 
 // Points the project at an engine checkout, or with "" at its own install of
-// the version it names, installed when missing (mh projects-engine).
+// the version it names, installed when missing (mh projects-config --engine).
 use_engine :: proc(p: Project, checkout: string) {
-	what := checkout if checkout != "" else "--pinned"
+	what := fmt.tprintf("--engine=%s", checkout if checkout != "" else "pinned")
 	title := fmt.tprintf("Engine of %s: %s", p.name, checkout if checkout != "" else "the pinned version")
-	start_job("", title, {mh_path, "projects-engine", p.path, what}, engine_root, refresh_projects)
+	start_job("", title, {mh_path, "projects-config", p.path, what}, engine_root, refresh_projects)
 	active_tab = 0
 }
 
@@ -1240,7 +1240,7 @@ run_project :: proc(p: Project) {
 		if job_of("") != nil do return
 		delete(run_after_install)
 		run_after_install = strings.clone(p.path)
-		start_job("", fmt.tprintf("Installing the engine %s for %s", p.pinned, p.name), {mh_path, "projects-engine", p.path, "--pinned"}, engine_root, proc() {
+		start_job("", fmt.tprintf("Installing the engine %s for %s", p.pinned, p.name), {mh_path, "projects-config", p.path, "--engine=pinned"}, engine_root, proc() {
 			refresh_projects()
 			path := run_after_install
 			run_after_install = ""

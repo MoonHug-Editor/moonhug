@@ -6,7 +6,7 @@ ENGINE_MAKE = @MH_PROJECT="$(CURDIR)" $(MAKE) --no-print-directory -C engine
 # version ProjectSettings/engine.json names is installed into this machine's
 # engine store and linked, its submodules read from the store's copies when it
 # has them. An install the store already has for this folder is used again.
-# mh projects-engine and mh-hub do the same and more.
+# mh projects-config --engine=pinned and mh-hub do the same and more.
 ENGINES ?= $(HOME)/.moonhug/engines
 
 help: | engine
