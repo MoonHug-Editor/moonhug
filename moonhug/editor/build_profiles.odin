@@ -345,12 +345,20 @@ _build_profiles_row :: proc(v: ^_Build_Profiles_Window, i: int, busy: bool) {
     im.TableNextColumn()
     im.AlignTextToFramePadding()
     if rc.profile != "" {
-        if im.Selectable(fmt.ctprintf("%s##name", name), v.selected == i) {
-            if guid, ok := assets.asset_db_get_guid(rc.profile); ok do core.inspector_request_select_asset(core.Asset_GUID(guid))
+        // One click shows where the profile is, two select it, as with an
+        // asset reference in the inspector.
+        if im.Selectable(fmt.ctprintf("%s##name", name), v.selected == i, {.AllowDoubleClick}) {
+            if guid, ok := assets.asset_db_get_guid(rc.profile); ok {
+                if im.IsMouseDoubleClicked(.Left) {
+                    core.inspector_request_select_asset(core.Asset_GUID(guid))
+                } else {
+                    core.inspector_request_ping_asset(core.Asset_GUID(guid))
+                }
+            }
             v.selected = i
             _build_profiles_report_load(v)
         }
-        widgets.tooltip(fmt.ctprintf("%s\nClick to select it in the Project window and show its last build's report below", rc.profile))
+        widgets.tooltip(fmt.ctprintf("%s\nClick to show it in the Project window and its last build's report below, double click to select it", rc.profile))
     } else {
         im.TextUnformatted(fmt.ctprintf("%s", name))
         im.SameLine()

@@ -90,13 +90,14 @@ build_profiles_window_lists_profiles :: proc(t: ^testing.T) {
 	_, has_size := item_rect(r, "Build Profiles", "Last Build")
 	testing.expect(t, has_size, "the window has a Last Build column")
 
-	// A click on a profile's name selects its asset.
+	// A double click on a profile's name selects its asset. One click only
+	// shows where it is.
 	if name, ok := item_rect(r, "Build Profiles", "page_main"); testing.expect(t, ok, "the page_main row") {
-		click(r, name.x + 4, name.y + name[3] / 2)
+		call(r, "input", fmt.tprintf(`{{"steps":[{{"type":"move","x":%v,"y":%v}},{{"type":"wait","frames":1}},{{"type":"down"}},{{"type":"up"}},{{"type":"down"}},{{"type":"up"}},{{"type":"wait","frames":3}}]}}`, name.x + 4, name.y + name[3] / 2))
 		frames(r, 3)
 		// The Project window's footer names the selected file.
 		_, named := item_rect(r, "Project", _PAGE)
-		testing.expect(t, named, "the click selects page_main.buildprofile")
+		testing.expect(t, named, "the double click selects page_main.buildprofile")
 	}
 
 	call(r, "screenshot", `{"target":"window","window":"Build Profiles","max_size":900}`)
