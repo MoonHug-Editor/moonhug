@@ -24,7 +24,7 @@ package runconfig
 //
 // What the link needs on the machine:
 //
-//   Emscripten     EMSDK or the External Tools user setting names the emsdk
+//   Emscripten     the External Tools user setting or EMSDK names the emsdk
 //                  folder, or its tools are on PATH
 //   the libraries  libSDL3.a, libSDL3_mixer.a and the plugins' libraries
 //                  (box2d_wasm.o) in one folder: MH_WEB_LIBS, or external/web
@@ -328,21 +328,23 @@ _web_link :: proc(out_abs, obj_dir, object, host: string, page := "") -> bool {
 	return !failed
 }
 
-// The emsdk folder: the EMSDK environment variable, else the `emsdk` field of
-// the External Tools user setting (UserSettings/external_tools.json in the
-// project), "" for neither. Temp.
+// The emsdk folder: the `emsdk` field of the External Tools user setting
+// (UserSettings/external_tools.json in the project), else the EMSDK
+// environment variable, "" for neither. The setting wins: it is the
+// developer's choice for this project, the variable is machine wide. Temp.
 emsdk_folder :: proc() -> string {
+	if project, ok := project_dir(); ok {
+		if data, err := os.read_entire_file(strings.concatenate({project, "/UserSettings/external_tools.json"}, context.temp_allocator), context.temp_allocator); err == nil {
+			if value, perr := json.parse(data, allocator = context.temp_allocator); perr == nil {
+				if obj, is_obj := value.(json.Object); is_obj {
+					text, _ := obj["emsdk"].(json.String)
+					if folder := strings.trim_space(string(text)); folder != "" do return folder
+				}
+			}
+		}
+	}
 	if sdk, found := os.lookup_env("EMSDK", context.temp_allocator); found && sdk != "" do return sdk
-	project, ok := project_dir()
-	if !ok do return ""
-	data, err := os.read_entire_file(strings.concatenate({project, "/UserSettings/external_tools.json"}, context.temp_allocator), context.temp_allocator)
-	if err != nil do return ""
-	value, perr := json.parse(data, allocator = context.temp_allocator)
-	if perr != nil do return ""
-	obj, is_obj := value.(json.Object)
-	if !is_obj do return ""
-	text, _ := obj["emsdk"].(json.String)
-	return strings.trim_space(string(text))
+	return ""
 }
 
 // EM_CONFIG was set by _em, not by the user.
@@ -387,7 +389,7 @@ _web_tools_ready :: proc() -> bool {
 web_tools_problem :: proc() -> string {
 	if _, ok := _capture({_em("emcc"), "--version"}, quiet = true); !ok {
 		if sdk := emsdk_folder(); sdk != "" {
-			return fmt.tprintf("a browser build needs Emscripten: the emsdk folder is %s, which has no working emcc. It comes from EMSDK, else from Project Settings, External Tools (docs/general/InstallBuildAndRun.md)", sdk)
+			return fmt.tprintf("a browser build needs Emscripten: the emsdk folder is %s, which has no working emcc. It comes from Project Settings, External Tools, else from EMSDK (docs/general/InstallBuildAndRun.md)", sdk)
 		}
 		return "a browser build needs Emscripten: name the emsdk folder in Project Settings, External Tools, or set EMSDK, or put emcc on PATH (docs/general/InstallBuildAndRun.md)"
 	}

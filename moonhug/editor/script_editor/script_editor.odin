@@ -28,10 +28,10 @@ External_Tools :: struct {
 	// {file} is the absolute path. Empty links to the file on GitHub at the
 	// current commit. `mh docs` reads it when it builds the site.
 	source_url: string `decor:help(text="Optional. A URL template the documentation site uses to open a source file at a line, with {file} (absolute path) and {line} filled in.\n - VS Code: vscode://file/{file}:{line}\n - Cursor: cursor://file/{file}:{line}\n - Zed: zed://file/{file}:{line}\n Empty links to the site's own copy of the file, as the docs were built.")`,
-	// Optional. The emsdk folder a browser build uses when the EMSDK
-	// environment variable is not set. The run configs read it from the
-	// setting's file (runconfig.emsdk_folder).
-	emsdk: string `decor:help(text="Optional. The emsdk folder, for browser builds.\n - Used when the EMSDK environment variable is not set, so the editor builds a web profile however it was started.\n - Empty: Emscripten's tools are looked up on PATH.")`,
+	// Optional. The emsdk folder a browser build uses. It wins over the
+	// EMSDK environment variable. The run configs read it from the setting's
+	// file (runconfig.emsdk_folder).
+	emsdk: string `decor:help(text="Optional. The emsdk folder, for browser builds.\n - Wins over the EMSDK environment variable.\n - Empty: EMSDK is used, and with neither, Emscripten's tools are looked up on PATH.")`,
 }
 
 @(user_settings={name="External Tools", tab="External Tools"})
