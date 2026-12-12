@@ -130,6 +130,9 @@ USER_SETTINGS_DIR     :: core.USER_SETTINGS_DIR
 project_settings_file :: core.project_settings_file
 project_settings_load :: core.project_settings_load
 project_settings_save :: core.project_settings_save
+project_settings_slug :: core.project_settings_slug
+project_settings_overlay_set    :: core.project_settings_overlay_set
+project_settings_overlays_clear :: core.project_settings_overlays_clear
 user_settings_file    :: core.user_settings_file
 user_settings_load    :: core.user_settings_load
 user_settings_save    :: core.user_settings_save
@@ -240,7 +243,6 @@ asset_db_init                     :: assets.asset_db_init
 asset_db_shutdown                 :: assets.asset_db_shutdown
 asset_db_init_from_catalog        :: assets.asset_db_init_from_catalog
 asset_db_boot_scene               :: assets.asset_db_boot_scene
-asset_db_render_pipeline          :: assets.asset_db_render_pipeline
 asset_db_package_roots            :: assets.asset_db_package_roots
 asset_db_get_path                 :: assets.asset_db_get_path
 asset_db_get_guid                 :: assets.asset_db_get_guid

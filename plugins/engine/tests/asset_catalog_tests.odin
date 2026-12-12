@@ -484,11 +484,87 @@ test_asset_catalog_export_rejects_unknown_boot_scene :: proc(t: ^testing.T) {
 		"a boot scene missing from the catalog should fail the export")
 }
 
-// The pipeline a run config names ships with the export though nothing in
-// the boot asset names it, and the exported catalog carries its guid.
+// A build's overrides of project settings: the exported catalog carries
+// them, the asset an override names ships though nothing in the boot asset
+// names it, and a game that opens the export reads each override over the
+// setting's file.
 @(test)
-test_asset_catalog_export_carries_the_render_pipeline :: proc(t: ^testing.T) {
-	src_dir :: "moonhug/tests/fixtures/_catalog_pipeline_tmp"
+test_asset_catalog_export_carries_settings_overrides :: proc(t: ^testing.T) {
+	src_dir :: "moonhug/tests/fixtures/_catalog_overrides_tmp"
+	boot :: src_dir + "/boot.png"
+	other :: src_dir + "/other.png"
+	data_dir :: src_dir + "_data"
+	os.make_directory(src_dir)
+	data, rerr := os.read_entire_file("moonhug/tests/fixtures/textures/circle-256.png", context.temp_allocator)
+	testing.expect(t, rerr == nil)
+	if rerr != nil do return
+	testing.expect(t, os.write_entire_file(boot, data) == nil)
+	testing.expect(t, os.write_entire_file(other, data) == nil)
+	defer {
+		os.remove(boot)
+		os.remove(boot + ".meta")
+		os.remove(other)
+		os.remove(other + ".meta")
+		os.remove(src_dir)
+		_remove_tree(data_dir)
+		_remove_tree(engine.library_dir())
+		engine.project_settings_overlays_clear()
+	}
+
+	asset_pipeline.asset_pipeline_init()
+	engine.asset_db_init(src_dir)
+	_ = asset_pipeline.asset_pipeline_import_asset(boot)
+	_ = asset_pipeline.asset_pipeline_import_asset(other)
+	other_guid, gok := engine.asset_db_get_guid(other)
+	testing.expect(t, gok)
+	testing.expect(t, catalog.build_to_file("", {src_dir}, engine.library_dir(), engine.asset_catalog_path()))
+	engine.asset_db_shutdown()
+	named := uuid.to_string(other_guid, context.temp_allocator)
+
+	overrides := make(map[string]string, context.temp_allocator)
+	overrides["test_overlay_probe"] = strings.concatenate({`{"pipeline": "`, named, `"}`}, context.temp_allocator)
+	testing.expect(t, catalog.export_from(engine.asset_catalog_path(), data_dir, boot_scene = boot, project_settings = overrides))
+	bytes, cerr := os.read_entire_file(data_dir + "/catalog.json", context.temp_allocator)
+	testing.expect(t, cerr == nil)
+	cf, pok := catalog.parse(bytes)
+	testing.expect(t, pok)
+	testing.expect_value(t, cf.project_settings["test_overlay_probe"], overrides["test_overlay_probe"])
+	testing.expect(t, named in cf.assets, "the asset the override names ships")
+
+	// The game's side: opening the export registers the override, and the
+	// setting's owner reads it with no file of the setting in the project.
+	Probe :: struct {
+		pipeline: engine.Asset_GUID,
+		rate:     f32,
+	}
+	testing.expect(t, engine.asset_db_init_from_catalog(data_dir + "/catalog.json"), "the game opens the export")
+	probe := Probe{rate = 30}
+	testing.expect(t, engine.project_settings_load("Test Overlay Probe", &probe), "the override reads with no file")
+	testing.expect_value(t, uuid.Identifier(probe.pipeline), other_guid)
+	testing.expect_value(t, probe.rate, f32(30))
+	engine.asset_db_shutdown()
+
+	testing.expect(t, catalog.export_from(engine.asset_catalog_path(), data_dir, boot_scene = boot))
+	bytes, cerr = os.read_entire_file(data_dir + "/catalog.json", context.temp_allocator)
+	testing.expect(t, cerr == nil)
+	cf, pok = catalog.parse(bytes)
+	testing.expect(t, pok)
+	testing.expect(t, named not_in cf.assets, "without the override the unused asset stays out")
+	testing.expect_value(t, len(cf.project_settings), 0)
+
+	// A catalog without overrides drops the ones an earlier catalog registered.
+	testing.expect(t, engine.asset_db_init_from_catalog(data_dir + "/catalog.json"))
+	fresh := Probe{rate = 30}
+	testing.expect(t, !engine.project_settings_load("Test Overlay Probe", &fresh), "no override and no file")
+	testing.expect_value(t, fresh.pipeline, engine.Asset_GUID{})
+	engine.asset_db_shutdown()
+}
+
+// A build's other scenes ship as roots: an extra root that is a catalog
+// entry, by guid, ships itself whole.
+@(test)
+test_asset_catalog_export_extra_root_entry_ships :: proc(t: ^testing.T) {
+	src_dir :: "moonhug/tests/fixtures/_catalog_extra_entry_tmp"
 	boot :: src_dir + "/boot.png"
 	other :: src_dir + "/other.png"
 	data_dir :: src_dir + "_data"
@@ -518,23 +594,13 @@ test_asset_catalog_export_carries_the_render_pipeline :: proc(t: ^testing.T) {
 	engine.asset_db_shutdown()
 	named := uuid.to_string(other_guid, context.temp_allocator)
 
-	testing.expect(t, catalog.export_from(engine.asset_catalog_path(), data_dir, boot_scene = boot, render_pipeline = named))
+	testing.expect(t, catalog.export_from(engine.asset_catalog_path(), data_dir, boot_scene = boot, extra_roots = {named}))
 	bytes, cerr := os.read_entire_file(data_dir + "/catalog.json", context.temp_allocator)
 	testing.expect(t, cerr == nil)
 	cf, pok := catalog.parse(bytes)
 	testing.expect(t, pok)
-	testing.expect_value(t, cf.render_pipeline, named)
-	testing.expect(t, named in cf.assets, "the named pipeline ships")
-
-	testing.expect(t, catalog.export_from(engine.asset_catalog_path(), data_dir, boot_scene = boot))
-	bytes, cerr = os.read_entire_file(data_dir + "/catalog.json", context.temp_allocator)
-	testing.expect(t, cerr == nil)
-	cf, pok = catalog.parse(bytes)
-	testing.expect(t, pok)
-	testing.expect(t, named not_in cf.assets, "without the name the unused asset stays out")
-
-	testing.expect(t, !catalog.export_from(engine.asset_catalog_path(), data_dir, boot_scene = boot, render_pipeline = "00000000-0000-4000-8000-000000000001"),
-		"a pipeline missing from the catalog should fail the export")
+	testing.expect(t, named in cf.assets, "the extra root ships")
+	testing.expect_value(t, cf.boot_scene == named, false)
 }
 
 @(test)

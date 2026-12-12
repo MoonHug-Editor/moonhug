@@ -1,15 +1,17 @@
 {
   "__type_guid": "5265c5c7-f89d-41cd-9577-128c04618be8",
   "target": 0,
-  "scene": {
-    "guid": "5addeff6-c57f-4ee7-ad67-1a35dfc96b8b",
-    "local_id": 0
-  },
+  "scenes": [
+    {
+      "guid": "5addeff6-c57f-4ee7-ad67-1a35dfc96b8b",
+      "local_id": 0
+    }
+  ],
   "out": "builds/physics2d_sample",
   "optimization": 0,
   "flags": [],
   "plugins": [],
-  "render_pipeline": "00000000-0000-0000-0000-000000000000",
+  "settings": [],
   "web_page": "",
   "web_frame": ""
 }

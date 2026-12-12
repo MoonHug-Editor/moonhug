@@ -45,6 +45,50 @@ test_project_settings_round_trip :: proc(t: ^testing.T) {
 	testing.expect_value(t, untouched.rate, f32(60))
 }
 
+// A build's override is read over the setting's file: a field it names is
+// overridden, a field it leaves out keeps the file's value, and a setting
+// with no file still gets it. Tab name and slug name the same overlay.
+@(test)
+test_project_settings_overlay :: proc(t: ^testing.T) {
+	Probe :: struct {
+		rate:    f32,
+		gravity: [2]f32,
+		label:   string,
+	}
+
+	name :: "Test Overlay Settings"
+	path := engine.project_settings_file(name)
+	defer {
+		os.remove(path)
+		os.remove(engine.PROJECT_SETTINGS_DIR)
+		engine.project_settings_overlays_clear()
+	}
+	saved := Probe{rate = 120, gravity = {0, -3.5}, label = "file"}
+	testing.expect(t, engine.project_settings_save(name, &saved, typeid_of(Probe)))
+
+	engine.project_settings_overlay_set("test_overlay_settings", `{"gravity": [0, -20], "label": "build"}`)
+	loaded := Probe{}
+	testing.expect(t, engine.project_settings_load(name, &loaded))
+	testing.expect_value(t, loaded.rate, f32(120))
+	testing.expect_value(t, loaded.gravity, [2]f32{0, -20})
+	testing.expect(t, loaded.label == "build")
+	delete(loaded.label)
+
+	// No file: the overlay applies over the var's initializer.
+	engine.project_settings_overlay_set("Test Overlay Missing", `{"rate": 15}`)
+	missing := Probe{rate = 60, gravity = {1, 2}}
+	testing.expect(t, engine.project_settings_load("Test Overlay Missing", &missing))
+	testing.expect_value(t, missing.rate, f32(15))
+	testing.expect_value(t, missing.gravity, [2]f32{1, 2})
+
+	// Cleared, the file alone applies again.
+	engine.project_settings_overlays_clear()
+	again := Probe{}
+	testing.expect(t, engine.project_settings_load(name, &again))
+	testing.expect_value(t, again.gravity, [2]f32{0, -3.5})
+	delete(again.label)
+}
+
 // The Time setting reaches the tick rate by polling: fixed_rate() prefers an
 // explicit fixed_set_rate override, then the settings var, then the default.
 @(test)

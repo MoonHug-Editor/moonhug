@@ -209,7 +209,7 @@ mh play rendering_sample:web
 - The canvas fills the page, follows its size and draws at the screen's pixel density. A bar at the bottom shows the download.
 - `web_page` in the run config names the project's own page template. It starts as a copy of `moonhug/editor/runconfig/web/shell.html`.
 - Prefs and saves are kept in the browser's storage (IndexedDB), per site address. They are written after a file closes and read back before the game starts.
-- `render_pipeline` in the run config names the pipeline asset this export draws through, in place of the project's Rendering setting ([Render pipeline](/plugins/engine/docs/RenderPipeline.md)).
+- A run config draws through another pipeline asset by overriding the Rendering setting in its `settings` ([Render pipeline](/plugins/engine/docs/RenderPipeline.md), [Build profiles](/docs/core/Plugins.md#build-profiles)).
 - `mhMemory()` in the page's console gives the game's memory in megabytes: `heap`, which only grows, and `live`, which falls when the game frees. Read it before and after an unload.
 - A browser build has no dev run: it reads only exported data.
 - Shader assets need their WGSL form, which the importer writes when naga is installed.

@@ -20,12 +20,14 @@ package runconfig
 // reach the editor console with no extra wiring, exactly as they did when
 // configs were scripts.
 
+import "core:encoding/json"
 import "core:fmt"
 import "core:os"
 import "core:path/filepath"
 import "core:slice"
 import "core:strings"
 import "moonhug:libs/catalog"
+import core "moonhug:libs/core"
 import "moonhug:libs/runnable"
 
 // Appended to every `out` path, so one config source names one binary on every
@@ -49,10 +51,13 @@ Config :: struct {
 	// The image a browser build's frame is compared with by --smoke, project
 	// relative. --smoke-write writes it.
 	web_frame:    string,
-	// The render pipeline asset this export draws through, by guid, in place
-	// of the project's Rendering setting. Empty keeps the setting. A target
-	// with a weaker device names a pipeline with fewer steps here.
-	render_pipeline: string,
+	// The scenes the build ships besides the start scene, by guid. The export
+	// walks from them too, and the build holds the plugins they need.
+	scenes:       []string,
+	// Project settings this build overrides for itself alone. A target with
+	// a weaker device names a pipeline with fewer steps here:
+	// {name = "Rendering", values = `{"pipeline": "<guid>"}`}.
+	settings:     []Settings_Override,
 	// Plugins the build holds beyond what its code and its scene show, by
 	// package name (a build profile's extra plugins).
 	plugins:      []string,
@@ -207,14 +212,16 @@ scene_arg :: proc() -> string {
 // boots, and its assets are staged beside the pinned scene's. Does not
 // return.
 play :: proc(cfg: Config, scene := "") {
-	if !build_from_scene(cfg.package_path, scene, cfg.plugins) do exit_build_failed(cfg.package_path if cfg.package_path != "" else "the runnable package")
+	// The overrides are checked before the compile, which takes the longest.
+	if _, ok := settings_overrides(cfg.settings); !ok do exit_build_failed(cfg.out)
+	if !build_from_scene(cfg.package_path, scene, cfg.plugins, cfg.scenes) do exit_build_failed(cfg.package_path if cfg.package_path != "" else "the runnable package")
 	if dev_run() {
 		// No export: the game reads the project's files through
 		// library/catalog.json, built here from them. --catalog alone names
 		// that catalog: without it the game boots the export beside its
 		// binary (<out>_data) when an earlier run left one, however stale.
 		// The pinned scene applies when no invoker scene was passed.
-		if !write_dev_catalog() do exit_build_failed(strings.concatenate({cfg.out, " catalog"}, context.temp_allocator))
+		if !write_dev_catalog(cfg.settings) do exit_build_failed(strings.concatenate({cfg.out, " catalog"}, context.temp_allocator))
 		if scene != "" && scene_arg() == "" {
 			build_and_run(cfg, "--catalog", scene)
 		} else {
@@ -222,7 +229,7 @@ play :: proc(cfg: Config, scene := "") {
 		}
 	}
 	if _, ok := build(cfg); !ok do exit_build_failed(cfg.package_path if cfg.package_path != "" else "the runnable package")
-	if !export_data(cfg.out, scene, cfg.render_pipeline, cfg.package_path) do exit_build_failed(strings.concatenate({cfg.out, " data"}, context.temp_allocator))
+	if !export_data(cfg, scene) do exit_build_failed(strings.concatenate({cfg.out, " data"}, context.temp_allocator))
 	run_build(cfg.out)
 }
 
@@ -251,23 +258,81 @@ project_catalog :: proc() -> (catalog.File, bool) {
 }
 
 // The catalog a dev run reads, library/catalog.json, written from the
-// project's files now.
-write_dev_catalog :: proc() -> bool {
+// project's files now, with the build's overrides of project settings.
+write_dev_catalog :: proc(settings: []Settings_Override = nil) -> bool {
+	overrides := settings_overrides(settings) or_return
 	cf, ok := project_catalog()
 	if !ok do return false
+	cf.project_settings = overrides
 	project := project_dir() or_return
 	return catalog.save(&cf, filepath.join({project, "library/catalog.json"}, context.temp_allocator) or_else "")
+}
+
+// The build's overrides of project settings as the catalog carries them:
+// settings slug -> the text of a JSON object. Stops with a message when an
+// override's values are not a JSON object, when two name the same settings,
+// or when its name matches no settings: no ProjectSettings/<slug>.json in the
+// project and no tab of that name in the editor's generated list of settings
+// (moonhug/editor/project_settings_generated.odin). Temp.
+settings_overrides :: proc(settings: []Settings_Override) -> (overrides: map[string]string, ok: bool) {
+	overrides = make(map[string]string, len(settings), context.temp_allocator)
+	if len(settings) == 0 do return overrides, true
+	project := project_dir() or_return
+	root, _ := find_repo_root()
+	declared_text := ""
+	if data, err := os.read_entire_file(filepath.join({root, "moonhug/editor/project_settings_generated.odin"}, context.temp_allocator) or_else "", context.temp_allocator); err == nil {
+		declared_text = string(data)
+	}
+	declared :: proc(text, slug: string) -> bool {
+		rest := text
+		KEY :: "project_settings_load(\""
+		for {
+			i := strings.index(rest, KEY)
+			if i < 0 do return false
+			rest = rest[i + len(KEY):]
+			end := strings.index_byte(rest, '"')
+			if end < 0 do return false
+			if core.project_settings_slug(rest[:end]) == slug do return true
+		}
+	}
+	for o in settings {
+		slug := core.project_settings_slug(o.name)
+		if slug == "" {
+			fmt.eprintf("run config: a settings override names no settings\n")
+			return nil, false
+		}
+		value, err := json.parse_string(o.values, parse_integers = true, allocator = context.temp_allocator)
+		if _, is_obj := value.(json.Object); err != nil || !is_obj {
+			fmt.eprintf("run config: the override of the settings %q is not a JSON object: %s\n", o.name, o.values)
+			return nil, false
+		}
+		file := filepath.join({project, "ProjectSettings", strings.concatenate({slug, ".json"}, context.temp_allocator)}, context.temp_allocator) or_else ""
+		if !os.is_file(file) && !declared(declared_text, slug) {
+			fmt.eprintf("run config: the settings override %q names no project setting: no %s and no settings tab of that name in moonhug/editor/project_settings_generated.odin\n", o.name, file)
+			return nil, false
+		}
+		if slug in overrides {
+			fmt.eprintf("run config: two settings overrides name the settings %q\n", o.name)
+			return nil, false
+		}
+		overrides[slug] = o.values
+	}
+	return overrides, true
 }
 
 // Stage the build's data dir: <out>_data beside the binary (Unity's
 // Game + Game_Data layout), copied from the project's files through a
 // catalog built from them, with a relocatable catalog written beside it. `scene`
 // is the config's pinned boot scene (asset guid or moonhug-relative path), stamped
-// as the export's boot scene, so a bare launch boots it. An invoker scene
+// as the export's boot scene, so a bare launch boots it. The config's other
+// scenes ship too, and its overrides of project settings are stamped into
+// the catalog. An invoker scene
 // (scene_arg, the editor's live snapshot, which the run procs forward)
 // stages its assets too: it is not a catalog entry, so without that the run
 // would boot a scene whose meshes and materials are not there.
-export_data :: proc(out: string, scene := "", render_pipeline := "", package_path := "") -> bool {
+export_data :: proc(cfg: Config, scene := "") -> bool {
+	out, package_path := cfg.out, cfg.package_path
+	overrides := settings_overrides(cfg.settings) or_return
 	if !chdir_repo_root() do return false
 	out_abs := out_path(out) or_return
 	data_dir := fmt.tprintf("%s_data", out_abs)
@@ -287,11 +352,13 @@ export_data :: proc(out: string, scene := "", render_pipeline := "", package_pat
 	if game == "" do game = host_package() or_return
 	if !build_filter_catalog(&cf, host_name(game), scene) do return false
 	project := project_dir() or_return
-	// More roots than the boot scene: the invoker's scene, and the assets the
-	// project's settings name (layers, the render pipeline), which no scene
-	// names. player.json is left out: it names the project's own boot scene,
-	// and this export boots the config's.
+	// More roots than the boot scene: the config's other scenes, the
+	// invoker's scene, and the assets the project's settings name (layers,
+	// the render pipeline), which no scene names. player.json is left out: it
+	// names the project's own boot scene, and this export boots the config's.
+	// The assets the overrides name ship too (catalog.export).
 	extra := make([dynamic]string, context.temp_allocator)
+	append(&extra, ..cfg.scenes)
 	if live := scene_arg(); live != "" do append(&extra, live)
 	settings, _ := filepath.glob(filepath.join({project, "ProjectSettings", "*.json"}, context.temp_allocator) or_else "", context.temp_allocator)
 	for file in settings {
@@ -299,7 +366,7 @@ export_data :: proc(out: string, scene := "", render_pipeline := "", package_pat
 		if name != "player.json" do append(&extra, strings.concatenate({"ProjectSettings/", name}, context.temp_allocator))
 	}
 	library, _ := filepath.join({project, "library"}, context.temp_allocator)
-	if !catalog.export(&cf, library, data_dir, scene, root = project, extra_roots = extra[:], render_pipeline = render_pipeline, check = build_export_check) {
+	if !catalog.export(&cf, library, data_dir, scene, root = project, extra_roots = extra[:], project_settings = overrides, check = build_export_check) {
 		fmt.eprintf("run config: data export failed for %s\n", out)
 		return false
 	}

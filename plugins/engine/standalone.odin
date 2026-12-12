@@ -5,10 +5,10 @@ package engine
 // update_generated.odin, so a game's main is one call, and these procs are
 // the steps it strings together with the game's phase_run and __ticks:
 //
-//   standalone_prepare()
+//   standalone_prepare()          // the catalog
 //   if !standalone_window_open() do return
 //   defer standalone_window_close()
-//   phase_run(.EngineInit)        // world, catalog, caches
+//   phase_run(.EngineInit)        // world, caches
 //   context.user_ptr = core.user_context  // before the defer: a deferred
 //   defer phase_run(.EngineShutdown)      // call keeps its defer's context
 //   phase_run(.Init)              // registration first, then the game
@@ -43,7 +43,7 @@ import "moonhug:libs/log"
 // passes its active scene.
 @(private = "file") _scene_arg: string
 
-// Before the window: the log, the cwd and the program arguments.
+// Before the window: the log, the cwd, the program arguments and the catalog.
 standalone_prepare :: proc() {
 	// Machine-tagged log lines: the editor's play pipe parses them back into
 	// its console (standalone runs just see the tagged text in the terminal).
@@ -79,6 +79,7 @@ standalone_prepare :: proc() {
 		}
 	}
 	if _catalog_path == "" do _catalog_path = asset_catalog_path()
+	_catalog_init()
 }
 
 // The window from the Player setting. False when the platform refuses, the
@@ -97,10 +98,11 @@ standalone_window_close :: proc() {
 	gfx.shutdown()
 }
 
-// The asset database from the catalog, after the world and before the
-// caches.
-@(phase={key=EngineInit, order=5, mode=App})
-standalone_catalog_init :: proc() {
+// The asset database from the catalog. It opens before the first project
+// setting is read (the Player setting, for the window), since the catalog
+// carries the build's overrides of project settings.
+@(private = "file")
+_catalog_init :: proc() {
 	if !asset_db_init_from_catalog(_catalog_path) {
 		log.errorf("no catalog at %s — run through a run config (it builds library/catalog.json from the project) or pass --catalog=<path>", _catalog_path)
 	}

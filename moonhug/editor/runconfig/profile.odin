@@ -33,36 +33,53 @@ Build_Optimization :: enum u8 {
 	Aggressive,
 }
 
+// One project setting a build overrides for itself alone (docs/core/Plugins.md,
+// "Build profiles"). The game reads `values` over the project's file, so a
+// field it leaves out keeps the project's value.
+Settings_Override :: struct {
+	// The settings tab name ("Physics 2D") or its file slug ("physics_2d").
+	name:   string,
+	// The text of a JSON object with only the fields to override, such as
+	// {"gravity": [0, -20]}.
+	values: string,
+}
+
 @(typ_guid={guid = "5265c5c7-f89d-41cd-9577-128c04618be8"})
 @(asset={menu = "Build Profile", file = "New Build Profile.buildprofile"})
 Build_Profile :: struct {
-	target:          Build_Target,
-	// The start scene. Empty boots the project's own start scene.
-	scene:           core.PPtr `ext:"scene"`,
+	target:       Build_Target,
+	// The scenes the build ships. The first is the start scene. None boots
+	// the project's own start scene.
+	scenes:       [dynamic]core.PPtr `ext:"scene"`,
 	// The output, project relative, with no suffix. Empty is
 	// builds/<the profile's file name>.
-	out:             string,
-	optimization:    Build_Optimization,
+	out:          string,
+	optimization: Build_Optimization,
 	// Extra compiler flags, such as -debug or -define:X=Y.
-	flags:           [dynamic]string,
-	// Plugins the build holds beyond what its code and its scene show.
-	plugins:         [dynamic]string,
-	// The render pipeline the export draws through. Empty keeps the project's
-	// Rendering setting.
-	render_pipeline: core.Asset_GUID `ref:"Render_Pipeline"`,
+	flags:        [dynamic]string,
+	// Plugins the build holds beyond what its code and its scenes show.
+	plugins:      [dynamic]string,
+	// Project settings this build overrides for itself alone.
+	settings:     [dynamic]Settings_Override,
 	// A web build's page template, project relative. Empty is the engine's.
-	web_page:        string,
+	web_page:     string,
 	// The image a web build's frame is compared with by --smoke, project
 	// relative.
-	web_frame:       string,
+	web_frame:    string,
 }
 
 type_cleanup_Build_Profile :: proc(p: ^Build_Profile) {
+	delete(p.scenes)
 	delete(p.out)
 	for f in p.flags do delete(f)
 	delete(p.flags)
 	for name in p.plugins do delete(name)
 	delete(p.plugins)
+	for o in p.settings {
+		delete(o.name)
+		delete(o.values)
+	}
+	delete(p.settings)
 	delete(p.web_page)
 	delete(p.web_frame)
 	p^ = {}
@@ -70,7 +87,7 @@ type_cleanup_Build_Profile :: proc(p: ^Build_Profile) {
 
 // Reads the profile at `path` (absolute, or project relative) from its JSON,
 // field by field: a guid is a string, a reference an object with a guid and
-// a local id, an enum an integer. A field the file
+// a local id, an enum an integer, a list an array. A field the file
 // leaves out keeps its zero value. Everything is temp. ok=false, with a
 // message, when the file is missing or a field has the wrong kind.
 profile_read :: proc(path: string) -> (p: Build_Profile, ok: bool) {
@@ -117,9 +134,8 @@ profile_read :: proc(path: string) -> (p: Build_Profile, ok: bool) {
 		out^ = core.Asset_GUID(id)
 		return true
 	}
-	ref :: proc(obj: json.Object, file, key: string, out: ^core.PPtr) -> bool {
-		v, has := obj[key]
-		if !has || v == nil do return true
+	ref :: proc(v: json.Value, file, key: string, out: ^core.PPtr) -> bool {
+		if v == nil do return true
 		inner, is_obj := v.(json.Object)
 		if !is_obj do return bad(file, key, "a reference, {\"guid\": ..., \"local_id\": 0}")
 		guid(inner, file, "guid", &out.guid) or_return
@@ -143,6 +159,33 @@ profile_read :: proc(path: string) -> (p: Build_Profile, ok: bool) {
 		out^ = n
 		return true
 	}
+	refs :: proc(obj: json.Object, file, key: string, out: ^[dynamic]core.PPtr) -> bool {
+		v, has := obj[key]
+		if !has || v == nil do return true
+		arr, is_arr := v.(json.Array)
+		if !is_arr do return bad(file, key, "a list of references")
+		for item in arr {
+			r: core.PPtr
+			ref(item, file, key, &r) or_return
+			append(out, r)
+		}
+		return true
+	}
+	overrides :: proc(obj: json.Object, file, key: string, out: ^[dynamic]Settings_Override) -> bool {
+		v, has := obj[key]
+		if !has || v == nil do return true
+		arr, is_arr := v.(json.Array)
+		if !is_arr do return bad(file, key, "a list of settings overrides")
+		for item in arr {
+			inner, is_obj := item.(json.Object)
+			if !is_obj do return bad(file, key, "a list of {\"name\": ..., \"values\": ...}")
+			o: Settings_Override
+			text(inner, file, "name", &o.name) or_return
+			text(inner, file, "values", &o.values) or_return
+			append(out, o)
+		}
+		return true
+	}
 	list :: proc(obj: json.Object, file, key: string, out: ^[dynamic]string) -> bool {
 		v, has := obj[key]
 		if !has || v == nil do return true
@@ -161,8 +204,10 @@ profile_read :: proc(path: string) -> (p: Build_Profile, ok: bool) {
 	number(obj, file, "optimization", len(Build_Optimization), &optimization) or_return
 	p.target = Build_Target(target)
 	p.optimization = Build_Optimization(optimization)
-	ref(obj, file, "scene", &p.scene) or_return
-	guid(obj, file, "render_pipeline", &p.render_pipeline) or_return
+	p.scenes = make([dynamic]core.PPtr)
+	p.settings = make([dynamic]Settings_Override)
+	refs(obj, file, "scenes", &p.scenes) or_return
+	overrides(obj, file, "settings", &p.settings) or_return
 	text(obj, file, "out", &p.out) or_return
 	text(obj, file, "web_page", &p.web_page) or_return
 	text(obj, file, "web_frame", &p.web_frame) or_return
@@ -189,13 +234,26 @@ play_profile :: proc(path: string) {
 		out       = p.out,
 		flags     = p.flags[:],
 		plugins   = p.plugins[:],
+		settings  = p.settings[:],
 		web_page  = p.web_page,
 		web_frame = p.web_frame,
 	}
 	if p.optimization != .Default do cfg.opt = strings.to_lower(fmt.tprint(p.optimization), context.temp_allocator)
-	if p.render_pipeline != {} do cfg.render_pipeline = uuid.to_string(uuid.Identifier(p.render_pipeline), context.temp_allocator)
 	scene := ""
-	if p.scene.guid != {} do scene = uuid.to_string(uuid.Identifier(p.scene.guid), context.temp_allocator)
+	others := make([dynamic]string, context.temp_allocator)
+	for s, i in p.scenes {
+		if s.guid == {} {
+			fmt.eprintf("run config: the build profile %s: scene %d is empty\n", path, i + 1)
+			os.exit(1)
+		}
+		g := uuid.to_string(uuid.Identifier(s.guid), context.temp_allocator)
+		if i == 0 {
+			scene = g
+		} else {
+			append(&others, g)
+		}
+	}
+	cfg.scenes = others[:]
 	switch p.target {
 	case .Desktop: play(cfg, scene)
 	case .Web:     play_web(cfg, scene)

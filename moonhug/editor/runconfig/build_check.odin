@@ -47,15 +47,15 @@ _owners :: proc() -> map[string]plugin_facts.Plugin_Owner {
 }
 
 // Starts the build of the game at `package_path` from its scenes: `scene`,
-// the config's pinned one (a guid or a project relative path), and the
-// invoker's live scene. The game then holds its own code's plugins and the
+// the config's pinned one (a guid or a project relative path), its other
+// scenes `scenes`, and the invoker's live scene. The game then holds its own code's plugins and the
 // plugins those scenes need (plugin_facts.build_roots_set), and prebuild
 // writes its generated files for that set. With no scene, or with a scene of
 // the game itself, the set is the game's whole dependency list. `plugins`
 // join the roots: a build profile's extra plugins, which neither its code nor
 // its scenes show. One build at a time: the files stay written for this build
 // until the next prebuild.
-build_from_scene :: proc(package_path: string, scene: string, plugins: []string = nil) -> bool {
+build_from_scene :: proc(package_path: string, scene: string, plugins: []string = nil, scenes: []string = nil) -> bool {
 	if !chdir_repo_root() do return false
 	game := package_path
 	if game == "" do game = host_package() or_return
@@ -64,7 +64,10 @@ build_from_scene :: proc(package_path: string, scene: string, plugins: []string 
 
 	roots := make([dynamic]string, context.temp_allocator)
 	any, whole := false, false
-	for name in ([]string{scene, scene_arg()}) {
+	names := make([dynamic]string, context.temp_allocator)
+	append(&names, scene, scene_arg())
+	append(&names, ..scenes)
+	for name in names {
 		if name == "" do continue
 		own, file: string
 		if owner, owned := _owners()[strings.to_lower(name, context.temp_allocator)]; owned && !owner.type {

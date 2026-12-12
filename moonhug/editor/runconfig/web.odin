@@ -141,7 +141,8 @@ _web_node :: proc() -> string {
 build_web :: proc(cfg: Config, scene := "") -> bool {
 	if !chdir_repo_root() do return false
 	if !_web_tools_ready() do return false
-	if !build_from_scene(cfg.package_path, scene, cfg.plugins) do return false
+	if _, ok := settings_overrides(cfg.settings); !ok do return false
+	if !build_from_scene(cfg.package_path, scene, cfg.plugins, cfg.scenes) do return false
 	out_abs := out_path(cfg.out) or_return
 	obj_dir := fmt.tprintf("%s_obj", out_abs)
 	{
@@ -165,7 +166,7 @@ build_web :: proc(cfg: Config, scene := "") -> bool {
 	append(&cmd, fmt.tprintf("-o:%s", opt), fmt.tprintf("-out:%s", object))
 	if spawn(cmd[:]) != 0 do return false
 
-	if !export_data(cfg.out, scene, cfg.render_pipeline, cfg.package_path) do return false
+	if !export_data(cfg, scene) do return false
 	if !_web_link(out_abs, obj_dir, object, cfg.web_page) do return false
 	_web_size_report(out_abs)
 	return true

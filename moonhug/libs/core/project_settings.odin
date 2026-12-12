@@ -12,6 +12,7 @@ package core
 // polling, so an edit — typed, undone or redone — reaches the runtime without
 // editor coupling, and the game binary reads the same files.
 
+import "base:runtime"
 import "core:encoding/json"
 import "core:os"
 import "core:strings"
@@ -21,22 +22,67 @@ import "core:strings"
 // lives in UserSettings (editor/window.odin).
 PROJECT_SETTINGS_DIR :: "ProjectSettings"
 
-// "Physics 2D" -> "ProjectSettings/physics_2d.json". Temp-allocated.
-project_settings_file :: proc(name: string) -> string {
+// "Physics 2D" -> "physics_2d". A slug is its own slug. Temp-allocated.
+project_settings_slug :: proc(name: string) -> string {
     slug, _ := strings.replace_all(strings.to_lower(name, context.temp_allocator), " ", "_", context.temp_allocator)
-    return strings.concatenate({PROJECT_SETTINGS_DIR, "/", slug, ".json"}, context.temp_allocator)
+    return slug
 }
 
-// Reads the tab's file into the settings struct. A missing or unreadable file
-// leaves the struct as-is (its var initializer is the default), so this is
-// safe to call unconditionally and more than once. Typed because unmarshal
-// needs the pointer type — callers (owners and generated registration) always
-// have it.
+// "Physics 2D" -> "ProjectSettings/physics_2d.json". Temp-allocated.
+project_settings_file :: proc(name: string) -> string {
+    return strings.concatenate({PROJECT_SETTINGS_DIR, "/", project_settings_slug(name), ".json"}, context.temp_allocator)
+}
+
+// Reads the tab's file into the settings struct, then the overlay registered
+// for the tab, if any, over it. A missing or unreadable file leaves the struct
+// as-is (its var initializer is the default), so this is safe to call
+// unconditionally and more than once. Typed because unmarshal needs the
+// pointer type — callers (owners and generated registration) always have it.
+// True when the file or the overlay was read.
 project_settings_load :: proc(name: string, v: ^$T) -> bool {
     if v == nil do return false
-    data, read_err := os.read_entire_file(project_settings_file(name), context.temp_allocator)
-    if read_err != nil do return false
-    return json.unmarshal(data, v) == nil
+    loaded := false
+    if data, read_err := os.read_entire_file(project_settings_file(name), context.temp_allocator); read_err == nil {
+        loaded = json.unmarshal(data, v) == nil
+    }
+    if overlay, has := _overlays[project_settings_slug(name)]; has {
+        if json.unmarshal_string(overlay, v) != nil {
+            panic(strings.concatenate({"project settings: the override of ", name, " does not read into its settings"}, context.temp_allocator))
+        }
+        loaded = true
+    }
+    return loaded
+}
+
+// Overlays: a build's overrides of project settings (docs/core/Plugins.md,
+// "Build profiles"). Each is the text of a JSON object with the fields to
+// override, by settings slug. project_settings_load reads it over the file,
+// so a field the overlay leaves out keeps the project's value. The asset
+// database fills the registry when it opens a catalog that carries overrides.
+// The editor never opens one, so it never applies them.
+@(private = "file") _overlays: map[string]string
+
+// Registers `values` as the overlay of the settings `name` (a tab name or its
+// slug), replacing an earlier one. Copies both.
+project_settings_overlay_set :: proc(name: string, values: string) {
+    context.allocator = runtime.default_allocator()
+    slug := project_settings_slug(name)
+    if slug in _overlays {
+        old_key, old_value := delete_key(&_overlays, slug)
+        delete(old_key)
+        delete(old_value)
+    }
+    _overlays[strings.clone(slug)] = strings.clone(values)
+}
+
+// Removes every overlay.
+project_settings_overlays_clear :: proc() {
+    context.allocator = runtime.default_allocator()
+    for key, value in _overlays {
+        delete(key)
+        delete(value)
+    }
+    clear(&_overlays)
 }
 
 project_settings_save :: proc(name: string, ptr: rawptr, tid: typeid) -> bool {

@@ -40,10 +40,11 @@ File :: struct {
 	// The scene a catalog pipeline loads when no scene argument is given (guid
 	// string). Stamped by export_from from the config's pinned scene.
 	boot_scene: string,
-	// The render pipeline this export draws through, in place of the
-	// project's Rendering setting (guid string, "" = the setting). Stamped by
-	// export from the run config, so each target can have its own.
-	render_pipeline: string,
+	// The build's overrides of project settings: settings slug -> the text of
+	// a JSON object with the fields to override. The game reads each over the
+	// project's file (core.project_settings_load). Stamped by export, and by
+	// a run config into the dev catalog, from the run config's overrides.
+	project_settings: map[string]string,
 	assets:     map[string]Entry, // guid string -> entry
 }
 
@@ -115,8 +116,13 @@ save :: proc(cf: ^File, path: string) -> bool {
 // - `extra_roots` are files that are not catalog entries but run against the
 //   export, such as the editor's live-scene snapshot: their references ship,
 //   the boot scene stamp stays. Read through `root` like entry sources. A
-//   file that cannot be read fails the export.
-export_from :: proc(src_catalog: string, data_dir: string, boot_scene := "", root := "", extra_roots: []string = nil, render_pipeline := "") -> bool {
+//   file that cannot be read fails the export. A root that is a catalog
+//   entry, by guid or by path (a build's other scenes), ships itself, whole,
+//   like the boot scene.
+// - `project_settings` are the build's overrides of project settings (slug ->
+//   JSON object text), stamped into the exported catalog. The assets their
+//   values name ship.
+export_from :: proc(src_catalog: string, data_dir: string, boot_scene := "", root := "", extra_roots: []string = nil, project_settings: map[string]string = nil) -> bool {
 	data, read_err := os.read_entire_file(src_catalog, context.temp_allocator)
 	if read_err != nil {
 		fmt.eprintfln("[Catalog] export: cannot read %s", src_catalog)
@@ -136,7 +142,7 @@ export_from :: proc(src_catalog: string, data_dir: string, boot_scene := "", roo
 		context.allocator = context.temp_allocator
 		src_dir = filepath.dir(src_catalog)
 	}
-	return export(&src, src_dir, data_dir, boot_scene, root, extra_roots, render_pipeline)
+	return export(&src, src_dir, data_dir, boot_scene, root, extra_roots, project_settings)
 }
 
 // A caller's say on what an export is about to pack: the shipped assets by
@@ -146,11 +152,7 @@ Export_Check :: proc(src: ^File, ship: []string, root: string, extra_roots: []st
 
 // The same from a catalog in memory (build), with `src_dir` the library
 // folder its artifact keys resolve in (its artifacts/ fan-out).
-export :: proc(src: ^File, src_dir: string, data_dir: string, boot_scene := "", root := "", extra_roots: []string = nil, render_pipeline := "", check: Export_Check = nil) -> bool {
-	if render_pipeline != "" && render_pipeline not_in src.assets {
-		fmt.eprintfln("[Catalog] export: render pipeline %s is not in the catalog", render_pipeline)
-		return false
-	}
+export :: proc(src: ^File, src_dir: string, data_dir: string, boot_scene := "", root := "", extra_roots: []string = nil, project_settings: map[string]string = nil, check: Export_Check = nil) -> bool {
 	boot_guid: string
 	if boot_scene != "" {
 		if boot_scene in src.assets {
@@ -165,7 +167,7 @@ export :: proc(src: ^File, src_dir: string, data_dir: string, boot_scene := "", 
 	}
 
 	uses: _Uses
-	ship, cok := _closure(src, src_dir, boot_guid, root, extra_roots, render_pipeline, &uses)
+	ship, cok := _closure(src, src_dir, boot_guid, root, extra_roots, project_settings, &uses)
 	if !cok do return false
 	if check != nil && !check(src, ship[:], root, extra_roots) do return false
 
@@ -199,7 +201,7 @@ export :: proc(src: ^File, src_dir: string, data_dir: string, boot_scene := "", 
 		}
 	}
 
-	out := File{version = VERSION, relocatable = true, boot_scene = boot_guid, render_pipeline = render_pipeline}
+	out := File{version = VERSION, relocatable = true, boot_scene = boot_guid, project_settings = project_settings}
 	out.assets = make(map[string]Entry, len(ship), context.temp_allocator)
 
 	copied := 0
@@ -439,7 +441,7 @@ RESOURCES_DIR :: "resources"
 //
 // `boot_guid == ""` means no root, and the whole catalog ships.
 @(private = "file")
-_closure :: proc(src: ^File, src_dir: string, boot_guid: string, root: string, extra_roots: []string, render_pipeline: string, uses: ^_Uses) -> (ship: [dynamic]string, ok: bool) {
+_closure :: proc(src: ^File, src_dir: string, boot_guid: string, root: string, extra_roots: []string, project_settings: map[string]string, uses: ^_Uses) -> (ship: [dynamic]string, ok: bool) {
 	ship = make([dynamic]string, context.temp_allocator)
 	uses.whole = make(map[string]bool, len(src.assets), context.temp_allocator)
 	uses.itself = make(map[string]bool, len(src.assets), context.temp_allocator)
@@ -465,16 +467,21 @@ _closure :: proc(src: ^File, src_dir: string, boot_guid: string, root: string, e
 	// A root is used whole: nothing names which of its parts it needs.
 	push(&ship, &seen, boot_guid)
 	uses.whole[boot_guid] = true
-	if render_pipeline != "" {
-		push(&ship, &seen, render_pipeline)
-		uses.whole[render_pipeline] = true
-	}
 	for guid_str, entry in src.assets {
 		if !_under_resources(entry.path) do continue
 		push(&ship, &seen, guid_str)
 		uses.whole[guid_str] = true
 	}
+	for _, values in project_settings do _harvest_guids(values, src, &ship, &seen, uses)
 	for extra in extra_roots {
+		// An entry ships itself, whole, like the boot scene.
+		entry_guid, is_entry := path_to_guid[extra]
+		if extra in src.assets do entry_guid, is_entry = extra, true
+		if is_entry {
+			push(&ship, &seen, entry_guid)
+			uses.whole[entry_guid] = true
+			continue
+		}
 		path := _rooted(root, extra)
 		data, read_err := os.read_entire_file(path, context.temp_allocator)
 		if read_err != nil {
