@@ -728,8 +728,9 @@ draw_menu :: proc(hub_busy: bool) {
 // A small box under the anchor, kept inside the window.
 draw_tooltip :: proc(text: string, anchor: rl.Rectangle, w, h: f32) {
 	lines := wrap(text, .Body, TIP_WIDTH - 24)
-	width := f32(TIP_WIDTH)
-	if len(lines) == 1 do width = measure(lines[0], .Body) + 24
+	// As wide as its longest line: a folder is one word and does not wrap.
+	width := f32(0)
+	for line in lines do width = max(width, measure(line, .Body) + 24)
 	box := rl.Rectangle{anchor.x, anchor.y + anchor.height + 6, width, f32(len(lines)) * 20 + 18}
 	box.x = clamp(box.x, PAD, w - PAD - box.width)
 	if box.y + box.height > h - PAD do box.y = anchor.y - 6 - box.height

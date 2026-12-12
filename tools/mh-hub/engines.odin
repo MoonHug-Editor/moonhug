@@ -1,9 +1,10 @@
 package mh_hub
 
 // The Engines page: what the machine's engine store holds, as mh engines
-// --json reports it. The engines installed for projects, the engine checkouts
-// projects use, and the cached external dependencies, each with its size. An
-// install or a built dependency nothing uses has a Remove button.
+// --json reports it. The engines the hub installs for projects (Hub Managed),
+// the engine checkouts projects use (Manually Managed), and the cached
+// external dependencies, each with its size. An install or a built
+// dependency nothing uses has a Remove button.
 
 import "core:encoding/json"
 import "core:fmt"
@@ -23,13 +24,15 @@ Engine_Install :: struct {
 	version: string,
 	project: string,
 	in_use:  bool,
+	linked:  bool,
 	size:    i64,
 }
 
 Engine_Checkout :: struct {
-	path:     string,
-	version:  string,
-	projects: []string,
+	path:          string,
+	version:       string,
+	projects:      []string,
+	project_paths: []string,
 }
 
 External_Entry :: struct {
@@ -210,23 +213,31 @@ draw_engines_page :: proc(at: rl.Rectangle, hub_busy: bool) {
 		return
 	}
 
-	section("INSTALLED ENGINES", left, &y, body)
+	section("HUB MANAGED", left, &y, body)
 	if len(engines.installs) == 0 {
 		text_at("None. A project gets one on its first run, or with Use pinned engine.", .Body, {left, y + (ENGINE_ROW - TEXT_PT[.Body]) / 2}, GRAY600)
 		y += ENGINE_ROW
 	}
 	for i in engines.installs {
-		project := i.project if i.project != "" else "no recorded project"
+		used_by := "No recorded project."
+		switch {
+		case i.linked:
+			used_by = fmt.tprintf("Used by %s", i.project)
+		case i.in_use:
+			used_by = fmt.tprintf("Pinned for %s, which uses a manually managed engine now.", i.project)
+		case i.project != "":
+			used_by = fmt.tprintf("Installed for %s, which is gone or uses another engine.", i.project)
+		}
 		why := "Remove this install. Its project is gone, or uses another engine." if !i.in_use else "In use by its project, so it stays."
-		if row(&y, body, in_body, i.version, project, "in use" if i.in_use else "unused", size_text(i.size), left, version_w, left + version_w + 16, state_x - 32 - left - version_w, state_x, size_x, remove_x, true, !i.in_use && !hub_busy, why, fmt.tprintf("Installed at %s", i.path)) {
+		if row(&y, body, in_body, i.version, i.path, "in use" if i.in_use else "unused", size_text(i.size), left, version_w, left + version_w + 16, state_x - 32 - left - version_w, state_x, size_x, remove_x, true, !i.in_use && !hub_busy, why, used_by) {
 			ask_remove(i.name, false)
 		}
 	}
 
 	if len(engines.checkouts) > 0 {
-		section("ENGINE CHECKOUTS", left, &y, body)
+		section("MANUALLY MANAGED", left, &y, body)
 		for c in engines.checkouts {
-			users := strings.join(c.projects, ", ", context.temp_allocator)
+			users := strings.join(c.project_paths if len(c.project_paths) > 0 else c.projects, ", ", context.temp_allocator)
 			row(&y, body, in_body, c.version, c.path, fmt.tprintf("%d project%s", len(c.projects), "" if len(c.projects) == 1 else "s"), "", left, version_w, left + version_w + 16, state_x - 32 - left - version_w, state_x, size_x, remove_x, false, false, "", fmt.tprintf("Used by %s", users))
 		}
 	}

@@ -362,6 +362,7 @@ Engine_Install :: struct {
 	version: string, // the tag at its commit, else its short commit
 	project: string, // the project it is for, "" when not recorded
 	in_use:  bool,
+	linked:  bool, // the project's `engine` link points at it now
 	size:    i64,
 }
 
@@ -370,6 +371,7 @@ Engine_Checkout :: struct {
 	path:     string,
 	version:  string,
 	projects: []string, // their names in the list
+	project_paths: []string, // their folders, in the same order
 }
 
 // What mh engines shows, and what mh-hub reads as --json.
@@ -399,7 +401,8 @@ engines_report :: proc() -> Engines_Report {
 		i := Engine_Install{name = filepath.base(w.path), path = w.path, version = engine_version(w.path), project = w.project, size = dir_size(w.path)}
 		if w.project != "" && is_project(w.project) {
 			target, err := os.read_link(strings.concatenate({w.project, "/engine"}, context.temp_allocator), context.temp_allocator)
-			i.in_use = err == nil && (target == w.path || !is_store_worktree(target))
+			i.linked = err == nil && target == w.path
+			i.in_use = err == nil && (i.linked || !is_store_worktree(target))
 		}
 		append(&installs, i)
 	}
@@ -418,6 +421,10 @@ engines_report :: proc() -> Engines_Report {
 		append(&names, ..checkouts[found].projects)
 		append(&names, p.name)
 		checkouts[found].projects = names[:]
+		paths := make([dynamic]string, context.temp_allocator)
+		append(&paths, ..checkouts[found].project_paths)
+		append(&paths, p.path)
+		checkouts[found].project_paths = paths[:]
 	}
 	r.checkouts = checkouts[:]
 	r.external = externals_report()
