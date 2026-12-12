@@ -37,7 +37,7 @@ _asset_plugin :: proc(path: string) -> string {
 @(private = "file") _owners_read: bool
 @(private = "file") _owners_map: map[string]plugin_facts.Plugin_Owner
 
-@(private = "file")
+@(private)
 _owners :: proc() -> map[string]plugin_facts.Plugin_Owner {
 	if !_owners_read {
 		_owners_map = plugin_facts.plugin_owners(plugin_facts.plugin_installed_folders(PACKAGES)[:])

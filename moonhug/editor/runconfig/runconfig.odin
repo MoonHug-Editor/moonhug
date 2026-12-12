@@ -309,6 +309,28 @@ write_dev_catalog :: proc(settings: []Settings_Override = nil) -> bool {
 	return catalog.save(&cf, filepath.join({project, "library/catalog.json"}, context.temp_allocator) or_else "")
 }
 
+// The names of the project settings the editor declares, sorted (temp): the
+// tabs its generated project_settings_generated.odin loads. Read from the
+// text, since a build runs with no editor.
+project_settings_names :: proc() -> []string {
+	out := make([dynamic]string, context.temp_allocator)
+	root, _ := find_repo_root()
+	data, err := os.read_entire_file(filepath.join({root, "moonhug/editor/project_settings_generated.odin"}, context.temp_allocator) or_else "", context.temp_allocator)
+	if err != nil do return out[:]
+	rest := string(data)
+	KEY :: "project_settings_load(\""
+	for {
+		i := strings.index(rest, KEY)
+		if i < 0 do break
+		rest = rest[i + len(KEY):]
+		end := strings.index_byte(rest, '"')
+		if end < 0 do break
+		if !slice.contains(out[:], rest[:end]) do append(&out, rest[:end])
+	}
+	slice.sort(out[:])
+	return out[:]
+}
+
 // The build's overrides of project settings as the catalog carries them:
 // settings slug -> the text of a JSON object. Stops with a message when an
 // override's values are not a JSON object, when two name the same settings,
@@ -319,25 +341,13 @@ settings_overrides :: proc(settings: []Settings_Override) -> (overrides: map[str
 	overrides = make(map[string]string, len(settings), context.temp_allocator)
 	if len(settings) == 0 do return overrides, true
 	project := project_dir() or_return
-	root, _ := find_repo_root()
-	declared_text := ""
-	if data, err := os.read_entire_file(filepath.join({root, "moonhug/editor/project_settings_generated.odin"}, context.temp_allocator) or_else "", context.temp_allocator); err == nil {
-		declared_text = string(data)
-	}
-	declared :: proc(text, slug: string) -> bool {
-		rest := text
-		KEY :: "project_settings_load(\""
-		for {
-			i := strings.index(rest, KEY)
-			if i < 0 do return false
-			rest = rest[i + len(KEY):]
-			end := strings.index_byte(rest, '"')
-			if end < 0 do return false
-			if core.project_settings_slug(rest[:end]) == slug do return true
-		}
+	names := project_settings_names()
+	declared :: proc(names: []string, slug: string) -> bool {
+		for name in names do if core.project_settings_slug(name) == slug do return true
+		return false
 	}
 	for o in settings {
-		slug := core.project_settings_slug(o.name)
+		slug := core.project_settings_slug(string(o.name))
 		if slug == "" {
 			fmt.eprintf("run config: a settings override names no settings\n")
 			return nil, false
@@ -348,7 +358,7 @@ settings_overrides :: proc(settings: []Settings_Override) -> (overrides: map[str
 			return nil, false
 		}
 		file := filepath.join({project, "ProjectSettings", strings.concatenate({slug, ".json"}, context.temp_allocator)}, context.temp_allocator) or_else ""
-		if !os.is_file(file) && !declared(declared_text, slug) {
+		if !os.is_file(file) && !declared(names, slug) {
 			fmt.eprintf("run config: the settings override %q names no project setting: no %s and no settings tab of that name in moonhug/editor/project_settings_generated.odin\n", o.name, file)
 			return nil, false
 		}

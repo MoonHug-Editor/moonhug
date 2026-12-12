@@ -106,3 +106,31 @@ test_build_step_adds_a_flag :: proc(t: ^testing.T) {
 		testing.expect_value(t, cfg.flags[1], "-define:MH_ENGINE_VERSION=1.2.3")
 	}
 }
+
+// The steps of a package are its procs marked @(build_step), and only those.
+@(test)
+test_build_steps_scan_reads_marked_procs :: proc(t: ^testing.T) {
+	ROOT :: "moonhug/tests/fixtures/_build_steps_tmp"
+	DIR :: ROOT + "/game/build_steps"
+	os.make_directory_all(DIR)
+	defer os.remove_all(ROOT)
+	werr := os.write_entire_file(DIR + "/steps.odin", `package build_steps
+
+helper :: proc() {}
+
+@(build_step)
+stamp :: proc(b: ^rc.Build) {
+}
+
+// A comment between the mark and the proc.
+@(build_step)
+// zips the page
+zip_page :: proc(b: ^rc.Build) {}
+`)
+	testing.expect(t, werr == nil)
+	steps := runconfig.build_steps_scan(ROOT, context.temp_allocator)
+	if testing.expect_value(t, len(steps), 2) {
+		testing.expect_value(t, steps[0], "game/stamp")
+		testing.expect_value(t, steps[1], "game/zip_page")
+	}
+}

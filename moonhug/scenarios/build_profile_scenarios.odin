@@ -30,8 +30,8 @@ _profile :: proc(target: int, out: string) -> string {
   "flags": [],
   "plugins": [],
   "settings": [],
-  "web_page": "",
-  "web_frame": ""
+  "web_page": {{"guid": "00000000-0000-0000-0000-000000000000", "local_id": 0}},
+  "web_frame": {{"guid": "00000000-0000-0000-0000-000000000000", "local_id": 0}}
 }}`, target, out)
 }
 

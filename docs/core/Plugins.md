@@ -163,7 +163,8 @@ Any package can ship configurations in `run_configs/`: the game, a future headle
 
 A build profile is a run configuration written as data: a `.buildprofile` file anywhere under a package's `assets/` (Assets > Create > Build Profile), edited in the Project Inspector. Its file name is the config's name. The physics 2D sample's `assets/build/run.buildprofile` and `web.buildprofile` are the reference.
 
-- Fields: `target` (Desktop or Web), `scenes` (the scenes the build ships, the first is the start scene), `out` (project relative, empty is `builds/<file name>`), `optimization` (Default keeps the runner's choice: the compiler's default for Desktop, speed for Web), `flags` (extra compiler flags), `plugins` (plugins the build holds beyond what its code and its scenes show), `settings` (overrides of project settings, below), `web_page` and `web_frame` (as in `Config`).
+- Fields: `target` (Desktop or Web), `scenes` (the scenes the build ships, the first is the start scene), `out` (project relative, empty is `builds/<file name>`), `optimization` (Default keeps the runner's choice: the compiler's default for Desktop, speed for Web), `flags` (extra compiler flags), `plugins` (plugins the build holds beyond what its code and its scenes show), `settings` (overrides of project settings, below), `steps` ([Build steps](#build-steps)), `web_page` (the page template of a web build, an `.html` asset, none is the engine's) and `web_frame` (the image `--smoke` compares the page's frame with, a `.png` asset).
+- A file of the project is a reference: `scenes`, `web_page` and `web_frame` hold the asset's guid, so a rename or a move keeps them. A plugin, a build step and a settings tab are not assets, so `plugins`, `steps` and a settings override's `name` hold names, and the inspector gives each a dropdown of what exists: the installed plugins, the procs marked `@(build_step)`, the project settings. A saved name that matches nothing shows as missing. `out` and `flags` are plain text.
 - Every scene is a root of the build: the build holds the plugins each one needs ([What a build holds](#what-a-build-holds)), and the export ships each one with what it names. A program passes the scenes after the start scene in `Config.scenes`, by guid.
 - `settings` overrides project settings for this build alone. Each entry is a `name`, the settings tab name or its file slug ("Physics 2D" or "physics_2d"), and `values`, the text of a JSON object with only the fields to override: `{"gravity": [0, -20]}`. A field the override leaves out keeps the project's value. The Project Inspector shows `values` as plain text.
 - The export stamps the overrides into the exported catalog, and a dev run into `library/catalog.json`. A game that opens a catalog registers them (`core.project_settings_overlay_set`), and `core.project_settings_load` reads each over the setting's file, or over the var's initializer when the project has no file. The editor opens no catalog, so it never applies them. The assets an override names ship with the export.
@@ -199,7 +200,7 @@ A build has three places for code of its own:
 
 ### Build steps
 
-A build step is a proc of the project that runs around a profile's build. It lives in a package's `build_steps/` folder, one Odin package the game does not compile:
+A build step is a proc of the project that runs around a profile's build. It is marked `@(build_step)` and lives in a package's `build_steps/` folder, one Odin package the game does not compile:
 
 ```odin
 package build_steps
@@ -208,6 +209,7 @@ import "core:fmt"
 import rc "moonhug:editor/runconfig"
 
 // Stamps the engine's version into the game as the constant MH_ENGINE_VERSION.
+@(build_step)
 version_stamp :: proc(b: ^rc.Build) {
 	version := rc.engine_version()
 	switch b.moment {
@@ -219,7 +221,7 @@ version_stamp :: proc(b: ^rc.Build) {
 }
 ```
 
-A profile lists the steps it runs in its `steps` field, in order, each as `<package>/<proc name>`:
+A profile lists the steps it runs in its `steps` field, in order, each as `<package>/<proc name>`. The inspector offers the marked procs of every installed package, and a build stops on a name that is no marked proc:
 
 ```json
 "steps": ["app/version_stamp"]

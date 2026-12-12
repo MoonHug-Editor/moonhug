@@ -36,9 +36,16 @@ Build_Optimization :: enum u8 {
 // One project setting a build overrides for itself alone (docs/core/Plugins.md,
 // "Build profiles"). The game reads `values` over the project's file, so a
 // field it leaves out keeps the project's value.
+// Names a profile holds. Each is a name and not a reference, since a plugin,
+// a proc and a settings tab are not assets: the type gives the field its
+// picker in the inspector (editor/build_profile_drawers.odin).
+Plugin_Name :: distinct string     // an installed plugin: its folder in packages/
+Build_Step_Name :: distinct string // a build step: "<package>/<proc name>"
+Settings_Name :: distinct string   // a Project Settings tab ("Physics 2D") or its file slug
+
 Settings_Override :: struct {
 	// The settings tab name ("Physics 2D") or its file slug ("physics_2d").
-	name:   string,
+	name:   Settings_Name,
 	// The text of a JSON object with only the fields to override, such as
 	// {"gravity": [0, -20]}.
 	values: string,
@@ -58,17 +65,16 @@ Build_Profile :: struct {
 	// Extra compiler flags, such as -debug or -define:X=Y.
 	flags:        [dynamic]string,
 	// Plugins the build holds beyond what its code and its scenes show.
-	plugins:      [dynamic]string,
+	plugins:      [dynamic]Plugin_Name,
 	// Project settings this build overrides for itself alone.
 	settings:     [dynamic]Settings_Override,
 	// The build steps, in the order they run: "<package>/<proc name>", a
 	// proc in that package's build_steps folder (steps.odin).
-	steps:        [dynamic]string,
-	// A web build's page template, project relative. Empty is the engine's.
-	web_page:     string,
-	// The image a web build's frame is compared with by --smoke, project
-	// relative.
-	web_frame:    string,
+	steps:        [dynamic]Build_Step_Name,
+	// A web build's page template, an .html file. None is the engine's.
+	web_page:     core.PPtr `ext:"html"`,
+	// The image a web build's frame is compared with by --smoke, a .png.
+	web_frame:    core.PPtr `ext:"png"`,
 }
 
 type_cleanup_Build_Profile :: proc(p: ^Build_Profile) {
@@ -76,17 +82,15 @@ type_cleanup_Build_Profile :: proc(p: ^Build_Profile) {
 	delete(p.out)
 	for f in p.flags do delete(f)
 	delete(p.flags)
-	for name in p.plugins do delete(name)
+	for name in p.plugins do delete(string(name))
 	delete(p.plugins)
 	for o in p.settings {
-		delete(o.name)
+		delete(string(o.name))
 		delete(o.values)
 	}
 	delete(p.settings)
-	for step in p.steps do delete(step)
+	for step in p.steps do delete(string(step))
 	delete(p.steps)
-	delete(p.web_page)
-	delete(p.web_frame)
 	p^ = {}
 }
 
@@ -194,7 +198,7 @@ profile_read :: proc(path: string) -> (p: Build_Profile, ok: bool) {
 			inner, is_obj := item.(json.Object)
 			if !is_obj do return bad(file, key, "a list of {\"name\": ..., \"values\": ...}")
 			o: Settings_Override
-			text(inner, file, "name", &o.name) or_return
+			text(inner, file, "name", cast(^string)&o.name) or_return
 			text(inner, file, "values", &o.values) or_return
 			append(out, o)
 		}
@@ -223,14 +227,14 @@ profile_read :: proc(path: string) -> (p: Build_Profile, ok: bool) {
 	refs(obj, file, "scenes", &p.scenes) or_return
 	overrides(obj, file, "settings", &p.settings) or_return
 	text(obj, file, "out", &p.out) or_return
-	text(obj, file, "web_page", &p.web_page) or_return
-	text(obj, file, "web_frame", &p.web_frame) or_return
+	ref(obj["web_page"], file, "web_page", &p.web_page) or_return
+	ref(obj["web_frame"], file, "web_frame", &p.web_frame) or_return
 	p.flags = make([dynamic]string)
-	p.plugins = make([dynamic]string)
+	p.plugins = make([dynamic]Plugin_Name)
 	list(obj, file, "flags", &p.flags) or_return
-	list(obj, file, "plugins", &p.plugins) or_return
-	p.steps = make([dynamic]string)
-	list(obj, file, "steps", &p.steps) or_return
+	list(obj, file, "plugins", cast(^[dynamic]string)&p.plugins) or_return
+	p.steps = make([dynamic]Build_Step_Name)
+	list(obj, file, "steps", cast(^[dynamic]string)&p.steps) or_return
 	if p.out == "" {
 		name := filepath.stem(filepath.base(file))
 		p.out = strings.concatenate({"builds/", name})
@@ -260,12 +264,25 @@ profile_config :: proc(path: string) -> (cfg: Config, scene: string, target: Bui
 	cfg = Config {
 		out       = p.out,
 		flags     = p.flags[:],
-		plugins   = p.plugins[:],
+		plugins   = transmute([]string)p.plugins[:],
 		settings  = p.settings[:],
-		web_page  = p.web_page,
-		web_frame = p.web_frame,
 		name      = path,
 	}
+	// A reference is the asset's guid: the build reads its file by path.
+	asset :: proc(profile, field: string, r: core.PPtr) -> (path: string, ok: bool) {
+		if r.guid == {} do return "", true
+		g := uuid.to_string(uuid.Identifier(r.guid), context.temp_allocator)
+		owner, owned := _owners()[g]
+		if !owned || owner.type {
+			fmt.eprintf("run config: the build profile %s: %s names the asset %s, which no installed package holds\n", profile, field, g)
+			return "", false
+		}
+		return strings.concatenate({"packages/", owner.pkg, "/", owner.what}, context.temp_allocator), true
+	}
+	if page, pok := asset(path, "web_page", p.web_page); pok do cfg.web_page = page
+	else do return {}, "", {}, false
+	if frame, fok := asset(path, "web_frame", p.web_frame); fok do cfg.web_frame = frame
+	else do return {}, "", {}, false
 	if filepath.is_abs(path) {
 		if project, pok := project_dir(); pok {
 			if rel, err := filepath.rel(project, path, context.temp_allocator); err == nil do cfg.name = rel
@@ -301,7 +318,7 @@ profile_config :: proc(path: string) -> (cfg: Config, scene: string, target: Bui
 // build_profile.
 play_profile :: proc(path: string) -> Build_Result {
 	// A profile with steps builds through the program that imports them.
-	if p, pok := profile_read(path); pok && len(p.steps) > 0 do os.exit(_steps_run(path, p.steps[:]))
+	if p, pok := profile_read(path); pok && len(p.steps) > 0 do os.exit(_steps_run(path, transmute([]string)p.steps[:]))
 	cfg, scene, target, ok := profile_config(path)
 	if !ok do os.exit(1)
 	switch target {

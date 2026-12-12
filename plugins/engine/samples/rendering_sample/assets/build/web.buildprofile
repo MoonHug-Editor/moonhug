@@ -12,6 +12,6 @@
   "flags": [],
   "plugins": [],
   "settings": [],
-  "web_page": "",
-  "web_frame": "packages/rendering_sample/run_configs/web_frame.png"
+  "web_page": {"guid": "00000000-0000-0000-0000-000000000000", "local_id": 0},
+  "web_frame": "5953bfcb-b9f1-40e5-9be5-5a004657388a"
 }

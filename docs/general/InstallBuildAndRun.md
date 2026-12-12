@@ -207,7 +207,7 @@ mh play rendering_sample:web
 - The export ends with a size report: each file as it is and gzipped, which is about what a web server sends, then the largest files of the data with the asset each comes from. `--opt=size` makes the wasm about 6% smaller gzipped and slower.
 - The page needs a browser with WebGPU and JSPI, which Chrome has.
 - The canvas fills the page, follows its size and draws at the screen's pixel density. A bar at the bottom shows the download.
-- `web_page` in the run config names the project's own page template. It starts as a copy of `moonhug/editor/runconfig/web/shell.html`.
+- `web_page` in the build profile references the project's own page template, an `.html` file in a package's `assets`. It starts as a copy of `moonhug/editor/runconfig/web/shell.html`.
 - Prefs and saves are kept in the browser's storage (IndexedDB), per site address. They are written after a file closes and read back before the game starts.
 - A run config draws through another pipeline asset by overriding the Rendering setting in its `settings` ([Render pipeline](/plugins/engine/docs/RenderPipeline.md), [Build profiles](/docs/core/Plugins.md#build-profiles)).
 - `mhMemory()` in the page's console gives the game's memory in megabytes: `heap`, which only grows, and `live`, which falls when the game frees. Read it before and after an unload.
@@ -215,7 +215,7 @@ mh play rendering_sample:web
 - Shader assets need their WGSL form, which the importer writes when naga is installed.
 - SDL is patched in five places. Its WebGPU backend drops the depth test of a pipeline that does not write depth, makes no mipmaps for cube and array textures, hands out no swapchain texture once two command buffers are pending, which a frame with skinning always has, never frees the property set of a released texture, which leaks on every mipmap generation, and keeps the CPU copy of a released transfer buffer until the next frame, so loading many textures in one frame holds all their pixels at once. The patch is `moonhug/editor/runconfig/web/sdl_webgpu.patch`.
 - `mh check-web` type-checks the game for the browser target in about a second, with no Emscripten installed. `mh test` runs it first, so code that uses the system outside what a browser build has fails there.
-- `mh play rendering_sample:web --smoke` checks the page in place of serving it. Headless Chrome opens it, and the run fails when the page logs a warning or an error, draws nothing, or its frame is far from the image `web_frame` names in the run config. `--smoke-write` writes that image. It uses the Node that Emscripten ships and Chrome, whose executable `CHROME` can name. Add `--run-only` to check the last build.
+- `mh play rendering_sample:web --smoke` checks the page in place of serving it. Headless Chrome opens it, and the run fails when the page logs a warning or an error, draws nothing, or its frame is far from the image `web_frame` references in the build profile. `--smoke-write` writes that image. It uses the Node that Emscripten ships and Chrome, whose executable `CHROME` can name. Add `--run-only` to check the last build.
 - `node moonhug/editor/runconfig/web/measure.mjs <page folder> [<step>=mute|on ...]` times the page's frame in headless Chrome with render steps turned off or on, to read what one step costs in a browser. Its header says how to read the numbers.
 - How the link works, and why, is in the header of `moonhug/editor/runconfig/web.odin`.
 

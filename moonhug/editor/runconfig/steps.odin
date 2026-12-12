@@ -3,8 +3,8 @@ package runconfig
 // Build steps: code of the project that runs around a profile's build
 // (docs/core/Plugins.md, "Build steps").
 //
-// A step is a proc in a package's build_steps/ folder. A profile lists the
-// steps it runs as "<package>/<proc name>", in order. The stock runner cannot
+// A step is a proc marked @(build_step) in a package's build_steps/ folder. A
+// profile lists the steps it runs as "<package>/<proc name>", in order. The stock runner cannot
 // import a step it does not know, so for a profile with steps it writes a
 // small program that imports their packages, compiles it and hands the build
 // over to it (play_profile).
@@ -73,8 +73,14 @@ _steps_after :: proc(result: Build_Result) {
 	for step in _steps do step(&_steps_build)
 }
 
+// Marks a proc as a build step: a proc(b: ^Build) in a package's build_steps/
+// folder. A build profile lists the steps it runs, and the inspector offers
+// the marked procs for that list.
+//
 // play_profile for a profile with steps: the program the runner writes calls
 // it with the steps the profile lists, in order.
+@(reserved)
+@(extension_point={attribute="build_step", target="proc", fields=""})
 play_profile_steps :: proc(path: string, steps: []Build_Step) -> Build_Result {
 	cfg, scene, target, ok := profile_config(path)
 	if !ok do os.exit(1)
@@ -90,6 +96,46 @@ play_profile_steps :: proc(path: string, steps: []Build_Step) -> Build_Result {
 	return {}
 }
 
+// Every build step of the installed packages, "<package>/<proc name>", sorted:
+// the procs marked @(build_step) in packages/<package>/build_steps/*.odin.
+// Read from the text, since the folder is outside every other compile.
+// `packages` is the packages folder as the caller sees it.
+build_steps_scan :: proc(packages: string, allocator := context.allocator) -> []string {
+	out := make([dynamic]string, allocator)
+	dir, err := os.open(packages)
+	if err != nil do return out[:]
+	defer os.close(dir)
+	pkgs, _ := os.read_dir(dir, -1, context.temp_allocator)
+	for pkg in pkgs {
+		folder := strings.concatenate({packages, "/", pkg.name, "/", BUILD_STEPS_DIR}, context.temp_allocator)
+		fd, ferr := os.open(folder)
+		if ferr != nil do continue
+		files, _ := os.read_dir(fd, -1, context.temp_allocator)
+		os.close(fd)
+		for f in files {
+			if !strings.has_suffix(f.name, ".odin") do continue
+			data, rerr := os.read_entire_file(strings.concatenate({folder, "/", f.name}, context.temp_allocator), context.temp_allocator)
+			if rerr != nil do continue
+			marked := false
+			text := string(data)
+			for line in strings.split_lines_iterator(&text) {
+				l := strings.trim_space(line)
+				if strings.has_prefix(l, "@(build_step") {
+					marked = true
+					continue
+				}
+				if !marked || l == "" || strings.has_prefix(l, "//") || strings.has_prefix(l, "@(") do continue
+				marked = false
+				if i := strings.index(l, "::"); i > 0 && strings.contains(l[i:], "proc") {
+					append(&out, strings.concatenate({pkg.name, "/", strings.trim_space(l[:i])}, allocator))
+				}
+			}
+		}
+	}
+	slice.sort(out[:])
+	return out[:]
+}
+
 // Writes, compiles and runs the program that builds the profile at `path`
 // with its `steps`, each "<package>/<proc name>". It gets this process's own
 // arguments. Returns its exit code.
@@ -100,15 +146,15 @@ _steps_run :: proc(path: string, steps: []string) -> int {
 	strings.write_string(&b, "package main\n\n// Written by the profile runner for a profile with build steps. Do not edit.\n\nimport rc \"moonhug:editor/runconfig\"\n")
 	packages := make([dynamic]string, context.temp_allocator)
 	calls := make([dynamic]string, context.temp_allocator)
+	known := build_steps_scan(PACKAGES, context.temp_allocator)
 	for step in steps {
 		pkg, _, name := strings.partition(step, "/")
 		if pkg == "" || name == "" || strings.contains(name, "/") {
 			fmt.eprintf("run config: the build profile %s: the step %q is not <package>/<proc name>\n", path, step)
 			return 1
 		}
-		dir := strings.concatenate({PACKAGES, "/", pkg, "/", BUILD_STEPS_DIR}, context.temp_allocator)
-		if !os.is_dir(dir) {
-			fmt.eprintf("run config: the build profile %s: the step %s needs the folder %s\n", path, step, dir)
+		if !slice.contains(known, step) {
+			fmt.eprintf("run config: the build profile %s: no build step %s, a proc %s marked @(build_step) in %s/%s/%s\n", path, step, name, PACKAGES, pkg, BUILD_STEPS_DIR)
 			return 1
 		}
 		i, found := slice.linear_search(packages[:], pkg)
