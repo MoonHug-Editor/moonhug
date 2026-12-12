@@ -191,7 +191,7 @@ The `.glsl` ASSET importer runs the same two tools with different flags (`plugin
 
 ## Browser builds
 
-A run config that calls `rc.play_web` exports the game as a web page. The rendering, animation, physics2d, physics3d and save samples each ship one, named `web`:
+A build profile with the Web target exports the game as a web page. The rendering, animation, physics2d, physics3d and save samples each ship one, named `web`:
 
 ```bash
 mh web-libs

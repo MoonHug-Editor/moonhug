@@ -73,13 +73,13 @@ WEB_PORT :: "6931"
 // --build-only stops before serving and returns the build's result, --run-only
 // serves the last build. A browser build has no dev run: --dev is refused. A
 // failed build ends the process with 1. Every mode but --build-only ends the
-// process with the code of what it ran and does not return: a program that
-// wants the result of a build and goes on calls build_web_result.
+// process with the code of what it ran and does not return.
 //
 // --smoke checks the page in place of serving it: headless Chrome opens it,
 // and the run fails when the page logs a warning or an error, draws nothing,
 // or its frame is far from the image `cfg.web_frame` names (web/smoke.mjs).
 // --smoke-write writes that image from this run.
+@(private)
 play_web :: proc(cfg: Config, scene := "") -> Build_Result {
 	if dev_run() {
 		fmt.eprintf("run config: a browser build reads only exported data, run it without --dev (mh play <package>:<config>)\n")
@@ -143,6 +143,7 @@ _web_node :: proc() -> string {
 // The browser build of play_web with no serve and no exit: compiles, exports,
 // links and writes the report, or with --run-only finds the last build's
 // page. ok=false, with the reason printed, when any step fails.
+@(private)
 build_web_result :: proc(cfg: Config, scene := "") -> (result: Build_Result) {
 	result.target = .Web
 	if !chdir_repo_root() do return

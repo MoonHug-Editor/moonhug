@@ -241,7 +241,7 @@ _toolbar_build_run_scene :: proc() {
     if im.Button(BUTTON_SCENE_TEXT) && sel != nil {
         run_config_launch(sel^, _run_mode_from_modifiers(), with_current_scene = true)
     }
-    tip: cstring = "No run configs found (packages/*/run_configs/*.odin, packages/*/assets/**/*.buildprofile)"
+    tip: cstring = "No build profiles found (packages/*/assets/**/*.buildprofile)"
     if sel != nil do tip = fmt.ctprintf("Build & Run with current scene state\n[%s] is used" + MOD_HINT, sel.label)
     widgets.tooltip(tip)
 }
@@ -270,7 +270,7 @@ _toolbar_play :: proc() {
     if im.Button(BUTTON_PLAY_TEXT) && sel != nil {
         run_config_launch(sel^, _run_mode_from_modifiers())
     }
-    tip: cstring = "No run configs found (packages/*/run_configs/*.odin, packages/*/assets/**/*.buildprofile)"
+    tip: cstring = "No build profiles found (packages/*/assets/**/*.buildprofile)"
     if sel != nil do tip = fmt.ctprintf("Build & Run (%s)" + MOD_HINT, sel.label)
     widgets.tooltip(tip)
 }

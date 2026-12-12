@@ -16,7 +16,7 @@ my-game/
   packages/
     engine -> ../engine/plugins/engine
     essentials -> ../engine/plugins/essentials
-    my_game/               ← the game's own plugin, a real folder: mh_plugin.json, code, assets/, editor/, run_configs/, tests/
+    my_game/               ← the game's own plugin, a real folder: mh_plugin.json, code, assets/, editor/, build_steps/, tests/
   assets/                  ← assets outside any plugin
   ProjectSettings/         ← committed
     engine.json            ← the engine version the project uses
@@ -28,7 +28,7 @@ my-game/
 - A plugin is installed by its link in `packages/`, as before: presence is the switch.
 - A sample is copied into a project, never linked, so a game edits its own copy.
 - The engine compiles a project's plugins through one link in the engine, `moonhug/packages`, to the project's `packages/`. Imports stay `moonhug:packages/<name>`. The link is ignored by git, and mh makes it.
-- A game a run config builds and exports goes to the project's `builds/`. The editor and the run config programs go to the engine's `builds/`.
+- A game a build profile builds and exports goes to the project's `builds/`. The editor and the profile runner go to the engine's `builds/`.
 - An editor with no scene to reopen, as on a project's first open, opens the Player setting's boot scene.
 
 ## The engine of a project
@@ -80,7 +80,7 @@ The engine's dependencies are git submodules, and some build a library or a tool
 
 Every tool reads two paths, the engine root and the project root.
 
-- The engine root is the checkout the program was compiled from: mh, the editor and run config programs each know their own.
+- The engine root is the checkout the program was compiled from: mh, the editor and the profile runner each know their own.
 - mh finds the project by the first rule that names one: `MH_PROJECT`, then the project folder it runs in (a folder with `packages/` and `ProjectSettings/`), then the project folder the engine sits in, then the project the engine's `moonhug/packages` link points into.
 - mh enters the engine, points `moonhug/packages` at the project when it points elsewhere, and passes the project on as `MH_PROJECT` and `--project=<folder>`.
 - The editor and a game run in the project folder (`--project=<folder>`). The editor sets `MH_PROJECT` at startup, so the run configs and the Relaunch build it starts work on its project.

@@ -1,16 +1,14 @@
 package mh
 
-// `mh play [<package>[:<config>]] [--dev|--run-only|--build-only]`: run a
-// package's run configuration from the terminal, the same program the
-// editor's Play button runs. A run config is a program,
-// `packages/<pkg>/run_configs/<config>.odin`, or a build profile,
-// `<config>.buildprofile` anywhere under `packages/<pkg>/assets/`, which the
-// runner program builds. A program with the same package and name wins. With
-// one argument part it is the package and the config is `run`. With no
-// argument and exactly one package shipping run configs, that package is
-// picked. With no flag it exports and runs the export, the editor's
-// Alt+click. --dev is the editor's plain click, --run-only its Shift (the
-// editor adds --dev) and its Alt+Shift. --build-only builds and exports
+// `mh play [<package>[:<config>]] [--dev|--run-only|--build-only]`: build a
+// package's build profile from the terminal, the same build the editor's Play
+// button starts. A profile is `<config>.buildprofile` anywhere under
+// `packages/<pkg>/assets/`, built by the profile runner, which also runs its
+// build steps. With one argument part it is the package and the config is
+// `run`. With no argument and exactly one package shipping profiles, that
+// package is picked. With no flag it exports and runs the export, the
+// editor's Alt+click. --dev is the editor's plain click, --run-only its Shift
+// (the editor adds --dev) and its Alt+Shift. --build-only builds and exports
 // without running, which no toolbar input does.
 
 import "core:fmt"
@@ -23,21 +21,18 @@ import "../../moonhug/libs/runnable"
 Run_Config :: struct {
 	pkg:    string, // "app"
 	config: string, // "run"
-	// moonhug/packages/app/run_configs/run.odin for a program, the project
-	// relative profile file (packages/app/assets/build/run.buildprofile) for
-	// a profile.
-	path:    string,
-	profile: bool,
+	// The project relative profile file (packages/app/assets/build/run.buildprofile).
+	path:   string,
 }
 
-// The runner of build profiles, compiled with -file like a program.
+// The runner of build profiles, compiled with -file.
 PROFILE_RUNNER :: "moonhug/editor/runconfig/run_configs/profile.odin"
 PROFILE_EXT :: ".buildprofile"
 
 cmd_play :: proc(args: []string) -> int {
 	configs := run_configs()
 	if len(configs) == 0 {
-		fmt.eprintln("mh: no run configurations installed (packages/<pkg>/run_configs/<config>.odin or packages/<pkg>/assets/**/<config>.buildprofile)")
+		fmt.eprintln("mh: no build profiles installed (packages/<pkg>/assets/**/<config>.buildprofile)")
 		return 1
 	}
 	target := ""
@@ -65,45 +60,33 @@ cmd_play :: proc(args: []string) -> int {
 			if len(runnable_pkgs) == 1 do pkgs = runnable_pkgs
 		}
 		if len(pkgs) != 1 {
-			fmt.eprintln("mh: several packages ship run configurations, name one:")
+			fmt.eprintln("mh: several packages ship build profiles, name one:")
 			_play_list(configs)
 			return 1
 		}
 		pkg = pkgs[0]
 	}
-	// A program wins over a profile of the same name.
 	chosen: ^Run_Config
-	for &c in configs {
-		if c.pkg == pkg && c.config == config && !c.profile {
-			chosen = &c
-			break
-		}
+	profiles := make([dynamic]^Run_Config, context.temp_allocator)
+	for &c in configs do if c.pkg == pkg && c.config == config do append(&profiles, &c)
+	if len(profiles) > 1 {
+		fmt.eprintfln("mh: several build profiles are named %s in the package %s, rename all but one:", config, pkg)
+		for p in profiles do fmt.eprintfln("  %s", p.path)
+		return 1
 	}
+	if len(profiles) == 1 do chosen = profiles[0]
 	if chosen == nil {
-		profiles := make([dynamic]^Run_Config, context.temp_allocator)
-		for &c in configs do if c.pkg == pkg && c.config == config && c.profile do append(&profiles, &c)
-		if len(profiles) > 1 {
-			fmt.eprintfln("mh: several build profiles are named %s in the package %s, rename all but one:", config, pkg)
-			for p in profiles do fmt.eprintfln("  %s", p.path)
-			return 1
-		}
-		if len(profiles) == 1 do chosen = profiles[0]
-	}
-	if chosen == nil {
-		fmt.eprintfln("mh: no run configuration %s:%s, installed ones:", pkg, config)
+		fmt.eprintfln("mh: no build profile %s:%s, installed ones:", pkg, config)
 		_play_list(configs)
 		return 1
 	}
 	if !prebuild() do return 1
 	cmd := make([dynamic]string, context.temp_allocator)
-	// -out keeps the executable out of the repo root, where `odin run` on
-	// run.odin would otherwise leave a `run` binary. The attributes flag lets
-	// the program import runconfig, which declares the build profile type.
-	source := PROFILE_RUNNER if chosen.profile else chosen.path
-	out := fmt.tprintf("builds/%s%s_%s", "profile_" if chosen.profile else "", pkg, config)
-	append(&cmd, "odin", "run", source, "-file", attributes_flag(), COLLECTION, fmt.tprintf("-out:%s", out))
-	if chosen.profile || len(flags) > 0 do append(&cmd, "--")
-	if chosen.profile do append(&cmd, fmt.tprintf("--profile=%s", chosen.path))
+	// -out keeps the executable out of the repo root. The attributes flag
+	// lets the runner import runconfig, which declares the build profile type.
+	out := fmt.tprintf("builds/profile_%s_%s", pkg, config)
+	append(&cmd, "odin", "run", PROFILE_RUNNER, "-file", attributes_flag(), COLLECTION, fmt.tprintf("-out:%s", out))
+	append(&cmd, "--", fmt.tprintf("--profile=%s", chosen.path))
 	append(&cmd, ..flags[:])
 	if !stage_sdl_runtime() do return 1
 	return run(..cmd[:])
@@ -111,30 +94,12 @@ cmd_play :: proc(args: []string) -> int {
 
 @(private = "file")
 _play_list :: proc(configs: []Run_Config) {
-	for c in configs {
-		if c.profile {
-			fmt.eprintfln("  mh play %s:%s    (profile %s)", c.pkg, c.config, c.path)
-		} else {
-			fmt.eprintfln("  mh play %s:%s", c.pkg, c.config)
-		}
-	}
+	for c in configs do fmt.eprintfln("  mh play %s:%s    (%s)", c.pkg, c.config, c.path)
 }
 
-// Every `<pkg>/run_configs/*.odin` under moonhug/packages, then every
-// `<pkg>/assets/**/*.buildprofile`, links followed.
+// Every `<pkg>/assets/**/*.buildprofile` under moonhug/packages, links followed.
 run_configs :: proc(allocator := context.temp_allocator) -> []Run_Config {
 	out := make([dynamic]Run_Config, allocator)
-	pkgs, err := filepath.glob(PACKAGES_DIR + "/*/run_configs/*.odin", allocator)
-	if err == nil {
-		for p in pkgs {
-			slashed, _ := strings.replace_all(p, "\\", "/", allocator)
-			parts := strings.split(slashed, "/", allocator)
-			if len(parts) < 5 do continue
-			pkg := parts[len(parts) - 3]
-			config := strings.trim_suffix(parts[len(parts) - 1], ".odin")
-			append(&out, Run_Config{pkg = pkg, config = config, path = p})
-		}
-	}
 	if handle, oerr := os.open(PACKAGES_DIR); oerr == nil {
 		defer os.close(handle)
 		entries, _ := os.read_dir(handle, -1, context.temp_allocator)
@@ -167,7 +132,7 @@ _profiles_walk :: proc(out: ^[dynamic]Run_Config, pkg, dir, rel: string, allocat
 		if os.is_dir(full) {
 			_profiles_walk(out, pkg, full, path, allocator)
 		} else if strings.has_suffix(e.name, PROFILE_EXT) {
-			append(out, Run_Config{pkg = strings.clone(pkg, allocator), config = strings.clone(strings.trim_suffix(e.name, PROFILE_EXT), allocator), path = path, profile = true})
+			append(out, Run_Config{pkg = strings.clone(pkg, allocator), config = strings.clone(strings.trim_suffix(e.name, PROFILE_EXT), allocator), path = path})
 		}
 	}
 }

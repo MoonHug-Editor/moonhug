@@ -220,8 +220,8 @@ scene_arg :: proc() -> string {
 //
 // With --build-only it returns the build's result. Every other mode runs the
 // game and ends the process with the game's exit code, so it does not
-// return, and a failed build ends the process with 1. A program that wants
-// the result and goes on calls build_result.
+// return, and a failed build ends the process with 1.
+@(private)
 play :: proc(cfg: Config, scene := "") -> Build_Result {
 	result := build_result(cfg, scene)
 	if !result.ok do exit_build_failed(cfg.package_path if cfg.package_path != "" else "the runnable package")
@@ -245,6 +245,7 @@ play :: proc(cfg: Config, scene := "") -> Build_Result {
 // export), then writes the report. With --run-only it compiles nothing and
 // hands back the last build. ok=false, with the reason printed, when any step
 // fails.
+@(private)
 build_result :: proc(cfg: Config, scene := "") -> (result: Build_Result) {
 	_note_start()
 	result.target = .Desktop

@@ -110,9 +110,8 @@ plugins/
         assets/
     tests/                  ← OPTIONAL test suite: `package physics2d_tests`
     gen/                    ← OPTIONAL prebuild generator: `package physics2d_gen`
-    run_configs/            ← OPTIONAL runnable-package programs (see Run configurations)
-      run.odin
-      run_debug.odin
+    build_steps/            ← OPTIONAL procs build profiles run around a build (see Build steps)
+      version_stamp.odin
     docs/                   ← OPTIONAL documentation pages, shown on the site under Plugins/physics2d
       Physics2D.md
 ```
@@ -124,64 +123,43 @@ plugins/
 - **Dependency rule** — a plugin's root never imports a plugin that extends it through attributes (the sequencer imports none of animation, audio, particles or sprites). The extending plugin puts that code in an integration subpackage. An import of another plugin from a root, its `editor/` or `tests/`, or a subpackage those import is a hard dependency: games and samples (`app`, `timeline_sample`) are the cases. Prebuild checks hard dependencies before anything compiles. A missing one stops it with the plugin that needs it and the imports that do, for example `animation_sample needs animation` over the sample file that imports it. That includes a dependency reached through another plugin's integration subpackage: `timeline_sample` imports `animation/sequencer`, so it needs the sequencer. The editor shell imports no plugin, and the engine imports no other plugin. The core tests (`moonhug/tests`) test the shell and the engine: they need the engine plugin and no other.
 - **`gen/`** — a prebuild generator shipped by the package (`package <name>_gen`, `packages/tween/gen` is the reference). ANY installed package can ship one: prebuild discovers `packages/*/gen` itself, no prebuild edits. A gen has the full generator toolkit — it imports `moonhug:prebuild/gen_db` / `gen_facts` / `gen_core` (and other generators, tween_gen uses type_guid_gen), registers providers and generators in `@(init)`, queries the shared decl scan and emits files anywhere in the tree. Mechanics: gens compile into the PREBUILD program, not the binaries — prebuild maintains `prebuild/package_gens_generated.odin` with one blank import per installed gen. When a gen appears, prebuild rewrites the import file and exits asking for a re-run (the next compile includes it). When one disappears, the run scripts prune the stale import before compiling (`odin run moonhug/prebuild/prune_package_gens` — a standalone program, so it works on every platform). gen/ is excluded from the attribute scan — it is prebuild-side code. The engine's own generators ship this way: `plugins/engine/gen` holds components, gizmos and update generation, and `moonhug/prebuild` holds only the libs and shell generators.
 - **`assets/`** — live content: mounted, browsable, editable, referenced by guid like any project asset. Content outside `assets/` doesn't exist to the editor — the rule is structural, no filters needed. The editor ENSURES this folder exists for every installed package (creates it on refresh if missing), so package roots always resolve — no corner cases.
-- **`samples/`** — one subfolder per sample, each shaped like a plugin. Inert by construction: the asset db only reads `assets/`, and prebuild skips `samples/`, `tests/`, `assets/` and `run_configs/` in its package walk, so nothing ever looks inside `samples/` until a sample is installed.
+- **`samples/`** — one subfolder per sample, each shaped like a plugin. Inert by construction: the asset db only reads `assets/`, and prebuild skips `samples/`, `tests/`, `assets/` and `build_steps/` in its package walk, so nothing ever looks inside `samples/` until a sample is installed.
 - **`tests/`** — the package's test suite (`package <name>_tests`), sharing the bootstrap in `moonhug/tests/common`. Prebuild imports every installed suite into `moonhug/tests/packages_tests_generated.odin`, so `mh test` covers everything in one `odin test -all-packages` run. Tests ship with the package and die with it on uninstall — the central suite only reaches `moonhug:packages/` through that generated file. A test that needs a tool the plugin builds and a machine may lack calls `common.skip` and returns: Odin's runner counts it as passed, so the skip is recorded and `mh test` lists it under the summary.
 - **`build_steps/`** — procs a build profile runs around its build (see [Build steps](#build-steps)). One Odin package, outside the game's compile.
-- **`run_configs/`** — Odin programs that build+run the package as a program (see Run configurations)
 - **`docs/`** — the plugin's documentation pages, collected into the documentation site under `plugins/<name>` (see [Documentation](../general/Documentation.md)).
 - Other subfolders are just folders with no special meaning.
 
-## Run configurations
+## Build profiles
 
-Any package can ship configurations in `run_configs/`: the game, a future headless server, a sample. A config builds the project's runnable package, the package that declares `main`, and boots a scene of its own:
+A build profile is a `.buildprofile` file anywhere under a package's `assets/` (Assets > Create > Build Profile), edited in the Project Inspector. It is the only way to describe a build: the game, a sample, a debug build and a web page are each a profile. Its file name is the profile's name. The physics 2D sample's `assets/build/run.buildprofile` and `web.buildprofile` are the reference.
 
-- One `.odin` file per configuration; the FILENAME is the config's name — no metadata inside, no manifest. Each file declares its own `package` name (matching the filename by convention) and a `main`, so several configs coexist in the folder: the editor compiles each with `-file`, one at a time.
-- A config is an Odin PROGRAM, not a script. `moonhug:editor/runconfig` — an editor-only subpackage, like `moonhug:editor/undo` — supplies the shared odin flags, the platform executable suffix, output-directory creation, and argument forwarding, so the common case is one call:
+- A profile names no game. It builds the project's runnable package, the package that declares `main`: the active Sim Host, which the editor passes as `--host=<path>`, or from a terminal the one installed package whose root declares `main`. None or several is an error that names them.
+- The scenes decide what the build holds ([What a build holds](#what-a-build-holds)): a sample's profile builds the project's game with the sample's plugins and without the other samples.
+- One runner builds every profile: `moonhug/editor/runconfig/run_configs/profile.odin`, which reads the file with `rc.profile_read`, runs its [build steps](#build-steps) and builds it. It runs from the engine root, finds the project in `MH_PROJECT` (docs/core/Projects.md), and gets the editor's arguments: the live-scene snapshot path when launched via Play.
+- A Desktop profile builds, exports the data dir for its scenes and runs the export. A plain toolbar click makes the same profile a dev run against the editor's live catalog with no export, Alt runs the export, Shift runs the last build, Alt+Shift runs the last export (docs/core/AssetPipeline.md "Asset catalog and builds"). A Web profile compiles the game for wasm, exports the data, links a web page into the folder `out` names and serves it ([Browser builds](/docs/general/InstallBuildAndRun.md#browser-builds)).
+- The same build runs from a terminal: `mh play <package>:<name>` in the project folder, for example `mh play physics2d_sample:run`. `--build-only` builds without running, `--dev`, `--run-only` and `--smoke` match the editor's modes.
+- The editor's toolbar Play is a split button: the play half builds and runs the selected profile, the dropdown half lists every profile as `<package>: <name>`. The selection persists in `UserSettings/editor_settings.json`. Two profiles with one name in a package are an error that names both files.
+- The runner is ALWAYS recompiled before running, into `builds/run_config_profile_<package>_<name>`. No cache, so nothing goes stale. A runner that fails to compile never launches, and its diagnostics reach the console the same way build output does.
 
-  ```odin
-  package run_debug
-
-  import rc "moonhug:editor/runconfig"
-
-  main :: proc() {
-      rc.play({
-          out   = "builds/app_debug",
-          flags = {"-debug"},
-      }, "b794d34b-3067-4b7e-ac2d-5cd46c16c5c1") // demo_menu.scene, by asset guid
-  }
-  ```
-
-- A config names no game. With `package_path` left out it builds the runnable package: the active Sim Host, which the editor passes as `--host=<path>`, or from a terminal the one installed package whose root declares `main`. None or several is an error that names them. A config that must build one package sets `package_path`.
-- The pinned scene decides what the build holds ([What a build holds](#what-a-build-holds)): a sample's config builds the project's game with the sample's plugins and without the other samples.
-- `rc.play` builds, exports the data dir for the pinned scene and runs the export. A plain toolbar click makes the same config a dev run against the editor's live catalog with no export, Alt runs the export, Shift runs the last build, Alt+Shift runs the last export (docs/core/AssetPipeline.md "Asset catalog and builds").
-- `rc.play_web` is the same call for a browser: it compiles the game for wasm, exports the data, links a web page into the folder `out` names and serves it ([Browser builds](/docs/general/InstallBuildAndRun.md#browser-builds)).
-- Configs run from the engine root, find the project in `MH_PROJECT` (docs/core/Projects.md), and receive the editor's args — the live-scene snapshot path when launched via Play. The rc procs forward them to the game and exit with the game's exit code. The same config runs from a terminal: `make play PKG=physics2d_sample:run` in the project folder
-- The editor's toolbar Play is a split button: the play half compiles and runs the selected configuration, the dropdown half lists every `packages/*/run_configs/*.odin` and every build profile as `<package>: <name>`. The selection persists in `UserSettings/editor_settings.json`; with no selection the editor prefers a `run_debug` config (call-stack capture for console logs).
-- Configs are ALWAYS recompiled before running, into `builds/run_config_<package>_<name>`. No cache, so nothing goes stale. A config that fails to compile never launches, and its diagnostics reach the console the same way build output does.
-
-### Build profiles
-
-A build profile is a run configuration written as data: a `.buildprofile` file anywhere under a package's `assets/` (Assets > Create > Build Profile), edited in the Project Inspector. Its file name is the config's name. The physics 2D sample's `assets/build/run.buildprofile` and `web.buildprofile` are the reference.
 
 - Fields: `target` (Desktop or Web), `scenes` (the scenes the build ships, the first is the start scene), `out` (project relative, empty is `builds/<file name>`), `optimization` (Default keeps the runner's choice: the compiler's default for Desktop, speed for Web), `flags` (extra compiler flags), `plugins` (plugins the build holds beyond what its code and its scenes show), `settings` (overrides of project settings, below), `steps` ([Build steps](#build-steps)), `web_page` (the page template of a web build, an `.html` asset, none is the engine's) and `web_frame` (the image `--smoke` compares the page's frame with, a `.png` asset).
 - A file of the project is a reference: `scenes`, `web_page` and `web_frame` hold the asset's guid, so a rename or a move keeps them. A plugin, a build step and a settings tab are not assets, so `plugins`, `steps` and a settings override's `name` hold names, and the inspector gives each a dropdown of what exists: the installed plugins, the procs marked `@(build_step)`, the project settings. A saved name that matches nothing shows as missing. `out` and `flags` are plain text.
-- Every scene is a root of the build: the build holds the plugins each one needs ([What a build holds](#what-a-build-holds)), and the export ships each one with what it names. A program passes the scenes after the start scene in `Config.scenes`, by guid.
+- Every scene is a root of the build: the build holds the plugins each one needs ([What a build holds](#what-a-build-holds)), and the export ships each one with what it names.
 - `settings` overrides project settings for this build alone. Each entry is a `name`, the settings tab name or its file slug ("Physics 2D" or "physics_2d"), and `values`, the text of a JSON object with only the fields to override: `{"gravity": [0, -20]}`. A field the override leaves out keeps the project's value. The Project Inspector shows `values` as plain text.
 - The export stamps the overrides into the exported catalog, and a dev run into `library/catalog.json`. A game that opens a catalog registers them (`core.project_settings_overlay_set`), and `core.project_settings_load` reads each over the setting's file, or over the var's initializer when the project has no file. The editor opens no catalog, so it never applies them. The assets an override names ship with the export.
 - A build stops before the compile when an override's `values` is not a JSON object, two overrides name one setting, or a `name` matches neither a `ProjectSettings/<slug>.json` file of the project nor a tab in `moonhug/editor/project_settings_generated.odin`.
-- A build that draws through another pipeline overrides the Rendering setting: `{name = "Rendering", values = "{\"pipeline\": \"<guid>\"}"}` in a program's `Config.settings`, or the same entry in a profile.
-- One runner builds every profile: `moonhug/editor/runconfig/run_configs/profile.odin`, which reads the file with `rc.profile_read` and calls `rc.play` or `rc.play_web`. The flags a program gets apply the same way, and a `--opt=` passed in wins over the profile's optimization.
-- `mh play <package>:<name>` and the toolbar's list find profiles beside programs, as `<package>: <name>`. A program with the same package and name wins. Two profiles with one name in a package are an error that names both files.
-- The Build Profiles window (Window/General/Build Profiles, `moonhug/editor/build_profiles.odin`) lists the profiles and programs of one package: name, target, output, and the size of its last build. A dropdown picks the package, the project's game package at first, and the choice is saved per developer in `UserSettings/build_profiles.json`. The list and the sizes are read when the window opens, on Refresh and when a build it started ends. The size is the total of the build's report, or with no report the size on disk (the binary and `<out>_data` for Desktop, the `<out>` folder for Web). Build builds and stages a config without running it (`--build-only`), Run runs it as a click on the Play button does, a Web profile as Alt+click does, since a page reads only exported data. A click on a profile's name selects its file and shows its last build's report below the table: the plugins with why each is there and the library each links, the ten largest files and the ten largest functions. Its output goes to the Output window, as the toolbar's does.
+- A build that draws through another pipeline overrides the Rendering setting: `{name = "Rendering", values = "{\"pipeline\": \"<guid>\"}"}` in the profile's `settings`.
+- A `--opt=` passed to the runner wins over the profile's optimization.
+- The Build Profiles window (Window/General/Build Profiles, `moonhug/editor/build_profiles.odin`) lists the profiles of one package: name, target, output, and the size of its last build. A dropdown picks the package, the project's game package at first, and the choice is saved per developer in `UserSettings/build_profiles.json`. The list and the sizes are read when the window opens, on Refresh and when a build it started ends. The size is the total of the build's report, or with no report the size on disk (the binary and `<out>_data` for Desktop, the `<out>` folder for Web). Build builds and stages a profile without running it (`--build-only`), Run runs it as a click on the Play button does, a Web profile as Alt+click does, since a page reads only exported data. A click on a profile's name selects its file and shows its last build's report below the table: the plugins with why each is there and the library each links, the ten largest files and the ten largest functions. Its output goes to the Output window, as the toolbar's does.
 - The toolbar's list and the window read one listing, `run_configs_scan`, and start a build through one proc, `run_config_launch`. One build runs at a time: while it runs, the window names it and disables its buttons.
 - The type is `runconfig.Build_Profile`, part of the editor shell, so it exists with zero plugins and no game build holds it. The runner reads the JSON by key, without the type registry.
-- A program stays the full override: a build that needs more than these fields writes its own `run_configs/<name>.odin`.
+- A build that needs more than these fields runs a [build step](#build-steps).
 
 ### Build reports
 
-Every build that `rc.play`, `rc.play_web` or a profile makes writes a report, `<out>_report.json` beside its output: beside the binary for Desktop, beside the page folder for Web, never inside a folder that ships. `--build-only`, `--smoke` and `--dev` builds write one too, `--run-only` builds nothing and writes none. Every path in it is project relative.
+Every build of a profile writes a report, `<out>_report.json` beside its output: beside the binary for Desktop, beside the page folder for Web, never inside a folder that ships. `--build-only`, `--smoke` and `--dev` builds write one too, `--run-only` builds nothing and writes none. Every path in it is project relative.
 
-- `name` (the profile's file, or the program's name), `target`, `optimization`, `time` (RFC 3339, UTC) and `seconds`, how long the build took.
+- `name` (the profile's file), `target`, `optimization`, `time` (RFC 3339, UTC) and `seconds`, how long the build took.
 - `plugins`: every package of the build with one reason: `the game`, `a guid of it in scene <path>`, `the scene's own plugin, scene <path>`, `an import in the game's code, <file>:<line>`, `the game's dependencies_custom`, `the game's manifest list` (a build that takes the whole list), `the profile's extra plugins`, or `dependency of <plugin>`. `plugin_facts.build_reasons` gives them from the walk that makes the set (`build_plugins`), so the two hold the same names.
 - `native_libraries`: every library the link took and the plugin whose manifest names it, `""` for the runner's own (SDL and SDL_mixer for the web).
 - `files`: every file that ships with its size, largest first. A web build lists the page's files (with their gzipped size for `index.wasm`, `index.data` and `index.js`) and the data files packed into `index.data` (`packed` names it). `asset` names the asset an artifact file belongs to.
@@ -251,8 +229,6 @@ A build's data holds the assets its scenes name and what those name in turn. An 
 The constant is empty in a build with no step and in the editor's own Play, which compiles no game.
 
 A run of the last build (Run Only) runs no step. For a profile with steps the runner writes a small program that imports the steps' packages, `builds/build_steps_<profile>.odin`, compiles it and hands the build to it, so a step that does not compile stops the build before the game compiles.
-
-A run config program (`packages/<package>/run_configs/<name>.odin`) is the older form of the same idea: a whole program in place of a profile. `rc.build_profile(path)` builds a profile from one and returns the same `Build_Result`. A profile with steps is preferred, since the Build Profiles window reads a profile's target, output and report and cannot read a program's.
 
 ## Install model
 

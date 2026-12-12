@@ -23,7 +23,7 @@ plugins/                    ← every plugin, enabled by its link in a project's
   engine/                   ← the engine plugin: scenes, transforms, components, rendering:  package engine
   app/                      ← the demo game: a runnable plugin with no editor dependencies outside its own editor/
 templates/                  ← the folders mh projects-new copies as a project (Projects)
-builds/                     ← build results: the editor and run config programs
+builds/                     ← build results: the editor and the profile runner
 tools/                      ← mh, the build tool, and the documentation site
 ```
 

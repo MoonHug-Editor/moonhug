@@ -1,11 +1,10 @@
 package runconfig
 
-// A build profile (docs/core/Plugins.md, "Run configurations"): a build
+// A build profile (docs/core/Plugins.md, "Build profiles"): a build
 // described by data, a `.buildprofile` file in a package's assets. The editor
 // edits it as a typed asset through the type below. The runner
 // (run_configs/profile.odin) is a plain program with no type registry, so it
-// reads the same file with profile_read and builds it with play_profile, the
-// same calls a run config program makes.
+// reads the same file with profile_read and builds it with play_profile.
 
 import "core:encoding/json"
 import "core:encoding/uuid"
@@ -242,8 +241,8 @@ profile_read :: proc(path: string) -> (p: Build_Profile, ok: bool) {
 	return p, true
 }
 
-// What a build made, for a program that goes on after it. Paths are
-// absolute and temp.
+// What a build made, for a build step's After moment (steps.odin). Paths
+// are absolute and temp.
 Build_Result :: struct {
 	ok:     bool,
 	target: Build_Target,
@@ -306,16 +305,14 @@ profile_config :: proc(path: string) -> (cfg: Config, scene: string, target: Bui
 	return cfg, scene, p.target, true
 }
 
-// Builds and runs the profile at `path` (absolute, or project relative) with
-// the calls a run config program makes: play for a desktop target, play_web
-// for a web target. The flags the invoker passes apply as they do to a
-// program, and a --opt= among them wins over the profile's optimization.
+// Builds and runs the profile at `path` (absolute, or project relative): play
+// for a desktop target, play_web for a web target. The runner's own flags
+// apply, and a --opt= among them wins over the profile's optimization.
 //
 // With --build-only it returns the build's result. A failed build ends the
 // process with 1. Every other mode runs what it built (the game, the page's
 // server, the --smoke check) and ends the process with that exit code, so it
-// does not return: a program that wants the result and goes on calls
-// build_profile.
+// does not return.
 play_profile :: proc(path: string) -> Build_Result {
 	// A profile with steps builds through the program that imports them.
 	if p, pok := profile_read(path); pok && len(p.steps) > 0 do os.exit(_steps_run(path, transmute([]string)p.steps[:]))
@@ -324,21 +321,6 @@ play_profile :: proc(path: string) -> Build_Result {
 	switch target {
 	case .Desktop: return play(cfg, scene)
 	case .Web:     return play_web(cfg, scene)
-	}
-	return {}
-}
-
-// Builds the profile at `path` (absolute, or project relative) the way
-// play_profile does, without running it and without ending the process: the
-// call for a program that wraps a profile and goes on after the build (zips
-// the page, uploads it). The invoker's flags apply, --build-only is implied.
-// ok=false, with the reason printed, when the build fails.
-build_profile :: proc(path: string) -> Build_Result {
-	cfg, scene, target, ok := profile_config(path)
-	if !ok do return {target = target}
-	switch target {
-	case .Desktop: return build_result(cfg, scene)
-	case .Web:     return build_web_result(cfg, scene)
 	}
 	return {}
 }
