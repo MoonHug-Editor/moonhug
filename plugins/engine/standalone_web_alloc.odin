@@ -54,3 +54,20 @@ _web_libc_calloc :: proc "c" (num, size: uint) -> rawptr { return _web_builtin_c
 
 @(export, link_name = "__libc_free")
 _web_libc_free :: proc "c" (ptr: rawptr) { _web_builtin_free(ptr) }
+
+// What the page's mhMemory() reads: the bytes the heap holds in all, and the
+// bytes in use, which is that minus what the allocator has free. The wasm
+// memory never shrinks, so the bytes in use are the number that shows
+// whether unloading gave memory back. Walks the free lists: for a readout,
+// not for every frame.
+@(export, link_name = "mh_web_heap_bytes")
+_web_heap_bytes :: proc "c" () -> f64 {
+	context = runtime.default_context()
+	return f64(runtime.wasm_allocator_size())
+}
+
+@(export, link_name = "mh_web_live_bytes")
+_web_live_bytes :: proc "c" () -> f64 {
+	context = runtime.default_context()
+	return f64(runtime.wasm_allocator_size() - runtime.wasm_allocator_free_space())
+}

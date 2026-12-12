@@ -187,6 +187,7 @@ mh play rendering_sample:web
 - `web_page` in the run config names the project's own page template. It starts as a copy of `moonhug/editor/runconfig/web/shell.html`.
 - Prefs and saves are kept in the browser's storage (IndexedDB), per site address. They are written after a file closes and read back before the game starts.
 - `render_pipeline` in the run config names the pipeline asset this export draws through, in place of the project's Rendering setting ([Render pipeline](/plugins/engine/docs/RenderPipeline.md)).
+- `mhMemory()` in the page's console gives the game's memory in megabytes: `heap`, which only grows, and `live`, which falls when the game frees. Read it before and after an unload.
 - A browser build has no dev run: it reads only exported data.
 - Shader assets need their WGSL form, which the importer writes when naga is installed.
 - SDL is patched in three places. Its WebGPU backend drops the depth test of a pipeline that does not write depth, makes no mipmaps for cube and array textures, and hands out no swapchain texture once two command buffers are pending, which a frame with skinning always has. The patch is `moonhug/editor/runconfig/web/sdl_webgpu.patch`.

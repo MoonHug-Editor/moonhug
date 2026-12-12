@@ -263,7 +263,7 @@ _web_link :: proc(out_abs, obj_dir, object: string, page := "") -> bool {
 	if spawn({_em("emcc"), "-c", WEB_KIT + "/libc_first.c", "-O0", "-fno-builtin", "-o", first}) != 0 do return false
 
 	exported := strings.builder_make(context.temp_allocator)
-	strings.write_string(&exported, "-sEXPORTED_FUNCTIONS=_main,_malloc,_free")
+	strings.write_string(&exported, "-sEXPORTED_FUNCTIONS=_main,_malloc,_free,_mh_web_heap_bytes,_mh_web_live_bytes")
 	for n in mixer do fmt.sbprintf(&exported, ",_%s", n)
 
 	cmd := make([dynamic]string, context.temp_allocator)

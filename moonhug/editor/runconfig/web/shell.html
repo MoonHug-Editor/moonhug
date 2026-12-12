@@ -48,6 +48,10 @@ var Module = {
     document.getElementById('status').textContent = part ? 'Loading' : text;
   },
 };
+// The game's memory in megabytes: `heap` is what the wasm heap holds in all,
+// which only grows, and `live` is what is in use, which falls when the game
+// frees. Call it from the console, before and after an unload.
+var mhMemory = () => ({ heap: +(Module._mh_web_heap_bytes() / 1048576).toFixed(2), live: +(Module._mh_web_live_bytes() / 1048576).toFixed(2) });
 if (!navigator.gpu) Module.setStatus = () => {}, document.getElementById('status').textContent = 'This browser has no WebGPU.';
 else if (!WebAssembly.promising) Module.setStatus = () => {}, document.getElementById('status').textContent = 'This browser has no JSPI (WebAssembly.promising).';
 </script>
