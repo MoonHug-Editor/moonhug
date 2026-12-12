@@ -445,7 +445,6 @@ _write_registration :: proc(entries: []_TypeGuidRow, cleanup_bindings: []_Cleanu
 		// host that declares no type names nothing through it.
 		fmt.sbprintf(&b, "@(require) import \"moonhug:packages/%s\"\n", host_name)
 	}
-	strings.write_string(&b, "import \"core:encoding/uuid\"\n")
 	strings.write_string(&b, "import \"core:sync\"\n")
 	strings.write_string(&b, "import core \"moonhug:libs/core\"\n")
 	// Every other package with a registered type is imported by its scan
@@ -494,27 +493,36 @@ _write_registration :: proc(entries: []_TypeGuidRow, cleanup_bindings: []_Cleanu
 	strings.write_string(&b, "_register_type_guids_once: sync.Once\n\n")
 	strings.write_string(&b, "register_type_guids :: proc() {\n")
 	strings.write_string(&b, "\tsync.once_do(&_register_type_guids_once, proc() {\n")
+	// A row of typeids per type, handed to one shared proc. core.register_type(T)
+	// takes the type at compile time, so a call per type made a copy of the
+	// registration code per type: over a megabyte in a game with every plugin.
 	for e in entries {
 		if !included(e, host_name, runnables) do continue
 		// Source locations go to the editor's registration only: a game
 		// binary has no use for repo paths.
-		if host_name == "" && e.source != "" {
-			fmt.sbprintf(&b, "\t\tcore.register_type(%s, uuid.read(%q) or_else uuid.Identifier{{}}, %q)\n", _qualified_type(e), e.guid, e.source)
-		} else {
-			fmt.sbprintf(&b, "\t\tcore.register_type(%s, uuid.read(%q) or_else uuid.Identifier{{}})\n", _qualified_type(e), e.guid)
-		}
-		if e.no_embed do fmt.sbprintf(&b, "\t\tcore.type_no_embed_set(%s)\n", _qualified_type(e))
-	}
-	for e in entries {
-		if !included(e, host_name, runnables) do continue
-		fmt.sbprintf(&b, "\t\tcore.register_type_key(%s, core.TypeKey.%s)\n", _qualified_type(e), e.type_name)
+		source := e.source if host_name == "" else ""
+		t := _qualified_type(e)
+		fmt.sbprintf(&b, "\t\tcore.register_type_row({{typeid_of(%s), typeid_of(^%s), %q, .%s, %q, %v}})\n", t, t, e.guid, e.type_name, source, e.no_embed)
 	}
 	// Every type a registered type's value can hold (gen_facts.pointer_types),
 	// so undo, the clipboard and overrides can write any field back from JSON.
 	for p in ptypes {
 		if !included_pkg(p.pkg_name, host_name, runnables) do continue
 		if host_name != "" && p.editor do continue
-		fmt.sbprintf(&b, "\t\tcore.register_pointer_type(%s)\n", p.expr)
+		forms := [8]string{"%s", "[2]%s", "[3]%s", "[4]%s", "[dynamic]%s", "[dynamic][2]%s", "[dynamic][3]%s", "[dynamic][4]%s"}
+		strings.write_string(&b, "\t\tcore.register_pointer_row({{")
+		for f in forms {
+			strings.write_string(&b, "typeid_of(")
+			fmt.sbprintf(&b, f, p.expr)
+			strings.write_string(&b, "), ")
+		}
+		strings.write_string(&b, "}, {")
+		for f in forms {
+			strings.write_string(&b, "typeid_of(^")
+			fmt.sbprintf(&b, f, p.expr)
+			strings.write_string(&b, "), ")
+		}
+		strings.write_string(&b, "}})\n")
 	}
 	// The lifecycle tables: core's types from core's generated table, every
 	// other package's types here. Here, not in w_init: a type's procs exist

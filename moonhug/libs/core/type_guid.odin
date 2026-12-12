@@ -71,14 +71,20 @@ typeid_to_u16 :: proc($T: typeid) -> u16 {
 }
 
 generate_type_info :: proc($T: typeid) -> TypeMeta {
+    return type_info_generate(T, ^T)
+}
+
+// The same from typeids alone, so one copy of the code serves every type.
+type_info_generate :: proc(T, pointer: typeid) -> TypeMeta {
     alloc := runtime.default_allocator()
     info := TypeMeta{
         typeId = T,
-        typeU16 = typeid_to_u16(T),
-        pointer_typeId = ^T,
-        size = size_of(T),
+        typeU16 = _typeid_counter,
+        pointer_typeId = pointer,
+        size = type_info_of(T).size,
         fields = make([dynamic]FieldInfo, alloc),
         }
+    _typeid_counter += 1
     for field in reflect.struct_fields_zipped(T) {
         append(&info.fields, FieldInfo{
             name = field.name,
@@ -96,6 +102,12 @@ generate_type_info :: proc($T: typeid) -> TypeMeta {
 // default instance. An asset type also carries @(asset).
 @(extension_point={attribute="typ_guid", target="type", fields="guid makeProcName"})
 register_type :: proc($T: typeid, guid: uuid.Identifier, source := "") {
+    register_type_id(T, ^T, guid, source)
+}
+
+// register_type from typeids alone: `pointer` is ^T. The generated type list
+// goes through this, so the registration code exists once, not once per type.
+register_type_id :: proc(T, pointer: typeid, guid: uuid.Identifier, source := "") {
     if T in typeid_to_guid {
         panic("Type '?' is already registered.")
     }
@@ -105,11 +117,40 @@ register_type :: proc($T: typeid, guid: uuid.Identifier, source := "") {
 
     guid_to_type[guid] = T
     typeid_to_guid[T] = guid
-    typeMeta := generate_type_info(T)
+    typeMeta := type_info_generate(T, pointer)
     typeMeta.source = source
     typeid_to_typeMeta[T] = typeMeta
     guid_to_typeMeta[guid] = typeMeta
-    typeid_to_pointerType[T] = ^T
+    typeid_to_pointerType[T] = pointer
+}
+
+// One type of the generated list (type_registration_generated.odin): what
+// register_type, register_type_key and type_no_embed_set take, as data.
+Type_Row :: struct {
+    type:     typeid,
+    pointer:  typeid, // ^type
+    guid:     string,
+    key:      TypeKey,
+    source:   string,
+    no_embed: bool,
+}
+
+// One register_pointer_type of the generated list: T, [2]T, [3]T, [4]T, the
+// same four as [dynamic], and the pointer type of each, in that order.
+Pointer_Row :: struct {
+    types:    [8]typeid,
+    pointers: [8]typeid,
+}
+
+// Registers one row: the type, its key, and its no_embed mark.
+register_type_row :: proc(r: Type_Row) {
+    register_type_id(r.type, r.pointer, uuid.read(r.guid) or_else uuid.Identifier{}, r.source)
+    if r.no_embed do type_no_embed_set(r.type)
+    register_type_key_id(r.type, r.key)
+}
+
+register_pointer_row :: proc(r: Pointer_Row) {
+    for t, i in r.types do typeid_to_pointerType[t] = r.pointers[i]
 }
 
 // The asset types that opt out of embedded assets (`no_embed` in their
@@ -139,6 +180,10 @@ register_pointer_type :: proc($T: typeid) {
 }
 
 register_type_key :: proc($T: typeid, key: TypeKey) {
+    register_type_key_id(T, key)
+}
+
+register_type_key_id :: proc(T: typeid, key: TypeKey) {
     type_key_to_typeid_arr[key]      = T
     type_key_to_guid_arr[key]        = typeid_to_guid[T]
     type_key_to_typeMeta_arr[key]    = typeid_to_typeMeta[T]
