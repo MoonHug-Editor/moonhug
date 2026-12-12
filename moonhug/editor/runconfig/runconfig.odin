@@ -270,6 +270,7 @@ build_result :: proc(cfg: Config, scene := "") -> (result: Build_Result) {
 		if _, rok := report_write(cfg, .Desktop, opt, dev); !rok do return
 	}
 	result.ok = true
+	_steps_after(result)
 	return
 }
 

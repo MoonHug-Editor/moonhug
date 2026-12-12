@@ -34,6 +34,7 @@ test_build_profile_read_scenes_and_settings :: proc(t: ^testing.T) {
   ],
   "optimization": 4,
   "plugins": ["physics2d"],
+  "steps": ["app/version_stamp", "app/zip_page"],
   "settings": [
     {"name": "Physics 2D", "values": "{\"gravity\": [0, -20]}"},
     {"name": "rendering", "values": "{\"pipeline\": \"00000000-0000-0000-0000-000000000000\"}"}
@@ -46,6 +47,10 @@ test_build_profile_read_scenes_and_settings :: proc(t: ^testing.T) {
 
 	p, ok := runconfig.profile_read(path)
 	testing.expect(t, ok)
+	if testing.expect_value(t, len(p.steps), 2) {
+		testing.expect_value(t, p.steps[0], "app/version_stamp")
+		testing.expect_value(t, p.steps[1], "app/zip_page")
+	}
 	if !ok do return
 	testing.expect_value(t, p.target, runconfig.Build_Target.Web)
 	testing.expect_value(t, p.optimization, runconfig.Build_Optimization.Speed)
@@ -88,4 +93,16 @@ test_build_profile_read_rejects_bad_fields :: proc(t: ^testing.T) {
 	testing.expect(t, !flat_ok, "a settings entry that is not an object")
 	_, single_ok := runconfig.profile_read(single)
 	testing.expect(t, !single_ok, "scenes that are not a list")
+}
+
+// A step adds its flag to the build's own, and the first flags stay.
+@(test)
+test_build_step_adds_a_flag :: proc(t: ^testing.T) {
+	cfg := runconfig.Config{flags = {"-debug"}}
+	b := runconfig.Build{moment = .Before, cfg = &cfg}
+	runconfig.step_add_flag(&b, "-define:MH_ENGINE_VERSION=1.2.3")
+	if testing.expect_value(t, len(cfg.flags), 2) {
+		testing.expect_value(t, cfg.flags[0], "-debug")
+		testing.expect_value(t, cfg.flags[1], "-define:MH_ENGINE_VERSION=1.2.3")
+	}
 }

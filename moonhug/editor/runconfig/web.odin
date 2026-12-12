@@ -160,6 +160,7 @@ build_web_result :: proc(cfg: Config, scene := "") -> (result: Build_Result) {
 		return
 	}
 	result.ok = build_web(cfg, scene)
+	if result.ok do _steps_after(result)
 	return
 }
 

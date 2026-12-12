@@ -335,7 +335,7 @@ _discover :: proc(list: ^[dynamic]string, dir: string) {
 		// configuration, not a package. gen: prebuild-side code compiled into
 		// THIS program, not the binaries (docs/core/Plugins.md).
 		switch entry.name {
-		case "tests", "samples", "run_configs", "gen":
+		case "tests", "samples", "run_configs", "build_steps", "gen":
 			continue
 		case "assets":
 			if strings.has_prefix(dir, PACKAGES_DIR) do continue

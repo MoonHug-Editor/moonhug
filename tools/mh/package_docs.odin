@@ -223,7 +223,7 @@ _collect_package_dirs :: proc(dir: string, out: ^[dynamic]string) {
 			continue
 		}
 		switch name {
-		case "tests", "gen", "external", "run_configs", "samples", "assets", "docs":
+		case "tests", "gen", "external", "run_configs", "build_steps", "samples", "assets", "docs":
 			continue
 		}
 		sub := fmt.tprintf("%s/%s", dir, name)

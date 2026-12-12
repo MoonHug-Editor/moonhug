@@ -61,6 +61,9 @@ Build_Profile :: struct {
 	plugins:      [dynamic]string,
 	// Project settings this build overrides for itself alone.
 	settings:     [dynamic]Settings_Override,
+	// The build steps, in the order they run: "<package>/<proc name>", a
+	// proc in that package's build_steps folder (steps.odin).
+	steps:        [dynamic]string,
 	// A web build's page template, project relative. Empty is the engine's.
 	web_page:     string,
 	// The image a web build's frame is compared with by --smoke, project
@@ -80,6 +83,8 @@ type_cleanup_Build_Profile :: proc(p: ^Build_Profile) {
 		delete(o.values)
 	}
 	delete(p.settings)
+	for step in p.steps do delete(step)
+	delete(p.steps)
 	delete(p.web_page)
 	delete(p.web_frame)
 	p^ = {}
@@ -224,6 +229,8 @@ profile_read :: proc(path: string) -> (p: Build_Profile, ok: bool) {
 	p.plugins = make([dynamic]string)
 	list(obj, file, "flags", &p.flags) or_return
 	list(obj, file, "plugins", &p.plugins) or_return
+	p.steps = make([dynamic]string)
+	list(obj, file, "steps", &p.steps) or_return
 	if p.out == "" {
 		name := filepath.stem(filepath.base(file))
 		p.out = strings.concatenate({"builds/", name})
@@ -293,6 +300,8 @@ profile_config :: proc(path: string) -> (cfg: Config, scene: string, target: Bui
 // does not return: a program that wants the result and goes on calls
 // build_profile.
 play_profile :: proc(path: string) -> Build_Result {
+	// A profile with steps builds through the program that imports them.
+	if p, pok := profile_read(path); pok && len(p.steps) > 0 do os.exit(_steps_run(path, p.steps[:]))
 	cfg, scene, target, ok := profile_config(path)
 	if !ok do os.exit(1)
 	switch target {

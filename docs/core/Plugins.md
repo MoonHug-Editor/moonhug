@@ -126,6 +126,7 @@ plugins/
 - **`assets/`** — live content: mounted, browsable, editable, referenced by guid like any project asset. Content outside `assets/` doesn't exist to the editor — the rule is structural, no filters needed. The editor ENSURES this folder exists for every installed package (creates it on refresh if missing), so package roots always resolve — no corner cases.
 - **`samples/`** — one subfolder per sample, each shaped like a plugin. Inert by construction: the asset db only reads `assets/`, and prebuild skips `samples/`, `tests/`, `assets/` and `run_configs/` in its package walk, so nothing ever looks inside `samples/` until a sample is installed.
 - **`tests/`** — the package's test suite (`package <name>_tests`), sharing the bootstrap in `moonhug/tests/common`. Prebuild imports every installed suite into `moonhug/tests/packages_tests_generated.odin`, so `mh test` covers everything in one `odin test -all-packages` run. Tests ship with the package and die with it on uninstall — the central suite only reaches `moonhug:packages/` through that generated file. A test that needs a tool the plugin builds and a machine may lack calls `common.skip` and returns: Odin's runner counts it as passed, so the skip is recorded and `mh test` lists it under the summary.
+- **`build_steps/`** — procs a build profile runs around its build (see [Build steps](#build-steps)). One Odin package, outside the game's compile.
 - **`run_configs/`** — Odin programs that build+run the package as a program (see Run configurations)
 - **`docs/`** — the plugin's documentation pages, collected into the documentation site under `plugins/<name>` (see [Documentation](../general/Documentation.md)).
 - Other subfolders are just folders with no special meaning.
@@ -194,29 +195,52 @@ A build has three places for code of its own:
 
 - Before the compile: a plugin's `gen/` folder. It compiles into prebuild and writes generated files for the build (`gen/` under [Folder structure](#folder-structure)).
 - At the link: a plugin's library goes in its manifest, `native_libraries` ([Plugin manifest](#plugin-manifest)). The runner links the libraries of the plugins in the build and no others.
-- After the build: a run config program that wraps its profile. `rc.build_profile(path)` builds the profile the way the runner does, without running it and without ending the process, and returns a `Build_Result`: `ok`, `target`, `out` (the binary or the page folder), `data` (the data folder or the page folder) and `report`. The program goes on from there.
+- Around the build: a build step, a proc the profile lists ([Build steps](#build-steps)).
 
-`rc.play`, `rc.play_web` and `rc.play_profile` return the same result with `--build-only`. Every other mode runs what it built (the game, the page's server, the `--smoke` check) and ends the process with its exit code, so it does not return. A failed build ends the process with 1. `rc.build_result` and `rc.build_web_result` are the build steps of `rc.play` and `rc.play_web` alone, for a program that builds a `Config` and goes on.
+### Build steps
 
-A program that builds the tween sample's web page and zips it, `packages/<package>/run_configs/web_zip.odin`:
+A build step is a proc of the project that runs around a profile's build. It lives in a package's `build_steps/` folder, one Odin package the game does not compile:
 
 ```odin
-package web_zip
+package build_steps
 
 import "core:fmt"
-import "core:os"
 import rc "moonhug:editor/runconfig"
 
-main :: proc() {
-	result := rc.build_profile("packages/tween_sample/assets/build/web.buildprofile")
-	if !result.ok do os.exit(1)
-	if report, ok := rc.report_read(result.report); ok {
-		fmt.printfln("%s: %d plugins, wasm %d bytes gzipped", report.name, len(report.plugins), report.totals.wasm_gzip)
+// Stamps the engine's version into the game as the constant MH_ENGINE_VERSION.
+version_stamp :: proc(b: ^rc.Build) {
+	version := rc.engine_version()
+	switch b.moment {
+	case .Before:
+		rc.step_add_flag(b, fmt.tprintf("-define:MH_ENGINE_VERSION=%s", version))
+	case .After:
+		fmt.printf("version_stamp: MoonHug %s in %s\n", version, b.result.out)
 	}
-	zip := fmt.tprintf("%s.zip", result.data)
-	os.exit(rc.spawn({"sh", "-c", fmt.tprintf("cd %q && rm -f %q && zip -qr %q .", result.data, zip, zip)}))
 }
 ```
+
+A profile lists the steps it runs in its `steps` field, in order, each as `<package>/<proc name>`:
+
+```json
+"steps": ["app/version_stamp"]
+```
+
+Each step runs twice:
+
+- `.Before`: the profile is read and nothing is compiled. The step changes `b.cfg`, the build's settings. `rc.step_add_flag` adds a compiler flag.
+- `.After`: the build and its report are on disk. `b.result` is a `Build_Result`: `ok`, `target`, `out` (the binary or the page folder), `data` and `report`. `rc.report_read(b.result.report)` reads the report. A failed build runs no `.After`.
+
+The game reads a define with `#config`, so the step above gives it a string to show:
+
+```odin
+ENGINE_VERSION :: #config(MH_ENGINE_VERSION, "")
+```
+
+The constant is empty in a build with no step and in the editor's own Play, which compiles no game.
+
+A run of the last build (Run Only) runs no step. For a profile with steps the runner writes a small program that imports the steps' packages, `builds/build_steps_<profile>.odin`, compiles it and hands the build to it, so a step that does not compile stops the build before the game compiles.
+
+A run config program (`packages/<package>/run_configs/<name>.odin`) is the older form of the same idea: a whole program in place of a profile. `rc.build_profile(path)` builds a profile from one and returns the same `Build_Result`. A profile with steps is preferred, since the Build Profiles window reads a profile's target, output and report and cannot read a program's.
 
 ## Install model
 
