@@ -63,6 +63,18 @@ step_add_plugin :: proc(b: ^Build, name: string) {
 	b.cfg.plugins = plugins[:]
 }
 
+// Adds an asset to the build's data, by guid or project relative path. An
+// export ships what its scenes name, so an asset that only code loads by guid
+// is left out: a step whose plugin draws with such an asset adds it here.
+// Before only.
+step_add_asset :: proc(b: ^Build, asset: string) {
+	if slice.contains(b.cfg.assets, asset) do return
+	assets := make([dynamic]string, context.temp_allocator)
+	append(&assets, ..b.cfg.assets)
+	append(&assets, strings.clone(asset, context.temp_allocator))
+	b.cfg.assets = assets[:]
+}
+
 // The engine's version, the text of moonhug/version. "" when it does not read.
 engine_version :: proc() -> string {
 	root, ok := find_repo_root()

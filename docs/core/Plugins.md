@@ -229,7 +229,7 @@ A profile lists the steps it runs in its `steps` field, in order, each as `<pack
 
 Each step runs twice:
 
-- `.Before`: the profile is read and nothing is compiled. The step changes `b.cfg`, the build's settings. `rc.step_add_flag` adds a compiler flag. `rc.step_add_plugin` adds a plugin to the build.
+- `.Before`: the profile is read and nothing is compiled. The step changes `b.cfg`, the build's settings. `rc.step_add_flag` adds a compiler flag. `rc.step_add_plugin` adds a plugin to the build. `rc.step_add_asset` adds an asset to the build's data, by guid or project relative path.
 - `.After`: the build and its report are on disk. `b.result` is a `Build_Result`: `ok`, `target`, `out` (the binary or the page folder), `data` and `report`. `rc.report_read(b.result.report)` reads the report. A failed build runs no `.After`.
 
 The game reads a define with `#config`, so the step above gives it a string to show:
@@ -245,6 +245,8 @@ case .Before:
 	rc.step_add_flag(b, fmt.tprintf("-define:MH_ENGINE_VERSION=%s", version))
 	rc.step_add_plugin(b, "version_stamp")
 ```
+
+A build's data holds the assets its scenes name and what those name in turn. An asset that only code loads by guid, such as the default font of a text made in code, is in the data only when some scene of the build also names it. A step whose plugin draws with such assets adds each with `rc.step_add_asset`.
 
 The constant is empty in a build with no step and in the editor's own Play, which compiles no game.
 

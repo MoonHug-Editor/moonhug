@@ -45,6 +45,10 @@ Config :: struct {
 	package_path: string,
 	out:          string,   // project relative, e.g. "builds/app" (no suffix)
 	flags:        []string,
+	// Assets the build ships though no scene names them, by guid or project
+	// relative path: what code alone loads (a build step's plugin that draws
+	// with a texture it names by guid).
+	assets:       []string,
 	// A browser build's page template, project relative. Empty is the
 	// engine's own (moonhug/editor/runconfig/web/shell.html), the file to
 	// copy and change: Emscripten puts the game's script at {{{ SCRIPT }}}.
@@ -411,6 +415,7 @@ export_data :: proc(cfg: Config, scene := "") -> bool {
 	// The assets the overrides name ship too (catalog.export).
 	extra := make([dynamic]string, context.temp_allocator)
 	append(&extra, ..cfg.scenes)
+	append(&extra, ..cfg.assets)
 	if live := scene_arg(); live != "" do append(&extra, live)
 	settings, _ := filepath.glob(filepath.join({project, "ProjectSettings", "*.json"}, context.temp_allocator) or_else "", context.temp_allocator)
 	for file in settings {

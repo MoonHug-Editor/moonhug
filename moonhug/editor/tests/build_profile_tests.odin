@@ -109,6 +109,10 @@ test_build_step_adds_a_flag :: proc(t: ^testing.T) {
 	runconfig.step_add_plugin(&b, "version_stamp")
 	runconfig.step_add_plugin(&b, "version_stamp")
 	if testing.expect_value(t, len(cfg.plugins), 1) do testing.expect_value(t, cfg.plugins[0], "version_stamp")
+	// So does an asset.
+	runconfig.step_add_asset(&b, "22073e17-4d3a-44ab-a230-03bea296e8b7")
+	runconfig.step_add_asset(&b, "22073e17-4d3a-44ab-a230-03bea296e8b7")
+	testing.expect_value(t, len(cfg.assets), 1)
 }
 
 // The steps of a package are its procs marked @(build_step), and only those.
