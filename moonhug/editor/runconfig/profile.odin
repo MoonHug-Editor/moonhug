@@ -1,0 +1,212 @@
+package runconfig
+
+// A build profile (docs/core/Plugins.md, "Run configurations"): a build
+// described by data, a `.buildprofile` file in a package's assets. The editor
+// edits it as a typed asset through the type below. The runner
+// (run_configs/profile.odin) is a plain program with no type registry, so it
+// reads the same file with profile_read and builds it with play_profile, the
+// same calls a run config program makes.
+
+import "core:encoding/json"
+import "core:encoding/uuid"
+import "core:fmt"
+import "core:os"
+import "core:path/filepath"
+import "core:strings"
+import core "moonhug:libs/core"
+
+PROFILE_EXT :: ".buildprofile"
+
+Build_Target :: enum u8 {
+	Desktop,
+	Web,
+}
+
+// Odin's -o: levels. Default keeps the runner's own choice: the compiler's
+// default for a desktop build, speed for a web build.
+Build_Optimization :: enum u8 {
+	Default,
+	None,
+	Minimal,
+	Size,
+	Speed,
+	Aggressive,
+}
+
+@(typ_guid={guid = "5265c5c7-f89d-41cd-9577-128c04618be8"})
+@(asset={menu = "Build Profile", file = "New Build Profile.buildprofile"})
+Build_Profile :: struct {
+	target:          Build_Target,
+	// The start scene. Empty boots the project's own start scene.
+	scene:           core.PPtr `ext:"scene"`,
+	// The output, project relative, with no suffix. Empty is
+	// builds/<the profile's file name>.
+	out:             string,
+	optimization:    Build_Optimization,
+	// Extra compiler flags, such as -debug or -define:X=Y.
+	flags:           [dynamic]string,
+	// Plugins the build holds beyond what its code and its scene show.
+	plugins:         [dynamic]string,
+	// The render pipeline the export draws through. Empty keeps the project's
+	// Rendering setting.
+	render_pipeline: core.Asset_GUID `ref:"Render_Pipeline"`,
+	// A web build's page template, project relative. Empty is the engine's.
+	web_page:        string,
+	// The image a web build's frame is compared with by --smoke, project
+	// relative.
+	web_frame:       string,
+}
+
+type_cleanup_Build_Profile :: proc(p: ^Build_Profile) {
+	delete(p.out)
+	for f in p.flags do delete(f)
+	delete(p.flags)
+	for name in p.plugins do delete(name)
+	delete(p.plugins)
+	delete(p.web_page)
+	delete(p.web_frame)
+	p^ = {}
+}
+
+// Reads the profile at `path` (absolute, or project relative) from its JSON,
+// field by field: a guid is a string, a reference an object with a guid and
+// a local id, an enum an integer. A field the file
+// leaves out keeps its zero value. Everything is temp. ok=false, with a
+// message, when the file is missing or a field has the wrong kind.
+profile_read :: proc(path: string) -> (p: Build_Profile, ok: bool) {
+	context.allocator = context.temp_allocator
+	file := path
+	if !filepath.is_abs(path) {
+		project := project_dir() or_return
+		file, _ = filepath.join({project, path})
+	}
+	data, err := os.read_entire_file(file, context.temp_allocator)
+	if err != nil {
+		fmt.eprintf("run config: cannot read the build profile %s: %v\n", file, err)
+		return {}, false
+	}
+	value, perr := json.parse(data, parse_integers = true)
+	if perr != nil {
+		fmt.eprintf("run config: the build profile %s is not JSON: %v\n", file, perr)
+		return {}, false
+	}
+	obj, is_obj := value.(json.Object)
+	if !is_obj {
+		fmt.eprintf("run config: the build profile %s is not a JSON object\n", file)
+		return {}, false
+	}
+
+	bad :: proc(file, key, want: string) -> bool {
+		fmt.eprintf("run config: the build profile %s: %q is not %s\n", file, key, want)
+		return false
+	}
+	text :: proc(obj: json.Object, file, key: string, out: ^string) -> bool {
+		v, has := obj[key]
+		if !has || v == nil do return true
+		s, is_s := v.(json.String)
+		if !is_s do return bad(file, key, "a string")
+		out^ = s
+		return true
+	}
+	guid :: proc(obj: json.Object, file, key: string, out: ^core.Asset_GUID) -> bool {
+		s: string
+		text(obj, file, key, &s) or_return
+		if s == "" do return true
+		id, err := uuid.read(s)
+		if err != nil do return bad(file, key, "a guid")
+		out^ = core.Asset_GUID(id)
+		return true
+	}
+	ref :: proc(obj: json.Object, file, key: string, out: ^core.PPtr) -> bool {
+		v, has := obj[key]
+		if !has || v == nil do return true
+		inner, is_obj := v.(json.Object)
+		if !is_obj do return bad(file, key, "a reference, {\"guid\": ..., \"local_id\": 0}")
+		guid(inner, file, "guid", &out.guid) or_return
+		if id, has_id := inner["local_id"]; has_id {
+			n, is_n := id.(json.Integer)
+			if !is_n do return bad(file, key, "a reference with a whole number local_id")
+			if n != 0 do return bad(file, key, "a whole asset (local_id 0)")
+		}
+		return true
+	}
+	number :: proc(obj: json.Object, file, key: string, count: int, out: ^int) -> bool {
+		v, has := obj[key]
+		if !has || v == nil do return true
+		n: int
+		#partial switch x in v {
+		case json.Integer: n = int(x)
+		case json.Float:   n = int(x)
+		case:              return bad(file, key, "a number")
+		}
+		if n < 0 || n >= count do return bad(file, key, fmt.tprintf("from 0 to %d", count - 1))
+		out^ = n
+		return true
+	}
+	list :: proc(obj: json.Object, file, key: string, out: ^[dynamic]string) -> bool {
+		v, has := obj[key]
+		if !has || v == nil do return true
+		arr, is_arr := v.(json.Array)
+		if !is_arr do return bad(file, key, "a list of strings")
+		for item in arr {
+			s, is_s := item.(json.String)
+			if !is_s do return bad(file, key, "a list of strings")
+			append(out, s)
+		}
+		return true
+	}
+
+	target, optimization: int
+	number(obj, file, "target", len(Build_Target), &target) or_return
+	number(obj, file, "optimization", len(Build_Optimization), &optimization) or_return
+	p.target = Build_Target(target)
+	p.optimization = Build_Optimization(optimization)
+	ref(obj, file, "scene", &p.scene) or_return
+	guid(obj, file, "render_pipeline", &p.render_pipeline) or_return
+	text(obj, file, "out", &p.out) or_return
+	text(obj, file, "web_page", &p.web_page) or_return
+	text(obj, file, "web_frame", &p.web_frame) or_return
+	p.flags = make([dynamic]string)
+	p.plugins = make([dynamic]string)
+	list(obj, file, "flags", &p.flags) or_return
+	list(obj, file, "plugins", &p.plugins) or_return
+	if p.out == "" {
+		name := filepath.stem(filepath.base(file))
+		p.out = strings.concatenate({"builds/", name})
+	}
+	return p, true
+}
+
+// Builds and runs the profile at `path` (absolute, or project relative) with
+// the calls a run config program makes: play for a desktop target, play_web
+// for a web target. The flags the invoker passes apply as they do to a
+// program, and a --opt= among them wins over the profile's optimization.
+// Does not return.
+play_profile :: proc(path: string) {
+	p, ok := profile_read(path)
+	if !ok do os.exit(1)
+	cfg := Config {
+		out       = p.out,
+		flags     = p.flags[:],
+		plugins   = p.plugins[:],
+		web_page  = p.web_page,
+		web_frame = p.web_frame,
+	}
+	if p.optimization != .Default do cfg.opt = strings.to_lower(fmt.tprint(p.optimization), context.temp_allocator)
+	if p.render_pipeline != {} do cfg.render_pipeline = uuid.to_string(uuid.Identifier(p.render_pipeline), context.temp_allocator)
+	scene := ""
+	if p.scene.guid != {} do scene = uuid.to_string(uuid.Identifier(p.scene.guid), context.temp_allocator)
+	switch p.target {
+	case .Desktop: play(cfg, scene)
+	case .Web:     play_web(cfg, scene)
+	}
+	os.exit(0)
+}
+
+// The profile the runner was given, --profile=<path>, "" without one.
+profile_arg :: proc() -> string {
+	for arg in os.args[1:] {
+		if strings.has_prefix(arg, "--profile=") do return arg[len("--profile="):]
+	}
+	return ""
+}

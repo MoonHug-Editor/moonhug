@@ -431,6 +431,9 @@ _write_registration :: proc(entries: []_TypeGuidRow, cleanup_bindings: []_Cleanu
 		return plugin_facts.build_includes(host_name, pkg_name, pkg_path)
 	}
 	included :: proc(e: _TypeGuidRow, host_name: string, runnables: []gen_facts.Runnable_Pkg) -> bool {
+		// A game never imports the editor: a type of the editor shell (the
+		// build profile) is the shared registration's alone.
+		if host_name != "" && (e.pkg_path == "moonhug/editor" || strings.has_prefix(e.pkg_path, "moonhug/editor/")) do return false
 		return included_pkg(e.pkg_name, e.pkg_path, host_name, runnables)
 	}
 

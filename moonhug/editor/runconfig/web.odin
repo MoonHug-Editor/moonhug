@@ -141,7 +141,7 @@ _web_node :: proc() -> string {
 build_web :: proc(cfg: Config, scene := "") -> bool {
 	if !chdir_repo_root() do return false
 	if !_web_tools_ready() do return false
-	if !build_from_scene(cfg.package_path, scene) do return false
+	if !build_from_scene(cfg.package_path, scene, cfg.plugins) do return false
 	out_abs := out_path(cfg.out) or_return
 	obj_dir := fmt.tprintf("%s_obj", out_abs)
 	{
@@ -156,6 +156,7 @@ build_web :: proc(cfg: Config, scene := "") -> bool {
 	package_path := cfg.package_path
 	if package_path == "" do package_path = host_package() or_return
 	opt := opt_level()
+	if opt == "" do opt = cfg.opt
 	if opt == "" do opt = "speed"
 	cmd := make([dynamic]string, context.temp_allocator)
 	append(&cmd, "odin", "build", package_path, "-target:wasi_wasm32", "-build-mode:obj", "-define:SDL3_WASM_LIB=env.o")

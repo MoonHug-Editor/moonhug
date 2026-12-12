@@ -53,6 +53,12 @@ Config :: struct {
 	// of the project's Rendering setting. Empty keeps the setting. A target
 	// with a weaker device names a pipeline with fewer steps here.
 	render_pipeline: string,
+	// Plugins the build holds beyond what its code and its scene show, by
+	// package name (a build profile's extra plugins).
+	plugins:      []string,
+	// The optimization level when the invoker passes no --opt=, "" for the
+	// runner's own choice (a build profile's optimization).
+	opt:          string,
 }
 
 // The engine root, which every config path is relative to: the checkout this
@@ -133,7 +139,7 @@ _flag :: proc(name: string) -> bool {
 _is_rc_flag :: proc(arg: string) -> bool {
 	for f in FLAGS do if arg == f do return true
 	if arg == "--smoke" || arg == "--smoke-write" do return true
-	return strings.has_prefix(arg, "--opt=") || strings.has_prefix(arg, "--host=")
+	return strings.has_prefix(arg, "--opt=") || strings.has_prefix(arg, "--host=") || strings.has_prefix(arg, "--profile=")
 }
 
 // The runnable package a config with no package_path builds, repo-root relative.
@@ -201,7 +207,7 @@ scene_arg :: proc() -> string {
 // boots, and its assets are staged beside the pinned scene's. Does not
 // return.
 play :: proc(cfg: Config, scene := "") {
-	if !build_from_scene(cfg.package_path, scene) do exit_build_failed(cfg.package_path if cfg.package_path != "" else "the runnable package")
+	if !build_from_scene(cfg.package_path, scene, cfg.plugins) do exit_build_failed(cfg.package_path if cfg.package_path != "" else "the runnable package")
 	if dev_run() {
 		// No export: the game reads the project's files through
 		// library/catalog.json, built here from them. --catalog alone names
@@ -359,7 +365,9 @@ build :: proc(cfg: Config) -> (exe: string, ok: bool) {
 	// Every package in this repo needs these two, so no config repeats them.
 	append(&cmd, attributes_flag(), "-collection:moonhug=moonhug")
 	append(&cmd, ..cfg.flags)
-	if opt := opt_level(); opt != "" {
+	opt := opt_level()
+	if opt == "" do opt = cfg.opt
+	if opt != "" {
 		append(&cmd, fmt.tprintf("-o:%s", opt))
 		optimized := opt == "size" || opt == "speed" || opt == "aggressive"
 		if optimized && !slice.contains(cfg.flags, "-use-single-module") do append(&cmd, "-use-separate-modules")

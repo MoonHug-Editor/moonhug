@@ -155,8 +155,18 @@ Any package can ship configurations in `run_configs/`: the game, a future headle
 - `rc.play` builds, exports the data dir for the pinned scene and runs the export. A plain toolbar click makes the same config a dev run against the editor's live catalog with no export, Alt runs the export, Shift runs the last build, Alt+Shift runs the last export (docs/core/AssetPipeline.md "Asset catalog and builds").
 - `rc.play_web` is the same call for a browser: it compiles the game for wasm, exports the data, links a web page into the folder `out` names and serves it ([Browser builds](/docs/general/InstallBuildAndRun.md#browser-builds)).
 - Configs run from the engine root, find the project in `MH_PROJECT` (docs/core/Projects.md), and receive the editor's args — the live-scene snapshot path when launched via Play. The rc procs forward them to the game and exit with the game's exit code. The same config runs from a terminal: `make play PKG=physics2d_sample:run` in the project folder
-- The editor's toolbar Play is a split button: the play half compiles and runs the selected configuration, the dropdown half lists every `packages/*/run_configs/*.odin` as `<package>: <name>`. The selection persists in `UserSettings/editor_settings.json`; with no selection the editor prefers a `run_debug` config (call-stack capture for console logs).
+- The editor's toolbar Play is a split button: the play half compiles and runs the selected configuration, the dropdown half lists every `packages/*/run_configs/*.odin` and every build profile as `<package>: <name>`. The selection persists in `UserSettings/editor_settings.json`; with no selection the editor prefers a `run_debug` config (call-stack capture for console logs).
 - Configs are ALWAYS recompiled before running, into `builds/run_config_<package>_<name>`. No cache, so nothing goes stale. A config that fails to compile never launches, and its diagnostics reach the console the same way build output does.
+
+### Build profiles
+
+A build profile is a run configuration written as data: a `.buildprofile` file anywhere under a package's `assets/` (Assets > Create > Build Profile), edited in the Project Inspector. Its file name is the config's name. The physics 2D sample's `assets/build/run.buildprofile` and `web.buildprofile` are the reference.
+
+- Fields: `target` (Desktop or Web), `scene` (the start scene), `out` (project relative, empty is `builds/<file name>`), `optimization` (Default keeps the runner's choice: the compiler's default for Desktop, speed for Web), `flags` (extra compiler flags), `plugins` (plugins the build holds beyond what its code and its scene show), `render_pipeline` (empty keeps the Rendering setting), `web_page` and `web_frame` (as in `Config`).
+- One runner builds every profile: `moonhug/editor/runconfig/run_configs/profile.odin`, which reads the file with `rc.profile_read` and calls `rc.play` or `rc.play_web`. The flags a program gets apply the same way, and a `--opt=` passed in wins over the profile's optimization.
+- `mh play <package>:<name>` and the toolbar's list find profiles beside programs, as `<package>: <name>`. A program with the same package and name wins. Two profiles with one name in a package are an error that names both files.
+- The type is `runconfig.Build_Profile`, part of the editor shell, so it exists with zero plugins and no game build holds it. The runner reads the JSON by key, without the type registry.
+- A program stays the full override: a build that needs more than these fields writes its own `run_configs/<name>.odin`.
 
 ## Install model
 

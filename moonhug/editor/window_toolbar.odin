@@ -54,11 +54,19 @@ _play_phase: Play_Phase
 // the REPO ROOT with the scene snapshot path as its argument; the config builds
 // and runs the game, forwarding that argument. Odin rather than sh because Odin
 // is already a hard dependency, so configs work on every OS the editor does.
+// A build profile (a .buildprofile file in a package's assets) is listed the
+// same way: its source is the runner program, which gets the profile's path.
 Run_Config :: struct {
-    id:     string,  // "pkg/name" — persisted in editor_settings.run_config
-    label:  cstring, // "pkg: name" — dropdown row
-    source: string,  // repo-root-relative path to the config's .odin file
+    id:      string,  // "pkg/name" — persisted in editor_settings.run_config
+    label:   cstring, // "pkg: name" — dropdown row
+    source:  string,  // repo-root-relative path to the config's .odin file
+    profile: string,  // project relative .buildprofile path, "" for a program
+    // Another profile of the package has the same name: neither runs.
+    clash:   bool,
 }
+
+// The runner of build profiles, compiled like a run config program.
+_PROFILE_RUNNER :: "moonhug/editor/runconfig/run_configs/profile.odin"
 
 _run_configs: [dynamic]Run_Config
 
@@ -72,6 +80,7 @@ _scan_run_configs :: proc() {
         delete(rc.id)
         delete(rc.label)
         delete(rc.source)
+        delete(rc.profile)
     }
     clear(&_run_configs)
 
@@ -105,6 +114,60 @@ _scan_run_configs :: proc() {
                 source = fmt.aprintf("moonhug/packages/%s/run_configs/%s", pkg.name, file.name),
             })
         }
+    }
+
+    // Build profiles, after every program: a program with the same package
+    // and name wins.
+    for pkg in pkgs {
+        dir, _ := filepath.join({"packages", pkg.name, "assets"}, context.temp_allocator)
+        _scan_build_profiles(pkg.name, dir)
+    }
+}
+
+// The .buildprofile files in `dir` and its folders, links followed.
+_scan_build_profiles :: proc(pkg, dir: string) {
+    if !os.is_dir(dir) do return
+    handle, err := os.open(dir)
+    if err != nil do return
+    defer os.close(handle)
+    entries, rerr := os.read_dir(handle, -1, context.temp_allocator)
+    if rerr != nil do return
+    defer os.file_info_slice_delete(entries, context.temp_allocator)
+    slice.sort_by(entries, proc(a, b: os.File_Info) -> bool { return a.name < b.name })
+    for e in entries {
+        if strings.has_prefix(e.name, ".") do continue
+        full, _ := filepath.join({dir, e.name}, context.temp_allocator)
+        // The entry's own type is a link's, so the path is asked.
+        if os.is_dir(full) {
+            _scan_build_profiles(pkg, full)
+            continue
+        }
+        if !strings.has_suffix(e.name, runconfig.PROFILE_EXT) do continue
+        name := strings.trim_suffix(e.name, runconfig.PROFILE_EXT)
+        id := fmt.aprintf("%s/%s", pkg, name)
+        taken := false
+        for &rc in _run_configs {
+            if rc.id != id do continue
+            if rc.profile == "" {
+                taken = true
+            } else {
+                rc.clash = true
+            }
+        }
+        if taken {
+            delete(id)
+            continue
+        }
+        clash := false
+        for &rc in _run_configs do if rc.id == id && rc.profile != "" do clash = true
+        slashed, _ := strings.replace_all(full, "\\", "/", context.temp_allocator)
+        append(&_run_configs, Run_Config{
+            id      = id,
+            label   = fmt.caprintf("%s: %s", pkg, name),
+            source  = strings.clone(_PROFILE_RUNNER),
+            profile = strings.clone(slashed),
+            clash   = clash,
+        })
     }
 }
 
@@ -295,9 +358,9 @@ _toolbar_button_size :: proc(label: cstring) -> im.Vec2 {
 _toolbar_build_run_scene :: proc() {
     sel := _selected_run_config()
     if im.Button(BUTTON_SCENE_TEXT) && sel != nil {
-        run_app_play(sel.id, sel.source, with_current_scene = true, mode = _run_mode_from_modifiers())
+        run_app_play(sel.id, sel.source, with_current_scene = true, mode = _run_mode_from_modifiers(), profile = sel.profile, clash = sel.clash)
     }
-    tip: cstring = "No run configs found (packages/*/run_configs/*.odin)"
+    tip: cstring = "No run configs found (packages/*/run_configs/*.odin, packages/*/assets/**/*.buildprofile)"
     if sel != nil do tip = fmt.ctprintf("Build & Run with current scene state\n[%s] is used" + MOD_HINT, sel.label)
     widgets.tooltip(tip)
 }
@@ -321,9 +384,9 @@ _toolbar_play :: proc() {
 
     sel := _selected_run_config()
     if im.Button(BUTTON_PLAY_TEXT) && sel != nil {
-        run_app_play(sel.id, sel.source, mode = _run_mode_from_modifiers())
+        run_app_play(sel.id, sel.source, mode = _run_mode_from_modifiers(), profile = sel.profile, clash = sel.clash)
     }
-    tip: cstring = "No run configs found (packages/*/run_configs/*.odin)"
+    tip: cstring = "No run configs found (packages/*/run_configs/*.odin, packages/*/assets/**/*.buildprofile)"
     if sel != nil do tip = fmt.ctprintf("Build & Run (%s)" + MOD_HINT, sel.label)
     widgets.tooltip(tip)
 }
@@ -626,8 +689,12 @@ _run_mode_from_modifiers :: proc() -> Run_Mode {
 	return .Dev
 }
 
-run_app_play :: proc(id: string, source: string, with_current_scene := false, mode := Run_Mode.Dev) {
+run_app_play :: proc(id: string, source: string, with_current_scene := false, mode := Run_Mode.Dev, profile := "", clash := false) {
     if _play_thread != nil && !thread.is_done(_play_thread) {
+        return
+    }
+    if clash {
+        log.errorf("Play: several build profiles are named %s, rename all but one", id)
         return
     }
     if _play_thread != nil {
@@ -645,7 +712,7 @@ run_app_play :: proc(id: string, source: string, with_current_scene := false, mo
     // clean up. -file compiles the single config source, and the attributes
     // flag lets a config import engine or editor packages.
     safe_id, _ := strings.replace_all(id, "/", "_", context.temp_allocator)
-    config_exe := fmt.tprintf("builds/run_config_%s%s", safe_id, runconfig.EXE_SUFFIX)
+    config_exe := fmt.tprintf("builds/run_config_%s%s%s", "profile_" if profile != "" else "", safe_id, runconfig.EXE_SUFFIX)
     build_parts := []string{
         "odin", "build", source, "-file",
         runconfig.attributes_flag(repo_root), "-collection:moonhug=moonhug",
@@ -667,6 +734,7 @@ run_app_play :: proc(id: string, source: string, with_current_scene := false, mo
     // procs forward it to the game; nested prefabs still resolve by guid.
     run_parts := make([dynamic]string, context.temp_allocator)
     append(&run_parts, config_exe_abs)
+    if profile != "" do append(&run_parts, fmt.tprintf("--profile=%s", profile))
     // A config that names no package builds the active Sim Host's.
     if host, ok := simulate.active_host(); ok do append(&run_parts, fmt.tprintf("--host=%s", host.path))
     if with_current_scene {

@@ -51,9 +51,11 @@ _owners :: proc() -> map[string]plugin_facts.Plugin_Owner {
 // invoker's live scene. The game then holds its own code's plugins and the
 // plugins those scenes need (plugin_facts.build_roots_set), and prebuild
 // writes its generated files for that set. With no scene, or with a scene of
-// the game itself, the set is the game's whole dependency list. One build at a time: the files stay written
-// for this build until the next prebuild.
-build_from_scene :: proc(package_path: string, scene: string) -> bool {
+// the game itself, the set is the game's whole dependency list. `plugins`
+// join the roots: a build profile's extra plugins, which neither its code nor
+// its scenes show. One build at a time: the files stay written for this build
+// until the next prebuild.
+build_from_scene :: proc(package_path: string, scene: string, plugins: []string = nil) -> bool {
 	if !chdir_repo_root() do return false
 	game := package_path
 	if game == "" do game = host_package() or_return
@@ -87,6 +89,26 @@ build_from_scene :: proc(package_path: string, scene: string) -> bool {
 		}
 	}
 	rooted := any && !whole
+	if len(plugins) > 0 {
+		// The whole list plus the extra plugins is a build from roots too:
+		// the game's `dependencies` join them.
+		if !rooted {
+			m, found, ok := plugin_facts.plugin_manifest_read(strings.concatenate({PACKAGES, "/", host}, context.temp_allocator))
+			if found && !ok {
+				fmt.eprintf("run config: cannot read %s/%s/%s\n", PACKAGES, host, plugin_facts.PLUGIN_MANIFEST)
+				return false
+			}
+			for dep in m.dependencies do if !slice.contains(roots[:], dep) do append(&roots, dep)
+			rooted = true
+		}
+		for plugin in plugins {
+			if !os.is_dir(strings.concatenate({PACKAGES, "/", plugin}, context.temp_allocator)) {
+				fmt.eprintf("run config: the extra plugin %s is not installed (no %s/%s)\n", plugin, PACKAGES, plugin)
+				return false
+			}
+			if !slice.contains(roots[:], plugin) do append(&roots, plugin)
+		}
+	}
 	slice.sort(roots[:])
 	if rooted do plugin_facts.build_roots_set(host, roots[:])
 	if run_only() do return true
