@@ -89,7 +89,17 @@ play_web :: proc(cfg: Config, scene := "") {
 		os.exit(_web_smoke(cfg, out_abs, write))
 	}
 	fmt.printf("run config: serving %s on http://localhost:%s/index.html\n", out_abs, WEB_PORT)
-	os.exit(spawn({_em("emrun"), "--port", WEB_PORT, fmt.tprintf("%s/index.html", out_abs)}))
+	// emrun opens Safari on macOS whatever the default browser is, so it
+	// only serves. The system's opener shows the page a moment later, once
+	// the server listens, in the default browser.
+	url := fmt.tprintf("http://localhost:%s/index.html", WEB_PORT)
+	when ODIN_OS == .Windows {
+		opener := []string{"cmd", "/c", fmt.tprintf("timeout /t 1 >nul & start %s", url)}
+	} else {
+		opener := []string{"sh", "-c", fmt.tprintf("sleep 1; %s %s", "open" when ODIN_OS == .Darwin else "xdg-open", url)}
+	}
+	if _, err := os.process_start({command = opener}); err != nil do fmt.eprintf("run config: cannot open the browser (%v), open %s by hand\n", err, url)
+	os.exit(spawn({_em("emrun"), "--no_browser", "--port", WEB_PORT, fmt.tprintf("%s/index.html", out_abs)}))
 }
 
 @(private = "file")
@@ -308,6 +318,14 @@ _web_link :: proc(out_abs, obj_dir, object: string, page := "") -> bool {
 @(private = "file")
 _em :: proc(tool: string) -> string {
 	if sdk, found := os.lookup_env("EMSDK", context.temp_allocator); found && sdk != "" {
+		// A relative EMSDK becomes a full path: Emscripten runs its own tools
+		// from other folders, where a relative settings file is not found.
+		if !filepath.is_abs(sdk) {
+			if full, err := filepath.abs(sdk, context.temp_allocator); err == nil {
+				sdk = full
+				os.set_env("EMSDK", full)
+			}
+		}
 		// Emscripten's settings file is in the emsdk folder.
 		if _, set := os.lookup_env("EM_CONFIG", context.temp_allocator); !set do os.set_env("EM_CONFIG", fmt.tprintf("%s/.emscripten", strings.trim_right(sdk, "/\\")))
 		return fmt.tprintf("%s/upstream/emscripten/%s", strings.trim_right(sdk, "/\\"), tool)

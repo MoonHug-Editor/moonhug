@@ -67,6 +67,11 @@ COMMANDS := []Command {
 main :: proc() {
 	raise_file_limit()
 	refresh_odin_stamp()
+	// EMSDK=../emsdk is relative to where mh was called. Emscripten runs its
+	// own tools from other folders, so every child gets the full path.
+	if sdk, found := os.lookup_env("EMSDK", context.temp_allocator); found && sdk != "" {
+		if full, ok := abs_path(sdk); ok do os.set_env("EMSDK", full)
+	}
 	args := os.args[1:]
 	if len(args) == 0 {
 		os.exit(cmd_help(nil))

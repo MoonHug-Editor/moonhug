@@ -87,8 +87,16 @@ Module['instantiateWasm'] = (imports, done) => {
   // views of it. Memory only grows while wasm runs, so the views are checked
   // each time wasm calls into the page and each time it returns to it.
   const fresh = () => { if (wasmMemory.buffer !== HEAPU8.buffer) updateMemoryViews(); };
+  // An import that suspends the wasm (a sleep, a wait) stays as it is: it
+  // must be called from wasm directly. Chrome makes one an object of the
+  // Suspending class. Safari makes it a plain native function, told apart
+  // only by looking the same as one made here.
+  const probe = new WebAssembly.Suspending(async () => {});
+  const suspends = (fn) => fn instanceof WebAssembly.Suspending ||
+    (typeof probe === 'function' && typeof fn === 'function' && fn.name === probe.name && String(fn) === String(probe));
   for (const mod of Object.values(imports)) {
     for (const [name, fn] of Object.entries(mod)) {
+      if (suspends(fn)) continue;
       if (typeof fn === 'function') mod[name] = function () { fresh(); return fn.apply(this, arguments); };
     }
   }

@@ -9,6 +9,7 @@ html, body { margin: 0; height: 100%; background: #111; color: #ccc; font: 14px 
 body { display: flex; align-items: center; justify-content: center; }
 canvas { display: block; max-width: 100%; max-height: 100%; outline: none; }
 #status { position: fixed; left: 12px; bottom: 10px; }
+#fail { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; background: #111; text-align: center; font-size: 16px; line-height: 1.5; white-space: pre-line; }
 #bar { position: fixed; left: 0; bottom: 0; height: 3px; width: 0; background: #6a9cff; transition: width 0.1s; }
 </style>
 </head>
@@ -16,10 +17,20 @@ canvas { display: block; max-width: 100%; max-height: 100%; outline: none; }
 <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
 <div id="status">Loading</div>
 <div id="bar"></div>
+<div id="fail"></div>
 <script>
 // The first distinct warnings and errors, kept for a test or a person to read
 // after the console has scrolled past them.
 var mhErrors = [];
+// A message over the whole page, for a browser that cannot run the game and
+// for a game that stopped. The first one stays.
+var mhFail = (text) => {
+  const box = document.getElementById('fail');
+  if (box.style.display === 'flex') return;
+  box.textContent = text;
+  box.style.display = 'flex';
+  document.getElementById('status').textContent = '';
+};
 (() => {
   const seen = new Set();
   for (const kind of ['warn', 'error']) {
@@ -33,8 +44,16 @@ var mhErrors = [];
   }
   // An Odin panic or a failed assert stops the wasm with an exception, which
   // never reaches console.error.
-  window.addEventListener('error', (e) => { mhErrors.push('uncaught: ' + (e.error && e.error.stack || e.message)); });
-  window.addEventListener('unhandledrejection', (e) => { mhErrors.push('uncaught: ' + (e.reason && e.reason.stack || e.reason)); });
+  const stopped = (what) => {
+    mhErrors.push('uncaught: ' + what);
+    // The browser's own notice about a resize callback, not a stop.
+    if (String(what).includes('ResizeObserver loop')) return;
+    mhFail('The game stopped.\n' + String(what).split('\n')[0].slice(0, 300));
+  };
+  // Safari's stack has no message line, so the message goes first.
+  const text = (err) => err && err.stack ? (err.stack.startsWith(String(err)) ? err.stack : err + '\n' + err.stack) : String(err);
+  window.addEventListener('error', (e) => stopped(e.error ? text(e.error) : e.message));
+  window.addEventListener('unhandledrejection', (e) => stopped(text(e.reason)));
 })();
 var Module = {
   canvas: document.getElementById('canvas'),
@@ -52,8 +71,9 @@ var Module = {
 // which only grows, and `live` is what is in use, which falls when the game
 // frees. Call it from the console, before and after an unload.
 var mhMemory = () => ({ heap: +(Module._mh_web_heap_bytes() / 1048576).toFixed(2), live: +(Module._mh_web_live_bytes() / 1048576).toFixed(2) });
-if (!navigator.gpu) Module.setStatus = () => {}, document.getElementById('status').textContent = 'This browser has no WebGPU.';
-else if (!WebAssembly.promising) Module.setStatus = () => {}, document.getElementById('status').textContent = 'This browser has no JSPI (WebAssembly.promising).';
+const needs = 'This game needs a browser with WebGPU and JSPI, such as a current Chrome, Edge or Firefox.';
+if (!navigator.gpu) mhFail('This browser has no WebGPU.\n' + needs);
+else if (!WebAssembly.promising) mhFail('This browser has no JSPI (WebAssembly.promising).\n' + needs);
 </script>
 {{{ SCRIPT }}}
 </body>
