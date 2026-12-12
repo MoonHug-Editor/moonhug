@@ -143,6 +143,12 @@ _find_window :: proc(query: string) -> (^im.Window, Mcp_Error) {
 		}
 		return nil, {"not_found", "no popup is open"}
 	}
+	// The editor toolbar above the dock space (window_toolbar.odin) has no
+	// title either.
+	if strings.equal_fold(query, "toolbar") {
+		if w := im.FindWindowByName("##ToolBar"); w != nil do return w, {}
+		return nil, {"not_found", "the toolbar is not drawn"}
+	}
 	q := strings.to_lower(query, context.temp_allocator)
 	exact := make([dynamic]^im.Window, context.temp_allocator)
 	partial := make([dynamic]^im.Window, context.temp_allocator)

@@ -163,6 +163,9 @@ field_edit_begin :: proc(
 _field_edit_capture_start :: proc(field_ptr: rawptr, field_tid: typeid, before_json: []byte) {
 	fti := type_info_of(field_tid)
 	if fti == nil || int(fti.size) > FIELD_EDIT_START_MAX do return
+	// Only a vector row reads the start image (field_edit_apply_to_peers). A
+	// string decoded into the scratch would own text nothing frees.
+	if _, count := _scalar_array_shape(field_tid); count == 0 do return
 	n := int(fti.size)
 
 	if before_json != nil {

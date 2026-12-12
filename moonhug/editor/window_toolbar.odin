@@ -49,127 +49,8 @@ Play_Phase :: enum i32 {
 
 _play_phase: Play_Phase
 
-// A run configuration = one Odin PROGRAM in a package's run_configs/ folder
-// (docs/core/Plugins.md). The Play button compiles the selected one and runs it from
-// the REPO ROOT with the scene snapshot path as its argument; the config builds
-// and runs the game, forwarding that argument. Odin rather than sh because Odin
-// is already a hard dependency, so configs work on every OS the editor does.
-// A build profile (a .buildprofile file in a package's assets) is listed the
-// same way: its source is the runner program, which gets the profile's path.
-Run_Config :: struct {
-    id:      string,  // "pkg/name" — persisted in editor_settings.run_config
-    label:   cstring, // "pkg: name" — dropdown row
-    source:  string,  // repo-root-relative path to the config's .odin file
-    profile: string,  // project relative .buildprofile path, "" for a program
-    // Another profile of the package has the same name: neither runs.
-    clash:   bool,
-}
-
-// The runner of build profiles, compiled like a run config program.
-_PROFILE_RUNNER :: "moonhug/editor/runconfig/run_configs/profile.odin"
-
+// The configs the Play list shows (build_profiles.odin lists them).
 _run_configs: [dynamic]Run_Config
-
-// Editor cwd is normalized to moonhug/, so packages sit at "packages" and
-// config source paths get the "moonhug/" prefix back for the repo-root spawn.
-_scan_run_configs :: proc() {
-    // A list kept for the whole run: the default allocator, the list and its
-    // strings alike, whatever the caller's context is.
-    context.allocator = runtime.default_allocator()
-    for &rc in _run_configs {
-        delete(rc.id)
-        delete(rc.label)
-        delete(rc.source)
-        delete(rc.profile)
-    }
-    clear(&_run_configs)
-
-    pkgs_dir, err := os.open("packages")
-    if err != nil do return
-    defer os.close(pkgs_dir)
-    pkgs, rerr := os.read_dir(pkgs_dir, -1, context.temp_allocator)
-    if rerr != nil do return
-    defer os.file_info_slice_delete(pkgs, context.temp_allocator)
-
-    for pkg in pkgs {
-        // Symlinked packages (samples installed via symlink) read as
-        // .Symlink — follow them like every other package scan.
-        if pkg.type != .Directory {
-            full, _ := filepath.join({"packages", pkg.name}, context.temp_allocator)
-            if pkg.type != .Symlink || !os.is_dir(full) do continue
-        }
-        rc_path, _ := filepath.join({"packages", pkg.name, "run_configs"}, context.temp_allocator)
-        rc_dir, rc_err := os.open(rc_path)
-        if rc_err != nil do continue
-        defer os.close(rc_dir)
-        files, f_err := os.read_dir(rc_dir, -1, context.temp_allocator)
-        if f_err != nil do continue
-        defer os.file_info_slice_delete(files, context.temp_allocator)
-        for file in files {
-            if file.type == .Directory || !strings.has_suffix(file.name, ".odin") do continue
-            name := strings.trim_suffix(file.name, ".odin")
-            append(&_run_configs, Run_Config{
-                id     = fmt.aprintf("%s/%s", pkg.name, name),
-                label  = fmt.caprintf("%s: %s", pkg.name, name),
-                source = fmt.aprintf("moonhug/packages/%s/run_configs/%s", pkg.name, file.name),
-            })
-        }
-    }
-
-    // Build profiles, after every program: a program with the same package
-    // and name wins.
-    for pkg in pkgs {
-        dir, _ := filepath.join({"packages", pkg.name, "assets"}, context.temp_allocator)
-        _scan_build_profiles(pkg.name, dir)
-    }
-}
-
-// The .buildprofile files in `dir` and its folders, links followed.
-_scan_build_profiles :: proc(pkg, dir: string) {
-    if !os.is_dir(dir) do return
-    handle, err := os.open(dir)
-    if err != nil do return
-    defer os.close(handle)
-    entries, rerr := os.read_dir(handle, -1, context.temp_allocator)
-    if rerr != nil do return
-    defer os.file_info_slice_delete(entries, context.temp_allocator)
-    slice.sort_by(entries, proc(a, b: os.File_Info) -> bool { return a.name < b.name })
-    for e in entries {
-        if strings.has_prefix(e.name, ".") do continue
-        full, _ := filepath.join({dir, e.name}, context.temp_allocator)
-        // The entry's own type is a link's, so the path is asked.
-        if os.is_dir(full) {
-            _scan_build_profiles(pkg, full)
-            continue
-        }
-        if !strings.has_suffix(e.name, runconfig.PROFILE_EXT) do continue
-        name := strings.trim_suffix(e.name, runconfig.PROFILE_EXT)
-        id := fmt.aprintf("%s/%s", pkg, name)
-        taken := false
-        for &rc in _run_configs {
-            if rc.id != id do continue
-            if rc.profile == "" {
-                taken = true
-            } else {
-                rc.clash = true
-            }
-        }
-        if taken {
-            delete(id)
-            continue
-        }
-        clash := false
-        for &rc in _run_configs do if rc.id == id && rc.profile != "" do clash = true
-        slashed, _ := strings.replace_all(full, "\\", "/", context.temp_allocator)
-        append(&_run_configs, Run_Config{
-            id      = id,
-            label   = fmt.caprintf("%s: %s", pkg, name),
-            source  = strings.clone(_PROFILE_RUNNER),
-            profile = strings.clone(slashed),
-            clash   = clash,
-        })
-    }
-}
 
 // Selected config, resolving the persisted id; empty selection prefers the
 // debug config (call-stack capture for console logs), then the first.
@@ -289,7 +170,7 @@ draw_tool_bar :: proc() {
     if !open do return
     defer im.End()
 
-    if len(_run_configs) == 0 do _scan_run_configs()
+    if len(_run_configs) == 0 do run_configs_scan(&_run_configs)
 
     style := im.GetStyle()
     avail := im.GetContentRegionAvail().x
@@ -358,7 +239,7 @@ _toolbar_button_size :: proc(label: cstring) -> im.Vec2 {
 _toolbar_build_run_scene :: proc() {
     sel := _selected_run_config()
     if im.Button(BUTTON_SCENE_TEXT) && sel != nil {
-        run_app_play(sel.id, sel.source, with_current_scene = true, mode = _run_mode_from_modifiers(), profile = sel.profile, clash = sel.clash)
+        run_config_launch(sel^, _run_mode_from_modifiers(), with_current_scene = true)
     }
     tip: cstring = "No run configs found (packages/*/run_configs/*.odin, packages/*/assets/**/*.buildprofile)"
     if sel != nil do tip = fmt.ctprintf("Build & Run with current scene state\n[%s] is used" + MOD_HINT, sel.label)
@@ -384,7 +265,7 @@ _toolbar_play :: proc() {
 
     sel := _selected_run_config()
     if im.Button(BUTTON_PLAY_TEXT) && sel != nil {
-        run_app_play(sel.id, sel.source, mode = _run_mode_from_modifiers(), profile = sel.profile, clash = sel.clash)
+        run_config_launch(sel^, _run_mode_from_modifiers())
     }
     tip: cstring = "No run configs found (packages/*/run_configs/*.odin, packages/*/assets/**/*.buildprofile)"
     if sel != nil do tip = fmt.ctprintf("Build & Run (%s)" + MOD_HINT, sel.label)
@@ -411,7 +292,7 @@ _toolbar_run_config :: proc() {
         // Rescan on open to pick up new/removed configs. That frees every label
         // and id, so `sel` points into released memory until it is recomputed.
         if im.IsWindowAppearing() {
-            _scan_run_configs()
+            run_configs_scan(&_run_configs)
             sel = _selected_run_config()
         }
         for &rc in _run_configs {
@@ -679,6 +560,7 @@ Run_Mode :: enum {
 	Build_And_Run, // Alt: build, export, run the export
 	Run_Only,      // Shift: run the last build against the live catalog, no compile
 	Run_Export,    // Alt+Shift: run the last build against its export, no compile, no staging
+	Build_Only,    // the Build Profiles window's Build: build and stage, run nothing
 }
 
 _run_mode_from_modifiers :: proc() -> Run_Mode {
@@ -755,6 +637,7 @@ run_app_play :: proc(id: string, source: string, with_current_scene := false, mo
     case .Dev:        append(&run_parts, "--dev")
     case .Run_Export: append(&run_parts, "--run-only")
     case .Run_Only:   append(&run_parts, "--run-only", "--dev")
+    case .Build_Only: append(&run_parts, "--build-only")
     case .Build_And_Run:
     }
 
@@ -801,4 +684,5 @@ join_play_thread :: proc() {
         thread.destroy(_play_thread)
         _play_thread = nil
     }
+    run_config_launch_shutdown()
 }

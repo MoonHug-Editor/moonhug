@@ -114,8 +114,8 @@ project_dir :: proc() -> (dir: string, ok: bool) {
 //   --dev         build, run against the editor's live library catalog, no export
 //   --run-only    no compile: run what the last build produced (with --dev,
 //                 against the live catalog, without it, against the staged data)
-//   --build-only  build (and stage, without --dev), skip every run step. No
-//                 toolbar input sends it, `mh play --build-only` does
+//   --build-only  build (and stage, without --dev), skip every run step. The
+//                 Build Profiles window's Build sends it, as `mh play --build-only` does
 //   --opt=<level> compile with Odin's -o:<level> (speed for a shipping
 //                 build). No toolbar input sends it, `mh play --opt=speed` does.
 //                 An optimized build compiles a module per package, which is

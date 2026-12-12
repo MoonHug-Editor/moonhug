@@ -502,7 +502,7 @@ _Item_Match :: struct {
 
 @(mcp_tool={
 	description="Where an item is, for input: the rectangle of an inspector row's widget by the field it edits, or of a piece of text drawn in a window (a button, a component header, a tab, an object in the hierarchy), in points from the editor's top-left, the frame input moves in. Answers after the next frame draws. Rows come from the inspector's own row drawing and text from the frame's draw data, so a row folded away or scrolled out of view, or text clipped away, is not found: window_place and window_resize make room first. A row's rectangle is its last widget (the z of a vector).",
-	param_window="string!:Title or id of the window (window_list), popup for the open popups (a context menu and its open submenu), or tooltip for the tooltip shown (a drag's, saying what a drop would do)",
+	param_window="string!:Title or id of the window (window_list), popup for the open popups (a context menu and its open submenu), toolbar for the editor toolbar above the dock space, or tooltip for the tooltip shown (a drag's, saying what a drop would do)",
 	param_label="string!:The row's field name as get_property addresses it (duration), or the text to find, case ignored, a part of a longer text matches",
 })
 mcp_tool_item_rect :: proc(id: i64, params: json.Object) -> (string, Mcp_Error) {

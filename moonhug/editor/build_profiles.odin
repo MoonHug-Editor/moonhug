@@ -1,0 +1,389 @@
+package editor
+
+// The run configurations of the project and the Build Profiles window
+// (docs/core/Plugins.md, "Build profiles"). The toolbar's Play list and the
+// window read one listing, run_configs_scan, and start a build through one
+// proc, run_config_launch.
+
+import "base:runtime"
+import "core:fmt"
+import "core:os"
+import "core:path/filepath"
+import "core:slice"
+import "core:strings"
+import "core:sync"
+import "core:thread"
+import im "moonhug:external/odin-imgui"
+import assets "moonhug:libs/assets"
+import core "moonhug:libs/core"
+import wnd "moonhug:editor/window"
+import "moonhug:editor/runconfig"
+import "moonhug:editor/icons"
+import "moonhug:editor/widgets"
+
+// A run configuration = one Odin PROGRAM in a package's run_configs/ folder
+// (docs/core/Plugins.md). The Play button compiles the selected one and runs it from
+// the REPO ROOT with the scene snapshot path as its argument. The config builds
+// and runs the game, forwarding that argument. Odin rather than sh because Odin
+// is already a hard dependency, so configs work on every OS the editor does.
+// A build profile (a .buildprofile file in a package's assets) is listed the
+// same way: its source is the runner program, which gets the profile's path.
+Run_Config :: struct {
+    id:      string,  // "pkg/name" — persisted in editor_settings.run_config
+    label:   cstring, // "pkg: name" — dropdown row
+    source:  string,  // repo-root-relative path to the config's .odin file
+    profile: string,  // project relative .buildprofile path, "" for a program
+    // Another profile of the package has the same name: neither runs.
+    clash:   bool,
+}
+
+// The runner of build profiles, compiled like a run config program.
+_PROFILE_RUNNER :: "moonhug/editor/runconfig/run_configs/profile.odin"
+
+// Frees the strings of every config in `list` and empties it.
+run_configs_free :: proc(list: ^[dynamic]Run_Config) {
+    context.allocator = runtime.default_allocator()
+    for &rc in list {
+        delete(rc.id)
+        delete(rc.label)
+        delete(rc.source)
+        delete(rc.profile)
+    }
+    clear(list)
+}
+
+// Fills `list` with the project's run configs: every package's programs,
+// then its build profiles. A list kept across frames: the default allocator,
+// the list and its strings alike, whatever the caller's context is.
+// Editor cwd is normalized to the project, so packages sit at "packages" and
+// config source paths get the "moonhug/" prefix back for the repo-root spawn.
+run_configs_scan :: proc(list: ^[dynamic]Run_Config) {
+    context.allocator = runtime.default_allocator()
+    run_configs_free(list)
+
+    pkgs_dir, err := os.open("packages")
+    if err != nil do return
+    defer os.close(pkgs_dir)
+    pkgs, rerr := os.read_dir(pkgs_dir, -1, context.temp_allocator)
+    if rerr != nil do return
+    defer os.file_info_slice_delete(pkgs, context.temp_allocator)
+
+    for pkg in pkgs {
+        // Symlinked packages (samples installed via symlink) read as
+        // .Symlink — follow them like every other package scan.
+        if pkg.type != .Directory {
+            full, _ := filepath.join({"packages", pkg.name}, context.temp_allocator)
+            if pkg.type != .Symlink || !os.is_dir(full) do continue
+        }
+        rc_path, _ := filepath.join({"packages", pkg.name, "run_configs"}, context.temp_allocator)
+        rc_dir, rc_err := os.open(rc_path)
+        if rc_err != nil do continue
+        defer os.close(rc_dir)
+        files, f_err := os.read_dir(rc_dir, -1, context.temp_allocator)
+        if f_err != nil do continue
+        defer os.file_info_slice_delete(files, context.temp_allocator)
+        for file in files {
+            if file.type == .Directory || !strings.has_suffix(file.name, ".odin") do continue
+            name := strings.trim_suffix(file.name, ".odin")
+            append(list, Run_Config{
+                id     = fmt.aprintf("%s/%s", pkg.name, name),
+                label  = fmt.caprintf("%s: %s", pkg.name, name),
+                source = fmt.aprintf("moonhug/packages/%s/run_configs/%s", pkg.name, file.name),
+            })
+        }
+    }
+
+    // Build profiles, after every program: a program with the same package
+    // and name wins.
+    for pkg in pkgs {
+        dir, _ := filepath.join({"packages", pkg.name, "assets"}, context.temp_allocator)
+        _scan_build_profiles(list, pkg.name, dir)
+    }
+}
+
+// The .buildprofile files in `dir` and its folders, links followed.
+@(private = "file")
+_scan_build_profiles :: proc(list: ^[dynamic]Run_Config, pkg, dir: string) {
+    if !os.is_dir(dir) do return
+    handle, err := os.open(dir)
+    if err != nil do return
+    defer os.close(handle)
+    entries, rerr := os.read_dir(handle, -1, context.temp_allocator)
+    if rerr != nil do return
+    defer os.file_info_slice_delete(entries, context.temp_allocator)
+    slice.sort_by(entries, proc(a, b: os.File_Info) -> bool { return a.name < b.name })
+    for e in entries {
+        if strings.has_prefix(e.name, ".") do continue
+        full, _ := filepath.join({dir, e.name}, context.temp_allocator)
+        // The entry's own type is a link's, so the path is asked.
+        if os.is_dir(full) {
+            _scan_build_profiles(list, pkg, full)
+            continue
+        }
+        if !strings.has_suffix(e.name, runconfig.PROFILE_EXT) do continue
+        name := strings.trim_suffix(e.name, runconfig.PROFILE_EXT)
+        id := fmt.aprintf("%s/%s", pkg, name)
+        taken := false
+        for &rc in list {
+            if rc.id != id do continue
+            if rc.profile == "" {
+                taken = true
+            } else {
+                rc.clash = true
+            }
+        }
+        if taken {
+            delete(id)
+            continue
+        }
+        clash := false
+        for &rc in list do if rc.id == id && rc.profile != "" do clash = true
+        slashed, _ := strings.replace_all(full, "\\", "/", context.temp_allocator)
+        append(list, Run_Config{
+            id      = id,
+            label   = fmt.caprintf("%s: %s", pkg, name),
+            source  = strings.clone(_PROFILE_RUNNER),
+            profile = strings.clone(slashed),
+            clash   = clash,
+        })
+    }
+}
+
+// The config the play thread builds or runs, by label, "" before the first.
+// Owned, on the default allocator.
+@(private = "file") _launched: string
+
+// Builds or runs `rc` in `mode`, the one way the toolbar and the Build
+// Profiles window start one. Does nothing while another build runs.
+run_config_launch :: proc(rc: Run_Config, mode: Run_Mode, with_current_scene := false) {
+    if play_busy() do return
+    run_app_play(rc.id, rc.source, with_current_scene = with_current_scene, mode = mode, profile = rc.profile, clash = rc.clash)
+    if !play_busy() do return
+    context.allocator = runtime.default_allocator()
+    delete(_launched)
+    _launched = strings.clone(string(rc.label))
+}
+
+// Whether the play thread builds or runs a config now.
+play_busy :: proc() -> bool {
+    return _play_thread != nil && !thread.is_done(_play_thread)
+}
+
+// The label of the config the play thread builds or runs, "" while none does.
+play_busy_label :: proc() -> string {
+    return _launched if play_busy() else ""
+}
+
+run_config_launch_shutdown :: proc() {
+    delete(_launched, runtime.default_allocator())
+    _launched = ""
+}
+
+// --- Build Profiles window -----------------------------------------------------
+
+// One row of the window: a config and what its profile says.
+@(private = "file")
+_Profile_Row :: struct {
+    target: runconfig.Build_Target,
+    known:  bool,   // a profile that reads: target and out are known
+    out:    string, // project relative, owned
+    size:   i64,    // bytes on disk at out, -1 for none
+}
+
+// One Build Profiles copy's own state. Its lists are owned, on the default
+// allocator, and freed by build_profiles_window_closed.
+@(private = "file")
+_Build_Profiles_Window :: struct {
+    configs: [dynamic]Run_Config,
+    rows:    [dynamic]_Profile_Row,
+    scanned: bool,
+    // A build this copy started has not ended yet.
+    waiting: bool,
+}
+
+@(editor_window={id="Build Profiles", title="Build Profiles", icon="RUN_CONFIG", width=720, height=300, closed=build_profiles_window_closed})
+build_profiles_window_draw :: proc(w: ^wnd.Window) {
+    v := wnd.state(w, _Build_Profiles_Window{})
+    busy := play_busy()
+    if !v.scanned || (v.waiting && !busy) do _build_profiles_refresh(v)
+
+    if im.Button(icons.ICON_MD_REFRESH + " Refresh") do _build_profiles_refresh(v)
+    widgets.tooltip("Lists the run configs again and measures each output on disk")
+    im.SameLine()
+    im.AlignTextToFramePadding()
+    if label := play_busy_label(); label != "" {
+        phase := "running" if sync.atomic_load(&_play_phase) == .Running else "compiling"
+        im.TextDisabledUnformatted(fmt.ctprintf("Building %s (%s)", label, phase))
+    } else if busy {
+        im.TextDisabledUnformatted("A build is running")
+    } else {
+        im.TextDisabledUnformatted(fmt.ctprintf("%d run configs", len(v.configs)))
+    }
+
+    if len(v.configs) == 0 {
+        im.TextDisabledUnformatted("No build profiles (packages/*/assets/**/*.buildprofile) or programs (packages/*/run_configs/*.odin)")
+        return
+    }
+
+    flags := im.TableFlags_RowBg | im.TableFlags_ScrollY | im.TableFlags_SizingStretchProp | im.TableFlags_BordersInnerV | im.TableFlags_PadOuterX
+    if !im.BeginTable("##build_profiles", 6, flags) do return
+    defer im.EndTable()
+    im.TableSetupScrollFreeze(0, 1)
+    im.TableSetupColumn("Package")
+    im.TableSetupColumn("Name")
+    im.TableSetupColumn("Target", {.WidthFixed})
+    im.TableSetupColumn("Output")
+    im.TableSetupColumn("Last Build", {.WidthFixed})
+    im.TableSetupColumn("##actions", {.WidthFixed})
+    im.TableHeadersRow()
+
+    clipper: im.ListClipper
+    im.ListClipper_Begin(&clipper, i32(len(v.configs)))
+    for im.ListClipper_Step(&clipper) {
+        for i in clipper.DisplayStart ..< clipper.DisplayEnd {
+            _build_profiles_row(v, int(i), busy)
+        }
+    }
+    im.ListClipper_End(&clipper)
+}
+
+@(private = "file")
+_build_profiles_row :: proc(v: ^_Build_Profiles_Window, i: int, busy: bool) {
+    rc := v.configs[i]
+    row := v.rows[i]
+    im.PushIDInt(i32(i))
+    defer im.PopID()
+    im.TableNextRow()
+    pkg, _, name := strings.partition(rc.id, "/")
+
+    im.TableNextColumn()
+    im.AlignTextToFramePadding()
+    im.TextUnformatted(fmt.ctprintf("%s", pkg))
+
+    im.TableNextColumn()
+    if rc.profile != "" {
+        if im.Selectable(fmt.ctprintf("%s##name", name)) {
+            if guid, ok := assets.asset_db_get_guid(rc.profile); ok do core.inspector_request_select_asset(core.Asset_GUID(guid))
+        }
+        widgets.tooltip(fmt.ctprintf("%s\nClick to select it in the Project window", rc.profile))
+    } else {
+        im.TextUnformatted(fmt.ctprintf("%s", name))
+        im.SameLine()
+        im.TextDisabledUnformatted("program")
+        widgets.tooltip(fmt.ctprintf("A run config program: %s", rc.source))
+    }
+
+    im.TableNextColumn()
+    im.TextUnformatted(fmt.ctprintf("%v", row.target) if row.known else "-")
+
+    im.TableNextColumn()
+    im.TextUnformatted(fmt.ctprintf("%s", row.out) if row.known else "-")
+
+    im.TableNextColumn()
+    if row.size >= 0 {
+        im.TextUnformatted(fmt.ctprintf("%.1f MB", f64(row.size) / (1024 * 1024)))
+    } else {
+        im.TextUnformatted("-")
+    }
+
+    im.TableNextColumn()
+    im.BeginDisabled(busy)
+    if im.SmallButton("Build") {
+        run_config_launch(rc, .Build_Only)
+        v.waiting = play_busy()
+    }
+    widgets.tooltip(fmt.ctprintf("Builds %s without running it, output in the Output window", rc.label), im.HoveredFlags_AllowWhenDisabled)
+    im.SameLine()
+    if im.SmallButton("Run") {
+        // A web build has no run against the editor's assets: it runs its export.
+        run_config_launch(rc, .Build_And_Run if row.known && row.target == .Web else .Dev)
+        v.waiting = play_busy()
+    }
+    widgets.tooltip(fmt.ctprintf("Builds and runs %s, as the toolbar's Play button does", rc.label), im.HoveredFlags_AllowWhenDisabled)
+    im.EndDisabled()
+}
+
+// Lists the configs again and reads each profile and the size of its output.
+@(private = "file")
+_build_profiles_refresh :: proc(v: ^_Build_Profiles_Window) {
+    context.allocator = runtime.default_allocator()
+    v.scanned = true
+    v.waiting = false
+    run_configs_scan(&v.configs)
+    _build_profiles_rows_free(v)
+    for rc in v.configs {
+        row := _Profile_Row{size = -1}
+        if rc.profile != "" {
+            if p, ok := runconfig.profile_read(rc.profile); ok {
+                row.known = true
+                row.target = p.target
+                row.out = strings.clone(p.out)
+                row.size = _build_size(p.target, p.out)
+            }
+        }
+        append(&v.rows, row)
+    }
+}
+
+@(private = "file")
+_build_profiles_rows_free :: proc(v: ^_Build_Profiles_Window) {
+    for r in v.rows do delete(r.out, runtime.default_allocator())
+    clear(&v.rows)
+}
+
+build_profiles_window_closed :: proc(w: ^wnd.Window) {
+    v := (^_Build_Profiles_Window)(w.data)
+    if v == nil do return
+    _build_profiles_rows_free(v)
+    delete(v.rows)
+    run_configs_free(&v.configs)
+    delete(v.configs)
+    free(v, runtime.default_allocator())
+    w.data = nil
+}
+
+// The bytes a build left at `out` (project relative): the binary and its
+// `<out>_data` folder for a desktop build, the `<out>` folder for a web build.
+// -1 when none of it is there.
+@(private = "file")
+_build_size :: proc(target: runconfig.Build_Target, out: string) -> i64 {
+    total: i64 = 0
+    found := false
+    switch target {
+    case .Desktop:
+        exe := strings.concatenate({out, runconfig.EXE_SUFFIX}, context.temp_allocator)
+        if info, err := os.stat(exe, context.temp_allocator); err == nil && info.type != .Directory {
+            total += info.size
+            found = true
+        }
+        data := strings.concatenate({out, "_data"}, context.temp_allocator)
+        if os.is_dir(data) {
+            total += _dir_size(data)
+            found = true
+        }
+    case .Web:
+        if os.is_dir(out) {
+            total += _dir_size(out)
+            found = true
+        }
+    }
+    return total if found else -1
+}
+
+// The sum of the sizes of the files under `dir`, links not followed.
+@(private = "file")
+_dir_size :: proc(dir: string) -> i64 {
+    entries, err := os.read_all_directory_by_path(dir, context.temp_allocator)
+    if err != nil do return 0
+    total: i64 = 0
+    for e in entries {
+        #partial switch e.type {
+        case .Directory: total += _dir_size(e.fullpath)
+        case .Regular:   total += e.size
+        }
+    }
+    return total
+}
+
+@(menu_item={path="Window/General/Build Profiles", order=11, shortcut="", help="Opens the Build Profiles window, the project's build profiles and run config programs"})
+window_menu_build_profiles :: proc() { wnd.open("Build Profiles") }

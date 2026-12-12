@@ -6,7 +6,7 @@ tags: ["windows", "workspaces", "attributes", "save", "editor"]
 path: editor
 ---
 
-Every editor window is declared with `@(editor_window)`: the Scene, Game, Hierarchy, Project, Console, Output and History windows, the two inspectors, the Animation and Playable Graph windows, and every plugin window. Each one opens as copies, and every copy has its own state. Game code reads one screen size per frame, so one Game copy is the game's screen: the copy clicked in or opened last. Its image is what the game reads the mouse against. Every Game copy renders the game at its own size. Plugins extend windows through attributes, which the prebuild turns into registrations in the editor. The window itself needs no code for any of them.
+Every editor window is declared with `@(editor_window)`: the Scene, Game, Hierarchy, Project, Console, Output, History and Build Profiles windows, the two inspectors, the Animation and Playable Graph windows, and every plugin window. Each one opens as copies, and every copy has its own state. Game code reads one screen size per frame, so one Game copy is the game's screen: the copy clicked in or opened last. Its image is what the game reads the mouse against. Every Game copy renders the game at its own size. Plugins extend windows through attributes, which the prebuild turns into registrations in the editor. The window itself needs no code for any of them.
 
 ## Window ids
 
