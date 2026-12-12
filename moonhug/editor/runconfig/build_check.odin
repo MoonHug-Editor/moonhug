@@ -33,6 +33,83 @@ _asset_plugin :: proc(path: string) -> string {
 	return rest
 }
 
+// Who owns each guid: every installed package's types and assets. Read once.
+@(private = "file") _owners_read: bool
+@(private = "file") _owners_map: map[string]plugin_facts.Plugin_Owner
+
+@(private = "file")
+_owners :: proc() -> map[string]plugin_facts.Plugin_Owner {
+	if !_owners_read {
+		_owners_map = plugin_facts.plugin_owners(plugin_facts.plugin_installed_folders(PACKAGES)[:])
+		_owners_read = true
+	}
+	return _owners_map
+}
+
+// Starts the build of the game at `package_path` from its scenes: `scene`,
+// the config's pinned one (a guid or a project relative path), and the
+// invoker's live scene. The game then holds its own code's plugins and the
+// plugins those scenes need (plugin_facts.build_roots_set), and prebuild
+// writes its generated files for that set. With no scene, or with a scene of
+// the game itself, the set is the game's whole dependency list. One build at a time: the files stay written
+// for this build until the next prebuild.
+build_from_scene :: proc(package_path: string, scene: string) -> bool {
+	if !chdir_repo_root() do return false
+	game := package_path
+	if game == "" do game = host_package() or_return
+	host := host_name(game)
+	project := project_dir() or_return
+
+	roots := make([dynamic]string, context.temp_allocator)
+	any, whole := false, false
+	for name in ([]string{scene, scene_arg()}) {
+		if name == "" do continue
+		own, file: string
+		if owner, owned := _owners()[strings.to_lower(name, context.temp_allocator)]; owned && !owner.type {
+			own = owner.pkg
+			file = strings.concatenate({PACKAGES, "/", owner.pkg, "/", owner.what}, context.temp_allocator)
+		} else {
+			own = _asset_plugin(name)
+			file = name if filepath.is_abs(name) else strings.concatenate({project, "/", name}, context.temp_allocator)
+		}
+		data, err := os.read_entire_file(file, context.temp_allocator)
+		if err != nil {
+			fmt.eprintf("run config: cannot read the scene %s (%s): %v\n", name, file, err)
+			return false
+		}
+		any = true
+		for plugin in plugin_facts.build_scene_plugins(string(data), own, _owners()) {
+			// A scene of the game itself, or one that names the game's
+			// assets: those name each other in turn (a menu scene lists the
+			// game's other scenes), and the game's own list covers them all.
+			if plugin == host do whole = true
+			if !slice.contains(roots[:], plugin) do append(&roots, plugin)
+		}
+	}
+	rooted := any && !whole
+	slice.sort(roots[:])
+	if rooted do plugin_facts.build_roots_set(host, roots[:])
+	if run_only() do return true
+
+	// The game's generated files, written for this set.
+	root, _ := find_repo_root()
+	mh := strings.concatenate({root, "/builds/tools/mh", EXE_SUFFIX}, context.temp_allocator)
+	if !os.exists(mh) {
+		fmt.eprintf("run config: %s is missing, so the game's generated files cannot be written for this scene. Run make build.\n", mh)
+		return false
+	}
+	// Without roots the files are written for the game's whole list, which
+	// also undoes what an earlier build from a scene left.
+	cmd := make([dynamic]string, context.temp_allocator)
+	append(&cmd, mh, "prebuild")
+	if rooted do append(&cmd, fmt.tprintf("--game-roots=%s:%s", host, strings.join(roots[:], ",", context.temp_allocator)))
+	if spawn(cmd[:]) != 0 {
+		fmt.eprintf("run config: prebuild failed for %s\n", host)
+		return false
+	}
+	return true
+}
+
 // The name of the game package at `package_path` ("moonhug/packages/app").
 host_name :: proc(package_path: string) -> string {
 	return filepath.base(strings.trim_right(package_path, "/\\"))
@@ -66,20 +143,7 @@ build_export_check :: proc(src: ^catalog.File, ship: []string, root: string, ext
 	if _host == "" do return true
 	set := plugin_facts.build_plugins(_host)
 
-	// Who owns each guid: every installed package's types and assets.
-	folders := make([dynamic]plugin_facts.Plugin_Folder, context.temp_allocator)
-	// An installed package is a folder or a link to one, so the entry's own
-	// type does not say: the path is asked.
-	if handle, err := os.open(PACKAGES); err == nil {
-		defer os.close(handle)
-		entries, _ := os.read_dir(handle, -1, context.temp_allocator)
-		for e in entries {
-			dir := strings.concatenate({PACKAGES, "/", e.name}, context.temp_allocator)
-			if strings.has_prefix(e.name, ".") || !os.is_dir(dir) do continue
-			append(&folders, plugin_facts.Plugin_Folder{name = strings.clone(e.name, context.temp_allocator), dir = dir})
-		}
-	}
-	owners := plugin_facts.plugin_owners(folders[:])
+	owners := _owners()
 
 	Problem :: struct {
 		file:   string,

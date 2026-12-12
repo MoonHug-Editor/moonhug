@@ -260,6 +260,15 @@ main :: proc() {
 		if a == "--docs" do gen_facts.write_reference_pages = true
 		if a == "--no-packages" do no_packages = true
 		if strings.has_prefix(a, "--source-url=") do gen_core.source_url_template = strings.trim_prefix(a, "--source-url=")
+		// A build that starts from a scene (plugin_facts.build_roots_set).
+		if strings.has_prefix(a, "--game-roots=") {
+			host, roots, ok := plugin_facts.build_roots_parse(strings.trim_prefix(a, "--game-roots="))
+			if !ok {
+				fmt.eprintfln("prebuild: %s is not --game-roots=<game>:<plugin>,<plugin>", a)
+				os.exit(1)
+			}
+			plugin_facts.build_roots_set(host, roots)
+		}
 	}
 	if no_packages do db.write_skip_prefix = PACKAGES_DIR
 	lap := total

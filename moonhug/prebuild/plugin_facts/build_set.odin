@@ -11,18 +11,96 @@ package plugin_facts
 //
 // The editor and the tests are not a host: their lists hold every package.
 
+import "core:os"
+import "core:slice"
 import "core:strings"
 
 // host name -> the plugins its build holds, the host among them.
 @(private = "file")
 _build_sets: map[string]map[string]bool
 
+// host name -> the plugins the build in progress starts from (build_roots_set).
+@(private = "file")
+_build_roots: map[string][]string
+
+// A build that starts from a scene (docs/core/Plugins.md, "What a build
+// holds"). `roots` are the plugins the scene needs (build_scene_plugins). The
+// set of `host` then starts from them, from what the host's own code imports
+// and from its dependencies_custom, and no longer from the whole of the
+// host's `dependencies`: that list also holds what the host's other scenes
+// need. One build at a time: the generated files of `host` are written for
+// these roots until the next prebuild.
+build_roots_set :: proc(host: string, roots: []string) {
+	kept := make([dynamic]string)
+	for r in roots do append(&kept, strings.clone(r))
+	_build_roots[strings.clone(host)] = kept[:]
+	delete_key(&_build_sets, host)
+}
+
+// `--game-roots=<host>:<plugin>,<plugin>`, the form prebuild and the run
+// configs pass a build's roots in. ok=false when `text` is not that.
+build_roots_parse :: proc(text: string) -> (host: string, roots: []string, ok: bool) {
+	colon := strings.index_byte(text, ':')
+	if colon <= 0 do return "", nil, false
+	list := make([dynamic]string, context.temp_allocator)
+	for part in strings.split(text[colon + 1:], ",", context.temp_allocator) {
+		if name := strings.trim_space(part); name != "" do append(&list, name)
+	}
+	return text[:colon], list[:], true
+}
+
+// Every installed package, a link to a folder included (temp).
+plugin_installed_folders :: proc(root := PLUGINS_ROOT) -> [dynamic]Plugin_Folder {
+	out := make([dynamic]Plugin_Folder, context.temp_allocator)
+	handle, err := os.open(root)
+	if err != nil do return out
+	defer os.close(handle)
+	entries, _ := os.read_dir(handle, -1, context.temp_allocator)
+	for e in entries {
+		// The entry's own type is a link's, so the path is asked.
+		dir := strings.join({root, e.name}, "/", context.temp_allocator)
+		if strings.has_prefix(e.name, ".") || !os.is_dir(dir) do continue
+		append(&out, Plugin_Folder{name = strings.clone(e.name, context.temp_allocator), dir = dir})
+	}
+	slice.cold_sort_by(out[:], proc(a, b: Plugin_Folder) -> bool { return a.name < b.name })
+	return out
+}
+
+// The plugins a scene needs: the owner of every guid in its text, types and
+// assets alike, and `own`, the plugin the file itself belongs to ("" for a
+// file outside the packages). Each of those plugins' own lists covers what
+// its assets need in turn, so the file is not followed further (temp).
+build_scene_plugins :: proc(text: string, own: string, owners: map[string]Plugin_Owner) -> []string {
+	out := make([dynamic]string, context.temp_allocator)
+	if own != "" do append(&out, own)
+	ids := make([dynamic]string, context.temp_allocator)
+	plugin_scan_uuids(text, &ids)
+	for id in ids {
+		owner, owned := owners[id]
+		if owned && !slice.contains(out[:], owner.pkg) do append(&out, owner.pkg)
+	}
+	slice.cold_sort(out[:])
+	return out[:]
+}
+
 // The plugins `host`'s build holds. Read from the manifests once per host.
 build_plugins :: proc(host: string) -> map[string]bool {
 	if set, has := _build_sets[host]; has do return set
 	set := make(map[string]bool)
 	queue := make([dynamic]string, context.temp_allocator)
-	append(&queue, host)
+	if roots, rooted := _build_roots[host]; rooted {
+		// From a scene: the host's code, its own list and the scene's plugins.
+		set[strings.clone(host)] = true
+		append(&queue, ..roots)
+		dir := strings.join({PLUGINS_ROOT, host}, "/", context.temp_allocator)
+		if m, found, ok := plugin_manifest_read(dir); found && ok do append(&queue, ..m.dependencies_custom)
+		dirs := make(map[string]string, context.temp_allocator)
+		for f in plugin_installed_folders() do dirs[f.name] = f.dir
+		uses, _ := plugin_walk(host, dirs, game_only = true)
+		for u in uses do append(&queue, u.needs)
+	} else {
+		append(&queue, host)
+	}
 	for len(queue) > 0 {
 		name := pop(&queue)
 		if name in set do continue

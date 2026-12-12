@@ -114,7 +114,7 @@ stage_sdl_runtime :: proc(include_mixer := true) -> bool {
 // `docs` makes the reference generators write their pages under
 // docs/reference, with source locations linked through docs_source_url.
 // Their checks run either way.
-prebuild :: proc(docs := false, no_packages := false) -> bool {
+prebuild :: proc(docs := false, no_packages := false, game_roots := "") -> bool {
 	prune, pok := tool_bin("prune_package_gens", "moonhug/prebuild/prune_package_gens", {})
 	if !pok || !step("prune", prune) do return false
 	// Exit 2: the set of package generators changed and the prebuild rewrote
@@ -126,6 +126,7 @@ prebuild :: proc(docs := false, no_packages := false) -> bool {
 		switch {
 		case docs:        code = run(gen, "--docs", fmt.tprintf("--source-url=%s", docs_source_url()))
 		case no_packages: code = run(gen, "--no-packages")
+		case game_roots != "": code = run(gen, game_roots)
 		case:             code = run(gen)
 		}
 		if code == 0 do return true
@@ -285,8 +286,12 @@ cmd_build :: proc(args: []string) -> int {
 	return 0 if stage_sdl_runtime() else 1
 }
 
+// `--game-roots=<game>:<plugin>,<plugin>` writes that game's generated files
+// for a build that starts from a scene: a run config passes it.
 cmd_prebuild :: proc(args: []string) -> int {
-	return 0 if prebuild() else 1
+	roots := ""
+	for a in args do if strings.has_prefix(a, "--game-roots=") do roots = a
+	return 0 if prebuild(game_roots = roots) else 1
 }
 
 // Gathers dependencies into each plugin's mh_plugin.json (docs/core/Plugins.md,

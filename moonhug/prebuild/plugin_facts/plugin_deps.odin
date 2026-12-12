@@ -151,14 +151,17 @@ plugin_path_dir :: proc(dirs: map[string]string, path: string) -> (dir: string, 
 // nothing of the plugin imports them. Another plugin's root is not walked
 // either: that plugin's own dependencies cover it. `dirs` maps package names
 // to folders, and a package missing from it is not walked.
-plugin_walk :: proc(name: string, dirs: map[string]string) -> (uses: [dynamic]Plugin_Dep_Use, reached: map[string]bool) {
+// `game_only` walks from the root alone: what a game build compiles, with
+// editor/ and tests/ left out.
+plugin_walk :: proc(name: string, dirs: map[string]string, game_only := false) -> (uses: [dynamic]Plugin_Dep_Use, reached: map[string]bool) {
 	uses = make([dynamic]Plugin_Dep_Use, context.temp_allocator)
 	reached = make(map[string]bool, context.temp_allocator)
 	base, has := dirs[name]
 	if !has do return
 	queue := make([dynamic]string, context.temp_allocator)
 	editor := strings.join({base, "editor"}, "/", context.temp_allocator)
-	append(&queue, base, editor, strings.join({base, "tests"}, "/", context.temp_allocator))
+	append(&queue, base)
+	if !game_only do append(&queue, editor, strings.join({base, "tests"}, "/", context.temp_allocator))
 	for len(queue) > 0 {
 		dir := pop_front(&queue)
 		if reached[dir] do continue

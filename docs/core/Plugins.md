@@ -48,7 +48,21 @@ Which one a new extension point gets:
 
 **Runnable packages** Any package root declaring `main` is "runnable" and receives its OWN generated dispatcher set (`__update`, `phase_run`, `register_type_guids`, `register_packages`).
 
-Each dispatcher is emitted per runnable package under a fixed name, which is unambiguous inside a game binary — it contains one host. The EDITOR links all of them, so it also gets a table naming them: `registration/sim_hosts_generated.odin`, one row per runnable package with its `__frame_tick`, which sim_world converts and hands to `editor/simulate`. That is how the editor's Simulate (docs/core/Simulate.md) knows which game to tick, and what its Sim Host dropdown lists.
+Each dispatcher is emitted per runnable package under a fixed name, which is unambiguous inside a game binary — it contains one host. The EDITOR has a table of the games it can tick: `registration/sim_hosts_generated.odin`, one row per runnable package with the editor's own tick of that game, `__frame_tick_<game>` in `registration/update_generated.odin`. sim_world converts the rows and hands them to `editor/simulate`. That is how the editor's Simulate (docs/core/Simulate.md) knows which game to tick, and what its Sim Host dropdown lists.
+
+### What a build holds
+
+A game build holds the game package and the plugins it uses, and no other. Odin compiles only what something names, so a plugin the generated lists leave out costs the binary nothing: no code, no linked library.
+
+- The set is the game's `mh_plugin.json`: `dependencies` and `dependencies_custom`, followed through every plugin they reach. One rule answers it for every generator, `plugin_facts.build_includes`.
+- A build that starts from a scene is narrower. A run config's start scene names the plugins it needs: the owner of every type and asset guid in the scene's text, and the plugin the scene file is in. The set is then those plugins, what the game's own code imports and the game's `dependencies_custom`, each followed through its own lists. The game's `dependencies` are not used here, since they also hold what the game's other scenes need. A scene of the game package itself, or one that names an asset of the game, takes the game's whole list: such scenes name each other.
+- An integration subpackage is in a build when its own plugin and every plugin it imports are in the set.
+- Another runnable package is in a build only when the set names it. It is then a library there: its `main` and its web entry points are not used.
+- The editor and the tests are not filtered. The editor ticks a game through its own tick, which holds the game's procs and every package that is no game of its own, so a scene of any installed plugin plays in the editor.
+- The export follows the set. Assets of a plugin left out are not packed, a `resources` folder included. A packed asset that names a type or an asset of such a plugin stops the export with the file, the name and the plugin. A project setting is not checked: the settings of a plugin left out are read by nobody.
+- A game that meets a component type it does not know stops, with the object, the scene and the type guid. The editor keeps such a record and goes on.
+- To add a plugin that neither code nor data shows (a scene loaded by a path built at run time), name it in the game's `dependencies_custom`.
+- One build at a time. A build from a scene rewrites the game's generated files for that scene (`mh prebuild --game-roots=<game>:<plugin>,<plugin>`, which the run config calls), and the next prebuild writes them for the whole list again. Two builds of one game do not run side by side.
 
 ## Editor window seams
 
@@ -137,6 +151,7 @@ Any package can ship configurations in `run_configs/`: the game, a future headle
   ```
 
 - A config names no game. With `package_path` left out it builds the runnable package: the active Sim Host, which the editor passes as `--host=<path>`, or from a terminal the one installed package whose root declares `main`. None or several is an error that names them. A config that must build one package sets `package_path`.
+- The pinned scene decides what the build holds ([What a build holds](#what-a-build-holds)): a sample's config builds the project's game with the sample's plugins and without the other samples.
 - `rc.play` builds, exports the data dir for the pinned scene and runs the export. A plain toolbar click makes the same config a dev run against the editor's live catalog with no export, Alt runs the export, Shift runs the last build, Alt+Shift runs the last export (docs/core/AssetPipeline.md "Asset catalog and builds").
 - `rc.play_web` is the same call for a browser: it compiles the game for wasm, exports the data, links a web page into the folder `out` names and serves it ([Browser builds](/docs/general/InstallBuildAndRun.md#browser-builds)).
 - Configs run from the engine root, find the project in `MH_PROJECT` (docs/core/Projects.md), and receive the editor's args — the live-scene snapshot path when launched via Play. The rc procs forward them to the game and exit with the game's exit code. The same config runs from a terminal: `make play PKG=physics2d_sample:run` in the project folder

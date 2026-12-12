@@ -201,6 +201,7 @@ scene_arg :: proc() -> string {
 // boots, and its assets are staged beside the pinned scene's. Does not
 // return.
 play :: proc(cfg: Config, scene := "") {
+	if !build_from_scene(cfg.package_path, scene) do exit_build_failed(cfg.package_path if cfg.package_path != "" else "the runnable package")
 	if dev_run() {
 		// No export: the game reads the project's files through
 		// library/catalog.json, built here from them. --catalog alone names
