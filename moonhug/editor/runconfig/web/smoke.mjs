@@ -169,7 +169,9 @@ try {
 } finally {
   browser.kill();
   await new Promise((r) => browser.once('exit', r));
-  rmSync(profile, { recursive: true, force: true });
+  // Chrome's helpers can still be writing as it stops: retry, and a profile
+  // left in the temp folder is no failure of the page.
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {}
   if (server) server.close();
 }
 
