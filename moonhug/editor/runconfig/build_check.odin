@@ -107,18 +107,25 @@ build_from_scene :: proc(package_path: string, scene: string, plugins: []string 
 		}
 	}
 	rooted := any && !whole
-	if len(plugins) > 0 {
-		// The whole list plus the extra plugins is a build from roots too:
-		// the game's `dependencies` join them.
-		if !rooted {
-			m, found, ok := plugin_facts.plugin_manifest_read(strings.concatenate({PACKAGES, "/", host}, context.temp_allocator))
-			if found && !ok {
-				fmt.eprintf("run config: cannot read %s/%s/%s\n", PACKAGES, host, plugin_facts.PLUGIN_MANIFEST)
-				return false
-			}
-			for dep in m.dependencies do add(&roots, dep, plugin_facts.BUILD_WHY_GAME_LIST)
-			rooted = true
+	// The whole list is a build from roots too when something joins it: the
+	// extra plugins, or what another of the scenes needs. The editor's Build
+	// & Run boots the open scene, which can be a scene of a plugin the
+	// game's list does not name. The game's `dependencies` join the roots.
+	if !rooted && (any || len(plugins) > 0) {
+		m, found, ok := plugin_facts.plugin_manifest_read(strings.concatenate({PACKAGES, "/", host}, context.temp_allocator))
+		if found && !ok {
+			fmt.eprintf("run config: cannot read %s/%s/%s\n", PACKAGES, host, plugin_facts.PLUGIN_MANIFEST)
+			return false
 		}
+		for dep in m.dependencies do add(&roots, dep, plugin_facts.BUILD_WHY_GAME_LIST)
+		// The game is the host of the build, never one of its roots.
+		for r, i in roots do if r.name == host {
+			ordered_remove(&roots, i)
+			break
+		}
+		rooted = true
+	}
+	if len(plugins) > 0 {
 		for plugin in plugins {
 			if !os.is_dir(strings.concatenate({PACKAGES, "/", plugin}, context.temp_allocator)) {
 				fmt.eprintf("run config: the extra plugin %s is not installed (no %s/%s)\n", plugin, PACKAGES, plugin)
