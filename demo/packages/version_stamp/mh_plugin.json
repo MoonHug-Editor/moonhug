@@ -1,0 +1,7 @@
+{
+  "name": "version_stamp",
+  "guid": "52b3445b-3a08-46f7-abef-b8f240a18559",
+  "description": "A build step that shows the engine's version in a corner of the game. A build holds this plugin only when its profile runs the step",
+  "dependencies": ["engine", "mhgui", "text"],
+  "dependencies_custom": []
+}

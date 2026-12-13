@@ -81,11 +81,11 @@ The engine's dependencies are git submodules, and some build a library or a tool
 Every tool reads two paths, the engine root and the project root.
 
 - The engine root is the checkout the program was compiled from: mh, the editor and the profile runner each know their own.
-- mh finds the project by the first rule that names one: `MH_PROJECT`, then the project folder it runs in (a folder with `packages/` and `ProjectSettings/`), then the project folder the engine sits in, then the project the engine's `moonhug/packages` link points into.
+- mh finds the project by the first rule that names one: `MH_PROJECT`, then the project folder it runs in (a folder with `packages/` and `ProjectSettings/`), then the project folder the engine sits in, then the project the engine's `moonhug/packages` link points into, then the demo inside the engine. Inside the engine only a project whose `engine` link points at that engine counts, so a template folder is never one.
 - mh enters the engine, points `moonhug/packages` at the project when it points elsewhere, and passes the project on as `MH_PROJECT` and `--project=<folder>`.
 - The editor and a game run in the project folder (`--project=<folder>`). The editor sets `MH_PROJECT` at startup, so the game builds and the Reload Editor build it starts work on its project.
 - One engine folder builds one project at a time, which is why each project has its own install. Two projects that use the same engine checkout take turns: the next mh command in the other project relinks the checkout and rebuilds.
-- Engine work has no project of its own. It runs in a game, most often the demo (`moonhug-demo`), with that project's `engine` pointed at the checkout. The demo links every plugin and sample, so its tests cover them all.
+- Engine work runs in the demo, `demo/` in the engine repo. Any other game can point its `engine` at the checkout too. The demo links every plugin and sample, so its tests cover them all.
 
 ## Commands
 
@@ -143,6 +143,13 @@ A template is a folder in `templates/` copied as the new project.
 - `3d`, the default: the engine and essentials plugins linked, and a game plugin with `main`, a build profile (`assets/build/run.buildprofile`) and `Main.scene`, a cube under a directional light before a perspective camera. `Main.scene` is the Player boot scene.
 - `2d`: the same with the sprites plugin, and `Main.scene` holds a sprite before an orthographic camera.
 
-The demo game is a project of its own, `moonhug-demo`, made with `mh projects-new`. It links every plugin and sample, and engine work runs in it.
+## The demo
+
+The demo game is the project in `demo/` of the engine repo. It links every plugin and sample, and engine work runs in it.
+
+- A demo change and the engine change it needs are one commit, so the demo never names an engine version that is missing or different.
+- Its `engine` is a committed link, `engine -> ..`, to the checkout it sits in. It has no `ProjectSettings/engine.json` and never uses the engine store.
+- `mh projects-config` refuses to change its engine.
+- After a clone of the engine, `make setup` and `make run` from the engine root open the demo, since `moonhug/packages` points nowhere yet.
 
 A template's game plugin is `packages/game`. `mh projects-new` renames the folder, its `package game`, `game_editor` and `game_tests` declarations, its `moonhug:packages/game` imports, the manifest's name and guid, and its build profiles' `builds/game` output.

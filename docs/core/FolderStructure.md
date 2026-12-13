@@ -21,8 +21,8 @@ moonhug/                    ← the editor and the libraries
   external/                 ← third-party code. MoonHug's own packages are in libs/
 plugins/                    ← every plugin, enabled by its link in a project's packages/ (see Plugins)
   engine/                   ← the engine plugin: scenes, transforms, components, rendering:  package engine
-  app/                      ← the demo game: a runnable plugin with no editor dependencies outside its own editor/
 templates/                  ← the folders mh projects-new copies as a project (Projects)
+demo/                       ← the demo game, a project whose engine is this checkout (Projects)
 builds/                     ← build results: the editor and the profile runner
 tools/                      ← mh, the build tool, and the documentation site
 ```

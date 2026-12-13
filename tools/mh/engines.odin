@@ -246,6 +246,10 @@ engine_checkout :: proc(project: string) -> string {
 	link := strings.concatenate({project, "/engine"}, context.temp_allocator)
 	target, err := os.read_link(link, context.temp_allocator)
 	if err != nil || is_store_worktree(target) do return ""
+	if !filepath.is_abs(target) {
+		target = filepath.join({project, target}, context.temp_allocator) or_else target
+		target, _ = filepath.clean(target, context.temp_allocator)
+	}
 	return target
 }
 
@@ -274,6 +278,10 @@ project_engine_say :: proc(project: string) {
 // of the version it names, installed when missing. `version` changes the
 // named version first, and with no checkout the project then uses its install.
 project_engine_set :: proc(project, checkout, version: string) -> bool {
+	if current := engine_checkout(project); current != "" && is_inner_project(project, current) {
+		fmt.eprintfln("mh: %s sits inside the engine checkout %s and always uses it, its engine does not change", project, current)
+		return false
+	}
 	checkout := checkout
 	pinned := checkout == "pinned" || checkout == ""
 	if version != "" {

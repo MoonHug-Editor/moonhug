@@ -1,0 +1,28 @@
+{
+  "__type_guid": "5265c5c7-f89d-41cd-9577-128c04618be8",
+  "target": 0,
+  "scenes": [
+    {
+      "guid": "b794d34b-3067-4b7e-ac2d-5cd46c16c5c1",
+      "local_id": 0
+    }
+  ],
+  "out": "builds/app_debug",
+  "optimization": 0,
+  "flags": [
+    "-debug"
+  ],
+  "plugins": [],
+  "settings": [],
+  "steps": [
+    "version_stamp/version_stamp"
+  ],
+  "web_page": {
+    "guid": "00000000-0000-0000-0000-000000000000",
+    "local_id": 0
+  },
+  "web_frame": {
+    "guid": "00000000-0000-0000-0000-000000000000",
+    "local_id": 0
+  }
+}

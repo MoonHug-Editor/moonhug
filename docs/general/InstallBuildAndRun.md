@@ -43,7 +43,7 @@ make hub
 
 ### 4. Make a project and run it
 
-The engine repo holds no project of its own, so the first thing to do is make one.
+The engine repo holds one project, the demo game in `demo/`: `make run` in the engine opens it. A game of your own is a project of its own.
 
 1. Press **New project**, pick a folder and a template (`3d` or `2d`).
 2. Press the Run button on the project's line.
@@ -78,7 +78,7 @@ make debug
 
 A project normally runs on its own copy of the engine, at the version it names. That copy is not the place to change engine code: it sits in the engine store, the hub replaces it when the version changes, and nothing you edit there reaches your clone.
 
-To change the engine, fix a bug in it or try a pull request, point a project at your clone instead. The project then builds and runs the code in the clone, so an edit shows up on the next Run, and you commit it from the clone as usual. The demo game is the usual project for this.
+To change the engine, fix a bug in it or try a pull request, point a project at your clone instead. The project then builds and runs the code in the clone, so an edit shows up on the next Run, and you commit it from the clone as usual. The demo game in `demo/` always runs on the clone it sits in, so it needs none of this.
 
 - For a new project: `make projects-new DIR=../my-game ENGINE=.` uses this clone from the start.
 - For a project you already have: open its cog menu in the hub and pick **Use engine checkout**. **Use pinned engine** in the same menu goes back to the project's own copy. From a terminal the same two are `make projects-config NAME=../my-game ENGINE=.` and `ENGINE=pinned`.

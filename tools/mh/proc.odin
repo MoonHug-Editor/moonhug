@@ -219,8 +219,9 @@ PROJECT := ""
 // The project, by the first rule that names one (docs/core/Projects.md):
 // MH_PROJECT, then the project folder the command runs in (`start`, the
 // working directory when empty), then the project folder the engine sits in,
-// then the project the engine's moonhug/packages link points into, then the
-// engine's own moonhug/ folder when moonhug/packages is a real folder.
+// then the project the engine's moonhug/packages link points into, then a
+// project inside the engine (the demo), then the engine's own moonhug/ folder
+// when moonhug/packages is a real folder.
 find_project :: proc(engine: string, start := "") -> (project: string, ok: bool) {
 	context.allocator = context.temp_allocator
 	if env, found := os.lookup_env("MH_PROJECT", context.temp_allocator); found && env != "" {
@@ -231,11 +232,14 @@ find_project :: proc(engine: string, start := "") -> (project: string, ok: bool)
 	if from == "" do from, _ = os.get_working_directory(context.temp_allocator)
 	// A project whose engine link points at a checkout elsewhere is above the
 	// working directory only. One with its engine inside is above the engine too.
+	// Inside the engine only a project whose engine is that engine counts, so a
+	// template folder is never taken for one.
 	for first in ([]string{from, engine}) {
 		if first == "" do continue
 		dir := first
 		for {
-			if is_project(dir) && dir != engine && !strings.has_prefix(dir, strings.concatenate({engine, "/"})) do return dir, true
+			inside := dir == engine || strings.has_prefix(dir, strings.concatenate({engine, "/"}))
+			if is_project(dir) && (!inside || is_inner_project(dir, engine)) do return dir, true
 			parent := filepath.dir(dir)
 			if parent == dir do break
 			dir = parent
@@ -247,9 +251,28 @@ find_project :: proc(engine: string, start := "") -> (project: string, ok: bool)
 		clean, _ := filepath.clean(target, context.temp_allocator)
 		return filepath.dir(clean), true
 	}
+	if entries, err := os.read_all_directory_by_path(engine, context.temp_allocator); err == nil {
+		for e in entries {
+			if e.type == .Directory && is_inner_project(e.fullpath, engine) do return e.fullpath, true
+		}
+	}
 	own, _ := filepath.join({engine, "moonhug"}, context.temp_allocator)
 	if is_project(own) do return own, true
 	return "", false
+}
+
+// A project inside an engine checkout whose `engine` link points at that
+// checkout, as the demo's committed `engine -> ..` does. Its engine is always
+// the checkout around it.
+is_inner_project :: proc(dir, engine: string) -> bool {
+	if !is_project(dir) do return false
+	link := filepath.join({dir, "engine"}, context.temp_allocator) or_else ""
+	target, err := os.read_link(link, context.temp_allocator)
+	if err != nil do return false
+	if !filepath.is_abs(target) do target = filepath.join({dir, target}, context.temp_allocator) or_else target
+	a, _ := filepath.clean(target, context.temp_allocator)
+	b, _ := filepath.clean(engine, context.temp_allocator)
+	return a == b
 }
 
 // A project folder holds packages/ and ProjectSettings/.
