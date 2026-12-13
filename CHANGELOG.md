@@ -1,3 +1,14 @@
+## [0.195.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.194.0...v0.195.0) (2026-12-13)
+
+### Features
+
+* **projects:** the demo game lives in the engine repo as demo/. Its engine is a committed link to the parent folder, so a demo change and the engine change it needs are one commit and the demo names no engine version. mh takes a project inside the engine whose engine link points at it, falls back to demo/ when moonhug/packages points nowhere, and refuses to change its engine. ([9892ead](https://github.com/MoonHug-Editor/moonhug/commit/9892eadf2ad964886a8e7c4c5be5b0b733e46829))
+
+### Bug Fixes
+
+* input actions demo flexible layout ([7632868](https://github.com/MoonHug-Editor/moonhug/commit/7632868d70c770c7a940c6e25c98215fd8c0d7f2))
+* **mhgui:** AspectRatioFitter sets the size only. Fit_In_Parent and Envelope_Parent resize around the pivot like the other modes, so the anchors, the pivot and anchored_position place the node instead of the parent's centre. ([fd13b14](https://github.com/MoonHug-Editor/moonhug/commit/fd13b143abb01cad0d1cac3227da3cdcde509da6))
+
 ## [0.194.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.193.0...v0.194.0) (2026-12-13)
 
 ### Features
