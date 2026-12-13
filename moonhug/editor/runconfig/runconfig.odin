@@ -269,10 +269,11 @@ build_result :: proc(cfg: Config, scene := "") -> (result: Build_Result) {
 		out_abs, _ := out_path(cfg.out)
 		result.data = fmt.tprintf("%s_data", out_abs)
 	}
-	if !run_only() {
+	// A dev run ships nothing, so it writes no report.
+	if !run_only() && !dev {
 		opt := opt_level()
 		if opt == "" do opt = cfg.opt
-		if _, rok := report_write(cfg, .Desktop, opt, dev); !rok do return
+		if _, rok := report_write(cfg, .Desktop, opt); !rok do return
 	}
 	result.ok = true
 	_steps_after(result)

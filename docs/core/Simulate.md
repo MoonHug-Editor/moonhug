@@ -8,7 +8,7 @@ path: editor
 
 Run the open scene inside the editor, then roll it back. Everything stays inspectable while it runs: the hierarchy updates, the inspector shows live values, gizmos keep drawing, selection keeps working.
 
-**Toolbar:** Simulate · Pause · Step, centered, with the sim-host dropdown. The Play button and its run-config dropdown are pinned to the right — a different job (compile and launch), so a different place. **Shortcuts:** `Cmd/Ctrl+P` toggles Simulate, `Cmd/Ctrl+Shift+P` pauses.
+**Toolbar:** Simulate · Pause · Step, centered, with the sim-host dropdown. The scene button beside them builds the game and runs it from the open scene, and the build's phase and stop button sit at the right while it runs: a different job (compile and launch). **Shortcuts:** `Cmd/Ctrl+P` toggles Simulate, `Cmd/Ctrl+Shift+P` pauses.
 
 ## Controls
 

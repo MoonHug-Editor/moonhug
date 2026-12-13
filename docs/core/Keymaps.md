@@ -194,4 +194,4 @@ Every window's keys and the main menu's shortcuts are commands in keymaps.
 A few reads stay direct:
 - the dialog's Enter and Escape and the text input's Escape hook
 - The add component popup's keys (a popup with its own search field)
-- a modifier held during a mouse action, such as Shift+click extending a selection or Alt on the toolbar's Play. The mouse is the input there and the modifier a flag on it, so no chord resolves and the Shortcuts page cannot rebind them, as in every editor.
+- a modifier held during a mouse action, such as Shift+click extending a selection or Alt on the toolbar's scene button. The mouse is the input there and the modifier a flag on it, so no chord resolves and the Shortcuts page cannot rebind them, as in every editor.

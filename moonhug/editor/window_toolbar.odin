@@ -52,7 +52,8 @@ _play_phase: Play_Phase
 // The configs the Play list shows (build_profiles.odin lists them).
 _run_configs: [dynamic]Run_Config
 
-// Selected config, resolving the persisted id; empty selection prefers the
+// The config the scene button builds: the one picked in the Build Profiles
+// window, resolving the persisted id; empty selection prefers the
 // debug config (call-stack capture for console logs), then the first.
 _selected_run_config :: proc() -> ^Run_Config {
     for &rc in _run_configs {
@@ -216,11 +217,9 @@ draw_tool_bar :: proc() {
 MOD_HINT :: "\nRuns against the editor's assets.\nAlt: export the data and run the export\nShift: run the last build without building\nAlt+Shift: run the last export without building"
 // The same for a web profile: a page reads only exported data.
 WEB_MOD_HINT :: "\nBuilds the page and serves it in the browser until it is stopped.\nShift: serve the last build without building"
-NO_CONFIGS :: cstring("No run configs")
 
 // Explicit ### ids: the labels are icon-only, and imgui derives ids from
 // labels, so a Simulate button showing the same glyph would share the id.
-BUTTON_PLAY_TEXT :: cstring(icons.ICON_MD_RUN_CONFIG + "###RunConfigPlay")
 BUTTON_SCENE_TEXT :: cstring(icons.ICON_MD_CONSTRUCTION + "###BuildRunCurrentScene")
 
 @(private = "file")
@@ -244,85 +243,41 @@ _toolbar_build_run_scene :: proc() {
         run_config_launch(sel^, _run_mode_from_modifiers(), with_current_scene = true)
     }
     tip: cstring = "No build profiles found (packages/*/assets/**/*.buildprofile)"
-    if sel != nil do tip = fmt.ctprintf("Build & Run with current scene state\n[%s] is used" + MOD_HINT, sel.label)
+    if sel != nil do tip = fmt.ctprintf("Build & Run with current scene state\n[%s] is used, pick another in the Build Profiles window (Cmd+B)" + MOD_HINT, sel.label)
     widgets.tooltip(tip)
 }
 
-// The phase label sits LEFT of Play, so a long "(compiling)" grows inward
-// instead of off the right edge. Then the config verbatim: its own pinned
-// scene, the same build a bare launch produces.
+// While a build or a run is in progress: its phase and a stop button. Builds
+// start from the Build Profiles window (Cmd+B) and the scene button.
 @(toolbar={zone="right", order=0})
-_toolbar_play :: proc() {
+_toolbar_play_status :: proc() {
     phase_text: cstring = nil
     switch sync.atomic_load(&_play_phase) {
     case .Compiling: phase_text = "(compiling)"
     case .Running:   phase_text = "(running)"
     case .Idle:
     }
-    if phase_text != nil {
-        im.AlignTextToFramePadding()
-        im.TextDisabledUnformatted(phase_text)
-        im.SameLine(0, im.GetStyle().ItemSpacing.x)
-        if im.Button(icons.ICON_MD_STOP + "##play_stop") do play_stop()
-        widgets.tooltip("Stops the build or the run in progress. A web run serves its page until it is stopped")
-        im.SameLine(0, im.GetStyle().ItemSpacing.x)
+    // Idle: an empty item, so the next one still lines up after this zone's start.
+    if phase_text == nil {
+        im.Dummy({0, im.GetFrameHeight()})
+        return
     }
-
-    sel := _selected_run_config()
-    if im.Button(BUTTON_PLAY_TEXT) && sel != nil {
-        run_config_launch(sel^, _run_mode_from_modifiers())
-    }
-    tip: cstring = "No build profiles found (packages/*/assets/**/*.buildprofile)"
-    if sel != nil && im.IsItemHovered() {
-        hint: cstring = MOD_HINT
-        if p, ok := runconfig.profile_read(sel.profile); ok && p.target == .Web do hint = WEB_MOD_HINT
-        tip = fmt.ctprintf("Build & Run (%s)%s", sel.label, hint)
-    }
-    widgets.tooltip(tip)
-}
-
-@(toolbar={zone="right", order=10})
-_toolbar_run_config :: proc() {
-    style := im.GetStyle()
-    sel := _selected_run_config()
-    preview := NO_CONFIGS
-    if sel != nil do preview = sel.label
-
-    // Sized to the WIDEST config, not the selected one, so switching configs
-    // never shifts the toolbar. GetFrameHeight is the combo's square arrow box.
-    combo_w := im.CalcTextSize(NO_CONFIGS, nil, false, -1).x
-    for &rc in _run_configs {
-        combo_w = max(combo_w, im.CalcTextSize(rc.label, nil, false, -1).x)
-    }
-    combo_w += style.FramePadding.x * 2 + im.GetFrameHeight()
-
-    im.SetNextItemWidth(combo_w)
-    if im.BeginCombo("##run_config", preview, {}) {
-        // Rescan on open to pick up new/removed configs. That frees every label
-        // and id, so `sel` points into released memory until it is recomputed.
-        if im.IsWindowAppearing() {
-            run_configs_scan(&_run_configs)
-            sel = _selected_run_config()
-        }
-        for &rc in _run_configs {
-            if im.Selectable(rc.label, sel != nil && sel.id == rc.id) {
-                _select_run_config(rc.id)
-            }
-        }
-        im.EndCombo()
-    }
-    widgets.tooltip("Run configuration")
+    im.AlignTextToFramePadding()
+    im.TextDisabledUnformatted(phase_text)
+    im.SameLine(0, im.GetStyle().ItemSpacing.x)
+    if im.Button(icons.ICON_MD_STOP + "##play_stop") do play_stop()
+    widgets.tooltip("Stops the build or the run in progress. A web run serves its page until it is stopped")
 }
 
 // Relaunch: rebuild the editor the way it was built and reload it
-// (editor/relaunch.odin). The separator keeps it apart from the run configs,
+// (editor/relaunch.odin). The separator keeps it apart from the build items,
 // which build and run the GAME. Last in the zone, so it is the far-right item.
 @(toolbar={zone="right", order=20})
 _toolbar_relaunch :: proc() {
     im.SeparatorEx({.Vertical})
     im.SameLine(0, im.GetStyle().ItemSpacing.x)
     im.BeginDisabled(relaunch_pending())
-    relaunch_button_clicked(im.Button(icons.ICON_MD_REFRESH, _toolbar_button_size(BUTTON_PLAY_TEXT)))
+    relaunch_button_clicked(im.Button(icons.ICON_MD_REFRESH, _toolbar_button_size(BUTTON_SCENE_TEXT)))
     im.EndDisabled()
     relaunch_button_tooltip()
 }

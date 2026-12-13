@@ -317,6 +317,9 @@ _build_profiles_row :: proc(v: ^_Build_Profiles_Window, i: int, busy: bool) {
         }
         v.selected = i
         _build_profiles_report_load(v)
+        // The picked profile is the one the toolbar's scene button builds.
+        _select_run_config(rc.id)
+        run_configs_scan(&_run_configs)
     }
     widgets.tooltip(fmt.ctprintf("%s\nClick to show it in the Project window and its last build's report below, double click to select it", rc.profile))
 
@@ -346,14 +349,18 @@ _build_profiles_row :: proc(v: ^_Build_Profiles_Window, i: int, busy: bool) {
     // what ships, with its own data and settings. The toolbar's Play keeps
     // the fast run against the editor's assets.
     if im.SmallButton("Run") {
-        run_config_launch(rc, .Run_Export if im.GetIO().KeyShift else .Build_And_Run)
+        io := im.GetIO()
+        mode := Run_Mode.Build_And_Run
+        if io.KeyShift do mode = .Run_Export
+        else if io.KeyAlt do mode = .Dev
+        run_config_launch(rc, mode)
         v.waiting = play_busy()
     }
     run_tip: cstring
     switch {
     case blocked:                         run_tip = fmt.ctprintf("%s", v.web_problem)
     case row.known && row.target == .Web: run_tip = fmt.ctprintf("Build & Run (%s)\nBuilds the page and serves it in the browser until it is stopped.\nShift: serve the last build without building", rc.label)
-    case:                                 run_tip = fmt.ctprintf("Build & Run (%s)\nBuilds, exports the data and runs the export.\nShift: run the last export without building", rc.label)
+    case:                                 run_tip = fmt.ctprintf("Build & Run (%s)\nBuilds, exports the data and runs the export.\nAlt: run against the editor's assets, no export and no report\nShift: run the last export without building", rc.label)
     }
     widgets.tooltip(run_tip, im.HoveredFlags_AllowWhenDisabled)
     im.EndDisabled()
@@ -383,6 +390,14 @@ _build_profiles_refresh :: proc(v: ^_Build_Profiles_Window) {
         append(&v.rows, row)
     }
     if v.selected >= len(v.configs) do v.selected = -1
+    // At first the row of the profile the toolbar's scene button builds.
+    if v.selected < 0 {
+        for rc, i in v.configs do if rc.id == editor_settings.run_config {
+            v.selected = i
+            _build_profiles_report_load(v)
+            break
+        }
+    }
     delete(v.web_problem)
     v.web_problem = ""
     for row in v.rows do if row.known && row.target == .Web {

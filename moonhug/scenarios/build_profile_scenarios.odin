@@ -139,23 +139,30 @@ build_profile_inspector_edit_reads_back :: proc(t: ^testing.T) {
 	editor_quit(r)
 }
 
-// The toolbar's Play list shows every profile as "<package>: <name>".
+// The toolbar has no list of profiles: the row picked in the Build Profiles
+// window is the profile the toolbar's scene button builds, and Cmd+B opens
+// the window.
 @(test)
-build_profiles_in_the_play_list :: proc(t: ^testing.T) {
+build_profiles_pick_the_toolbar_profile :: proc(t: ^testing.T) {
 	r := begin(t)
 	_project(r)
 	editor_start(r)
 	frames(r, 3)
-	// With nothing picked, the list shows its first config.
-	combo, shown := item_rect(r, "toolbar", _PKG + ": desk_main")
-	if !testing.expect(t, shown, "the toolbar's run config list shows bp_game: desk_main") do return
-	click(r, combo.x + combo[2] / 2, combo.y + combo[3] / 2)
-	frames(r, 2)
-	_, listed := item_rect(r, "popup", _PKG + ": page_main")
-	testing.expect(t, listed, "the open list holds bp_game: page_main")
-	_, listed = item_rect(r, "popup", _PKG + ": desk_main")
-	testing.expect(t, listed, "and bp_game: desk_main")
-	call(r, "input", `{"steps":[{"type":"key","name":"escape"},{"type":"key","name":"escape","down":false},{"type":"wait","frames":2}]}`)
+	_, listed := item_rect(r, "toolbar", _PKG + ": desk_main")
+	testing.expect(t, !listed, "the toolbar shows no list of profiles")
+
+	call(r, "input", `{"steps":[{"type":"key","name":"cmd"},{"type":"key","name":"b"},{"type":"key","name":"b","down":false},{"type":"key","name":"cmd","down":false},{"type":"wait","frames":3}]}`)
+	frames(r, 3)
+	if !testing.expect(t, window_is_open(r, "Build Profiles"), "Cmd+B opens the Build Profiles window") do return
+	call(r, "window_resize", `{"window":"Build Profiles","width":760,"height":260}`)
+	frames(r, 3)
+	if name, ok := item_rect(r, "Build Profiles", "page_main"); testing.expect(t, ok, "the page_main row") {
+		click(r, name.x + 4, name.y + name[3] / 2)
+		frames(r, 3)
+	}
+	settings, _ := call(r, "editor_setting", `{}`).(json.Object)
+	picked, _ := settings["run_config"].(json.String)
+	testing.expect_value(t, picked, _PKG + "/page_main")
 
 	for message in log_errors(r) do testing.expectf(t, false, "the editor reported: %s", message)
 	editor_quit(r)
