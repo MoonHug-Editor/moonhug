@@ -599,5 +599,5 @@ _dir_size :: proc(dir: string) -> i64 {
     return total
 }
 
-@(menu_item={path="Window/General/Build Profiles", order=11, shortcut="", help="Opens the Build Profiles window, the project's build profiles"})
+@(menu_item={path="Window/General/Build Profiles", order=11, shortcut="Ctrl+B", help="Opens the Build Profiles window, the project's build profiles"})
 window_menu_build_profiles :: proc() { wnd.open("Build Profiles") }
