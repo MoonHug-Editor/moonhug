@@ -1,6 +1,6 @@
-package runconfig_drawers
+package builder_drawers
 
-// The pickers of a build profile's name fields (runconfig/profile.odin): an
+// The pickers of a build profile's name fields (builder/profile.odin): an
 // extra plugin, a build step and a settings override name are names, not
 // assets, so each is a dropdown of what exists. A saved name that matches
 // nothing shows as missing and stays until it is changed.
@@ -14,7 +14,7 @@ import "core:slice"
 import "core:strings"
 import im "moonhug:external/odin-imgui"
 import "moonhug:editor/inspector"
-import "moonhug:editor/runconfig"
+import "moonhug:editor/builder"
 
 // One row: a dropdown of `options` for the string at ctx.ptr. The string is
 // on context.allocator, as every inspected string (property_drawer_string).
@@ -62,18 +62,18 @@ _installed_plugins :: proc() -> []string {
     return out[:]
 }
 
-@(property_drawer={type = runconfig.Plugin_Name})
+@(property_drawer={type = builder.Plugin_Name})
 property_drawer_Plugin_Name :: proc(ctx: ^inspector.Ctx) {
     _name_picker(ctx, _installed_plugins(), "plugin")
 }
 
-@(property_drawer={type = runconfig.Build_Step_Name})
+@(property_drawer={type = builder.Build_Step_Name})
 property_drawer_Build_Step_Name :: proc(ctx: ^inspector.Ctx) {
-    _name_picker(ctx, runconfig.build_steps_scan("packages", context.temp_allocator), "build step")
+    _name_picker(ctx, builder.build_steps_scan("packages", context.temp_allocator), "build step")
 }
 
-// The project settings the editor declares (runconfig.project_settings_names).
-@(property_drawer={type = runconfig.Settings_Name})
+// The project settings the editor declares (builder.project_settings_names).
+@(property_drawer={type = builder.Settings_Name})
 property_drawer_Settings_Name :: proc(ctx: ^inspector.Ctx) {
-    _name_picker(ctx, runconfig.project_settings_names(), "settings")
+    _name_picker(ctx, builder.project_settings_names(), "settings")
 }

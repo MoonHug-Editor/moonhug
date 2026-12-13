@@ -1,24 +1,17 @@
-package runconfig
+package builder
 
-// Support library for run configurations (docs/core/Plugins.md). A run config is an
-// Odin PROGRAM, not a shell script: the editor compiles it with the host
-// toolchain and runs it from the REPO ROOT, passing the live-scene snapshot
-// path as an argument.
+// The game builder (docs/core/Plugins.md, "Build profiles"). The profile
+// runner (tools/build_runner) reads a build profile and calls it: it compiles
+// the game, exports its data, and runs it. The editor and mh compile the
+// runner with the host toolchain and run it from the engine root, passing the
+// live-scene snapshot path as an argument.
 //
-// Odin is already a hard dependency of this repo, so a config written in Odin
-// runs anywhere the editor does — no sh on Windows, no per-OS script variants,
-// no manifest schema to grow as the build story does. Cross-compiling, code
-// signing, staging assets, launching a sidecar: all just code, using whatever
-// this package and the rest of the repo already provide.
-//
-// This package is what keeps a config down to a few lines. It owns the shared
-// odin flags, the platform executable suffix, output-directory creation, and
-// stdio inheritance.
+// It owns the shared odin flags, the platform executable suffix,
+// output-directory creation, and stdio inheritance.
 //
 // Children inherit THIS process's stdout/stderr, which are the pipes the editor
 // reads. So `odin build` diagnostics and the game's own tagged mh_log lines both
-// reach the editor console with no extra wiring, exactly as they did when
-// configs were scripts.
+// reach the editor console with no extra wiring.
 
 import "core:encoding/json"
 import "core:fmt"
@@ -50,7 +43,7 @@ Config :: struct {
 	// with a texture it names by guid).
 	assets:       []string,
 	// A browser build's page template, project relative. Empty is the
-	// engine's own (moonhug/editor/runconfig/web/shell.html), the file to
+	// engine's own (moonhug/editor/builder/web/shell.html), the file to
 	// copy and change: Emscripten puts the game's script at {{{ SCRIPT }}}.
 	web_page:     string,
 	// The image a browser build's frame is compared with by --smoke, project
@@ -86,7 +79,7 @@ find_repo_root :: proc() -> (root: string, ok: bool) {
 chdir_repo_root :: proc() -> bool {
 	root, _ := find_repo_root()
 	if err := os.set_working_directory(root); err != nil {
-		fmt.eprintf("run config: cannot enter the engine root %s: %v\n", root, err)
+		fmt.eprintf("build: cannot enter the engine root %s: %v\n", root, err)
 		return false
 	}
 	return true
@@ -109,7 +102,7 @@ project_dir :: proc() -> (dir: string, ok: bool) {
 	own, _ := filepath.join({root, "moonhug"}, context.temp_allocator)
 	settings, _ := filepath.join({own, "ProjectSettings"}, context.temp_allocator)
 	if os.is_directory(settings) do return own, true
-	fmt.eprintf("run config: no project: run it through mh or the editor, or set MH_PROJECT\n")
+	fmt.eprintf("build: no project: run it through mh or the editor, or set MH_PROJECT\n")
 	return "", false
 }
 
@@ -167,13 +160,13 @@ host_package :: proc() -> (path: string, ok: bool) {
 	PACKAGES :: "moonhug/packages"
 	handle, err := os.open(PACKAGES)
 	if err != nil {
-		fmt.eprintf("run config: cannot list %s: %v\n", PACKAGES, err)
+		fmt.eprintf("build: cannot list %s: %v\n", PACKAGES, err)
 		return "", false
 	}
 	defer os.close(handle)
 	entries, rerr := os.read_dir(handle, -1, context.temp_allocator)
 	if rerr != nil {
-		fmt.eprintf("run config: cannot list %s: %v\n", PACKAGES, rerr)
+		fmt.eprintf("build: cannot list %s: %v\n", PACKAGES, rerr)
 		return "", false
 	}
 	found := make([dynamic]string, context.temp_allocator)
@@ -186,9 +179,9 @@ host_package :: proc() -> (path: string, ok: bool) {
 	case 1:
 		return found[0], true
 	case 0:
-		fmt.eprintf("run config: no installed package declares main, so there is no game to build\n")
+		fmt.eprintf("build: no installed package declares main, so there is no game to build\n")
 	case:
-		fmt.eprintf("run config: several installed packages declare main (%s), run the config from the editor, which passes the Sim Host, or pass --host=<path>\n", strings.join(found[:], ", ", context.temp_allocator))
+		fmt.eprintf("build: several installed packages declare main (%s), run the config from the editor, which passes the Sim Host, or pass --host=<path>\n", strings.join(found[:], ", ", context.temp_allocator))
 	}
 	return "", false
 }
@@ -254,7 +247,7 @@ build_result :: proc(cfg: Config, scene := "") -> (result: Build_Result) {
 	if !build_from_scene(cfg.package_path, scene, cfg.plugins, cfg.scenes) do return
 	dev := dev_run()
 	if dev && !write_dev_catalog(cfg.settings) {
-		fmt.eprintf("run config: cannot write the catalog of %s\n", cfg.out)
+		fmt.eprintf("build: cannot write the catalog of %s\n", cfg.out)
 		return
 	}
 	exe, ok := build(cfg)
@@ -263,7 +256,7 @@ build_result :: proc(cfg: Config, scene := "") -> (result: Build_Result) {
 	result.report, _ = report_path(cfg.out)
 	if !dev {
 		if !export_data(cfg, scene) {
-			fmt.eprintf("run config: the data export of %s failed\n", cfg.out)
+			fmt.eprintf("build: the data export of %s failed\n", cfg.out)
 			return
 		}
 		out_abs, _ := out_path(cfg.out)
@@ -285,7 +278,7 @@ build_result :: proc(cfg: Config, scene := "") -> (result: Build_Result) {
 build_and_run :: proc(cfg: Config, extra: ..string) {
 	exe, ok := build(cfg)
 	if !ok {
-		fmt.eprintf("run config: build failed for %s\n", cfg.package_path if cfg.package_path != "" else "the runnable package")
+		fmt.eprintf("build: build failed for %s\n", cfg.package_path if cfg.package_path != "" else "the runnable package")
 		os.exit(1)
 	}
 	if build_only() do os.exit(0)
@@ -300,7 +293,7 @@ project_catalog :: proc() -> (catalog.File, bool) {
 	project, pok := project_dir()
 	if !pok do return {}, false
 	cf, ok := catalog.build(project, catalog.project_asset_dirs(project), "library")
-	if !ok do fmt.eprintf("run config: cannot build the catalog from the project's files\n")
+	if !ok do fmt.eprintf("build: cannot build the catalog from the project's files\n")
 	return cf, ok
 }
 
@@ -355,21 +348,21 @@ settings_overrides :: proc(settings: []Settings_Override) -> (overrides: map[str
 	for o in settings {
 		slug := core.project_settings_slug(string(o.name))
 		if slug == "" {
-			fmt.eprintf("run config: a settings override names no settings\n")
+			fmt.eprintf("build: a settings override names no settings\n")
 			return nil, false
 		}
 		value, err := json.parse_string(o.values, parse_integers = true, allocator = context.temp_allocator)
 		if _, is_obj := value.(json.Object); err != nil || !is_obj {
-			fmt.eprintf("run config: the override of the settings %q is not a JSON object: %s\n", o.name, o.values)
+			fmt.eprintf("build: the override of the settings %q is not a JSON object: %s\n", o.name, o.values)
 			return nil, false
 		}
 		file := filepath.join({project, "ProjectSettings", strings.concatenate({slug, ".json"}, context.temp_allocator)}, context.temp_allocator) or_else ""
 		if !os.is_file(file) && !declared(names, slug) {
-			fmt.eprintf("run config: the settings override %q names no project setting: no %s and no settings tab of that name in moonhug/editor/project_settings_generated.odin\n", o.name, file)
+			fmt.eprintf("build: the settings override %q names no project setting: no %s and no settings tab of that name in moonhug/editor/project_settings_generated.odin\n", o.name, file)
 			return nil, false
 		}
 		if slug in overrides {
-			fmt.eprintf("run config: two settings overrides name the settings %q\n", o.name)
+			fmt.eprintf("build: two settings overrides name the settings %q\n", o.name)
 			return nil, false
 		}
 		overrides[slug] = o.values
@@ -396,7 +389,7 @@ export_data :: proc(cfg: Config, scene := "") -> bool {
 	// Run-only (Shift): keep the last build's staged data.
 	if run_only() {
 		if !os.exists(fmt.tprintf("%s/catalog.json", data_dir)) {
-			fmt.eprintf("run config: no staged data at %s — build first (run without Shift)\n", data_dir)
+			fmt.eprintf("build: no staged data at %s — build first (run without Shift)\n", data_dir)
 			return false
 		}
 		return true
@@ -426,7 +419,7 @@ export_data :: proc(cfg: Config, scene := "") -> bool {
 	}
 	library, _ := filepath.join({project, "library"}, context.temp_allocator)
 	if !catalog.export(&cf, library, data_dir, scene, root = project, extra_roots = extra[:], project_settings = overrides, check = build_export_check) {
-		fmt.eprintf("run config: data export failed for %s\n", out)
+		fmt.eprintf("build: data export failed for %s\n", out)
 		return false
 	}
 	return true
@@ -434,7 +427,7 @@ export_data :: proc(cfg: Config, scene := "") -> bool {
 
 // A config's error exit with a uniform message. Does not return.
 exit_build_failed :: proc(what: string) {
-	fmt.eprintf("run config: build failed for %s\n", what)
+	fmt.eprintf("build: build failed for %s\n", what)
 	os.exit(1)
 }
 
@@ -473,7 +466,7 @@ build :: proc(cfg: Config) -> (exe: string, ok: bool) {
 	// Run-only (Shift): skip the compile, hand back the last build's binary.
 	if run_only() {
 		if !os.exists(abs) {
-			fmt.eprintf("run config: no binary at %s — build first (run without Shift)\n", abs)
+			fmt.eprintf("build: no binary at %s — build first (run without Shift)\n", abs)
 			return "", false
 		}
 		return abs, true
@@ -520,7 +513,7 @@ _desktop_plugin_libs :: proc(host: string) -> (files: []string, ok: bool) {
 	for l in named {
 		file := strings.concatenate({PACKAGES, "/", l.plugin, "/", l.file}, context.temp_allocator)
 		if !os.is_file(file) {
-			fmt.eprintf("run config: the plugin %s names the native library %s in its %s, and there is no %s\n", l.plugin, l.file, plugin_facts.PLUGIN_MANIFEST, file)
+			fmt.eprintf("build: the plugin %s names the native library %s in its %s, and there is no %s\n", l.plugin, l.file, plugin_facts.PLUGIN_MANIFEST, file)
 			return nil, false
 		}
 		append(&out, file)
@@ -556,7 +549,7 @@ spawn :: proc(command: []string) -> int {
 		stdin   = os.stdin,
 	})
 	if err != nil {
-		fmt.eprintf("run config: cannot start %v: %v\n", command, err)
+		fmt.eprintf("build: cannot start %v: %v\n", command, err)
 		return -1
 	}
 	// A stop sent to this config ends the child too.
@@ -565,7 +558,7 @@ spawn :: proc(command: []string) -> int {
 	defer _stop_child_set(0)
 	state, werr := os.process_wait(p)
 	if werr != nil {
-		fmt.eprintf("run config: wait failed for %v: %v\n", command, werr)
+		fmt.eprintf("build: wait failed for %v: %v\n", command, werr)
 		return -1
 	}
 	return state.exit_code

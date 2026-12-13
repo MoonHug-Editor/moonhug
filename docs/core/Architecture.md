@@ -62,7 +62,7 @@ The editor reaches a plugin only through what the plugin registered: an attribut
 | the undo stack, grouping, sessions | undo operations on scenes and prefabs |
 | the viewport: camera, navigation, picking, overlay | render collectors that draw meshes, sprites and lights into it |
 | Project window, asset database, importer registry, thumbnails | importers for meshes, textures, scenes, and the asset types |
-| run configs, Simulate controls, Game window focus | building and launching the App, snapshot and restore of the world |
+| game builds, Simulate controls, Game window focus | building and launching the App, snapshot and restore of the world |
 | settings windows, console, dialogs, the MCP transport | MCP tools that read and edit scenes |
 | prebuild, attributes, the reference docs | the engine's generators and its docs |
 

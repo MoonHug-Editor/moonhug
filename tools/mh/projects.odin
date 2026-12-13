@@ -464,7 +464,7 @@ game_name :: proc(folder: string) -> string {
 
 // The template's packages/game becomes packages/<name>: the folder, its
 // package declarations (game, game_editor, game_tests), its imports, the
-// manifest's name and a new guid, and the run configs' output names.
+// manifest's name and a new guid, and the build profiles' output names.
 rename_game :: proc(dir, name: string) -> bool {
 	from := strings.concatenate({dir, "/packages/game"}, context.temp_allocator)
 	if !os.is_dir(from) do return true
@@ -483,7 +483,7 @@ rename_game :: proc(dir, name: string) -> bool {
 	walk_files(to, proc(path: string, data: rawptr) {
 		state := cast(^Rename)data
 		name := state.name
-		if filepath.ext(path) != ".odin" && filepath.base(path) != "mh_plugin.json" do return
+		if filepath.ext(path) != ".odin" && filepath.ext(path) != ".buildprofile" && filepath.base(path) != "mh_plugin.json" do return
 		text, err := os.read_entire_file(path, context.temp_allocator)
 		if err != nil {
 			fmt.eprintfln("mh: cannot read %s: %v", path, err)

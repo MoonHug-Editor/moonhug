@@ -13,7 +13,7 @@ import "core:thread"
 import "core:time"
 import im "moonhug:external/odin-imgui"
 import wnd "moonhug:editor/window"
-import "moonhug:editor/runconfig"
+import "moonhug:editor/builder"
 import "moonhug:editor/session"
 import "moonhug:editor/simulate"
 import "moonhug:libs/log"
@@ -50,25 +50,25 @@ Play_Phase :: enum i32 {
 _play_phase: Play_Phase
 
 // The configs the Play list shows (build_profiles.odin lists them).
-_run_configs: [dynamic]Run_Config
+_profiles: [dynamic]Profile_Entry
 
 // The config the scene button builds: the one picked in the Build Profiles
 // window, resolving the persisted id; empty selection prefers the
 // debug config (call-stack capture for console logs), then the first.
-_selected_run_config :: proc() -> ^Run_Config {
-    for &rc in _run_configs {
-        if rc.id == editor_settings.run_config do return &rc
+_active_profile :: proc() -> ^Profile_Entry {
+    for &rc in _profiles {
+        if rc.id == editor_settings.active_profile do return &rc
     }
-    for &rc in _run_configs {
+    for &rc in _profiles {
         if strings.has_suffix(rc.id, "run_debug") do return &rc
     }
-    if len(_run_configs) > 0 do return &_run_configs[0]
+    if len(_profiles) > 0 do return &_profiles[0]
     return nil
 }
 
-_select_run_config :: proc(id: string) {
-    if editor_settings.run_config != "" do delete(editor_settings.run_config)
-    editor_settings.run_config = strings.clone(id)
+_set_active_profile :: proc(id: string) {
+    if editor_settings.active_profile != "" do delete(editor_settings.active_profile)
+    editor_settings.active_profile = strings.clone(id)
 }
 
 // --- Composition -------------------------------------------------------------
@@ -171,7 +171,7 @@ draw_tool_bar :: proc() {
     if !open do return
     defer im.End()
 
-    if len(_run_configs) == 0 do run_configs_scan(&_run_configs)
+    if len(_profiles) == 0 do profiles_scan(&_profiles)
 
     style := im.GetStyle()
     avail := im.GetContentRegionAvail().x
@@ -238,9 +238,9 @@ _toolbar_button_size :: proc(label: cstring) -> im.Vec2 {
 // the simulate controls: both act on the scene as it is now.
 @(toolbar={zone="center", order=20})
 _toolbar_build_run_scene :: proc() {
-    sel := _selected_run_config()
+    sel := _active_profile()
     if im.Button(BUTTON_SCENE_TEXT) && sel != nil {
-        run_config_launch(sel^, _run_mode_from_modifiers(), with_current_scene = true)
+        profile_launch(sel^, _run_mode_from_modifiers(), with_current_scene = true)
     }
     tip: cstring = "No build profiles found (packages/*/assets/**/*.buildprofile)"
     if sel != nil do tip = fmt.ctprintf("Build & Run with current scene state\n[%s] is used, pick another in the Build Profiles window (Cmd+B)" + MOD_HINT, sel.label)
@@ -282,7 +282,7 @@ _toolbar_reload_editor :: proc() {
 RunPlayData :: struct {
     alloc:         mem.Allocator,
     run_dir:       string,
-    build_command: []string, // compile the run config
+    build_command: []string, // compile the profile runner
     run_command:   []string, // then execute it, with the scene snapshot appended
 }
 
@@ -430,10 +430,10 @@ _run_play_thread_proc :: proc(user_data: rawptr) {
         }
     })
 
-    // Compile the run config, then run it. A config that fails to compile never
+    // Compile the profile runner, then run it. A runner that fails to compile never
     // launches, and its diagnostics are already in the console by then.
     //
-    // The config itself builds the game before launching it, so Running covers
+    // The runner itself builds the game before launching it, so Running covers
     // that second compile too — the editor cannot see where one ends and the
     // other begins without the config reporting it.
     code := _run_child(run_dir, build_command, stdout_w, stderr_w)
@@ -459,7 +459,7 @@ _run_play_thread_proc :: proc(user_data: rawptr) {
     if build_ok {
         output_window_append_line(fmt.tprintf("--- exit code %d ---", code))
     } else {
-        output_window_append_line(fmt.tprintf("--- run config failed to build (exit code %d) ---", code))
+        output_window_append_line(fmt.tprintf("--- the profile runner failed to build (exit code %d) ---", code))
     }
     // A failure is a console error too: the status bar shows it, and the
     // Output window is rarely in view.
@@ -471,10 +471,10 @@ _run_play_thread_proc :: proc(user_data: rawptr) {
     }
     sync.atomic_store(&_play_last_code, i32(code))
     if code == 0 {
-        log.intake_remote(.Info, {}, "", 0, "", fmt.tprintf("Finished in %.0f s: %s", _play_last_seconds, strings.trim_prefix(play_progress_line(), "run config: ")))
+        log.intake_remote(.Info, {}, "", 0, "", fmt.tprintf("Finished in %.0f s: %s", _play_last_seconds, strings.trim_prefix(play_progress_line(), "build: ")))
     }
     if code != 0 {
-        what := "The build or the run it started failed" if build_ok else "The run config program failed to compile"
+        what := "The build or the run it started failed" if build_ok else "The profile runner failed to compile"
         log.intake_remote(.Error, {}, "", 0, "", fmt.tprintf("%s (exit code %d). The Output window has the full text.", what, code))
     }
 }
@@ -571,12 +571,12 @@ _play_dispatch_line :: proc(line: string) {
     _play_line_set(l)
 }
 
-// Compiles the given run config (an Odin program, see Run_Config) and runs it —
-// bare for Play (the config's own scene), with the live-scene snapshot path for
-// the Build button. `id` only names the config binary, so two packages can each
-// ship a run.odin without colliding.
-// Toolbar modifier state at click time, forwarded to the config as flags the
-// rc procs honor (runconfig.FLAGS). A click is the everyday test run: build
+// Compiles the profile runner and runs it for one build profile, with the
+// live-scene snapshot path when the build starts from the open scene. `id`
+// only names the runner binary, so two packages can each have a profile of
+// one name without colliding.
+// Modifier state at click time, forwarded to the runner as flags the
+// builder procs honor (builder.FLAGS). A click is the everyday test run: build
 // and run against the editor's assets, nothing staged. Alt is the shipping
 // shape: export the data dir and run the export.
 Run_Mode :: enum {
@@ -618,10 +618,10 @@ run_app_play :: proc(id: string, source: string, with_current_scene := false, mo
     // clean up. -file compiles the single config source, and the attributes
     // flag lets a config import engine or editor packages.
     safe_id, _ := strings.replace_all(id, "/", "_", context.temp_allocator)
-    config_exe := fmt.tprintf("builds/run_config_%s%s%s", "profile_" if profile != "" else "", safe_id, runconfig.EXE_SUFFIX)
+    config_exe := fmt.tprintf("builds/profile_%s%s", safe_id, builder.EXE_SUFFIX)
     build_parts := []string{
         "odin", "build", source, "-file",
-        runconfig.attributes_flag(repo_root), "-collection:moonhug=moonhug",
+        builder.attributes_flag(repo_root), "-collection:moonhug=moonhug",
         fmt.tprintf("-out:%s", config_exe),
     }
 
@@ -632,11 +632,11 @@ run_app_play :: proc(id: string, source: string, with_current_scene := false, mo
     // away with being relative, because PATH resolved them.
     config_exe_abs, _ := filepath.join({repo_root, config_exe}, context.temp_allocator)
 
-    // The Play button passes NOTHING: a run config works with its own pinned
-    // scene, so its build reproduces bare launches exactly. The Build button
+    // The window's Run passes NOTHING: a profile works with its own scenes,
+    // so its build reproduces bare launches exactly. The scene button
     // passes the LIVE scene state (a snapshot of the in-memory scene written
     // outside assets/, so refresh never mints a guid for it) — unsaved edits
-    // run as-is, like Unity entering play mode with a dirty scene. The rc run
+    // run as-is, like Unity entering play mode with a dirty scene. The builder's run
     // procs forward it to the game; nested prefabs still resolve by guid.
     run_parts := make([dynamic]string, context.temp_allocator)
     append(&run_parts, config_exe_abs)
@@ -723,5 +723,5 @@ join_play_thread :: proc() {
         thread.destroy(_play_thread)
         _play_thread = nil
     }
-    run_config_launch_shutdown()
+    profile_launch_shutdown()
 }

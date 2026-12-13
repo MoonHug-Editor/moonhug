@@ -36,7 +36,7 @@ import "moonhug:libs/log"
 
 // The catalog to boot from (docs/core/AssetPipeline.md "Asset catalog and
 // builds"): --catalog[=path] overrides, the export's own beside the binary
-// next, the in-place catalog a dev run config builds last. The player has no
+// next, the in-place catalog a dev build makes last. The player has no
 // scan mode.
 @(private = "file") _catalog_path: string
 // The scene the first non-flag program argument names: the editor's Play
@@ -61,7 +61,7 @@ standalone_prepare :: proc() {
 		case strings.has_prefix(arg, "--catalog="):
 			_catalog_path = arg[len("--catalog="):]
 		case strings.has_prefix(arg, "--user-data="):
-			// A run config's run: the project's folder, not a shipped game's.
+			// A build profile's run: the project's folder, not a shipped game's.
 			user_data_dir_set(arg[len("--user-data="):])
 		case strings.has_prefix(arg, "--"):
 		case _scene_arg == "" && len(arg) > 0:
@@ -69,7 +69,7 @@ standalone_prepare :: proc() {
 		}
 	}
 	// Launched bare, the binary finds its own export: <exe>_data/catalog.json
-	// beside it, the Game + Game_Data layout run configs stage. So a build
+	// beside it, the Game + Game_Data layout game builds stage. So a build
 	// double-clicked in builds/ boots its stamped scene instead of falling
 	// through to the editor's in-place catalog and the dev menu.
 	if _catalog_path == "" {
@@ -104,7 +104,7 @@ standalone_window_close :: proc() {
 @(private = "file")
 _catalog_init :: proc() {
 	if !asset_db_init_from_catalog(_catalog_path) {
-		log.errorf("no catalog at %s — run through a run config (it builds library/catalog.json from the project) or pass --catalog=<path>", _catalog_path)
+		log.errorf("no catalog at %s — run through a build profile (it builds library/catalog.json from the project) or pass --catalog=<path>", _catalog_path)
 	}
 }
 

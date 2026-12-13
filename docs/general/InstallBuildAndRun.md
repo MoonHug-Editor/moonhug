@@ -135,7 +135,7 @@ The toolbar's rightmost button, past a separator, is Reload Editor: it rebuilds 
 | `make hub-remove` | take the MoonHug Hub app away | none |
 | `make help` | list the commands | |
 
-`OPT=<level>` compiles with Odin's `-o:<level>`: `none`, `minimal`, `size`, `speed`, `aggressive`. With `OPT=speed` code runs faster (a scene of 900 meshes costs 4.3 ms a frame where the default build costs 5.6 ms), and the editor build takes about twice as long. The build compiles a module per package: Odin's own choice for `-o:speed`, one module for everything, takes ten times longer for a few percent of speed. A run config whose flags name `-use-single-module` keeps the one module. The editor's Reload Editor rebuilds without it.
+`OPT=<level>` compiles with Odin's `-o:<level>`: `none`, `minimal`, `size`, `speed`, `aggressive`. With `OPT=speed` code runs faster (a scene of 900 meshes costs 4.3 ms a frame where the default build costs 5.6 ms), and the editor build takes about twice as long. The build compiles a module per package: Odin's own choice for `-o:speed`, one module for everything, takes ten times longer for a few percent of speed. A build profile whose flags name `-use-single-module` keeps the one module. The editor's Reload Editor rebuilds without it.
 
 The no-plugins editor's Reload Editor rebuilds the same editor. `PROF` and `OPT` do not apply to it.
 
@@ -164,7 +164,7 @@ The editor is built and then run as a child process rather than with `odin run`,
 - **Plugin tools**, OPTIONAL: a plugin that needs a tool of its own says how to build it in its docs, such as CoACD for the physics3d plugin's [hull files](/plugins/physics3d/docs/assets/HullFiles.md#coacd).
 - **glslc + spirv-cross** (`brew install shaderc spirv-cross`; on Windows the LunarG Vulkan SDK, with its `Bin` on PATH): OPTIONAL. Compiled shaders are committed, so this is needed only to CHANGE a shader. Builds skip the step when it is absent.
 - **naga** (`brew install naga-cli`, elsewhere `cargo install naga-cli`): OPTIONAL, with the two above. It writes the WGSL form of a shader, which the web target loads. Without it a changed shader gets its SPIR-V and MSL and keeps its old WGSL, and `make shaders` says so.
-- **Emscripten** (the emsdk, any install): OPTIONAL, for a browser build only. Its `emsdk_env` script sets `EMSDK`, which `mh web-libs` and a browser run config read. A browser run config reads the emsdk folder from the External Tools user setting first (Project Settings, External Tools, `emsdk`, saved per developer in `UserSettings/`), and from `EMSDK` when the field is empty. `mh web-libs` also needs git, cmake, make, curl and tar.
+- **Emscripten** (the emsdk, any install): OPTIONAL, for a browser build only. Its `emsdk_env` script sets `EMSDK`, which `mh web-libs` and a browser build read. A browser build reads the emsdk folder from the External Tools user setting first (Project Settings, External Tools, `emsdk`, saved per developer in `UserSettings/`), and from `EMSDK` when the field is empty. `mh web-libs` also needs git, cmake, make, curl and tar.
 - **Hugo 0.166 or newer** (`brew install hugo`; on Windows `winget install Hugo.Hugo.Extended`, then a new terminal so `hugo` is on PATH): OPTIONAL, used only by `make docs`, which builds the documentation site into `builds/docs` for reading from the file system, and `make docs OPEN=1`, which serves it with search and opens the browser. The theme is the git submodule `tools/docs/themes/hextra`, which a fresh clone fetches first with `git submodule update --init tools/docs/themes/hextra`. Without it Hugo finds no layouts and the pages come out unstyled.
 
 ## Shaders
@@ -207,17 +207,17 @@ mh play rendering_sample:web
 - The export ends with a size report: each file as it is and gzipped, which is about what a web server sends, then the largest files of the data with the asset each comes from. `--opt=size` makes the wasm about 6% smaller gzipped and slower.
 - The page needs a browser with WebGPU and JSPI, which Chrome has.
 - The canvas fills the page, follows its size and draws at the screen's pixel density. A bar at the bottom shows the download.
-- `web_page` in the build profile references the project's own page template, an `.html` file in a package's `assets`. It starts as a copy of `moonhug/editor/runconfig/web/shell.html`.
+- `web_page` in the build profile references the project's own page template, an `.html` file in a package's `assets`. It starts as a copy of `moonhug/editor/builder/web/shell.html`.
 - Prefs and saves are kept in the browser's storage (IndexedDB), per site address. They are written after a file closes and read back before the game starts.
-- A run config draws through another pipeline asset by overriding the Rendering setting in its `settings` ([Render pipeline](/plugins/engine/docs/RenderPipeline.md), [Build profiles](/docs/core/Plugins.md#build-profiles)).
+- A build profile draws through another pipeline asset by overriding the Rendering setting in its `settings` ([Render pipeline](/plugins/engine/docs/RenderPipeline.md), [Build profiles](/docs/core/Plugins.md#build-profiles)).
 - `mhMemory()` in the page's console gives the game's memory in megabytes: `heap`, which only grows, and `live`, which falls when the game frees. Read it before and after an unload.
 - A browser build has no dev run: it reads only exported data.
 - Shader assets need their WGSL form, which the importer writes when naga is installed.
-- SDL is patched in five places. Its WebGPU backend drops the depth test of a pipeline that does not write depth, makes no mipmaps for cube and array textures, hands out no swapchain texture once two command buffers are pending, which a frame with skinning always has, never frees the property set of a released texture, which leaks on every mipmap generation, and keeps the CPU copy of a released transfer buffer until the next frame, so loading many textures in one frame holds all their pixels at once. The patch is `moonhug/editor/runconfig/web/sdl_webgpu.patch`.
+- SDL is patched in five places. Its WebGPU backend drops the depth test of a pipeline that does not write depth, makes no mipmaps for cube and array textures, hands out no swapchain texture once two command buffers are pending, which a frame with skinning always has, never frees the property set of a released texture, which leaks on every mipmap generation, and keeps the CPU copy of a released transfer buffer until the next frame, so loading many textures in one frame holds all their pixels at once. The patch is `moonhug/editor/builder/web/sdl_webgpu.patch`.
 - `mh check-web` type-checks the game for the browser target in about a second, with no Emscripten installed. `mh test` runs it first, so code that uses the system outside what a browser build has fails there.
 - `mh play rendering_sample:web --smoke` checks the page in place of serving it. Headless Chrome opens it, and the run fails when the page logs a warning or an error, draws nothing, or its frame is far from the image `web_frame` references in the build profile. `--smoke-write` writes that image. It uses the Node that Emscripten ships and Chrome, whose executable `CHROME` can name. Add `--run-only` to check the last build.
-- `node moonhug/editor/runconfig/web/measure.mjs <page folder> [<step>=mute|on ...]` times the page's frame in headless Chrome with render steps turned off or on, to read what one step costs in a browser. Its header says how to read the numbers.
-- How the link works, and why, is in the header of `moonhug/editor/runconfig/web.odin`.
+- `node moonhug/editor/builder/web/measure.mjs <page folder> [<step>=mute|on ...]` times the page's frame in headless Chrome with render steps turned off or on, to read what one step costs in a browser. Its header says how to read the numbers.
+- How the link works, and why, is in the header of `moonhug/editor/builder/web.odin`.
 
 ## Derived data
 

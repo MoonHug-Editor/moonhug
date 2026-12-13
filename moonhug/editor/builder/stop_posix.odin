@@ -1,5 +1,5 @@
 #+build !windows
-package runconfig
+package builder
 
 // A stop from whoever launched the config, the editor when it quits, reaches
 // the child the config waits for. A config stopped alone would leave the game

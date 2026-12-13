@@ -7,8 +7,8 @@ package mh
 //
 // A tool, not a script: shell scripts need a .sh and a .bat to cover every
 // platform, and the two drift. Odin is already a hard dependency of this repo,
-// so one program covers all of them — the same reasoning run configs already
-// use (moonhug/editor/runconfig).
+// so one program covers all of them — the same reasoning the game builder already
+// use (moonhug/editor/builder).
 //
 // The Makefile only FORWARDS to these commands. It holds no build knowledge,
 // so there is one definition of how this repo builds and it lives here.
@@ -39,7 +39,7 @@ COMMANDS := []Command {
 	{"debug", "build with -debug and launch the editor (--no-plugins as for run)", cmd_debug, true},
 	{"build", "build the editor without launching it (--opt=speed builds it optimized, --no-plugins builds the editor with no plugin)", cmd_build, true},
 	{"check-noplugins", "check that the editor shell builds with every plugin set aside: one row per stage, PASS or FAIL with the first errors", cmd_check_noplugins, true},
-	{"play", "run a package's run configuration: mh play [pkg[:config]] [--dev|--run-only|--build-only] [--opt=speed]", cmd_play, true},
+	{"play", "build and run a build profile: mh play [pkg[:profile]] [--dev|--run-only|--build-only] [--opt=speed]", cmd_play, true},
 	{"web-libs", "build the libraries a browser build links (SDL, SDL_mixer, Box2D) with Emscripten, once per machine (--force rebuilds)", cmd_web_libs, true},
 	{"check-web", "type-check the game for the browser target, as a browser build compiles it", cmd_check_web, true},
 	{"test", "run the test suite (--name=pkg.test runs one)", cmd_test, true},

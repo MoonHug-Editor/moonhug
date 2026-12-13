@@ -29,8 +29,8 @@ External_Tools :: struct {
 	// current commit. `mh docs` reads it when it builds the site.
 	source_url: string `decor:help(text="Optional. A URL template the documentation site uses to open a source file at a line, with {file} (absolute path) and {line} filled in.\n - VS Code: vscode://file/{file}:{line}\n - Cursor: cursor://file/{file}:{line}\n - Zed: zed://file/{file}:{line}\n Empty links to the site's own copy of the file, as the docs were built.")`,
 	// Optional. The emsdk folder a browser build uses. It wins over the
-	// EMSDK environment variable. The run configs read it from the setting's
-	// file (runconfig.emsdk_folder).
+	// EMSDK environment variable. Game builds read it from the setting's
+	// file (builder.emsdk_folder).
 	emsdk: string `decor:help(text="Optional. The emsdk folder, for browser builds.\n - Wins over the EMSDK environment variable.\n - Empty: EMSDK is used, and with neither, Emscripten's tools are looked up on PATH.")`,
 }
 

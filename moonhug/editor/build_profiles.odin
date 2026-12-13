@@ -1,9 +1,9 @@
 package editor
 
-// The run configurations of the project and the Build Profiles window
-// (docs/core/Plugins.md, "Build profiles"). The toolbar's Play list and the
-// window read one listing, run_configs_scan, and start a build through one
-// proc, run_config_launch.
+// The build profiles of the project and the Build Profiles window
+// (docs/core/Plugins.md, "Build profiles"). The toolbar's scene button and
+// the window read one listing, profiles_scan, and start a build through one
+// proc, profile_launch.
 
 import "base:runtime"
 import "core:fmt"
@@ -18,16 +18,16 @@ import im "moonhug:external/odin-imgui"
 import assets "moonhug:libs/assets"
 import core "moonhug:libs/core"
 import wnd "moonhug:editor/window"
-import "moonhug:editor/runconfig"
+import "moonhug:editor/builder"
 import "moonhug:editor/simulate"
 import "moonhug:editor/icons"
 import "moonhug:editor/widgets"
 
-// A run configuration = one build profile, a .buildprofile file in a
-// package's assets (docs/core/Plugins.md, "Build profiles"). Play compiles the
+// One build profile, a .buildprofile file in a package's assets
+// (docs/core/Plugins.md, "Build profiles"). A build compiles the
 // profile runner and runs it from the engine root with the profile's path.
-Run_Config :: struct {
-    id:      string,  // "pkg/name" — persisted in editor_settings.run_config
+Profile_Entry :: struct {
+    id:      string,  // "pkg/name" — persisted in editor_settings.active_profile
     label:   cstring, // "pkg: name" — dropdown row
     profile: string,  // project relative .buildprofile path
     // Another profile of the package has the same name: neither runs.
@@ -36,10 +36,10 @@ Run_Config :: struct {
 
 // The runner of build profiles: compiled before each build, it reads the
 // profile and runs its steps.
-_PROFILE_RUNNER :: "moonhug/editor/runconfig/run_configs/profile.odin"
+_PROFILE_RUNNER :: "tools/build_runner/build_runner.odin"
 
 // Frees the strings of every config in `list` and empties it.
-run_configs_free :: proc(list: ^[dynamic]Run_Config) {
+profiles_free :: proc(list: ^[dynamic]Profile_Entry) {
     context.allocator = runtime.default_allocator()
     for &rc in list {
         delete(rc.id)
@@ -53,9 +53,9 @@ run_configs_free :: proc(list: ^[dynamic]Run_Config) {
 // kept across frames: the default allocator, the list and its strings alike,
 // whatever the caller's context is. Editor cwd is normalized to the project,
 // so packages sit at "packages".
-run_configs_scan :: proc(list: ^[dynamic]Run_Config) {
+profiles_scan :: proc(list: ^[dynamic]Profile_Entry) {
     context.allocator = runtime.default_allocator()
-    run_configs_free(list)
+    profiles_free(list)
 
     pkgs_dir, err := os.open("packages")
     if err != nil do return
@@ -71,7 +71,7 @@ run_configs_scan :: proc(list: ^[dynamic]Run_Config) {
 
 // The .buildprofile files in `dir` and its folders, links followed.
 @(private = "file")
-_scan_build_profiles :: proc(list: ^[dynamic]Run_Config, pkg, dir: string) {
+_scan_build_profiles :: proc(list: ^[dynamic]Profile_Entry, pkg, dir: string) {
     if !os.is_dir(dir) do return
     handle, err := os.open(dir)
     if err != nil do return
@@ -88,8 +88,8 @@ _scan_build_profiles :: proc(list: ^[dynamic]Run_Config, pkg, dir: string) {
             _scan_build_profiles(list, pkg, full)
             continue
         }
-        if !strings.has_suffix(e.name, runconfig.PROFILE_EXT) do continue
-        name := strings.trim_suffix(e.name, runconfig.PROFILE_EXT)
+        if !strings.has_suffix(e.name, builder.PROFILE_EXT) do continue
+        name := strings.trim_suffix(e.name, builder.PROFILE_EXT)
         id := fmt.aprintf("%s/%s", pkg, name)
         clash := false
         for &rc in list do if rc.id == id {
@@ -97,7 +97,7 @@ _scan_build_profiles :: proc(list: ^[dynamic]Run_Config, pkg, dir: string) {
             clash = true
         }
         slashed, _ := strings.replace_all(full, "\\", "/", context.temp_allocator)
-        append(list, Run_Config{
+        append(list, Profile_Entry{
             id      = id,
             label   = fmt.caprintf("%s: %s", pkg, name),
             profile = strings.clone(slashed),
@@ -112,12 +112,12 @@ _scan_build_profiles :: proc(list: ^[dynamic]Run_Config, pkg, dir: string) {
 
 // Builds or runs `rc` in `mode`, the one way the toolbar and the Build
 // Profiles window start one. Does nothing while another build runs.
-run_config_launch :: proc(rc: Run_Config, mode: Run_Mode, with_current_scene := false) {
+profile_launch :: proc(rc: Profile_Entry, mode: Run_Mode, with_current_scene := false) {
     if play_busy() do return
     // A web build that cannot link on this machine does not start.
     mode := mode
-    if p, ok := runconfig.profile_read(rc.profile); ok && p.target == .Web {
-        if problem := runconfig.web_tools_problem(); problem != "" {
+    if p, ok := builder.profile_read(rc.profile); ok && p.target == .Web {
+        if problem := builder.web_tools_problem(); problem != "" {
             log.intake_remote(.Error, {}, "", 0, "", fmt.tprintf("%s is not built: %s", rc.label, problem))
             return
         }
@@ -146,7 +146,7 @@ play_busy_label :: proc() -> string {
     return _launched if play_busy() else ""
 }
 
-run_config_launch_shutdown :: proc() {
+profile_launch_shutdown :: proc() {
     delete(_launched, runtime.default_allocator())
     _launched = ""
 }
@@ -156,7 +156,7 @@ run_config_launch_shutdown :: proc() {
 // One row of the window: a config and what its profile says.
 @(private = "file")
 _Profile_Row :: struct {
-    target: runconfig.Build_Target,
+    target: builder.Build_Target,
     known:  bool,   // a profile that reads: target and out are known
     out:    string, // project relative, owned
     // The last build's total from its report, else the bytes on disk at
@@ -184,7 +184,7 @@ _config_package :: proc(id: string) -> string {
 // the default allocator, and freed by build_profiles_window_closed.
 @(private = "file")
 _Build_Profiles_Window :: struct {
-    configs:  [dynamic]Run_Config,
+    configs:  [dynamic]Profile_Entry,
     rows:     [dynamic]_Profile_Row,
     scanned:  bool,
     // A build this copy started has not ended yet.
@@ -192,7 +192,7 @@ _Build_Profiles_Window :: struct {
     // The row whose report shows below the table, -1 for none.
     selected: int,
     // The selected row's report, read when the row is picked and on refresh.
-    report:   runconfig.Build_Report,
+    report:   builder.Build_Report,
     has_report: bool,
     // What stops a web build on this machine, "" when nothing does. Asked on
     // refresh, owned.
@@ -202,14 +202,14 @@ _Build_Profiles_Window :: struct {
     shown:    string,
 }
 
-@(editor_window={id="Build Profiles", title="Build Profiles", icon="RUN_CONFIG", width=720, height=300, closed=build_profiles_window_closed})
+@(editor_window={id="Build Profiles", title="Build Profiles", icon="BUILD", width=720, height=300, closed=build_profiles_window_closed})
 build_profiles_window_draw :: proc(w: ^wnd.Window) {
     v := wnd.state(w, _Build_Profiles_Window{selected = -1})
     busy := play_busy()
     if !v.scanned || (v.waiting && !busy) do _build_profiles_refresh(v)
 
     if im.Button(icons.ICON_MD_REFRESH + " Refresh") do _build_profiles_refresh(v)
-    widgets.tooltip("Lists the run configs again and reads each last build's report, or measures its output on disk when it has none")
+    widgets.tooltip("Lists the build profiles again and reads each last build's report, or measures its output on disk when it has none")
     im.SameLine()
     im.SetNextItemWidth(180)
     if im.BeginCombo("##package", fmt.ctprintf("%s", v.shown)) {
@@ -246,7 +246,7 @@ build_profiles_window_draw :: proc(w: ^wnd.Window) {
     } else if _launched != "" {
         im.TextUnformatted(fmt.ctprintf("%s finished in %.0f s", _launched, play_last_seconds()))
     } else {
-        im.TextDisabledUnformatted(fmt.ctprintf("%d run configs", len(v.configs)))
+        im.TextDisabledUnformatted(fmt.ctprintf("%d build profiles", len(v.configs)))
     }
     if v.web_problem != "" {
         im.PushStyleColorImVec4(.Text, _console_level_color(.Warning))
@@ -306,10 +306,10 @@ _build_profiles_row :: proc(v: ^_Build_Profiles_Window, i: int, busy: bool) {
 
     // The active profile: the one the toolbar's scene button builds.
     im.TableNextColumn()
-    active := _selected_run_config()
+    active := _active_profile()
     if im.RadioButton("##active", active != nil && active.id == rc.id) {
-        _select_run_config(rc.id)
-        run_configs_scan(&_run_configs)
+        _set_active_profile(rc.id)
+        profiles_scan(&_profiles)
     }
     widgets.tooltip(fmt.ctprintf("Makes %s the active profile, the one the toolbar's scene button builds", rc.label))
 
@@ -347,7 +347,7 @@ _build_profiles_row :: proc(v: ^_Build_Profiles_Window, i: int, busy: bool) {
     blocked := row.known && row.target == .Web && v.web_problem != ""
     im.BeginDisabled(busy || blocked)
     if im.SmallButton("Build") {
-        run_config_launch(rc, .Build_Only)
+        profile_launch(rc, .Build_Only)
         v.waiting = play_busy()
     }
     widgets.tooltip(fmt.ctprintf("%s", v.web_problem) if blocked else fmt.ctprintf("Build (%s)\nCompiles and exports the data without running.\nThe output goes to the Output window, the report below the table", rc.label), im.HoveredFlags_AllowWhenDisabled)
@@ -360,7 +360,7 @@ _build_profiles_row :: proc(v: ^_Build_Profiles_Window, i: int, busy: bool) {
         mode := Run_Mode.Build_And_Run
         if io.KeyShift do mode = .Run_Export
         else if io.KeyAlt do mode = .Dev
-        run_config_launch(rc, mode)
+        profile_launch(rc, mode)
         v.waiting = play_busy()
     }
     run_tip: cstring
@@ -379,16 +379,16 @@ _build_profiles_refresh :: proc(v: ^_Build_Profiles_Window) {
     context.allocator = runtime.default_allocator()
     v.scanned = true
     v.waiting = false
-    run_configs_scan(&v.configs)
+    profiles_scan(&v.configs)
     _build_profiles_pick_package(v)
     _build_profiles_rows_free(v)
     for rc in v.configs {
         row := _Profile_Row{size = -1}
-        if p, ok := runconfig.profile_read(rc.profile); ok {
+        if p, ok := builder.profile_read(rc.profile); ok {
             row.known = true
             row.target = p.target
             row.out = strings.clone(p.out)
-            if r, rok := runconfig.report_read(_report_of(p.out)); rok {
+            if r, rok := builder.report_read(_report_of(p.out)); rok {
                 row.size = r.totals.total
             } else {
                 row.size = _build_size(p.target, p.out)
@@ -399,7 +399,7 @@ _build_profiles_refresh :: proc(v: ^_Build_Profiles_Window) {
     if v.selected >= len(v.configs) do v.selected = -1
     // At first the row of the active profile.
     if v.selected < 0 {
-        for rc, i in v.configs do if rc.id == editor_settings.run_config {
+        for rc, i in v.configs do if rc.id == editor_settings.active_profile {
             v.selected = i
             _build_profiles_report_load(v)
             break
@@ -408,7 +408,7 @@ _build_profiles_refresh :: proc(v: ^_Build_Profiles_Window) {
     delete(v.web_problem)
     v.web_problem = ""
     for row in v.rows do if row.known && row.target == .Web {
-        v.web_problem = strings.clone(runconfig.web_tools_problem())
+        v.web_problem = strings.clone(builder.web_tools_problem())
         break
     }
     _build_profiles_report_load(v)
@@ -431,20 +431,20 @@ _build_profiles_pick_package :: proc(v: ^_Build_Profiles_Window) {
     want := build_profiles_settings.package_name
     if !slice.contains(v.packages[:], want) {
         want = ""
-        if host, ok := simulate.active_host(); ok do want = runconfig.host_name(host.path)
+        if host, ok := simulate.active_host(); ok do want = builder.host_name(host.path)
     }
     if !slice.contains(v.packages[:], want) do want = v.packages[0] if len(v.packages) > 0 else ""
     delete(v.shown)
     v.shown = strings.clone(want)
 
-    kept := make([dynamic]Run_Config)
-    drop := make([dynamic]Run_Config)
+    kept := make([dynamic]Profile_Entry)
+    drop := make([dynamic]Profile_Entry)
     defer delete(drop)
     for rc in v.configs {
         if _config_package(rc.id) == v.shown do append(&kept, rc)
         else do append(&drop, rc)
     }
-    run_configs_free(&drop)
+    profiles_free(&drop)
     delete(v.configs)
     v.configs = kept
 }
@@ -452,7 +452,7 @@ _build_profiles_pick_package :: proc(v: ^_Build_Profiles_Window) {
 // The report of a build whose output is `out` (project relative). Temp.
 @(private = "file")
 _report_of :: proc(out: string) -> string {
-    return strings.concatenate({strings.trim_right(out, "/\\"), runconfig.REPORT_SUFFIX}, context.temp_allocator)
+    return strings.concatenate({strings.trim_right(out, "/\\"), builder.REPORT_SUFFIX}, context.temp_allocator)
 }
 
 @(private = "file")
@@ -463,12 +463,12 @@ _mb :: proc(n: i64) -> f64 { return f64(n) / (1024 * 1024) }
 @(private = "file")
 _build_profiles_report_load :: proc(v: ^_Build_Profiles_Window) {
     alloc := runtime.default_allocator()
-    if v.has_report do runconfig.report_destroy(&v.report, alloc)
+    if v.has_report do builder.report_destroy(&v.report, alloc)
     v.has_report = false
     if v.selected < 0 || v.selected >= len(v.rows) do return
     row := v.rows[v.selected]
     if !row.known do return
-    v.report, v.has_report = runconfig.report_read(_report_of(row.out), alloc)
+    v.report, v.has_report = builder.report_read(_report_of(row.out), alloc)
 }
 
 // The selected row's report: the plugins with why each is there, the largest
@@ -566,12 +566,12 @@ build_profiles_window_closed :: proc(w: ^wnd.Window) {
     if v == nil do return
     _build_profiles_rows_free(v)
     delete(v.rows)
-    if v.has_report do runconfig.report_destroy(&v.report, runtime.default_allocator())
+    if v.has_report do builder.report_destroy(&v.report, runtime.default_allocator())
     delete(v.web_problem, runtime.default_allocator())
     for name in v.packages do delete(name, runtime.default_allocator())
     delete(v.packages)
     delete(v.shown, runtime.default_allocator())
-    run_configs_free(&v.configs)
+    profiles_free(&v.configs)
     delete(v.configs)
     free(v, runtime.default_allocator())
     w.data = nil
@@ -582,12 +582,12 @@ build_profiles_window_closed :: proc(w: ^wnd.Window) {
 // `<out>_data` folder for a desktop build, the `<out>` folder for a web build.
 // -1 when none of it is there.
 @(private = "file")
-_build_size :: proc(target: runconfig.Build_Target, out: string) -> i64 {
+_build_size :: proc(target: builder.Build_Target, out: string) -> i64 {
     total: i64 = 0
     found := false
     switch target {
     case .Desktop:
-        exe := strings.concatenate({out, runconfig.EXE_SUFFIX}, context.temp_allocator)
+        exe := strings.concatenate({out, builder.EXE_SUFFIX}, context.temp_allocator)
         if info, err := os.stat(exe, context.temp_allocator); err == nil && info.type != .Directory {
             total += info.size
             found = true

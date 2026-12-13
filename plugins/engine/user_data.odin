@@ -6,7 +6,7 @@ package engine
 // The folder is the platform's own one for this user and game, from the
 // Player setting's company and title (gfx.pref_path). It can be set to any
 // other folder (user_data_dir_set, the game's --user-data=<folder>
-// argument): the editor and every run a run config starts use
+// argument): the editor and every run a build profile starts use
 // `UserSettings/user_data` in the project, tests a folder under builds/. A
 // platform that gives no folder is an error said once: every write then
 // fails and every read gives the caller's default. No other folder is used
@@ -79,7 +79,7 @@ user_data_dir :: proc() -> string {
 }
 
 // Sets the folder user files live in, and forgets every file read from the
-// old one, changes not saved included. The editor and run configs point it
+// old one, changes not saved included. The editor and game builds point it
 // at USER_DATA_DEV_DIR, tests at a folder of their own, and a game takes it
 // from --user-data=<folder>.
 user_data_dir_set :: proc(dir: string) {

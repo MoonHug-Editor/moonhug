@@ -1,6 +1,6 @@
-package runconfig
+package builder
 
-// The browser export of a run config (docs/core/ExportRoadmap.md).
+// The browser export of a build (docs/core/ExportRoadmap.md).
 //
 // play_web builds a folder a web server can serve: index.html, index.js,
 // index.wasm and index.data. The steps:
@@ -52,7 +52,7 @@ import "core:strings"
 import "moonhug:prebuild/plugin_facts"
 
 @(private = "file")
-WEB_KIT :: "moonhug/editor/runconfig/web"
+WEB_KIT :: "moonhug/editor/builder/web"
 
 // The Odin vendor libraries the engine shell links, as the wasm objects Odin
 // ships. A plugin's own library is named in its manifest (_web_plugin_libs).
@@ -82,7 +82,7 @@ WEB_PORT :: "6931"
 @(private)
 play_web :: proc(cfg: Config, scene := "") -> Build_Result {
 	if dev_run() {
-		fmt.eprintf("run config: a browser build reads only exported data, run it without --dev (mh play <package>:<config>)\n")
+		fmt.eprintf("build: a browser build reads only exported data, run it without --dev (mh play <package>:<config>)\n")
 		os.exit(1)
 	}
 	result := build_web_result(cfg, scene)
@@ -92,7 +92,7 @@ play_web :: proc(cfg: Config, scene := "") -> Build_Result {
 	if smoke, write := smoke_run(), smoke_write(); smoke || write {
 		os.exit(_web_smoke(cfg, out_abs, write))
 	}
-	fmt.printf("run config: serving %s on http://localhost:%s/index.html\n", out_abs, WEB_PORT)
+	fmt.printf("build: serving %s on http://localhost:%s/index.html\n", out_abs, WEB_PORT)
 	// emrun opens Safari on macOS whatever the default browser is, so it
 	// only serves. The system's opener shows the page a moment later, once
 	// the server listens, in the default browser.
@@ -102,7 +102,7 @@ play_web :: proc(cfg: Config, scene := "") -> Build_Result {
 	} else {
 		opener := []string{"sh", "-c", fmt.tprintf("sleep 1; %s %s", "open" when ODIN_OS == .Darwin else "xdg-open", url)}
 	}
-	if _, err := os.process_start({command = opener}); err != nil do fmt.eprintf("run config: cannot open the browser (%v), open %s by hand\n", err, url)
+	if _, err := os.process_start({command = opener}); err != nil do fmt.eprintf("build: cannot open the browser (%v), open %s by hand\n", err, url)
 	os.exit(spawn({_em("emrun"), "--no_browser", "--port", WEB_PORT, fmt.tprintf("%s/index.html", out_abs)}))
 }
 
@@ -115,12 +115,12 @@ _web_smoke :: proc(cfg: Config, out_abs: string, write: bool) -> int {
 	frame := fmt.tprintf("%s/%s", project, cfg.web_frame)
 	switch {
 	case write && cfg.web_frame == "":
-		fmt.eprintf("run config: --smoke-write needs web_frame in the config, the image to write\n")
+		fmt.eprintf("build: --smoke-write needs web_frame in the config, the image to write\n")
 		return 1
 	case write:
 		cmd[3] = fmt.tprintf("--shot=%s", frame)
 	case cfg.web_frame != "" && !os.exists(frame):
-		fmt.eprintf("run config: no image at %s, write it with --smoke-write\n", cfg.web_frame)
+		fmt.eprintf("build: no image at %s, write it with --smoke-write\n", cfg.web_frame)
 		return 1
 	case cfg.web_frame != "":
 		append(&cmd, fmt.tprintf("--expect=%s", frame))
@@ -154,7 +154,7 @@ build_web_result :: proc(cfg: Config, scene := "") -> (result: Build_Result) {
 	result.report, _ = report_path(cfg.out)
 	if run_only() {
 		if !os.exists(fmt.tprintf("%s/index.html", out_abs)) {
-			fmt.eprintf("run config: no page at %s, build first (run without Shift)\n", out_abs)
+			fmt.eprintf("build: no page at %s, build first (run without Shift)\n", out_abs)
 			return
 		}
 		result.ok = true
@@ -217,7 +217,7 @@ _web_plugin_libs :: proc(host, libs: string) -> (files: []string, ok: bool) {
 			file = fmt.tprintf("%s/vendor/%s", strings.trim_right(ODIN_ROOT, "/\\"), l.file[len(WEB_VENDOR_PREFIX):])
 		}
 		if !os.is_file(file) {
-			fmt.eprintf("run config: the plugin %s names the native library %s for the web in its %s, and there is no %s. Build the browser libraries with `mh web-libs`, or fix the name.\n", l.plugin, l.file, plugin_facts.PLUGIN_MANIFEST, file)
+			fmt.eprintf("build: the plugin %s names the native library %s for the web in its %s, and there is no %s. Build the browser libraries with `mh web-libs`, or fix the name.\n", l.plugin, l.file, plugin_facts.PLUGIN_MANIFEST, file)
 			return nil, false
 		}
 		append(&out, file)
@@ -259,7 +259,7 @@ _web_link :: proc(out_abs, obj_dir, object, host: string, page := "") -> bool {
 		case "system:SDL3_mixer":       append(&mixer, name)
 		case "wasi_snapshot_preview1": append(&wasi, name)
 		case:
-			fmt.eprintf("run config: the game imports %s from %q, which a browser build does not supply\n", name, module)
+			fmt.eprintf("build: the game imports %s from %q, which a browser build does not supply\n", name, module)
 			return false
 		}
 	}
@@ -307,7 +307,7 @@ _web_link :: proc(out_abs, obj_dir, object, host: string, page := "") -> bool {
 
 	state, stdout, stderr, err := os.process_exec({command = cmd[:]}, context.temp_allocator)
 	if err != nil {
-		fmt.eprintf("run config: cannot start %s: %v\n", cmd[0], err)
+		fmt.eprintf("build: cannot start %s: %v\n", cmd[0], err)
 		return false
 	}
 	failed := state.exit_code != 0
@@ -326,7 +326,7 @@ _web_link :: proc(out_abs, obj_dir, object, host: string, page := "") -> bool {
 		fmt.eprintln(line)
 		failed = true
 	}
-	if failed do fmt.eprintf("run config: the browser link failed\n")
+	if failed do fmt.eprintf("build: the browser link failed\n")
 	return !failed
 }
 
@@ -379,7 +379,7 @@ _em :: proc(tool: string) -> string {
 @(private = "file")
 _web_tools_ready :: proc() -> bool {
 	if problem := web_tools_problem(); problem != "" {
-		fmt.eprintf("run config: %s\n", problem)
+		fmt.eprintf("build: %s\n", problem)
 		return false
 	}
 	return true
@@ -407,7 +407,7 @@ _web_libs_dir :: proc() -> (dir: string, ok: bool) {
 	problem: string
 	dir, problem = _web_libs_find()
 	if problem != "" {
-		fmt.eprintf("run config: %s\n", problem)
+		fmt.eprintf("build: %s\n", problem)
 		return "", false
 	}
 	return dir, true
@@ -438,7 +438,7 @@ _web_libs_find :: proc() -> (dir: string, problem: string) {
 _capture :: proc(command: []string, quiet := false) -> (out: string, ok: bool) {
 	state, stdout, stderr, err := os.process_exec({command = command}, context.temp_allocator)
 	if err != nil || state.exit_code != 0 {
-		if !quiet do fmt.eprintf("run config: %s failed: %s\n", command[0], string(stderr))
+		if !quiet do fmt.eprintf("build: %s failed: %s\n", command[0], string(stderr))
 		return "", false
 	}
 	return string(stdout), true

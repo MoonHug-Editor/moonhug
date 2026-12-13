@@ -67,7 +67,7 @@ The plugin ticks its runs itself, every frame and every fixed tick.
 
 ## Sample
 
-The `tween_sample` package (`plugins/tween/samples/tween_sample`) is a field of cubes in `tween_demo.scene`. Open the scene and press Play, pick it from the demo menu, or run the package's run config.
+The `tween_sample` package (`plugins/tween/samples/tween_sample`) is a field of cubes in `tween_demo.scene`. Open the scene and press Play, pick it from the demo menu, or build one of the package's build profiles.
 
 Every cube carries the script that moves it, configured in the inspector: select a cube to see what it does and with which numbers. The same script is on every cube it fits, and only its data differs. The scripts are in `tween_demo.odin`, a few lines each.
 

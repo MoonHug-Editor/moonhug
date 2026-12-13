@@ -1,11 +1,11 @@
 package assets
 
 // The engine's half of the asset catalog (format, build and export live in
-// moonhug:libs/catalog, a leaf package run configs import): the catalog
+// moonhug:libs/catalog, a leaf package the game builder imports): the catalog
 // pipeline. The app run with --catalog=<path> loads a catalog INSTEAD of
 // scanning assets/: the guid<->path maps, the artifact index and baked import
 // settings come from the file, refresh no-ops, runtime imports are refused,
-// and the exported boot scene is the default scene. A run config builds the
+// and the exported boot scene is the default scene. A game build builds the
 // catalog from the project's files right before it runs or exports the game
 // (catalog.build), so there is no editor-written copy to go stale.
 

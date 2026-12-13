@@ -287,7 +287,7 @@ cmd_build :: proc(args: []string) -> int {
 }
 
 // `--game-roots=<game>:<plugin>,<plugin>` writes that game's generated files
-// for a build that starts from a scene: a run config passes it.
+// for a build that starts from a scene: the profile runner passes it.
 cmd_prebuild :: proc(args: []string) -> int {
 	roots := ""
 	for a in args do if strings.has_prefix(a, "--game-roots=") do roots = a
@@ -446,7 +446,7 @@ cmd_clean :: proc(args: []string) -> int {
 	os.make_directory_all("builds")
 	_ = os.write_entire_file("builds/.gitkeep", []u8{})
 	fmt.println("mh: emptied builds/")
-	// The project's builds: games its run configs built and exported. Only a
+	// The project's builds: games its build profiles built and exported. Only a
 	// real folder is emptied, never what a link there points at.
 	games := project_path("builds")
 	if info, err := os.lstat(games, context.temp_allocator); err == nil && info.type == .Directory {

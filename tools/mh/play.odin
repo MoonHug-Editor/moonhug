@@ -18,7 +18,7 @@ import "core:slice"
 import "core:strings"
 import "../../moonhug/libs/runnable"
 
-Run_Config :: struct {
+Profile_Entry :: struct {
 	pkg:    string, // "app"
 	config: string, // "run"
 	// The project relative profile file (packages/app/assets/build/run.buildprofile).
@@ -26,11 +26,11 @@ Run_Config :: struct {
 }
 
 // The runner of build profiles, compiled with -file.
-PROFILE_RUNNER :: "moonhug/editor/runconfig/run_configs/profile.odin"
+PROFILE_RUNNER :: "tools/build_runner/build_runner.odin"
 PROFILE_EXT :: ".buildprofile"
 
 cmd_play :: proc(args: []string) -> int {
-	configs := run_configs()
+	configs := profiles_scan()
 	if len(configs) == 0 {
 		fmt.eprintln("mh: no build profiles installed (packages/<pkg>/assets/**/<config>.buildprofile)")
 		return 1
@@ -66,8 +66,8 @@ cmd_play :: proc(args: []string) -> int {
 		}
 		pkg = pkgs[0]
 	}
-	chosen: ^Run_Config
-	profiles := make([dynamic]^Run_Config, context.temp_allocator)
+	chosen: ^Profile_Entry
+	profiles := make([dynamic]^Profile_Entry, context.temp_allocator)
 	for &c in configs do if c.pkg == pkg && c.config == config do append(&profiles, &c)
 	if len(profiles) > 1 {
 		fmt.eprintfln("mh: several build profiles are named %s in the package %s, rename all but one:", config, pkg)
@@ -83,7 +83,7 @@ cmd_play :: proc(args: []string) -> int {
 	if !prebuild() do return 1
 	cmd := make([dynamic]string, context.temp_allocator)
 	// -out keeps the executable out of the repo root. The attributes flag
-	// lets the runner import runconfig, which declares the build profile type.
+	// lets the runner import builder, which declares the build profile type.
 	out := fmt.tprintf("builds/profile_%s_%s", pkg, config)
 	append(&cmd, "odin", "run", PROFILE_RUNNER, "-file", attributes_flag(), COLLECTION, fmt.tprintf("-out:%s", out))
 	append(&cmd, "--", fmt.tprintf("--profile=%s", chosen.path))
@@ -93,13 +93,13 @@ cmd_play :: proc(args: []string) -> int {
 }
 
 @(private = "file")
-_play_list :: proc(configs: []Run_Config) {
+_play_list :: proc(configs: []Profile_Entry) {
 	for c in configs do fmt.eprintfln("  mh play %s:%s    (%s)", c.pkg, c.config, c.path)
 }
 
 // Every `<pkg>/assets/**/*.buildprofile` under moonhug/packages, links followed.
-run_configs :: proc(allocator := context.temp_allocator) -> []Run_Config {
-	out := make([dynamic]Run_Config, allocator)
+profiles_scan :: proc(allocator := context.temp_allocator) -> []Profile_Entry {
+	out := make([dynamic]Profile_Entry, allocator)
 	if handle, oerr := os.open(PACKAGES_DIR); oerr == nil {
 		defer os.close(handle)
 		entries, _ := os.read_dir(handle, -1, context.temp_allocator)
@@ -117,7 +117,7 @@ run_configs :: proc(allocator := context.temp_allocator) -> []Run_Config {
 
 // The profiles in `dir` and its folders. `rel` is `dir` relative to the project.
 @(private = "file")
-_profiles_walk :: proc(out: ^[dynamic]Run_Config, pkg, dir, rel: string, allocator := context.temp_allocator) {
+_profiles_walk :: proc(out: ^[dynamic]Profile_Entry, pkg, dir, rel: string, allocator := context.temp_allocator) {
 	if !os.is_dir(dir) do return
 	handle, err := os.open(dir)
 	if err != nil do return
@@ -132,7 +132,7 @@ _profiles_walk :: proc(out: ^[dynamic]Run_Config, pkg, dir, rel: string, allocat
 		if os.is_dir(full) {
 			_profiles_walk(out, pkg, full, path, allocator)
 		} else if strings.has_suffix(e.name, PROFILE_EXT) {
-			append(out, Run_Config{pkg = strings.clone(pkg, allocator), config = strings.clone(strings.trim_suffix(e.name, PROFILE_EXT), allocator), path = path})
+			append(out, Profile_Entry{pkg = strings.clone(pkg, allocator), config = strings.clone(strings.trim_suffix(e.name, PROFILE_EXT), allocator), path = path})
 		}
 	}
 }

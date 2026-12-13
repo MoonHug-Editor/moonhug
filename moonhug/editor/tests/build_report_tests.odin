@@ -10,7 +10,7 @@ import "core:os"
 import "core:slice"
 import "core:strings"
 import "core:testing"
-import "moonhug:editor/runconfig"
+import "moonhug:editor/builder"
 import "moonhug:prebuild/plugin_facts"
 
 @(private = "file")
@@ -116,7 +116,7 @@ test_report_read_round_trips :: proc(t: ^testing.T) {
 	cwd, _ := os.get_working_directory(context.temp_allocator)
 	path := strings.concatenate({cwd, "/", _TMP, "/probe_report.json"}, context.temp_allocator)
 
-	r := runconfig.Build_Report {
+	r := builder.Build_Report {
 		name             = "packages/probe/assets/build/web.buildprofile",
 		target           = "web",
 		optimization     = "speed",
@@ -132,9 +132,9 @@ test_report_read_round_trips :: proc(t: ^testing.T) {
 		functions        = {{name = "probe::main", size = 900}},
 		functions_note   = "probe note",
 	}
-	testing.expect(t, runconfig.report_save(path, r), "the report is written")
+	testing.expect(t, builder.report_save(path, r), "the report is written")
 
-	back, ok := runconfig.report_read(path)
+	back, ok := builder.report_read(path)
 	if !testing.expect(t, ok, "the report reads") do return
 	testing.expect_value(t, back.name, r.name)
 	testing.expect_value(t, back.target, r.target)
@@ -152,7 +152,7 @@ test_report_read_round_trips :: proc(t: ^testing.T) {
 	testing.expect_value(t, back.functions_note, r.functions_note)
 
 	// The window's copy on its own allocator frees cleanly.
-	owned, owned_ok := runconfig.report_read(path, context.allocator)
+	owned, owned_ok := builder.report_read(path, context.allocator)
 	testing.expect(t, owned_ok, "the report reads on the context allocator")
-	runconfig.report_destroy(&owned, context.allocator)
+	builder.report_destroy(&owned, context.allocator)
 }

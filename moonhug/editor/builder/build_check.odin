@@ -1,4 +1,4 @@
-package runconfig
+package builder
 
 // The export's side of the build filter (docs/core/Plugins.md, "What a build
 // holds"). A game's build holds the plugins its manifest reaches
@@ -85,7 +85,7 @@ build_from_scene :: proc(package_path: string, scene: string, plugins: []string 
 		}
 		data, err := os.read_entire_file(file, context.temp_allocator)
 		if err != nil {
-			fmt.eprintf("run config: cannot read the scene %s (%s): %v\n", name, file, err)
+			fmt.eprintf("build: cannot read the scene %s (%s): %v\n", name, file, err)
 			return false
 		}
 		any = true
@@ -114,7 +114,7 @@ build_from_scene :: proc(package_path: string, scene: string, plugins: []string 
 	if !rooted && (any || len(plugins) > 0) {
 		m, found, ok := plugin_facts.plugin_manifest_read(strings.concatenate({PACKAGES, "/", host}, context.temp_allocator))
 		if found && !ok {
-			fmt.eprintf("run config: cannot read %s/%s/%s\n", PACKAGES, host, plugin_facts.PLUGIN_MANIFEST)
+			fmt.eprintf("build: cannot read %s/%s/%s\n", PACKAGES, host, plugin_facts.PLUGIN_MANIFEST)
 			return false
 		}
 		for dep in m.dependencies do add(&roots, dep, plugin_facts.BUILD_WHY_GAME_LIST)
@@ -128,7 +128,7 @@ build_from_scene :: proc(package_path: string, scene: string, plugins: []string 
 	if len(plugins) > 0 {
 		for plugin in plugins {
 			if !os.is_dir(strings.concatenate({PACKAGES, "/", plugin}, context.temp_allocator)) {
-				fmt.eprintf("run config: the extra plugin %s is not installed (no %s/%s)\n", plugin, PACKAGES, plugin)
+				fmt.eprintf("build: the extra plugin %s is not installed (no %s/%s)\n", plugin, PACKAGES, plugin)
 				return false
 			}
 			add(&roots, plugin, "the profile's extra plugins")
@@ -144,7 +144,7 @@ build_from_scene :: proc(package_path: string, scene: string, plugins: []string 
 	root, _ := find_repo_root()
 	mh := strings.concatenate({root, "/builds/tools/mh", EXE_SUFFIX}, context.temp_allocator)
 	if !os.exists(mh) {
-		fmt.eprintf("run config: %s is missing, so the game's generated files cannot be written for this scene. Run make build.\n", mh)
+		fmt.eprintf("build: %s is missing, so the game's generated files cannot be written for this scene. Run make build.\n", mh)
 		return false
 	}
 	// Without roots the files are written for the game's whole list, which
@@ -153,7 +153,7 @@ build_from_scene :: proc(package_path: string, scene: string, plugins: []string 
 	append(&cmd, mh, "prebuild")
 	if rooted do append(&cmd, fmt.tprintf("--game-roots=%s:%s", host, strings.join(names_only[:], ",", context.temp_allocator)))
 	if spawn(cmd[:]) != 0 {
-		fmt.eprintf("run config: prebuild failed for %s\n", host)
+		fmt.eprintf("build: prebuild failed for %s\n", host)
 		return false
 	}
 	return true
@@ -176,7 +176,7 @@ build_filter_catalog :: proc(cf: ^catalog.File, host: string, scene: string) -> 
 		plugin := _asset_plugin(entry.path)
 		if plugin == "" || plugin in set do continue
 		if scene != "" && (guid == scene || entry.path == scene) {
-			fmt.eprintf("run config: the start scene %s belongs to the plugin %s, which the build of %s leaves out.\n", entry.path, plugin, host)
+			fmt.eprintf("build: the start scene %s belongs to the plugin %s, which the build of %s leaves out.\n", entry.path, plugin, host)
 			fmt.eprintf("  Build the game package the scene belongs to, or add \"%s\" to dependencies_custom in packages/%s/mh_plugin.json.\n", plugin, host)
 			return false
 		}
@@ -249,7 +249,7 @@ build_export_check :: proc(src: ^catalog.File, ship: []string, root: string, ext
 		if a.file != b.file do return a.file < b.file
 		return a.what < b.what
 	})
-	fmt.eprintf("run config: the build of %s leaves out plugins its data needs:\n", _host)
+	fmt.eprintf("build: the build of %s leaves out plugins its data needs:\n", _host)
 	plugins := make([dynamic]string, context.temp_allocator)
 	for p in problems {
 		fmt.eprintf("  %s names the %s %s of the plugin %s\n", p.file, p.type ? "type" : "asset", p.what, p.plugin)

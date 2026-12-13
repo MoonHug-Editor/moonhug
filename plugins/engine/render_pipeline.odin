@@ -347,7 +347,7 @@ render_pipeline_active :: proc() -> ^Pipeline_Runtime {
 	// picked up.
 	layers_sync()
 	// A build that draws through another pipeline overrides the Rendering
-	// setting (a run config's settings overrides).
+	// setting (a build profile's settings overrides).
 	want := rendering_settings.pipeline
 	if want == {} && render_pipeline_default != {} {
 		if _, installed := asset_db_get_path(uuid.Identifier(render_pipeline_default)); installed do want = render_pipeline_default

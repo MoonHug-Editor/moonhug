@@ -55,14 +55,14 @@ Each dispatcher is emitted per runnable package under a fixed name, which is una
 A game build holds the game package and the plugins it uses, and no other. Odin compiles only what something names, so a plugin the generated lists leave out costs the binary nothing: no code, no linked library.
 
 - The set is the game's `mh_plugin.json`: `dependencies` and `dependencies_custom`, followed through every plugin they reach. One rule answers it for every generator, `plugin_facts.build_includes`.
-- A build that starts from a scene is narrower. A run config's start scene, and each of its other scenes, names the plugins it needs: the owner of every type and asset guid in the scene's text, and the plugin the scene file is in. The set is then those plugins, what the game's own code imports and the game's `dependencies_custom`, each followed through its own lists. The game's `dependencies` are not used here, since they also hold what the game's other scenes need. A scene of the game package itself, or one that names an asset of the game, takes the game's whole list: such scenes name each other.
+- A build that starts from a scene is narrower. A build's start scene, and each of its other scenes, names the plugins it needs: the owner of every type and asset guid in the scene's text, and the plugin the scene file is in. The set is then those plugins, what the game's own code imports and the game's `dependencies_custom`, each followed through its own lists. The game's `dependencies` are not used here, since they also hold what the game's other scenes need. A scene of the game package itself, or one that names an asset of the game, takes the game's whole list: such scenes name each other.
 - An integration subpackage is in a build when its own plugin and every plugin it imports are in the set.
 - Another runnable package is in a build only when the set names it. It is then a library there: its `main` and its web entry points are not used.
 - The editor and the tests are not filtered. The editor ticks a game through its own tick, which holds the game's procs and every package that is no game of its own, so a scene of any installed plugin plays in the editor.
 - The export follows the set. Assets of a plugin left out are not packed, a `resources` folder included. A packed asset that names a type or an asset of such a plugin stops the export with the file, the name and the plugin. A project setting is not checked: the settings of a plugin left out are read by nobody.
 - A game that meets a component type it does not know stops, with the object, the scene and the type guid. The editor keeps such a record and goes on.
 - To add a plugin that neither code nor data shows (a scene loaded by a path built at run time), name it in the game's `dependencies_custom`.
-- One build at a time. A build from a scene rewrites the game's generated files for that scene (`mh prebuild --game-roots=<game>:<plugin>,<plugin>`, which the run config calls), and the next prebuild writes them for the whole list again. Two builds of one game do not run side by side.
+- One build at a time. A build from a scene rewrites the game's generated files for that scene (`mh prebuild --game-roots=<game>:<plugin>,<plugin>`, which the profile runner calls), and the next prebuild writes them for the whole list again. Two builds of one game do not run side by side.
 
 ## Editor window seams
 
@@ -135,11 +135,11 @@ A build profile is a `.buildprofile` file anywhere under a package's `assets/` (
 
 - A profile names no game. It builds the project's runnable package, the package that declares `main`: the active Sim Host, which the editor passes as `--host=<path>`, or from a terminal the one installed package whose root declares `main`. None or several is an error that names them.
 - The scenes decide what the build holds ([What a build holds](#what-a-build-holds)): a sample's profile builds the project's game with the sample's plugins and without the other samples.
-- One runner builds every profile: `moonhug/editor/runconfig/run_configs/profile.odin`, which reads the file with `rc.profile_read`, runs its [build steps](#build-steps) and builds it. It runs from the engine root, finds the project in `MH_PROJECT` (docs/core/Projects.md), and gets the editor's arguments: the live-scene snapshot path when launched via Play.
+- One runner builds every profile: `tools/build_runner/build_runner.odin`, which reads the file with `builder.profile_read`, runs its [build steps](#build-steps) and builds it. It runs from the engine root, finds the project in `MH_PROJECT` (docs/core/Projects.md), and gets the editor's arguments: the live-scene snapshot path when launched via Play.
 - A Desktop profile builds, exports the data dir for its scenes and runs the export. A dev run is the same profile run against the editor's live catalog with no export and no report (docs/core/AssetPipeline.md "Asset catalog and builds"). A Web profile compiles the game for wasm, exports the data, links a web page into the folder `out` names and serves it ([Browser builds](/docs/general/InstallBuildAndRun.md#browser-builds)).
 - The same build runs from a terminal: `mh play <package>:<name>` in the project folder, for example `mh play physics2d_sample:run`. `--build-only` builds without running, `--dev`, `--run-only` and `--smoke` match the editor's modes.
 - The toolbar holds no list of profiles. Its scene button (Build & Run with current scene state) builds the active profile, set by the Active radio button in the Build Profiles window, and runs it from a snapshot of the open scene, unsaved edits included: a plain click is a dev run, Alt runs the export, Shift runs the last build, Alt+Shift runs the last export. While a build or a run is in progress the toolbar shows its phase and a stop button. The active profile persists in `UserSettings/editor_settings.json`. Two profiles with one name in a package are an error that names both files.
-- The runner is ALWAYS recompiled before running, into `builds/run_config_profile_<package>_<name>`. No cache, so nothing goes stale. A runner that fails to compile never launches, and its diagnostics reach the console the same way build output does.
+- The runner is ALWAYS recompiled before running, into `builds/profile_<package>_<name>`. No cache, so nothing goes stale. A runner that fails to compile never launches, and its diagnostics reach the console the same way build output does.
 
 
 - Fields: `target` (Desktop or Web), `scenes` (the scenes the build ships, the first is the start scene), `out` (project relative, empty is `builds/<file name>`), `optimization` (Default keeps the runner's choice: the compiler's default for Desktop, speed for Web), `flags` (extra compiler flags), `plugins` (plugins the build holds beyond what its code and its scenes show), `settings` (overrides of project settings, below), `steps` ([Build steps](#build-steps)), `web_page` (the page template of a web build, an `.html` asset, none is the engine's) and `web_frame` (the image `--smoke` compares the page's frame with, a `.png` asset).
@@ -151,8 +151,8 @@ A build profile is a `.buildprofile` file anywhere under a package's `assets/` (
 - A build that draws through another pipeline overrides the Rendering setting: `{name = "Rendering", values = "{\"pipeline\": \"<guid>\"}"}` in the profile's `settings`.
 - A `--opt=` passed to the runner wins over the profile's optimization.
 - The Build Profiles window (Window/General/Build Profiles or Cmd+B, `moonhug/editor/build_profiles.odin`) lists the profiles of one package: name, target, output, and the size of its last build. A dropdown picks the package, the project's game package at first, and the choice is saved per developer in `UserSettings/build_profiles.json`. The list and the sizes are read when the window opens, on Refresh and when a build it started ends. The size is the total of the build's report, or with no report the size on disk (the binary and `<out>_data` for Desktop, the `<out>` folder for Web). Build builds and stages a profile without running it (`--build-only`), Run builds, exports and runs the export, the build as it ships. Alt runs it against the editor's assets with no export and no report, and Shift runs the last export without building. A Web profile has no run against the editor's assets anywhere, since a page reads only exported data: a plain toolbar click builds and serves the export, and Shift serves the last build. A click on a profile's name pings its file and shows its last build's report below the table: the plugins with why each is there and the library each links, the ten largest files and the ten largest functions. Its output goes to the Output window, as the toolbar's does.
-- The toolbar's list and the window read one listing, `run_configs_scan`, and start a build through one proc, `run_config_launch`. One build runs at a time: while it runs, the window names it and disables its buttons.
-- The type is `runconfig.Build_Profile`, part of the editor shell, so it exists with zero plugins and no game build holds it. The runner reads the JSON by key, without the type registry.
+- The toolbar's list and the window read one listing, `profiles_scan`, and start a build through one proc, `profile_launch`. One build runs at a time: while it runs, the window names it and disables its buttons.
+- The type is `builder.Build_Profile`, part of the editor shell, so it exists with zero plugins and no game build holds it. The runner reads the JSON by key, without the type registry.
 - A build that needs more than these fields runs a [build step](#build-steps).
 
 ### Build reports
@@ -166,7 +166,7 @@ Every build of a profile writes a report, `<out>_report.json` beside its output:
 - `totals`: `binary` (the executable or `index.wasm`), `data` (the data folder or `index.data`), `total` (every file that ships) and `wasm_gzip`. `assets_left_out` counts the assets of the project the export did not pack.
 - `functions`: the 30 largest, with sizes. Web reads the game object `<out>_obj/game.wasm.o` with Emscripten's `emnm`. Desktop reads the binary with the system `nm`, a function's size taken as the distance to the next symbol, since a Mach-O binary holds no sizes. `functions_note` says which, or why the list is empty (no `nm` on Windows).
 - After a build the console shows the page's sizes for a web build, the largest data files, and one line: total, wasm gzipped for the web, plugin count and the report's path. These lines are printed from the report.
-- `rc.report_read(path)` reads a report, the window and the tests use it.
+- `builder.report_read(path)` reads a report, the window and the tests use it.
 
 ### Where code steps into a build
 
@@ -184,15 +184,15 @@ A build step is a proc of the project that runs around a profile's build. It is 
 package build_steps
 
 import "core:fmt"
-import rc "moonhug:editor/runconfig"
+import "moonhug:editor/builder"
 
 // Stamps the engine's version into the game as the constant MH_ENGINE_VERSION.
 @(build_step)
-version_stamp :: proc(b: ^rc.Build) {
-	version := rc.engine_version()
+version_stamp :: proc(b: ^builder.Build) {
+	version := builder.engine_version()
 	switch b.moment {
 	case .Before:
-		rc.step_add_flag(b, fmt.tprintf("-define:MH_ENGINE_VERSION=%s", version))
+		builder.step_add_flag(b, fmt.tprintf("-define:MH_ENGINE_VERSION=%s", version))
 	case .After:
 		fmt.printf("version_stamp: MoonHug %s in %s\n", version, b.result.out)
 	}
@@ -207,8 +207,8 @@ A profile lists the steps it runs in its `steps` field, in order, each as `<pack
 
 Each step runs twice:
 
-- `.Before`: the profile is read and nothing is compiled. The step changes `b.cfg`, the build's settings. `rc.step_add_flag` adds a compiler flag. `rc.step_add_plugin` adds a plugin to the build. `rc.step_add_asset` adds an asset to the build's data, by guid or project relative path.
-- `.After`: the build and its report are on disk. `b.result` is a `Build_Result`: `ok`, `target`, `out` (the binary or the page folder), `data` and `report`. `rc.report_read(b.result.report)` reads the report. A failed build runs no `.After`.
+- `.Before`: the profile is read and nothing is compiled. The step changes `b.cfg`, the build's settings. `builder.step_add_flag` adds a compiler flag. `builder.step_add_plugin` adds a plugin to the build. `builder.step_add_asset` adds an asset to the build's data, by guid or project relative path.
+- `.After`: the build and its report are on disk. `b.result` is a `Build_Result`: `ok`, `target`, `out` (the binary or the page folder), `data` and `report`. `builder.report_read(b.result.report)` reads the report. A failed build runs no `.After`.
 
 The game reads a define with `#config`, so the step above gives it a string to show:
 
@@ -216,15 +216,15 @@ The game reads a define with `#config`, so the step above gives it a string to s
 ENGINE_VERSION :: #config(MH_ENGINE_VERSION, "")
 ```
 
-A step runs in the build, not in the game, so it cannot make an object itself. A step that needs code in the game ships that code as a plugin and adds it with `rc.step_add_plugin`: the build then holds the plugin only when the profile runs the step. A plugin can hold both halves, the step in its `build_steps/` folder and the game code beside it. A step that shows the version in a corner of the screen adds a plugin whose update makes a canvas and a text in the active scene:
+A step runs in the build, not in the game, so it cannot make an object itself. A step that needs code in the game ships that code as a plugin and adds it with `builder.step_add_plugin`: the build then holds the plugin only when the profile runs the step. A plugin can hold both halves, the step in its `build_steps/` folder and the game code beside it. A step that shows the version in a corner of the screen adds a plugin whose update makes a canvas and a text in the active scene:
 
 ```odin
 case .Before:
-	rc.step_add_flag(b, fmt.tprintf("-define:MH_ENGINE_VERSION=%s", version))
-	rc.step_add_plugin(b, "version_stamp")
+	builder.step_add_flag(b, fmt.tprintf("-define:MH_ENGINE_VERSION=%s", version))
+	builder.step_add_plugin(b, "version_stamp")
 ```
 
-A build's data holds the assets its scenes name, what those name in turn, and every asset under a `resources` folder of a plugin the build holds. A plugin keeps an asset its code names by guid under `resources`, so every build that holds the plugin ships it: mhgui's white texture, the text plugin's default font and material. A step that needs an asset no scene and no `resources` folder brings adds it with `rc.step_add_asset`.
+A build's data holds the assets its scenes name, what those name in turn, and every asset under a `resources` folder of a plugin the build holds. A plugin keeps an asset its code names by guid under `resources`, so every build that holds the plugin ships it: mhgui's white texture, the text plugin's default font and material. A step that needs an asset no scene and no `resources` folder brings adds it with `builder.step_add_asset`.
 
 The constant is empty in a build with no step and in the editor's own Play, which compiles no game.
 

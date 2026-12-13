@@ -1,4 +1,4 @@
-package runconfig
+package builder
 
 // Build steps: code of the project that runs around a profile's build
 // (docs/core/Plugins.md, "Build steps").
@@ -167,18 +167,18 @@ build_steps_scan :: proc(packages: string, allocator := context.allocator) -> []
 _steps_run :: proc(path: string, steps: []string) -> int {
 	if !chdir_repo_root() do return 1
 	b := strings.builder_make(context.temp_allocator)
-	strings.write_string(&b, "package main\n\n// Written by the profile runner for a profile with build steps. Do not edit.\n\nimport rc \"moonhug:editor/runconfig\"\n")
+	strings.write_string(&b, "package main\n\n// Written by the profile runner for a profile with build steps. Do not edit.\n\nimport \"moonhug:editor/builder\"\n")
 	packages := make([dynamic]string, context.temp_allocator)
 	calls := make([dynamic]string, context.temp_allocator)
 	known := build_steps_scan(PACKAGES, context.temp_allocator)
 	for step in steps {
 		pkg, _, name := strings.partition(step, "/")
 		if pkg == "" || name == "" || strings.contains(name, "/") {
-			fmt.eprintf("run config: the build profile %s: the step %q is not <package>/<proc name>\n", path, step)
+			fmt.eprintf("build: the build profile %s: the step %q is not <package>/<proc name>\n", path, step)
 			return 1
 		}
 		if !slice.contains(known, step) {
-			fmt.eprintf("run config: the build profile %s: no build step %s, a proc %s marked @(build_step) in %s/%s/%s\n", path, step, name, PACKAGES, pkg, BUILD_STEPS_DIR)
+			fmt.eprintf("build: the build profile %s: no build step %s, a proc %s marked @(build_step) in %s/%s/%s\n", path, step, name, PACKAGES, pkg, BUILD_STEPS_DIR)
 			return 1
 		}
 		i, found := slice.linear_search(packages[:], pkg)
@@ -189,7 +189,7 @@ _steps_run :: proc(path: string, steps: []string) -> int {
 		}
 		append(&calls, fmt.tprintf("s%d.%s", i, name))
 	}
-	fmt.sbprintf(&b, "\nmain :: proc() {{\n\trc.play_profile_steps(%q, {{%s}})\n}}\n", path, strings.join(calls[:], ", ", context.temp_allocator))
+	fmt.sbprintf(&b, "\nmain :: proc() {{\n	builder.play_profile_steps(%q, {{%s}})\n}}\n", path, strings.join(calls[:], ", ", context.temp_allocator))
 
 	// One program per profile: the package and the file name, since two
 	// packages may each hold a run.buildprofile.
@@ -200,11 +200,11 @@ _steps_run :: proc(path: string, steps: []string) -> int {
 	exe := fmt.tprintf("builds/build_steps_%s%s", slug, EXE_SUFFIX)
 	os.make_directory("builds")
 	if os.write_entire_file(source, transmute([]byte)strings.to_string(b)) != nil {
-		fmt.eprintf("run config: cannot write %s\n", source)
+		fmt.eprintf("build: cannot write %s\n", source)
 		return 1
 	}
 	if spawn({"odin", "build", source, "-file", attributes_flag(), "-collection:moonhug=moonhug", fmt.tprintf("-out:%s", exe)}) != 0 {
-		fmt.eprintf("run config: the build steps of %s do not compile\n", path)
+		fmt.eprintf("build: the build steps of %s do not compile\n", path)
 		return 1
 	}
 	root, _ := find_repo_root()

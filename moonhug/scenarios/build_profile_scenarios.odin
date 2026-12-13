@@ -108,7 +108,7 @@ build_profiles_window_lists_profiles :: proc(t: ^testing.T) {
 
 // A selected .buildprofile shows its fields in the Project Inspector, and an
 // edit of `out` saved there is what the runner's reader reads: the Build
-// Profiles window lists each profile through runconfig.profile_read.
+// Profiles window lists each profile through builder.profile_read.
 @(test)
 build_profile_inspector_edit_reads_back :: proc(t: ^testing.T) {
 	r := begin(t)
@@ -161,7 +161,7 @@ build_profiles_pick_the_toolbar_profile :: proc(t: ^testing.T) {
 		click(r, name.x + 4, name.y + name[3] / 2)
 		frames(r, 3)
 		before, _ := call(r, "editor_setting", `{}`).(json.Object)
-		was, _ := before["run_config"].(json.String)
+		was, _ := before["active_profile"].(json.String)
 		testing.expect(t, was != _PKG + "/page_main", "a click on the name does not make page_main active")
 		// The Active column's radio button makes it active.
 		if header, hok := item_rect(r, "Build Profiles", "Active"); testing.expect(t, hok, "the Active column") {
@@ -170,7 +170,7 @@ build_profiles_pick_the_toolbar_profile :: proc(t: ^testing.T) {
 		}
 	}
 	settings, _ := call(r, "editor_setting", `{}`).(json.Object)
-	picked, _ := settings["run_config"].(json.String)
+	picked, _ := settings["active_profile"].(json.String)
 	testing.expect_value(t, picked, _PKG + "/page_main")
 
 	for message in log_errors(r) do testing.expectf(t, false, "the editor reported: %s", message)

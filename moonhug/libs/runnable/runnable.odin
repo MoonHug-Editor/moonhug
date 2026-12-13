@@ -1,7 +1,7 @@
 package runnable
 
 // Which packages are runnable: a package whose own folder declares `main`
-// builds as its own executable. The run config library and mh both ask, so the
+// builds as its own executable. The game builder and mh both ask, so the
 // rule lives once. Core imports only, since mh builds without the moonhug
 // collection.
 

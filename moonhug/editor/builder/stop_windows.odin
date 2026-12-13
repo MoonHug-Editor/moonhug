@@ -1,5 +1,5 @@
 #+build windows
-package runconfig
+package builder
 
 // Windows has no signal to pass on: the editor ends the config's process, and
 // the game it started ends with the closed pipes.

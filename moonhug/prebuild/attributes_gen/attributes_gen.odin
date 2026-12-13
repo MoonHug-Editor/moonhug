@@ -367,7 +367,7 @@ _doc_summary :: proc(decl: ^db.DeclInfo) -> string {
 // The file the builds read to name every attribute the compiler should accept:
 // the declared ones and the two the generators read. Odin's own are known to it.
 // With the list the compiler reports any other unknown attribute, in code the
-// prebuild never scans too (run configs, tools). One line, names joined by
+// prebuild never scans too (build steps, tools). One line, names joined by
 // commas, the value of -custom-attribute. Written only when it changes.
 CUSTOM_ATTRIBUTES_FILE :: "builds/custom_attributes.txt"
 

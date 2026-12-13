@@ -7,7 +7,7 @@ import "core:encoding/uuid"
 import "core:os"
 import "core:path/filepath"
 import "core:testing"
-import "moonhug:editor/runconfig"
+import "moonhug:editor/builder"
 
 @(private = "file")
 _PROFILE_DIR :: "moonhug/tests/fixtures/_build_profile_tmp"
@@ -45,15 +45,15 @@ test_build_profile_read_scenes_and_settings :: proc(t: ^testing.T) {
 		os.remove(_PROFILE_DIR)
 	}
 
-	p, ok := runconfig.profile_read(path)
+	p, ok := builder.profile_read(path)
 	testing.expect(t, ok)
 	if testing.expect_value(t, len(p.steps), 2) {
 		testing.expect_value(t, p.steps[0], "app/version_stamp")
 		testing.expect_value(t, p.steps[1], "app/zip_page")
 	}
 	if !ok do return
-	testing.expect_value(t, p.target, runconfig.Build_Target.Web)
-	testing.expect_value(t, p.optimization, runconfig.Build_Optimization.Speed)
+	testing.expect_value(t, p.target, builder.Build_Target.Web)
+	testing.expect_value(t, p.optimization, builder.Build_Optimization.Speed)
 	testing.expect_value(t, len(p.scenes), 2)
 	if len(p.scenes) == 2 {
 		testing.expect_value(t, uuid.to_string(uuid.Identifier(p.scenes[0].guid), context.temp_allocator), "5addeff6-c57f-4ee7-ad67-1a35dfc96b8b")
@@ -75,7 +75,7 @@ test_build_profile_read_scenes_and_settings :: proc(t: ^testing.T) {
 test_build_profile_read_rejects_bad_fields :: proc(t: ^testing.T) {
 	// The editor saves a reference to a whole asset as its guid alone.
 	plain := _profile_write(t, "plain.buildprofile", `{"scenes": ["5addeff6-c57f-4ee7-ad67-1a35dfc96b8b"]}`)
-	if pp, pok := runconfig.profile_read(plain); testing.expect(t, pok, "a scene written as a guid reads") {
+	if pp, pok := builder.profile_read(plain); testing.expect(t, pok, "a scene written as a guid reads") {
 		testing.expect_value(t, len(pp.scenes), 1)
 	}
 	sub := _profile_write(t, "sub.buildprofile", `{"scenes": [{"guid": "5addeff6-c57f-4ee7-ad67-1a35dfc96b8b", "local_id": 3}]}`)
@@ -87,31 +87,31 @@ test_build_profile_read_rejects_bad_fields :: proc(t: ^testing.T) {
 		os.remove(single)
 		os.remove(_PROFILE_DIR)
 	}
-	_, sub_ok := runconfig.profile_read(sub)
+	_, sub_ok := builder.profile_read(sub)
 	testing.expect(t, !sub_ok, "a sub-asset scene")
-	_, flat_ok := runconfig.profile_read(flat)
+	_, flat_ok := builder.profile_read(flat)
 	testing.expect(t, !flat_ok, "a settings entry that is not an object")
-	_, single_ok := runconfig.profile_read(single)
+	_, single_ok := builder.profile_read(single)
 	testing.expect(t, !single_ok, "scenes that are not a list")
 }
 
 // A step adds its flag to the build's own, and the first flags stay.
 @(test)
 test_build_step_adds_a_flag :: proc(t: ^testing.T) {
-	cfg := runconfig.Config{flags = {"-debug"}}
-	b := runconfig.Build{moment = .Before, cfg = &cfg}
-	runconfig.step_add_flag(&b, "-define:MH_ENGINE_VERSION=1.2.3")
+	cfg := builder.Config{flags = {"-debug"}}
+	b := builder.Build{moment = .Before, cfg = &cfg}
+	builder.step_add_flag(&b, "-define:MH_ENGINE_VERSION=1.2.3")
 	if testing.expect_value(t, len(cfg.flags), 2) {
 		testing.expect_value(t, cfg.flags[0], "-debug")
 		testing.expect_value(t, cfg.flags[1], "-define:MH_ENGINE_VERSION=1.2.3")
 	}
 	// A plugin joins the build's extra plugins once.
-	runconfig.step_add_plugin(&b, "version_stamp")
-	runconfig.step_add_plugin(&b, "version_stamp")
+	builder.step_add_plugin(&b, "version_stamp")
+	builder.step_add_plugin(&b, "version_stamp")
 	if testing.expect_value(t, len(cfg.plugins), 1) do testing.expect_value(t, cfg.plugins[0], "version_stamp")
 	// So does an asset.
-	runconfig.step_add_asset(&b, "22073e17-4d3a-44ab-a230-03bea296e8b7")
-	runconfig.step_add_asset(&b, "22073e17-4d3a-44ab-a230-03bea296e8b7")
+	builder.step_add_asset(&b, "22073e17-4d3a-44ab-a230-03bea296e8b7")
+	builder.step_add_asset(&b, "22073e17-4d3a-44ab-a230-03bea296e8b7")
 	testing.expect_value(t, len(cfg.assets), 1)
 }
 
@@ -127,16 +127,16 @@ test_build_steps_scan_reads_marked_procs :: proc(t: ^testing.T) {
 helper :: proc() {}
 
 @(build_step)
-stamp :: proc(b: ^rc.Build) {
+stamp :: proc(b: ^builder.Build) {
 }
 
 // A comment between the mark and the proc.
 @(build_step)
 // zips the page
-zip_page :: proc(b: ^rc.Build) {}
+zip_page :: proc(b: ^builder.Build) {}
 `)
 	testing.expect(t, werr == nil)
-	steps := runconfig.build_steps_scan(ROOT, context.temp_allocator)
+	steps := builder.build_steps_scan(ROOT, context.temp_allocator)
 	if testing.expect_value(t, len(steps), 2) {
 		testing.expect_value(t, steps[0], "game/stamp")
 		testing.expect_value(t, steps[1], "game/zip_page")

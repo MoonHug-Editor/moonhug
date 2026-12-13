@@ -12,7 +12,7 @@ A render pipeline is an asset that describes one frame: which render steps run, 
 
 ## A pipeline per export
 
-A run config or a build profile can name the pipeline its build draws through: it overrides the Rendering setting for itself alone, `{name = "Rendering", values = "{\"pipeline\": \"<guid>\"}"}` in its `settings` ([Build profiles](/docs/core/Plugins.md#build-profiles)). The export ships that pipeline and stamps the override into the exported catalog, and a game that runs from the export reads it over the project's Rendering setting. This is how one target draws with fewer steps than another: a browser build names a lighter pipeline, and the desktop build keeps the project's.
+A build profile can name the pipeline its build draws through: it overrides the Rendering setting for itself alone, `{name = "Rendering", values = "{\"pipeline\": \"<guid>\"}"}` in its `settings` ([Build profiles](/docs/core/Plugins.md#build-profiles)). The export ships that pipeline and stamps the override into the exported catalog, and a game that runs from the export reads it over the project's Rendering setting. This is how one target draws with fewer steps than another: a browser build names a lighter pipeline, and the desktop build keeps the project's.
 
 ## The asset
 

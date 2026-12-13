@@ -140,9 +140,9 @@ make hub
 
 A template is a folder in `templates/` copied as the new project.
 
-- `3d`, the default: the engine and essentials plugins linked, and a game plugin with `main`, a run configuration and `Main.scene`, a cube under a directional light before a perspective camera. `Main.scene` is the Player boot scene.
+- `3d`, the default: the engine and essentials plugins linked, and a game plugin with `main`, a build profile (`assets/build/run.buildprofile`) and `Main.scene`, a cube under a directional light before a perspective camera. `Main.scene` is the Player boot scene.
 - `2d`: the same with the sprites plugin, and `Main.scene` holds a sprite before an orthographic camera.
 
 The demo game is a project of its own, `moonhug-demo`, made with `mh projects-new`. It links every plugin and sample, and engine work runs in it.
 
-A template's game plugin is `packages/game`. `mh projects-new` renames the folder, its `package game`, `game_editor` and `game_tests` declarations, its `moonhug:packages/game` imports, the manifest's name and guid, and its run configs' `builds/game` output.
+A template's game plugin is `packages/game`. `mh projects-new` renames the folder, its `package game`, `game_editor` and `game_tests` declarations, its `moonhug:packages/game` imports, the manifest's name and guid, and its build profiles' `builds/game` output.

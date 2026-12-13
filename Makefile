@@ -6,7 +6,7 @@
 #
 #   odin run tools/mh -- <command>
 #
-# make play PKG=app:run FLAGS=--build-only runs a run configuration (PKG defaults to the one package shipping them).
+# make play PKG=app:run FLAGS=--build-only builds a build profile (PKG names it as <package>:<profile>).
 # make test NAME=pkg.test_name runs a single test. make deps NAME=<plugin>
 # gathers one plugin's dependencies. make build DEBUG=1 builds with -debug,
 # make setup FORCE=1 rebuilds vendored libraries that are already built.

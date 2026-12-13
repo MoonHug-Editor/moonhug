@@ -1,0 +1,18 @@
+{
+  "__type_guid": "5265c5c7-f89d-41cd-9577-128c04618be8",
+  "target": 0,
+  "scenes": [
+    {
+      "guid": "2d000000-5ce0-4e00-8000-000000000001",
+      "local_id": 0
+    }
+  ],
+  "out": "builds/game",
+  "optimization": 0,
+  "flags": [],
+  "plugins": [],
+  "settings": [],
+  "steps": [],
+  "web_page": {"guid": "00000000-0000-0000-0000-000000000000", "local_id": 0},
+  "web_frame": {"guid": "00000000-0000-0000-0000-000000000000", "local_id": 0}
+}

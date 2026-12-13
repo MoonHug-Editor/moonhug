@@ -69,7 +69,7 @@ ICON_MD_EVENT_REPEAT  :: "\ueb7b"   // event_repeat (clip playback: as the clip'
 ICON_MD_KEYFRAME      :: "\uf51a"   // a keyframe
 ICON_MD_VOLUME_UP     :: "\ue050"   // volume_up (sequencer track audible)
 ICON_MD_VOLUME_OFF    :: "\ue04f"   // volume_off (sequencer track muted)
-ICON_MD_RUN_CONFIG    :: "\ue869"   // run/build config (toolbar Play button)
+ICON_MD_BUILD    :: "\ue869"   // run/build config (toolbar Play button)
 ICON_MD_CONSTRUCTION  :: "\uea3c"   // construction (toolbar Build & Run with current scene)
 ICON_MD_SAVE          :: "\ue161"   // save
 ICON_MD_ADD           :: "\ue145"   // add

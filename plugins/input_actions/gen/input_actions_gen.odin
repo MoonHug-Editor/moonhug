@@ -109,7 +109,7 @@ _walk :: proc(dir: string, files: ^[dynamic]string) {
 			continue
 		}
 		switch e.name {
-		case "tests", "samples", "run_configs", "build_steps", "gen":
+		case "tests", "samples", "build_steps", "gen":
 			continue
 		}
 		if os.exists(fmt.tprintf("%s/%s", full, plugin_facts.PLUGIN_MANIFEST)) do continue

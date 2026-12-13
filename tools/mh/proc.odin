@@ -20,7 +20,7 @@ COLLECTION :: "-collection:moonhug=moonhug"
 IGNORE_ATTRS :: "-ignore-unknown-attributes"
 
 // The prebuild's list of every declared attribute (attributes_gen), the file
-// runconfig.attributes_flag reads too.
+// builder.attributes_flag reads too.
 CUSTOM_ATTRIBUTES_FILE :: "builds/custom_attributes.txt"
 
 // -custom-attribute with the prebuild's list: the compiler accepts the
@@ -296,7 +296,7 @@ link_engine_to_project :: proc(engine, project: string) -> bool {
 }
 
 // Enters the engine and finds the project. Children (the editor, tests,
-// scenarios, run configs) get the project as MH_PROJECT.
+// scenarios, game builds) get the project as MH_PROJECT.
 chdir_repo_root :: proc() -> bool {
 	root := engine_root()
 	// Read before the engine is entered: the folder the command runs in can be

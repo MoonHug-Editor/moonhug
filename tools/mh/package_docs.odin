@@ -175,7 +175,7 @@ docs_write_package_pages :: proc() -> bool {
 
 // Every package of the libs, the editor and each installed plugin. Plugins are
 // read through their moonhug/packages link, so a page names the import path a
-// plugin writes. Tests, generators, run configs and samples are skipped: a
+// plugin writes. Tests, generators, build steps and samples are skipped: a
 // sample is installed as its own link and documented through it.
 @(private = "file")
 _documented_packages :: proc() -> []Pkg_Page {
@@ -223,7 +223,7 @@ _collect_package_dirs :: proc(dir: string, out: ^[dynamic]string) {
 			continue
 		}
 		switch name {
-		case "tests", "gen", "external", "run_configs", "build_steps", "samples", "assets", "docs":
+		case "tests", "gen", "external", "build_steps", "samples", "assets", "docs":
 			continue
 		}
 		sub := fmt.tprintf("%s/%s", dir, name)

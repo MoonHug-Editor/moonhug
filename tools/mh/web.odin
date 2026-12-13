@@ -2,7 +2,7 @@ package mh
 
 // `mh web-libs [--force]`: the libraries a browser build links, built with
 // Emscripten into the engine store (external/web, or the folder MH_WEB_LIBS
-// names), once per machine. moonhug/editor/runconfig/web.odin links them.
+// names), once per machine. moonhug/editor/builder/web.odin links them.
 //
 //   libSDL3.a        SDL's main branch at a pinned commit, with the WebGPU
 //                    backend and the engine's patch
@@ -17,7 +17,7 @@ import "core:os"
 import "../../moonhug/libs/runnable"
 import "core:strings"
 
-WEB_KIT :: "moonhug/editor/runconfig/web"
+WEB_KIT :: "moonhug/editor/builder/web"
 
 SDL_URL          :: "https://github.com/libsdl-org/SDL.git"
 SDL_COMMIT       :: "15facbae3668b6feebac80589aaf4ba2460b8f92"
@@ -123,7 +123,7 @@ _web_put :: proc(from, to: string) -> bool {
 }
 
 // Type-checks every runnable package for the browser target, with the flags
-// a browser build compiles with (moonhug/editor/runconfig/web.odin). Code
+// a browser build compiles with (moonhug/editor/builder/web.odin). Code
 // that uses the system outside what the web target has fails here in under a
 // second, with no Emscripten installed. `mh test` runs it first.
 cmd_check_web :: proc(args: []string) -> int {

@@ -17,14 +17,14 @@ A game keeps what a player's runs leave behind, settings and progress, in a fold
 | A shipped game on Windows | `%APPDATA%\<company>\<title>` |
 | A shipped game on macOS | `~/Library/Application Support/<company>/<title>` |
 | A shipped game on Linux | `~/.local/share/<company>/<title>` |
-| The editor, and any run a run config starts | `UserSettings/user_data` in the project |
+| The editor, and any run a build profile starts | `UserSettings/user_data` in the project |
 | Tests | `builds/test-user-data` |
 
 `company` and `title` are the Player project settings. An empty company is left out of the path, so set both: two games titled `App` with no company share one folder.
 
 The folder can be any other one:
 
-- A game started with `--user-data=<folder>` uses that folder. A run config passes `--user-data=UserSettings/user_data`, so a development run never reads or writes a shipped game's files. The same argument gives a tester a clean start, or several profiles side by side.
+- A game started with `--user-data=<folder>` uses that folder. A build's run passes `--user-data=UserSettings/user_data`, so a development run never reads or writes a shipped game's files. The same argument gives a tester a clean start, or several profiles side by side.
 - `engine.user_data_dir_set(dir)` sets it from code, as the test setup does.
 
 A platform that gives no folder is an error in the log, said once. Every write then returns false and every read gives the default. No other folder is used in its place.

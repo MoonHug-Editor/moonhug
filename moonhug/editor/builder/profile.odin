@@ -1,9 +1,9 @@
-package runconfig
+package builder
 
 // A build profile (docs/core/Plugins.md, "Build profiles"): a build
 // described by data, a `.buildprofile` file in a package's assets. The editor
 // edits it as a typed asset through the type below. The runner
-// (run_configs/profile.odin) is a plain program with no type registry, so it
+// (tools/build_runner/build_runner.odin) is a plain program with no type registry, so it
 // reads the same file with profile_read and builds it with play_profile.
 
 import "core:encoding/json"
@@ -107,22 +107,22 @@ profile_read :: proc(path: string) -> (p: Build_Profile, ok: bool) {
 	}
 	data, err := os.read_entire_file(file, context.temp_allocator)
 	if err != nil {
-		fmt.eprintf("run config: cannot read the build profile %s: %v\n", file, err)
+		fmt.eprintf("build: cannot read the build profile %s: %v\n", file, err)
 		return {}, false
 	}
 	value, perr := json.parse(data, parse_integers = true)
 	if perr != nil {
-		fmt.eprintf("run config: the build profile %s is not JSON: %v\n", file, perr)
+		fmt.eprintf("build: the build profile %s is not JSON: %v\n", file, perr)
 		return {}, false
 	}
 	obj, is_obj := value.(json.Object)
 	if !is_obj {
-		fmt.eprintf("run config: the build profile %s is not a JSON object\n", file)
+		fmt.eprintf("build: the build profile %s is not a JSON object\n", file)
 		return {}, false
 	}
 
 	bad :: proc(file, key, want: string) -> bool {
-		fmt.eprintf("run config: the build profile %s: %q is not %s\n", file, key, want)
+		fmt.eprintf("build: the build profile %s: %q is not %s\n", file, key, want)
 		return false
 	}
 	text :: proc(obj: json.Object, file, key: string, out: ^string) -> bool {
@@ -273,7 +273,7 @@ profile_config :: proc(path: string) -> (cfg: Config, scene: string, target: Bui
 		g := uuid.to_string(uuid.Identifier(r.guid), context.temp_allocator)
 		owner, owned := _owners()[g]
 		if !owned || owner.type {
-			fmt.eprintf("run config: the build profile %s: %s names the asset %s, which no installed package holds\n", profile, field, g)
+			fmt.eprintf("build: the build profile %s: %s names the asset %s, which no installed package holds\n", profile, field, g)
 			return "", false
 		}
 		return strings.concatenate({"packages/", owner.pkg, "/", owner.what}, context.temp_allocator), true
@@ -291,7 +291,7 @@ profile_config :: proc(path: string) -> (cfg: Config, scene: string, target: Bui
 	others := make([dynamic]string, context.temp_allocator)
 	for s, i in p.scenes {
 		if s.guid == {} {
-			fmt.eprintf("run config: the build profile %s: scene %d is empty\n", path, i + 1)
+			fmt.eprintf("build: the build profile %s: scene %d is empty\n", path, i + 1)
 			return {}, "", {}, false
 		}
 		g := uuid.to_string(uuid.Identifier(s.guid), context.temp_allocator)

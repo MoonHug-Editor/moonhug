@@ -1,4 +1,4 @@
-package runconfig
+package builder
 
 // The build report (docs/core/Plugins.md, "Build reports"): what a build
 // holds, written as <out>_report.json beside its output and never inside a
@@ -170,11 +170,11 @@ report_destroy :: proc(r: ^Build_Report, allocator := context.allocator) {
 
 // The name a report gives the build: the config's, else the program's file
 // name, as mh and the editor compile it (builds/<package>_<name>,
-// builds/run_config_<package>_<name>).
+// builds/profile_<package>_<name>).
 @(private = "file")
 _report_name :: proc(cfg: Config) -> string {
 	if cfg.name != "" do return cfg.name
-	return strings.trim_prefix(filepath.stem(filepath.base(os.args[0])), "run_config_")
+	return strings.trim_prefix(filepath.stem(filepath.base(os.args[0])), "profile_")
 }
 
 // `path` relative to the project, with forward slashes. Temp.
@@ -384,11 +384,11 @@ report_write :: proc(cfg: Config, target: Build_Target, opt: string, dev := fals
 report_save :: proc(path: string, r: Build_Report) -> bool {
 	text, merr := json.marshal(r, {pretty = true, use_spaces = true, spaces = 2}, context.temp_allocator)
 	if merr != nil {
-		fmt.eprintf("run config: cannot write the build report: %v\n", merr)
+		fmt.eprintf("build: cannot write the build report: %v\n", merr)
 		return false
 	}
 	if err := os.write_entire_file(path, text); err != nil {
-		fmt.eprintf("run config: cannot write the build report %s: %v\n", path, err)
+		fmt.eprintf("build: cannot write the build report %s: %v\n", path, err)
 		return false
 	}
 	return true
@@ -400,7 +400,7 @@ report_save :: proc(path: string, r: Build_Report) -> bool {
 report_print :: proc(r: Build_Report, path: string) {
 	mb :: proc(n: i64) -> f64 { return f64(n) / (1024 * 1024) }
 	if r.target == "web" {
-		fmt.println("run config: the page")
+		fmt.println("build: the page")
 		for name in ([]string{"index.wasm", "index.data", "index.js"}) {
 			for f in r.files {
 				if f.packed != "" || filepath.base(f.path) != name do continue
@@ -411,7 +411,7 @@ report_print :: proc(r: Build_Report, path: string) {
 	shown := 0
 	for f in r.files {
 		if f.path == r.out || (r.target == "web" && f.packed == "") do continue
-		if shown == 0 do fmt.println("run config: the largest files of the data")
+		if shown == 0 do fmt.println("build: the largest files of the data")
 		if shown == 8 do break
 		shown += 1
 		// A file of the data folder by its path in the folder.
@@ -424,8 +424,8 @@ report_print :: proc(r: Build_Report, path: string) {
 		}
 	}
 	if r.target == "web" {
-		fmt.printfln("run config: built %s, %.1f MB, wasm %.1f MB gzipped, %d plugins, report %s", r.name, mb(r.totals.total), mb(r.totals.wasm_gzip), len(r.plugins), path)
+		fmt.printfln("build: built %s, %.1f MB, wasm %.1f MB gzipped, %d plugins, report %s", r.name, mb(r.totals.total), mb(r.totals.wasm_gzip), len(r.plugins), path)
 	} else {
-		fmt.printfln("run config: built %s, %.1f MB, %d plugins, report %s", r.name, mb(r.totals.total), len(r.plugins), path)
+		fmt.printfln("build: built %s, %.1f MB, %d plugins, report %s", r.name, mb(r.totals.total), len(r.plugins), path)
 	}
 }

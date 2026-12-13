@@ -331,11 +331,11 @@ _discover :: proc(list: ^[dynamic]string, dir: string) {
 		// packages, so scanning the source dir would scan the same files
 		// twice. assets: a plugin's asset root, no Odin code (in the scan
 		// roots `assets` is a code package, moonhug/libs/assets and
-		// moonhug/editor/assets). run_configs: one standalone file per
-		// configuration, not a package. gen: prebuild-side code compiled into
+		// moonhug/editor/assets). build_steps: procs the profile runner
+		// compiles into its own program. gen: prebuild-side code compiled into
 		// THIS program, not the binaries (docs/core/Plugins.md).
 		switch entry.name {
-		case "tests", "samples", "run_configs", "build_steps", "gen":
+		case "tests", "samples", "build_steps", "gen":
 			continue
 		case "assets":
 			if strings.has_prefix(dir, PACKAGES_DIR) do continue

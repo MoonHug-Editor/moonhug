@@ -35,7 +35,7 @@ main_window_title :: proc() -> string {
 
 // Per-DEVELOPER editor state, never committed (Unity's UserSettings): window
 // geometry, which scenes and windows were open, panel visibility, theme, grid
-// and snap choices, the selected run config. All of it is one person's working
+// and snap choices, the active build profile. All of it is one person's working
 // setup — sharing it means every developer's git status is dirty after a run
 // and someone else's window position lands in an unrelated commit.
 //
@@ -63,7 +63,7 @@ EditorSettings :: struct {
     grid:                     Grid_Settings,            // scene grid (window_scene.odin)
     snap:                     Snap_Settings,            // gizmo snapping (window_scene.odin)
     scene_camera:             Scene_Camera_Prefs,       // the Scene window's camera preferences (window_scene.odin)
-    run_config:               string,                   // Play button's selected run config (window_toolbar.odin), "pkg/name"
+    active_profile:           string,                   // the active build profile, which the toolbar's scene button builds (build_profiles.odin), "pkg/name"
     sim_host:                 string,                   // Simulate's host package name (simulate.odin), e.g. "app"
     project_settings_tab:     string,                   // Project Settings window's selected section (project_settings.odin)
     project_zoom:             f32,                      // Project window zoom: 0 = list, >0 = thumbnail grid (window_project.odin)

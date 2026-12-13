@@ -4,7 +4,7 @@ package catalog
 // source path, artifact key, and baked import settings (Unity's Addressables
 // catalog idea, reduced to what the app under the catalog pipeline needs).
 //
-// This is a leaf package on purpose: run configs build the catalog from the
+// This is a leaf package on purpose: game builds make the catalog from the
 // project's files (build) and stage build data from it (export), and a
 // config binary must not pull the whole engine (SDL, GPU) just to copy files.
 // Nothing needs the type registry: the .meta files hold the settings as the
@@ -43,7 +43,7 @@ File :: struct {
 	// The build's overrides of project settings: settings slug -> the text of
 	// a JSON object with the fields to override. The game reads each over the
 	// project's file (core.project_settings_load). Stamped by export, and by
-	// a run config into the dev catalog, from the run config's overrides.
+	// a build into the dev catalog, from the build profile's overrides.
 	project_settings: map[string]string,
 	assets:     map[string]Entry, // guid string -> entry
 }
@@ -106,7 +106,7 @@ save :: proc(cf: ^File, path: string) -> bool {
 //
 // - `root` prefixes reads of entry sources: "" when entry paths are valid
 //   from the cwd (the editor), "moonhug" when invoked from the repo root the
-//   way run configs are.
+//   way game builds are.
 // - artifacts read from the artifacts/ dir beside the source catalog. That
 //   rule covers both layouts: library/catalog.json sits beside
 //   library/artifacts, an exported catalog sits beside its artifacts/.
@@ -298,7 +298,7 @@ _artifact_ship_list :: proc(src_dir, guid_str: string, entry: Entry, uses: ^_Use
 // as the meta holds them, and its artifact key from `library_dir`/artifact_db.json. `root` ("moonhug" from
 // the repository root, "" from inside it) prefixes the dirs and the library
 // and is no part of the entry paths, which are the asset database's own
-// ("assets/x.png", "packages/app/assets/x.png"). A run config builds the
+// ("assets/x.png", "packages/app/assets/x.png"). A game build builds the
 // catalog this way when it needs it. Parsed into `allocator`.
 build :: proc(root: string, asset_dirs: []string, library_dir: string, allocator := context.temp_allocator) -> (cf: File, ok: bool) {
 	cf = File{version = VERSION}

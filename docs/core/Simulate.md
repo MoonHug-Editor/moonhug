@@ -33,12 +33,12 @@ Two separate buttons, two different jobs.
 | | Simulate | Play |
 | --- | --- | --- |
 | Where the game runs | in the editor process | a separate process |
-| Compiles first | no | yes (the run config) |
+| Compiles first | no | yes (the build profile) |
 | Inspectable while running | yes | no |
 | Proves the game runs standalone | no | yes |
 | Start cost | instant | seconds |
 
-Simulate is for watching and poking at gameplay. Play compiles the run config, launches the game on its own, and hands it the current scene state — the only path that shows the game running standalone.
+Simulate is for watching and poking at gameplay. Play builds the active build profile, launches the game on its own, and hands it the current scene state — the only path that shows the game running standalone.
 
 ## What Stop restores
 

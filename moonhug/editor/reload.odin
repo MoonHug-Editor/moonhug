@@ -100,7 +100,7 @@ reload_request :: proc(restart: bool, reason: string) {
 
 // Once per frame, between two frames. A reload that was asked for ends the
 // session here, at a moment when the state a quit saves is the whole state:
-// - not in Play, and not while a run configuration compiles or runs. Play
+// - not in Play, and not while a game build compiles or runs. Play
 //   does not survive a reload, so the reload waits for it to stop.
 // - not while the scenes of the last run are still loading.
 // - not during a gesture: a held mouse button (a drag, a gizmo, a slider) or
@@ -121,7 +121,7 @@ reload_tick :: proc() {
 @(private = "file")
 _reload_waits_for :: proc() -> string {
 	if simulate.is_active() || simulate.start_pending() do return "Play to stop"
-	if sync.atomic_load(&_play_phase) != .Idle do return "the run configuration to finish"
+	if sync.atomic_load(&_play_phase) != .Idle do return "the game build to finish"
 	if len(_pending_scene_loads) > 0 do return "the scenes to load"
 	GESTURE :: "the mouse button or the text field to be let go"
 	if im.IsAnyItemActive() do return GESTURE
