@@ -216,11 +216,21 @@ test_aspect_ratio_fitter_modes :: proc(t: ^testing.T) {
 	pic_rt.pivot = {0, 0}
 	_rnear(t, _rect_of(canvas, pic), {400, 300}, {80, 40}, "a pivot at the corner keeps the corner")
 	// The frame is 2 to 1 itself: a 1 to 1 picture fits its height and covers its width.
+	pic_rt.pivot = {0.5, 0.5}
 	a.aspect_ratio = 1
 	a.aspect_mode = .Fit_In_Parent
-	_rnear(t, _rect_of(canvas, pic), {300, 200}, {200, 200}, "the largest square inside the frame, centred")
+	_rnear(t, _rect_of(canvas, pic), {300, 200}, {200, 200}, "the largest square inside the frame, around a centred pivot")
 	a.aspect_mode = .Envelope_Parent
-	_rnear(t, _rect_of(canvas, pic), {200, 100}, {400, 400}, "the smallest square that covers the frame, centred")
+	_rnear(t, _rect_of(canvas, pic), {200, 100}, {400, 400}, "the smallest square that covers the frame, around a centred pivot")
+	// The fitter sets the size only: the anchors, the pivot and
+	// anchored_position still place the node.
+	a.aspect_mode = .Fit_In_Parent
+	pic_rt.anchor_min = {1, 0.5}
+	pic_rt.anchor_max = {1, 0.5}
+	pic_rt.pivot = {1, 0.5}
+	_rnear(t, _rect_of(canvas, pic), {400, 200}, {200, 200}, "a pivot on the right edge, anchored there, keeps the square at the right")
+	pic_rt.anchored_position = {-20, 10, 0}
+	_rnear(t, _rect_of(canvas, pic), {380, 210}, {200, 200}, "anchored_position moves it")
 }
 
 @(test)

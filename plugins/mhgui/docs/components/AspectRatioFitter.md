@@ -14,7 +14,7 @@ Screen      RectTransform stretched over its parent
 └── Video   RectTransform, CanvasRenderer, Image, AspectRatioFitter aspect_mode Fit_In_Parent, aspect_ratio 1.778
 ```
 
-The video is the largest 16 to 9 rect that fits the screen, centred, with bars where the screen's shape differs.
+The video is the largest 16 to 9 rect that fits the screen, centred by its default centred anchors and pivot, with bars where the screen's shape differs.
 
 ## Properties
 
@@ -28,11 +28,12 @@ The video is the largest 16 to 9 rect that fits the screen, centred, with bars w
 | None | its own |
 | Width_Controls_Height | its own width, the height from the ratio |
 | Height_Controls_Width | its own height, the width from the ratio |
-| Fit_In_Parent | the largest rect of the ratio inside the parent, centred |
-| Envelope_Parent | the smallest rect of the ratio that covers the parent, centred |
+| Fit_In_Parent | the size of the largest rect of the ratio inside the parent |
+| Envelope_Parent | the size of the smallest rect of the ratio that covers the parent |
 
 ## Behavior
 
-- The first two modes resize around the node's pivot.
-- The last two take the parent's rect and ignore the node's own size and anchors.
+- The fitter sets the size only. Every mode resizes around the node's pivot, so the anchors, the pivot and `anchored_position` place the node as without a fitter.
+- The last two take their size from the parent's and ignore the node's own size.
+- A pivot and anchors on an edge keep the rect against that edge: anchors and pivot at (1, 0.5) hold a Fit_In_Parent rect at the parent's right.
 - A node a LayoutGroup places is sized by the group: the fitter does nothing there.

@@ -362,8 +362,8 @@ Aspect_Mode :: enum u8 {
 	None,
 	Width_Controls_Height, // the height follows the width
 	Height_Controls_Width, // the width follows the height
-	Fit_In_Parent,         // the largest rect of the ratio inside the parent, centred
-	Envelope_Parent,       // the smallest rect of the ratio that covers the parent, centred
+	Fit_In_Parent,         // the size of the largest rect of the ratio inside the parent
+	Envelope_Parent,       // the size of the smallest rect of the ratio that covers the parent
 }
 
 // Keeps its node at a width to height ratio.
@@ -380,8 +380,9 @@ type_reset_AspectRatioFitter :: proc(a: ^AspectRatioFitter) {
 }
 
 // The engine's rect provider for both fitters: a node with an enabled
-// ContentSizeFitter or AspectRatioFitter gets its rect from it, around the
-// node's pivot.
+// ContentSizeFitter or AspectRatioFitter gets its size from it, around the
+// node's pivot. A fitter never moves the pivot: the anchors, the pivot and
+// anchored_position place the node.
 @(canvas_rect)
 canvas_rect_fitters :: proc(tH: engine.Transform_Handle, parent: engine.Rect, rect: engine.Rect) -> (engine.Rect, bool) {
 	// With no fitter in the world, no node looks for one.
@@ -438,7 +439,7 @@ canvas_rect_fitters :: proc(tH: engine.Transform_Handle, parent: engine.Rect, re
 			} else {
 				size = {parent.size.x, parent.size.x / ratio}
 			}
-			out = {pos = parent.pos + (parent.size - size) * 0.5, size = size}
+			out = resize(out, rt.pivot, size)
 		}
 		changed = true
 	}
