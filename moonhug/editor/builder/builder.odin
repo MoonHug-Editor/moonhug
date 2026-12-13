@@ -122,6 +122,13 @@ project_dir :: proc() -> (dir: string, ok: bool) {
 //                 ten times faster than Odin's one module for a few percent
 //                 of speed. A config whose flags name -use-single-module
 //                 keeps the one module.
+// Set by a browser build: it takes no open scene (scene_arg).
+@(private) _no_open_scene: bool
+
+// The output folder of a desktop run of the open scene: the profile's
+// output folder with this after it.
+OPEN_SCENE_SUFFIX :: "_open_scene"
+
 FLAGS :: [?]string{"--dev", "--run-only", "--build-only"}
 
 build_only :: proc() -> bool { return _flag("--build-only") }
@@ -196,8 +203,11 @@ opt_level :: proc() -> string {
 
 // The scene the invoker passed (the editor's Build button forwards its
 // live-scene snapshot). "" when launched bare or from the Play button — the
-// config's own pinned scene then applies.
+// config's own pinned scene then applies. A browser build and --build-only
+// take no open scene: they build the profile's scenes and nothing else, so its
+// output and report never depend on what the editor had open.
 scene_arg :: proc() -> string {
+	if _no_open_scene || build_only() do return ""
 	for arg in os.args[1:] {
 		if !strings.has_prefix(arg, "--") do return arg
 	}
@@ -216,6 +226,11 @@ scene_arg :: proc() -> string {
 // return, and a failed build ends the process with 1.
 @(private)
 play :: proc(cfg: Config, scene := "") -> Build_Result {
+	// A run of the open scene builds into a folder of its own, beside the
+	// profile's: its plugins and assets are the open scene's too, so the
+	// profile's output and report stay what the profile alone builds.
+	cfg := cfg
+	if scene_arg() != "" do cfg.out = strings.concatenate({cfg.out, OPEN_SCENE_SUFFIX})
 	result := build_result(cfg, scene)
 	if !result.ok do exit_build_failed(cfg.package_path if cfg.package_path != "" else "the runnable package")
 	if build_only() do return result

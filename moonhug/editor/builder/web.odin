@@ -81,6 +81,8 @@ WEB_PORT :: "6931"
 // --smoke-write writes that image from this run.
 @(private)
 play_web :: proc(cfg: Config, scene := "") -> Build_Result {
+	// A page has no open scene: it ships the profile's scenes only.
+	_no_open_scene = true
 	if dev_run() {
 		fmt.eprintf("build: a browser build reads only exported data, run it without --dev (mh play <package>:<config>)\n")
 		os.exit(1)

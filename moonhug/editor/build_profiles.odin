@@ -129,6 +129,11 @@ profile_launch :: proc(rc: Profile_Entry, mode: Run_Mode, with_current_scene := 
         case .Run_Only: mode = .Run_Export
         }
     }
+    // Only a desktop run boots the open scene. A page and a build with no run
+    // build the profile alone.
+    with_current_scene := with_current_scene
+    if mode == .Build_Only do with_current_scene = false
+    if p, ok := builder.profile_read(rc.profile); ok && p.target == .Web do with_current_scene = false
     run_app_play(rc.id, _PROFILE_RUNNER, with_current_scene = with_current_scene, mode = mode, profile = rc.profile, clash = rc.clash)
     if !play_busy() do return
     context.allocator = runtime.default_allocator()
