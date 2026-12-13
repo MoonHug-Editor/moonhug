@@ -175,7 +175,7 @@ build_web :: proc(cfg: Config, scene := "") -> bool {
 	if !chdir_repo_root() do return false
 	if !_web_tools_ready() do return false
 	if _, ok := settings_overrides(cfg.settings); !ok do return false
-	if !build_from_scene(cfg.package_path, scene, cfg.plugins, cfg.scenes) do return false
+	if !build_from_scene(cfg.package_path, scene, cfg.plugins, cfg.scenes, cfg.own_package) do return false
 	out_abs := out_path(cfg.out) or_return
 	obj_dir := fmt.tprintf("%s_obj", out_abs)
 	{

@@ -13,6 +13,7 @@ import "core:os"
 import "core:path/filepath"
 import "core:strings"
 import core "moonhug:libs/core"
+import "moonhug:libs/runnable"
 
 PROFILE_EXT :: ".buildprofile"
 
@@ -288,6 +289,19 @@ profile_config :: proc(path: string) -> (cfg: Config, scene: string, target: Bui
 		}
 	}
 	if p.optimization != .Default do cfg.opt = strings.to_lower(fmt.tprint(p.optimization), context.temp_allocator)
+	// The program: the package the profile sits in when it declares main (a
+	// game), else main_wrapper with that package as a root (a sample).
+	if strings.has_prefix(cfg.name, "packages/") {
+		pkg := cfg.name[len("packages/"):]
+		if i := strings.index_byte(pkg, '/'); i >= 0 do pkg = pkg[:i]
+		dir := strings.concatenate({"moonhug/packages/", pkg}, context.temp_allocator)
+		if chdir_repo_root() && runnable.declares_main(dir) {
+			cfg.package_path = dir
+		} else {
+			cfg.package_path = MAIN_WRAPPER
+			cfg.own_package = pkg
+		}
+	}
 	others := make([dynamic]string, context.temp_allocator)
 	for s, i in p.scenes {
 		if s.guid == {} {

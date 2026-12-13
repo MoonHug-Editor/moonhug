@@ -55,7 +55,7 @@ _owners :: proc() -> map[string]plugin_facts.Plugin_Owner {
 // join the roots: a build profile's extra plugins, which neither its code nor
 // its scenes show. One build at a time: the files stay written for this build
 // until the next prebuild.
-build_from_scene :: proc(package_path: string, scene: string, plugins: []string = nil, scenes: []string = nil) -> bool {
+build_from_scene :: proc(package_path: string, scene: string, plugins: []string = nil, scenes: []string = nil, own_package := "") -> bool {
 	if !chdir_repo_root() do return false
 	game := package_path
 	if game == "" do game = host_package() or_return
@@ -123,6 +123,10 @@ build_from_scene :: proc(package_path: string, scene: string, plugins: []string 
 			ordered_remove(&roots, i)
 			break
 		}
+		rooted = true
+	}
+	if own_package != "" {
+		add(&roots, own_package, "the build profile's own package")
 		rooted = true
 	}
 	if len(plugins) > 0 {

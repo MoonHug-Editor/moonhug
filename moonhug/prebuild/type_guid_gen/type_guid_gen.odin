@@ -445,7 +445,7 @@ _write_registration :: proc(entries: []_TypeGuidRow, cleanup_bindings: []_Cleanu
 		// Self-import: the host's own types reference as <host>.T like every
 		// other package's, via the packages: collection. Required, since a
 		// host that declares no type names nothing through it.
-		fmt.sbprintf(&b, "@(require) import \"moonhug:packages/%s\"\n", host_name)
+		fmt.sbprintf(&b, "@(require) import \"moonhug:%s\"\n", strings.trim_prefix(out_dir, "moonhug/"))
 	}
 	strings.write_string(&b, "import \"core:sync\"\n")
 	strings.write_string(&b, "import core \"moonhug:libs/core\"\n")

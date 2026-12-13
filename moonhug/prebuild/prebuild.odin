@@ -67,6 +67,7 @@ SCAN_ROOTS := []string{
 	"moonhug/editor",
 	"moonhug/libs",
 	"moonhug/registration",
+	"moonhug/main_wrapper",
 }
 
 // Installed packages (docs/core/Plugins.md): presence in moonhug/packages/ is the

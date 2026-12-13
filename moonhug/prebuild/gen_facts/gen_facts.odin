@@ -288,6 +288,11 @@ _pkg_constants :: proc(cache: ^map[string]map[string]string, pkg_path: string, p
 // set (update_gen, phase_gen, type_guid_gen, packages_gen) and builds as an
 // executable. 0..N of them may be installed — the editor depends on none.
 
+// The program a build profile builds when its package declares no main
+// (moonhug/main_wrapper). A host like a game package, so every per-host
+// generator writes its files, but no Sim Host: sim_host_gen leaves it out.
+MAIN_WRAPPER_PATH :: "moonhug/main_wrapper"
+
 Runnable_Pkg :: struct {
 	name: string, // package name ("app")
 	path: string, // scan path ("moonhug/packages/app")
@@ -303,7 +308,7 @@ runnable_packages :: proc(w: ^db.World) -> [dynamic]Runnable_Pkg {
 	for entity in db.matched(w, &m) {
 		decl := db.get(decls, entity)
 		if decl.name != "main" do continue
-		if !strings.has_prefix(decl.pkg_path, "moonhug/packages/") do continue
+		if !strings.has_prefix(decl.pkg_path, "moonhug/packages/") && decl.pkg_path != MAIN_WRAPPER_PATH do continue
 		if strings.has_suffix(decl.pkg_path, "/editor") do continue
 		dup := false
 		for r in out do if r.path == decl.pkg_path { dup = true; break }

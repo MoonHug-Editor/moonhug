@@ -69,6 +69,7 @@ sim_host_generate :: proc(w: ^db.World) -> bool {
 	strings.write_string(&b, "}\n\n")
 	strings.write_string(&b, "sim_hosts := []Sim_Host{\n")
 	for h in hosts {
+		if h.path == gen_facts.MAIN_WRAPPER_PATH do continue
 		fmt.sbprintf(&b, "\t{{\"%s\", \"%s\", __frame_tick_%s},\n", h.name, h.path, h.name)
 	}
 	strings.write_string(&b, "}\n")

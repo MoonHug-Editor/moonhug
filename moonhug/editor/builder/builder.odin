@@ -34,8 +34,12 @@ EXE_SUFFIX :: ".exe" when ODIN_OS == .Windows else ""
 // needs a matrix of targets writes a loop.
 Config :: struct {
 	// Repo-root relative, e.g. "moonhug/packages/<game>". Empty builds the
-	// project's runnable package (host_package), so a sample's config names no game.
+	// project's runnable package (host_package). A build profile sets it: the
+	// package the profile sits in when that declares main, else MAIN_WRAPPER.
 	package_path: string,
+	// The package the profile sits in, when its build is main_wrapper's: a
+	// root of the build, since main_wrapper holds no code that names it.
+	own_package:  string,
 	out:          string,   // project relative, e.g. "builds/app" (no suffix)
 	flags:        []string,
 	// Assets the build ships though no scene names them, by guid or project
@@ -122,6 +126,10 @@ project_dir :: proc() -> (dir: string, ok: bool) {
 //                 ten times faster than Odin's one module for a few percent
 //                 of speed. A config whose flags name -use-single-module
 //                 keeps the one module.
+// The program of a build whose profile's package declares no main: the
+// standalone player and the plugins the build roots, no game code.
+MAIN_WRAPPER :: "moonhug/main_wrapper"
+
 // Set by a browser build: it takes no open scene (scene_arg).
 @(private) _no_open_scene: bool
 
@@ -259,7 +267,7 @@ build_result :: proc(cfg: Config, scene := "") -> (result: Build_Result) {
 	result.target = .Desktop
 	// The overrides are checked before the compile, which takes the longest.
 	if _, ok := settings_overrides(cfg.settings); !ok do return
-	if !build_from_scene(cfg.package_path, scene, cfg.plugins, cfg.scenes) do return
+	if !build_from_scene(cfg.package_path, scene, cfg.plugins, cfg.scenes, cfg.own_package) do return
 	dev := dev_run()
 	if dev && !write_dev_catalog(cfg.settings) {
 		fmt.eprintf("build: cannot write the catalog of %s\n", cfg.out)
