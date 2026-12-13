@@ -270,12 +270,9 @@ _toolbar_play_status :: proc() {
 }
 
 // Reload Editor: rebuild the editor the way it was built and reload it
-// (editor/reload_editor.odin). The separator keeps it apart from the build items,
-// which build and run the GAME. Last in the zone, so it is the far-right item.
+// (editor/reload_editor.odin). Last in the zone, so it is the far-right item.
 @(toolbar={zone="right", order=20})
 _toolbar_reload_editor :: proc() {
-    im.SeparatorEx({.Vertical})
-    im.SameLine(0, im.GetStyle().ItemSpacing.x)
     im.BeginDisabled(reload_editor_pending())
     reload_editor_button_clicked(im.Button(icons.ICON_MD_REFRESH, _toolbar_button_size(BUTTON_SCENE_TEXT)))
     im.EndDisabled()

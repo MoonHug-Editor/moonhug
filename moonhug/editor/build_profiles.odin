@@ -267,7 +267,7 @@ build_profiles_window_draw :: proc(w: ^wnd.Window) {
         table_h = max(min(rows_h, im.GetContentRegionAvail().y * 0.5), im.GetFrameHeightWithSpacing() * 3)
     }
     flags := im.TableFlags_RowBg | im.TableFlags_ScrollY | im.TableFlags_SizingStretchProp | im.TableFlags_BordersInnerV | im.TableFlags_PadOuterX
-    if im.BeginTable("##build_profiles", 5, flags, {0, table_h}) {
+    if im.BeginTable("##build_profiles", 6, flags, {0, table_h}) {
         _build_profiles_table(v, busy)
         im.EndTable()
     }
@@ -277,6 +277,7 @@ build_profiles_window_draw :: proc(w: ^wnd.Window) {
 @(private = "file")
 _build_profiles_table :: proc(v: ^_Build_Profiles_Window, busy: bool) {
     im.TableSetupScrollFreeze(0, 1)
+    im.TableSetupColumn("Active", {.WidthFixed})
     im.TableSetupColumn("Name")
     im.TableSetupColumn("Target", {.WidthFixed})
     im.TableSetupColumn("Output")
@@ -303,6 +304,15 @@ _build_profiles_row :: proc(v: ^_Build_Profiles_Window, i: int, busy: bool) {
     im.TableNextRow()
     _, _, name := strings.partition(rc.id, "/")
 
+    // The active profile: the one the toolbar's scene button builds.
+    im.TableNextColumn()
+    active := _selected_run_config()
+    if im.RadioButton("##active", active != nil && active.id == rc.id) {
+        _select_run_config(rc.id)
+        run_configs_scan(&_run_configs)
+    }
+    widgets.tooltip(fmt.ctprintf("Makes %s the active profile, the one the toolbar's scene button builds", rc.label))
+
     im.TableNextColumn()
     im.AlignTextToFramePadding()
     // One click shows where the profile is, two select it, as with an
@@ -317,9 +327,6 @@ _build_profiles_row :: proc(v: ^_Build_Profiles_Window, i: int, busy: bool) {
         }
         v.selected = i
         _build_profiles_report_load(v)
-        // The picked profile is the one the toolbar's scene button builds.
-        _select_run_config(rc.id)
-        run_configs_scan(&_run_configs)
     }
     widgets.tooltip(fmt.ctprintf("%s\nClick to show it in the Project window and its last build's report below, double click to select it", rc.profile))
 
@@ -390,7 +397,7 @@ _build_profiles_refresh :: proc(v: ^_Build_Profiles_Window) {
         append(&v.rows, row)
     }
     if v.selected >= len(v.configs) do v.selected = -1
-    // At first the row of the profile the toolbar's scene button builds.
+    // At first the row of the active profile.
     if v.selected < 0 {
         for rc, i in v.configs do if rc.id == editor_settings.run_config {
             v.selected = i

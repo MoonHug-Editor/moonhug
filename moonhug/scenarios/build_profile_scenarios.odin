@@ -139,9 +139,9 @@ build_profile_inspector_edit_reads_back :: proc(t: ^testing.T) {
 	editor_quit(r)
 }
 
-// The toolbar has no list of profiles: the row picked in the Build Profiles
-// window is the profile the toolbar's scene button builds, and Cmd+B opens
-// the window.
+// The toolbar has no list of profiles: the Active radio button in the Build
+// Profiles window picks the profile the toolbar's scene button builds, and
+// Cmd+B opens the window.
 @(test)
 build_profiles_pick_the_toolbar_profile :: proc(t: ^testing.T) {
 	r := begin(t)
@@ -156,9 +156,18 @@ build_profiles_pick_the_toolbar_profile :: proc(t: ^testing.T) {
 	if !testing.expect(t, window_is_open(r, "Build Profiles"), "Cmd+B opens the Build Profiles window") do return
 	call(r, "window_resize", `{"window":"Build Profiles","width":760,"height":260}`)
 	frames(r, 3)
+	// A click on a profile's name only shows it: the active profile stays.
 	if name, ok := item_rect(r, "Build Profiles", "page_main"); testing.expect(t, ok, "the page_main row") {
 		click(r, name.x + 4, name.y + name[3] / 2)
 		frames(r, 3)
+		before, _ := call(r, "editor_setting", `{}`).(json.Object)
+		was, _ := before["run_config"].(json.String)
+		testing.expect(t, was != _PKG + "/page_main", "a click on the name does not make page_main active")
+		// The Active column's radio button makes it active.
+		if header, hok := item_rect(r, "Build Profiles", "Active"); testing.expect(t, hok, "the Active column") {
+			click(r, header.x + 8, name.y + name[3] / 2)
+			frames(r, 3)
+		}
 	}
 	settings, _ := call(r, "editor_setting", `{}`).(json.Object)
 	picked, _ := settings["run_config"].(json.String)
