@@ -1,3 +1,14 @@
+## [0.196.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.195.0...v0.196.0) (2026-12-13)
+
+### Features
+
+* **build:** a profile whose package declares no main builds moonhug/main_wrapper, the standalone player with no code of its own, with the profile's package as a root, so a sample's build no longer ships the project's game and its imports. Web demos are 18-37% smaller. ([337d96e](https://github.com/MoonHug-Editor/moonhug/commit/337d96e66709979eff0abd44275b57877ebabb99))
+* **editor:** the Scene flythrough's speed grows with the square root of the camera's distance from what it looks at, so a framed canvas is crossed at a usable speed, and the wheel changes the speed with Shift held, which macOS sends as horizontal scroll. ([e826f40](https://github.com/MoonHug-Editor/moonhug/commit/e826f40a2102c6ab69ca41c30e4ae46eb1df39f2))
+
+### Bug Fixes
+
+* **build:** a profile's output depends only on the profile. Web builds and Build Only take no open scene, and a desktop run of the open scene builds into <out>_open_scene with its own report. ([cc6d6d9](https://github.com/MoonHug-Editor/moonhug/commit/cc6d6d96514e71480dafa65d7535a85bdba55378))
+
 ## [0.195.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.194.0...v0.195.0) (2026-12-13)
 
 ### Features
