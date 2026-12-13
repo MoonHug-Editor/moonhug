@@ -2,16 +2,14 @@
   "__type_guid": "5265c5c7-f89d-41cd-9577-128c04618be8",
   "target": 1,
   "scenes": [
-    {
-      "guid": "18446b78-a423-4f06-92d3-6724e1ba7169",
-      "local_id": 0
-    }
+    "18446b78-a423-4f06-92d3-6724e1ba7169"
   ],
   "out": "builds/input_actions_sample_web",
-  "optimization": 0,
+  "optimization": 3,
   "flags": [],
   "plugins": [],
   "settings": [],
-  "web_page": {"guid": "00000000-0000-0000-0000-000000000000", "local_id": 0},
-  "web_frame": {"guid": "00000000-0000-0000-0000-000000000000", "local_id": 0}
+  "steps": [],
+  "web_page": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"},
+  "web_frame": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}
 }
