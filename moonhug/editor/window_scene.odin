@@ -230,6 +230,20 @@ FLYTHROUGH_SHIFT_MULT :: f32(3.0)
 FLYTHROUGH_RAMP_MULT :: f32(3.0) // held movement accelerates up to base*this
 FLYTHROUGH_RAMP_TIME :: f32(2.0) // seconds to reach the ramp cap
 FLY_SPEED_WHEEL_BASE :: f32(1.2) // wheel during fly: speed *= base^notches
+// The fly speed is for a camera this far from its anchor, the default view's
+// distance (the eye at 7, 7, 7 looking at the origin). Farther flies faster by
+// the square root of how much farther: framing a 1920 unit canvas puts the
+// anchor 100 to 200 times as far, and flying there is 10 to 14 times as fast.
+// In proportion it is too fast to steer.
+FLY_SPEED_REFERENCE_DIST :: f32(12.124)
+FLY_SPEED_DIST_EXPONENT :: f32(0.5)
+FLY_SPEED_SCALE_MIN :: f32(0.05)
+FLY_SPEED_SCALE_MAX :: f32(1000)
+
+// What the fly speed is multiplied by at the camera's distance from its anchor.
+fly_speed_scale :: proc(cam_dist: f32) -> f32 {
+	return clamp(math.pow(max(cam_dist, 0) / FLY_SPEED_REFERENCE_DIST, FLY_SPEED_DIST_EXPONENT), FLY_SPEED_SCALE_MIN, FLY_SPEED_SCALE_MAX)
+}
 FLY_LOOK_SMOOTH_TAU :: f32(0.025) // seconds for look to catch its target (~63%)
 FLY_MOVE_SMOOTH_TAU :: f32(0.08) // seconds for velocity to catch its target
 // The longest step the flythrough takes: a frame that took longer (the idle
@@ -689,7 +703,7 @@ draw_camera_overlay :: proc(vertical: bool) {
 		widgets.tooltip("The perspective view's vertical field of view, in degrees")
 		im.SetNextItemWidth(110)
 		inspector.drag_float("Fly speed", &p.fly_speed, 0.1, FLY_SPEED_MIN, FLY_SPEED_MAX, "%.1f")
-		widgets.tooltip("Units per second while flying (right mouse button and WASD). The wheel changes it while flying")
+		widgets.tooltip("Units per second while flying (right mouse button and WASD), with the camera at the default view's distance from what it looks at. Farther flies faster, by the square root of how much farther. The wheel changes it while flying")
 		im.SetNextItemWidth(110)
 		inspector.drag_float("Look sensitivity", &p.look, 0.01, 0.1, 5, "%.2f")
 		widgets.tooltip("How far the mouse turns the camera, 1 is the default")
@@ -1164,7 +1178,11 @@ handle_scene_input :: proc() {
 		// The pointer moved or the camera flew: the right-click is a look,
 		// not a click for the context menu.
 		_sv.ctx_click_travel += abs(delta.x) + abs(delta.y)
-		if _sv.ctx_click_travel > CONTEXT_CLICK_SLOP_PX || input.wheel() != 0 do _sv.ctx_click_pending = false
+		// The wheel that changes the speed. On macOS a wheel turned with Shift
+		// held, the fast key, arrives as horizontal, up as left.
+		fly_wheel := input.wheel()
+		if fly_wheel == 0 do fly_wheel = -input.wheel_horizontal()
+		if _sv.ctx_click_travel > CONTEXT_CLICK_SLOP_PX || fly_wheel != 0 do _sv.ctx_click_pending = false
 		_sv.fly_yaw_target += delta.x * LOOK_SENSITIVITY * scene_camera_prefs.look
 		_sv.fly_pitch_target = clamp(_sv.fly_pitch_target - delta.y * LOOK_SENSITIVITY * scene_camera_prefs.look, -PITCH_LIMIT, PITCH_LIMIT)
 		look_k := 1 - math.exp(-dt / FLY_LOOK_SMOOTH_TAU)
@@ -1172,8 +1190,8 @@ handle_scene_input :: proc() {
 		_sv.cam_pitch = clamp(_sv.cam_pitch + (_sv.fly_pitch_target - _sv.cam_pitch) * look_k, -PITCH_LIMIT, PITCH_LIMIT)
 
 		// Wheel during fly rescales the base speed for the session (Unity).
-		if wheel := input.wheel(); wheel != 0 {
-			scene_camera_prefs.fly_speed = clamp(scene_camera_prefs.fly_speed * math.pow(FLY_SPEED_WHEEL_BASE, wheel), FLY_SPEED_MIN, FLY_SPEED_MAX)
+		if fly_wheel != 0 {
+			scene_camera_prefs.fly_speed = clamp(scene_camera_prefs.fly_speed * math.pow(FLY_SPEED_WHEEL_BASE, fly_wheel), FLY_SPEED_MIN, FLY_SPEED_MAX)
 			_sv.speed_shown_at = time.tick_now()
 			_sv.fly_speed_cur = min(_sv.fly_speed_cur, scene_camera_prefs.fly_speed * FLYTHROUGH_RAMP_MULT)
 		}
@@ -1197,7 +1215,7 @@ handle_scene_input :: proc() {
 				_sv.fly_speed_cur + scene_camera_prefs.fly_speed * (FLYTHROUGH_RAMP_MULT - 1) / FLYTHROUGH_RAMP_TIME * dt,
 				scene_camera_prefs.fly_speed * FLYTHROUGH_RAMP_MULT,
 			)
-			speed := _sv.fly_speed_cur
+			speed := _sv.fly_speed_cur * fly_speed_scale(_sv.cam_dist)
 			if fast do speed *= FLYTHROUGH_SHIFT_MULT
 			target_vel = move / len * speed
 		} else {

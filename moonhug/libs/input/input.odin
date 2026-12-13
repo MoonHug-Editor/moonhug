@@ -74,6 +74,7 @@ _input: struct {
 	mouse_pos:      [2]f32,
 	mouse_delta:    [2]f32,
 	wheel_y:        f32,
+	wheel_x:        f32, // positive to the right
 	text_runes:     [dynamic]rune, // text typed this frame
 	touches:        [MAX_TOUCHES]_Touch_State, // the fingers on a touch screen
 	touch_count:    int,
@@ -256,6 +257,7 @@ reset_edges :: proc() {
 	_input.mouse_pressed = {}
 	_input.mouse_released = {}
 	_input.wheel_y = 0
+	_input.wheel_x = 0
 	clear(&_input.text_runes)
 	_input.fixed_key_pressed_accum = {}
 	_input.fixed_key_released_accum = {}
@@ -311,6 +313,7 @@ frame_reset :: proc() {
 	_input.pad_released = {}
 	_input.mouse_delta = {}
 	_input.wheel_y = 0
+	_input.wheel_x = 0
 	_input.focus_edge = false
 	clear(&_input.text_runes)
 	// Fingers that came up last frame are gone. The rest start a new frame.
@@ -403,6 +406,7 @@ apply_event :: proc(e: ^sdl.Event) {
 		}
 	case .MOUSE_WHEEL:
 		_input.wheel_y += e.wheel.y
+		_input.wheel_x += e.wheel.x
 	case .GAMEPAD_ADDED:
 		if _pad_slot(e.gdevice.which) >= 0 do return
 		for pad, slot in _input.pads {
@@ -655,6 +659,14 @@ mouse_delta :: proc() -> [2]f32 {
 wheel :: proc() -> f32 {
 	if _hidden() do return 0
 	return _input.wheel_y
+}
+
+// This frame's horizontal wheel, positive to the right: a trackpad's sideways
+// swipe, a tilt wheel, or on macOS a vertical wheel turned while Shift is held,
+// which the system sends as horizontal (up is left).
+wheel_horizontal :: proc() -> f32 {
+	if _hidden() do return 0
+	return _input.wheel_x
 }
 
 // The fingers on a touch screen: the ones that are down, and for one frame

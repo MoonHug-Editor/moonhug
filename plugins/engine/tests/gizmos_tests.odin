@@ -869,3 +869,14 @@ test_scene_fly_move_starts_smoothly :: proc(t: ^testing.T) {
 	}
 	testing.expectf(t, linalg.length(vel) < editor.FLYTHROUGH_BASE_SPEED, "still easing toward full speed")
 }
+
+@(test)
+test_scene_fly_speed_follows_the_distance :: proc(t: ^testing.T) {
+	near := editor.fly_speed_scale(editor.FLY_SPEED_REFERENCE_DIST)
+	testing.expectf(t, abs(near - 1) < 0.001, "the default view's distance flies at the setting, got x%.3f", near)
+	// A 1920 unit canvas framed: the anchor about a hundred times as far.
+	far := editor.fly_speed_scale(editor.FLY_SPEED_REFERENCE_DIST * 100)
+	testing.expectf(t, abs(far - 10) < 0.01, "a hundred times as far flies ten times as fast, got x%.3f", far)
+	testing.expect_value(t, editor.fly_speed_scale(0), editor.FLY_SPEED_SCALE_MIN)
+	testing.expect_value(t, editor.fly_speed_scale(1e9), editor.FLY_SPEED_SCALE_MAX)
+}
