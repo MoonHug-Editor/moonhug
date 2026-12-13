@@ -342,15 +342,18 @@ _build_profiles_row :: proc(v: ^_Build_Profiles_Window, i: int, busy: bool) {
     }
     widgets.tooltip(fmt.ctprintf("%s", v.web_problem) if blocked else fmt.ctprintf("Build (%s)\nCompiles and exports the data without running.\nThe output goes to the Output window, the report below the table", rc.label), im.HoveredFlags_AllowWhenDisabled)
     im.SameLine()
+    // The window is about the build product, so Run always runs the export:
+    // what ships, with its own data and settings. The toolbar's Play keeps
+    // the fast run against the editor's assets.
     if im.SmallButton("Run") {
-        run_config_launch(rc, _run_mode_from_modifiers())
+        run_config_launch(rc, .Run_Export if im.GetIO().KeyShift else .Build_And_Run)
         v.waiting = play_busy()
     }
     run_tip: cstring
     switch {
-    case blocked:                       run_tip = fmt.ctprintf("%s", v.web_problem)
-    case row.known && row.target == .Web: run_tip = fmt.ctprintf("Build & Run (%s)" + WEB_MOD_HINT, rc.label)
-    case:                               run_tip = fmt.ctprintf("Build & Run (%s)" + MOD_HINT, rc.label)
+    case blocked:                         run_tip = fmt.ctprintf("%s", v.web_problem)
+    case row.known && row.target == .Web: run_tip = fmt.ctprintf("Build & Run (%s)\nBuilds the page and serves it in the browser until it is stopped.\nShift: serve the last build without building", rc.label)
+    case:                                 run_tip = fmt.ctprintf("Build & Run (%s)\nBuilds, exports the data and runs the export.\nShift: run the last export without building", rc.label)
     }
     widgets.tooltip(run_tip, im.HoveredFlags_AllowWhenDisabled)
     im.EndDisabled()
