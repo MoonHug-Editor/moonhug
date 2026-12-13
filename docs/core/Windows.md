@@ -199,7 +199,7 @@ A window opts in by taking the strip space before it sizes its image: `overlays_
 
 ## Editor toolbar
 
-`@(toolbar={zone, order})` on a proc adds a widget to the toolbar above the dock space, in its `"left"`, `"center"` or `"right"` zone. Items sort by order inside a zone. Zones are measured by drawing their items off-screen once per frame, so an item declares no width but keeps it fixed across states. The simulate controls, the run buttons and Relaunch are registered the same way (`editor/window_toolbar.odin`).
+`@(toolbar={zone, order})` on a proc adds a widget to the toolbar above the dock space, in its `"left"`, `"center"` or `"right"` zone. Items sort by order inside a zone. Zones are measured by drawing their items off-screen once per frame, so an item declares no width but keeps it fixed across states. The simulate controls, the run buttons and Reload Editor are registered the same way (`editor/window_toolbar.odin`).
 
 ## Game window toolbar
 

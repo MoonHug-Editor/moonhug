@@ -83,7 +83,7 @@ Every tool reads two paths, the engine root and the project root.
 - The engine root is the checkout the program was compiled from: mh, the editor and the profile runner each know their own.
 - mh finds the project by the first rule that names one: `MH_PROJECT`, then the project folder it runs in (a folder with `packages/` and `ProjectSettings/`), then the project folder the engine sits in, then the project the engine's `moonhug/packages` link points into.
 - mh enters the engine, points `moonhug/packages` at the project when it points elsewhere, and passes the project on as `MH_PROJECT` and `--project=<folder>`.
-- The editor and a game run in the project folder (`--project=<folder>`). The editor sets `MH_PROJECT` at startup, so the run configs and the Relaunch build it starts work on its project.
+- The editor and a game run in the project folder (`--project=<folder>`). The editor sets `MH_PROJECT` at startup, so the game builds and the Reload Editor build it starts work on its project.
 - One engine folder builds one project at a time, which is why each project has its own install. Two projects that use the same engine checkout take turns: the next mh command in the other project relinks the checkout and rebuilds.
 - Engine work has no project of its own. It runs in a game, most often the demo (`moonhug-demo`), with that project's `engine` pointed at the checkout. The demo links every plugin and sample, so its tests cover them all.
 

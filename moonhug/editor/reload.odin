@@ -15,7 +15,7 @@ package editor
 // joined, sockets closed, and what was made in a library the whole process
 // shares (SDL, the mixer, a physics world) is destroyed.
 //
-// Relaunch builds the library and ends in a reload (relaunch.odin). The MCP
+// Reload Editor builds the library and ends in a reload (reload_editor.odin). The MCP
 // tool `reload` reloads the library on disk with no build, for scenarios and
 // agents. The next session logs a report on the reload (reload_report.odin).
 //
@@ -25,7 +25,7 @@ package editor
 // session forgot to release can reach it. Its setting "restart every" makes
 // the reload after that many sessions in one process a restart, since each
 // session in the process leaves memory only the process end gives back
-// (docs/general/InstallBuildAndRun.md). A Relaunch button clicked with Alt
+// (docs/general/InstallBuildAndRun.md). A Reload Editor button clicked with Alt
 // held does the opposite, once. The choice is made when the
 // reload is asked for, and the session's entry returns it (reload_exit_code).
 
@@ -59,7 +59,7 @@ _reload: struct {
 }
 
 // Whether a reload asked for now starts a new process: the Reload user setting
-// "restart process", or its opposite with `flip` (a Relaunch button clicked
+// "restart process", or its opposite with `flip` (a Reload Editor button clicked
 // with Alt held).
 reload_restarts :: proc(flip := false) -> bool {
 	return (reload_settings.settings.restart_process || reload_count_reached()) != flip

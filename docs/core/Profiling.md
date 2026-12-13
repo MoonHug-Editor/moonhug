@@ -28,7 +28,7 @@ make build PROF=zones
 - A profiling build records nothing until a viewer connects.
 - The client listens on this machine only, on port 8086.
 - The client stops at the end of an editor session and the next session starts its own on the same port. A viewer connects again after a reload.
-- The Relaunch button of the editor builds in the `none` mode.
+- The Reload Editor button of the editor builds in the `none` mode.
 
 ## Setup
 

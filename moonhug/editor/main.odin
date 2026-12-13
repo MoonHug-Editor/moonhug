@@ -95,7 +95,7 @@ editor_main :: proc(kept: ^gfx.Kept) {
     // Anchor at the project before anything reads a relative path. Detection
     // is by directory content, not folder name (libs/assets/project_root.odin).
     assets.project_chdir_root()
-    // Every program the editor starts (run configs, Relaunch's mh) works on
+    // Every program the editor starts (game builds, Reload Editor's mh) works on
     // this project, whatever project the engine's moonhug/packages points at.
     if project, perr := os.get_working_directory(context.temp_allocator); perr == nil do os.set_env("MH_PROJECT", project)
 
@@ -284,7 +284,7 @@ editor_main :: proc(kept: ^gfx.Kept) {
     // Quitting with unsaved files asks first (quit_prompt.odin).
     for !quit_gate() {
         owner_tick()
-        relaunch_tick()
+        reload_editor_tick()
         reload_tick()
         // Startup scenes load here, one per frame, once the dock layout has
         // settled (imgui sizes docked windows over the first few frames) —

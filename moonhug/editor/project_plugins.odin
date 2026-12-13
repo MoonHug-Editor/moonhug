@@ -5,7 +5,7 @@ package editor
 // it exists in packages/, which is what enables a plugin (docs/core/Plugins.md,
 // Folder structure). The filesystem IS the state, so nothing persists here.
 //
-// Code changes apply on the next build: the tab offers Relaunch once a toggle
+// Code changes apply on the next build: the tab offers Reload Editor once a toggle
 // changed. Assets mount right away through the refresh.
 
 import "core:fmt"
@@ -56,7 +56,7 @@ plugins_list :: proc() -> []Plugin_Entry {
 _plugin_after_change :: proc(verb, name: string) {
 	asset_pipeline.asset_db_refresh()
 	project_dir_cache_invalidate()
-	fmt.printfln("[Editor] %s plugin %s - code changes apply after Relaunch", verb, name)
+	fmt.printfln("[Editor] %s plugin %s - code changes apply after Reload Editor", verb, name)
 }
 
 // packages/<name> -> ../engine/plugins/<name>, relative so the project can move.
@@ -91,10 +91,10 @@ project_plugins_draw :: proc() {
 	// Fixed top part: what the toggles do, and the way to apply them.
 	im.TextDisabled("Adds/Removes plugin symlinks in `packages` folder")
 	im.AlignTextToFramePadding()
-	im.BeginDisabled(relaunch_pending())
-	relaunch_button_clicked(im.Button(icons.ICON_MD_REFRESH + " Relaunch"))
+	im.BeginDisabled(reload_editor_pending())
+	reload_editor_button_clicked(im.Button(icons.ICON_MD_REFRESH + " Reload Editor"))
 	im.EndDisabled()
-	relaunch_button_tooltip()
+	reload_editor_button_tooltip()
 	im.SameLine()
 	im.TextDisabled("to rebuild and apply changes")
 	im.Spacing()

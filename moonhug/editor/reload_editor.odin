@@ -1,20 +1,20 @@
 package editor
 
-// Relaunch: rebuild the editor the way it was built, and reload it.
+// Reload Editor: rebuild the editor the way it was built, and reload it.
 //
 // tools/mh launches the editor with MH_LAUNCH=<mode> ("run" or "debug"). The
-// Relaunch button runs `mh build`, with `--debug` for a debug editor, through
-// the mh `make` uses (MAKE_MH), so a Relaunch builds as `make build` does,
+// Reload Editor button runs `mh build`, with `--debug` for a debug editor, through
+// the mh `make` uses (MAKE_MH), so a Reload Editor builds as `make build` does,
 // and the editor keeps running while that builds. When that mh is not built
 // or is older than its sources, it runs `odin run tools/mh -- build` instead
-// (mh built to RELAUNCH_MH): there `make` would rebuild mh first. A build that
+// (mh built to RELOAD_EDITOR_MH): there `make` would rebuild mh first. A build that
 // succeeds leaves the new library on disk, and the editor reloads it
 // (reload.odin): the session ends through the normal quit, with unsaved files
 // asked about and the settings saved, and the next session starts in the same
 // process. A failed build changes nothing: the editor stays up and the
 // compiler output is in the terminal the editor runs in.
 //
-// The no-plugins editor (a loader named MoonHug-noplugins) relaunches with
+// The no-plugins editor (a loader named MoonHug-noplugins) reloads with
 // `mh build --no-plugins`, which builds its own library and puts the installed
 // generated state back.
 //
@@ -22,7 +22,7 @@ package editor
 // library was compiled: ODIN_DEBUG picks the debug build.
 //
 // A reload stays in the process or starts a new one, by the Reload user
-// setting (reload.odin). A Relaunch button clicked with Alt held does the
+// setting (reload.odin). A Reload Editor button clicked with Alt held does the
 // other one, and its tooltip says which one a click does now.
 
 import "core:fmt"
@@ -36,7 +36,7 @@ import "moonhug:libs/assets"
 import "moonhug:libs/log"
 
 @(private = "file")
-_relaunch: struct {
+_reload_editor: struct {
 	pending: bool,
 	process: os.Process,
 	restart: bool, // the reload after the build starts a new process
@@ -45,38 +45,38 @@ _relaunch: struct {
 
 // The mh mode the editor runs in: the one that started it, or, for a loader
 // started by hand, the one matching its build.
-relaunch_mode :: proc() -> string {
+reload_editor_mode :: proc() -> string {
 	if mode, ok := os.lookup_env("MH_LAUNCH", context.temp_allocator); ok && mode != "" {
 		return mode
 	}
 	return "debug" when ODIN_DEBUG else "run"
 }
 
-// Where Relaunch's `odin run` puts mh, relative to the repository root. Not the
+// Where Reload Editor's `odin run` puts mh, relative to the repository root. Not the
 // default, mh beside the working directory: on Windows a running program
 // cannot be written, and the repository root's mh may be running (an editor
 // started with `odin run tools/mh -- run`, the MCP server .mcp.json starts).
-// Only a Relaunch runs this one, and one at a time.
-RELAUNCH_MH :: "builds/relaunch_mh" + (".exe" when ODIN_OS == .Windows else "")
+// Only a Reload Editor runs this one, and one at a time.
+RELOAD_EDITOR_MH :: "builds/reload_editor_mh" + (".exe" when ODIN_OS == .Windows else "")
 
 // The mh `make` builds and runs (the Makefile's MH_BIN), relative to the
 // repository root. Running it while another mh from it runs is fine on
 // Windows too, where only writing a running program is not.
 MAKE_MH :: "builds/tools/mh" + (".exe" when ODIN_OS == .Windows else "")
 
-// The command Relaunch runs, from the repository root: make's mh when it is
+// The command Reload Editor runs, from the repository root: make's mh when it is
 // built and as new as every source of tools/mh, as `make build` would run
 // it, else `odin run`. Temp.
 @(private = "file")
-_relaunch_argv :: proc() -> []string {
+_reload_editor_argv :: proc() -> []string {
 	command := make([dynamic]string, context.temp_allocator)
 	if _make_mh_current() {
 		append(&command, filepath.join({engine_root(), MAKE_MH}, context.temp_allocator) or_else MAKE_MH, "build")
 	} else {
-		append(&command, "odin", "run", "tools/mh", "-out:" + RELAUNCH_MH, "--", "build")
+		append(&command, "odin", "run", "tools/mh", "-out:" + RELOAD_EDITOR_MH, "--", "build")
 	}
 	if _no_plugins_editor() do append(&command, "--no-plugins")
-	if relaunch_mode() == "debug" do append(&command, "--debug")
+	if reload_editor_mode() == "debug" do append(&command, "--debug")
 	return command[:]
 }
 
@@ -101,15 +101,15 @@ _make_mh_current :: proc() -> bool {
 	return true
 }
 
-// The exact command Relaunch runs, for the tooltip.
-relaunch_command :: proc() -> string {
-	argv := _relaunch_argv()
+// The exact command Reload Editor runs, for the tooltip.
+reload_editor_command :: proc() -> string {
+	argv := _reload_editor_argv()
 	if argv[0] != "odin" do argv[0] = MAKE_MH // the repository-relative name
 	return strings.join(argv, " ", context.temp_allocator)
 }
 
-relaunch_pending :: proc() -> bool {
-	return _relaunch.pending
+reload_editor_pending :: proc() -> bool {
+	return _reload_editor.pending
 }
 
 // The library the loader runs, <repo>/builds/lib<name>, from MH_LIBRARY.
@@ -131,58 +131,58 @@ engine_root :: proc() -> string {
 }
 
 // `flip` does the opposite of the Reload setting after the build.
-relaunch_request :: proc(flip := false) {
-	if _relaunch.pending do return
+reload_editor_request :: proc(flip := false) {
+	if _reload_editor.pending do return
 	process, err := os.process_start({
 		working_dir = engine_root(),
-		command     = _relaunch_argv(),
+		command     = _reload_editor_argv(),
 		stdout      = os.stdout,
 		stderr      = os.stderr,
 	})
 	if err != nil {
-		log.errorf("[relaunch] cannot start `%s`: %v (is odin on PATH?)", relaunch_command(), err)
+		log.errorf("[reload editor] cannot start `%s`: %v (is odin on PATH?)", reload_editor_command(), err)
 		return
 	}
-	_relaunch = {pending = true, process = process, restart = reload_restarts(flip), started = time.tick_now()}
-	log.infof("[relaunch] building with `%s`. When it succeeds the editor %s", relaunch_command(), reload_result_text(_relaunch.restart))
+	_reload_editor = {pending = true, process = process, restart = reload_restarts(flip), started = time.tick_now()}
+	log.infof("[reload editor] building with `%s`. When it succeeds the editor %s", reload_editor_command(), reload_result_text(_reload_editor.restart))
 }
 
 // Once per frame. Reloads when the build is done, or drops the request when it
 // failed.
-relaunch_tick :: proc() {
-	if !_relaunch.pending do return
-	state, err := os.process_wait(_relaunch.process, 0)
+reload_editor_tick :: proc() {
+	if !_reload_editor.pending do return
+	state, err := os.process_wait(_reload_editor.process, 0)
 	if err != nil || !state.exited do return
-	restart := _relaunch.restart
-	build := time.duration_seconds(time.tick_since(_relaunch.started))
-	_relaunch = {}
+	restart := _reload_editor.restart
+	build := time.duration_seconds(time.tick_since(_reload_editor.started))
+	_reload_editor = {}
 	if state.exit_code != 0 {
-		log.errorf("[relaunch] build failed (mh exit %d), the editor keeps running", state.exit_code)
+		log.errorf("[reload editor] build failed (mh exit %d), the editor keeps running", state.exit_code)
 		return
 	}
-	log.infof("[relaunch] build ready, the editor %s", reload_result_text(restart))
-	reload_request(restart, fmt.tprintf("Relaunch (build %.1f s)", build))
+	log.infof("[reload editor] build ready, the editor %s", reload_result_text(restart))
+	reload_request(restart, fmt.tprintf("Reload Editor (build %.1f s)", build))
 }
 
-// A Relaunch button: a click with Alt held does the opposite of the Reload
-// setting. Call relaunch_button_tooltip right after the button.
-relaunch_button_clicked :: proc(clicked: bool) {
-	if clicked do relaunch_request(flip = im.GetIO().KeyAlt)
+// A Reload Editor button: a click with Alt held does the opposite of the Reload
+// setting. Call reload_editor_button_tooltip right after the button.
+reload_editor_button_clicked :: proc(clicked: bool) {
+	if clicked do reload_editor_request(flip = im.GetIO().KeyAlt)
 }
 
 // Says what a click does now: the command, and what follows the build with
 // the Alt key as it is held this frame. While a build runs, what was chosen.
-relaunch_button_tooltip :: proc() {
+reload_editor_button_tooltip :: proc() {
 	text: cstring
-	if _relaunch.pending {
-		text = fmt.ctprintf("Relaunch Editor\nbuilding: %s\nthen %s", relaunch_command(), reload_result_text(_relaunch.restart))
+	if _reload_editor.pending {
+		text = fmt.ctprintf("Reload Editor\nbuilding: %s\nthen %s", reload_editor_command(), reload_result_text(_reload_editor.restart))
 	} else if im.GetIO().KeyAlt {
-		text = fmt.ctprintf("Relaunch Editor\n%s\nthen %s\nAlt is held: the opposite of the Reload setting", relaunch_command(), reload_result_text(reload_restarts(flip = true)))
+		text = fmt.ctprintf("Reload Editor\n%s\nthen %s\nAlt is held: the opposite of the Reload setting", reload_editor_command(), reload_result_text(reload_restarts(flip = true)))
 	} else {
-		text = fmt.ctprintf("Relaunch Editor\n%s\nthen %s\nHold Alt: %s", relaunch_command(), reload_result_text(reload_restarts()), reload_result_text(reload_restarts(flip = true)))
+		text = fmt.ctprintf("Reload Editor\n%s\nthen %s\nHold Alt: %s", reload_editor_command(), reload_result_text(reload_restarts()), reload_result_text(reload_restarts(flip = true)))
 	}
 	widgets.tooltip(text, im.HoveredFlags_AllowWhenDisabled)
 }
 
-@(menu_item={path="File/Relaunch", order=9, shortcut="", help="Rebuilds the editor and reloads it in the same process, asking about unsaved edits first"})
-file_relaunch_menu :: proc() { relaunch_request() }
+@(menu_item={path="File/Reload Editor", order=9, shortcut="", help="Rebuilds the editor and reloads it in the same process, asking about unsaved edits first"})
+file_reload_editor_menu :: proc() { reload_editor_request() }

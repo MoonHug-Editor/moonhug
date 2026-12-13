@@ -201,7 +201,7 @@ build_editor_library :: proc(cmd: ^[dynamic]string, out: string) -> bool {
 
 // The loader that runs the library named after it: `out` runs lib<out>. It
 // imports nothing of the repo, so it takes no repo flags. Built beside its
-// place and moved in: a Relaunch builds while the loader runs, and a program
+// place and moved in: a Reload Editor builds while the loader runs, and a program
 // that is running is replaced whole, never written into.
 build_loader :: proc(out: string) -> bool {
 	next := fmt.tprintf("%s.next", out)
@@ -209,7 +209,7 @@ build_loader :: proc(out: string) -> bool {
 	when ODIN_OS == .Windows {
 		// Windows refuses to replace a running program but lets it be renamed:
 		// the running loader moves aside first. Each aside copy has a name of
-		// its own, since a second Relaunch finds the first one still running,
+		// its own, since a second Reload Editor finds the first one still running,
 		// and a later build removes the ones that have exited.
 		_remove_aside_loaders(out)
 		if os.exists(out) {
@@ -263,9 +263,9 @@ cmd_debug :: proc(args: []string) -> int {
 }
 
 // Build and launch the editor for `mode` ("run" or "debug"). The editor gets
-// MH_LAUNCH=<mode>, so its Relaunch button builds the same way: it runs
+// MH_LAUNCH=<mode>, so its Reload Editor button builds the same way: it runs
 // `mh build`, with `--debug` for a debug editor, and reloads the library
-// that leaves on disk (editor/relaunch.odin).
+// that leaves on disk (editor/reload_editor.odin).
 launch_editor :: proc(mode: string, prof := "", opt := "") -> int {
 	if !build_editor(mode == "debug", prof, opt) do return 1
 	env := make([dynamic]string, context.temp_allocator)

@@ -86,7 +86,7 @@ packages/                   ← in the project folder
   platformer -> physics2d/samples/platformer   ← an installed sample
 ```
 
-Project Settings has a Plugins section listing the folders in `engine/plugins/`, each with a checkbox: on creates the link in `packages/`, off removes it. A real directory in `packages/` (a copy) shows disabled, since only links are toggled. Assets mount right away, code applies after Relaunch, which the section offers once something changed. In the Project window a linked folder draws with a folder-and-arrow icon, so plugin links and linked samples read as links wherever they appear.
+Project Settings has a Plugins section listing the folders in `engine/plugins/`, each with a checkbox: on creates the link in `packages/`, off removes it. A real directory in `packages/` (a copy) shows disabled, since only links are toggled. Assets mount right away, code applies after Reload Editor, which the section offers once something changed. In the Project window a linked folder draws with a folder-and-arrow icon, so plugin links and linked samples read as links wherever they appear.
 
 Git stores the links in the project's repo. `mh setup` checks every link the project tracks and repairs a clone that produced a plain file or a dangling link instead, which Git for Windows does with `core.symlinks` off (its default without Developer Mode). It sets `core.symlinks` for that clone only, recreates the link from the index after the whole tree exists, and reports a real directory sitting where a link belongs without touching it. Removing a link is never setup's job.
 

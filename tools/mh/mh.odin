@@ -120,7 +120,7 @@ flag_value :: proc(args: []string, name: string) -> string {
 }
 
 // The compiler opens an object file per package and more while it links, and
-// the editor's relaunch starts mh from a process with macOS's default soft
+// the editor's Reload Editor starts mh from a process with macOS's default soft
 // limit of 256 open files, which the child inherits: "LLVM Error: Too many
 // open files", or a `#load` that cannot open a file that is there. The soft
 // limit goes up to the hard one, capped at what the kernel allows a process.

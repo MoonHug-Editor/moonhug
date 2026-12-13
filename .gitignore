@@ -20,7 +20,7 @@ editor_window.json
 builds/
 /logs/
 
-# `odin run tools/mh` (.mcp.json, the editor's Relaunch) builds mh into the
+# `odin run tools/mh` (.mcp.json, the editor's Reload Editor button) builds mh into the
 # repository root.
 /mh
 /mh.exe

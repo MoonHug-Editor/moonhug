@@ -95,9 +95,9 @@ You can switch back and forth at any moment, and nothing in the project changes 
 
 ## Reload
 
-The editor is a library that a small loader runs, so Relaunch button reloads it inside the running process, and the process never exits.
+The editor is a library that a small loader runs, so the Reload Editor button rebuilds it and reloads it inside the running process, and the process never exits.
 
-The toolbar's rightmost button, past the separator after the run configs, rebuilds and restarts the editor the way it was started. `make run` and `make debug` launch the editor with `MH_LAUNCH=<mode>`, and Relaunch runs the same mode through `tools/mh` again, so a `debug` editor comes back as a `debug` editor. `File/Relaunch` is the same action.
+The toolbar's rightmost button, past a separator, is Reload Editor: it rebuilds the editor the way it was started and reloads it. `make run` and `make debug` launch the editor with `MH_LAUNCH=<mode>`, and Reload Editor runs the same mode through `tools/mh` again, so a `debug` editor comes back as a `debug` editor. `File/Reload Editor` is the same action.
 
 ## Commands
 
@@ -135,9 +135,9 @@ The toolbar's rightmost button, past the separator after the run configs, rebuil
 | `make hub-remove` | take the MoonHug Hub app away | none |
 | `make help` | list the commands | |
 
-`OPT=<level>` compiles with Odin's `-o:<level>`: `none`, `minimal`, `size`, `speed`, `aggressive`. With `OPT=speed` code runs faster (a scene of 900 meshes costs 4.3 ms a frame where the default build costs 5.6 ms), and the editor build takes about twice as long. The build compiles a module per package: Odin's own choice for `-o:speed`, one module for everything, takes ten times longer for a few percent of speed. A run config whose flags name `-use-single-module` keeps the one module. The editor's Relaunch rebuilds without it.
+`OPT=<level>` compiles with Odin's `-o:<level>`: `none`, `minimal`, `size`, `speed`, `aggressive`. With `OPT=speed` code runs faster (a scene of 900 meshes costs 4.3 ms a frame where the default build costs 5.6 ms), and the editor build takes about twice as long. The build compiles a module per package: Odin's own choice for `-o:speed`, one module for everything, takes ten times longer for a few percent of speed. A run config whose flags name `-use-single-module` keeps the one module. The editor's Reload Editor rebuilds without it.
 
-The no-plugins editor's Relaunch rebuilds the same editor. `PROF` and `OPT` do not apply to it.
+The no-plugins editor's Reload Editor rebuilds the same editor. `PROF` and `OPT` do not apply to it.
 
 ### Tool binaries are cached in `builds/tools/`
 

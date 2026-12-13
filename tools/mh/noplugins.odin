@@ -34,7 +34,7 @@ build_without_plugins :: proc(debug := false) -> bool {
 
 // Builds the no-plugins editor and launches it in its scratch project, for
 // `mh run --no-plugins` and `mh debug --no-plugins` ("run" or "debug"). It
-// gets MH_LAUNCH=<mode>, so its Relaunch builds the same way.
+// gets MH_LAUNCH=<mode>, so its Reload Editor builds the same way.
 launch_without_plugins :: proc(mode: string, args: []string) -> int {
 	if flag_value(args, "--prof") != "" || flag_value(args, "--opt") != "" {
 		fmt.eprintln("mh: --prof and --opt do not apply to --no-plugins")
@@ -153,7 +153,7 @@ SMOKE_SECONDS :: 5
 _run_stage: bool
 
 // Whether the editor is built with -debug (mh debug --no-plugins, and a
-// Relaunch of that editor).
+// Reload Editor of that editor).
 @(private = "file")
 _debug: bool
 

@@ -6,7 +6,7 @@ package editor
 //
 //   [reload] session 3 of process 33834, restart every 40: a new process after 37 more
 //   library built 4.1 s before the session started
-//   previous session: 2 m 15 s, ended by Relaunch (build 6.9 s)
+//   previous session: 2 m 15 s, ended by Reload Editor (build 6.9 s)
 //   down time 1.8 s: quit 22 ms, load 440 ms, start to first frame 1.3 s
 //   kept: the window and the GPU device of the session before, and its last frame stays on screen for 30 frames
 //   process memory 412.0 MB, +5.1 MB since the first frame of session 2

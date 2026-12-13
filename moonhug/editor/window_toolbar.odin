@@ -106,7 +106,7 @@ Toolbar_Item :: struct {
 // `zone` is "left", "center" or "right", and `order` sorts items inside a zone.
 // The proc draws the widget with imgui. Zones are measured by drawing their
 // items off-screen once per frame, so an item declares no width but should keep
-// it fixed across states. The simulate controls, run buttons and relaunch are
+// it fixed across states. The simulate controls, run buttons and Reload Editor are
 // registered the same way.
 //
 // Registered once at startup from window_chrome_generated.odin. Process-global,
@@ -269,17 +269,17 @@ _toolbar_play_status :: proc() {
     widgets.tooltip("Stops the build or the run in progress. A web run serves its page until it is stopped")
 }
 
-// Relaunch: rebuild the editor the way it was built and reload it
-// (editor/relaunch.odin). The separator keeps it apart from the build items,
+// Reload Editor: rebuild the editor the way it was built and reload it
+// (editor/reload_editor.odin). The separator keeps it apart from the build items,
 // which build and run the GAME. Last in the zone, so it is the far-right item.
 @(toolbar={zone="right", order=20})
-_toolbar_relaunch :: proc() {
+_toolbar_reload_editor :: proc() {
     im.SeparatorEx({.Vertical})
     im.SameLine(0, im.GetStyle().ItemSpacing.x)
-    im.BeginDisabled(relaunch_pending())
-    relaunch_button_clicked(im.Button(icons.ICON_MD_REFRESH, _toolbar_button_size(BUTTON_SCENE_TEXT)))
+    im.BeginDisabled(reload_editor_pending())
+    reload_editor_button_clicked(im.Button(icons.ICON_MD_REFRESH, _toolbar_button_size(BUTTON_SCENE_TEXT)))
     im.EndDisabled()
-    relaunch_button_tooltip()
+    reload_editor_button_tooltip()
 }
 
 RunPlayData :: struct {
