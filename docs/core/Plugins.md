@@ -224,7 +224,7 @@ case .Before:
 	rc.step_add_plugin(b, "version_stamp")
 ```
 
-A build's data holds the assets its scenes name and what those name in turn. An asset that only code loads by guid, such as the default font of a text made in code, is in the data only when some scene of the build also names it. A step whose plugin draws with such assets adds each with `rc.step_add_asset`.
+A build's data holds the assets its scenes name, what those name in turn, and every asset under a `resources` folder of a plugin the build holds. A plugin keeps an asset its code names by guid under `resources`, so every build that holds the plugin ships it: mhgui's white texture, the text plugin's default font and material. A step that needs an asset no scene and no `resources` folder brings adds it with `rc.step_add_asset`.
 
 The constant is empty in a build with no step and in the editor's own Play, which compiles no game.
 

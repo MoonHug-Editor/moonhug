@@ -35,7 +35,7 @@ test_dropped_texture_and_slice_draw_as_sprites :: proc(t: ^testing.T) {
 	defer common.teardown_undo(tc, s)
 
 	os.make_directory(_DIR)
-	bytes, rerr := os.read_entire_file("plugins/mhgui/assets/white.png", context.temp_allocator)
+	bytes, rerr := os.read_entire_file("plugins/mhgui/assets/resources/white.png", context.temp_allocator)
 	testing.expect(t, rerr == nil, "reads the source png")
 	if rerr != nil do return
 	testing.expect(t, os.write_entire_file(_PNG, bytes) == nil)

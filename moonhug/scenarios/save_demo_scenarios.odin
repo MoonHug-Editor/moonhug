@@ -22,7 +22,7 @@ save_demo_saves_and_loads_the_grid :: proc(t: ^testing.T) {
 		project_copy(r, fmt.tprintf("%smaterials/%s.mat.meta", sample, m), fmt.tprintf("assets/materials/%s.mat.meta", m))
 	}
 	// What the canvas text draws with, by guid: the metas travel with the files.
-	for file in ([]string{"plugins/text/assets/Roboto-Medium.ttf", "plugins/text/assets/shaders/text_sdf.glsl", "plugins/text/assets/materials/TextSDF.mat"}) {
+	for file in ([]string{"plugins/text/assets/resources/Roboto-Medium.ttf", "plugins/text/assets/shaders/text_sdf.glsl", "plugins/text/assets/resources/materials/TextSDF.mat"}) {
 		name := file[len("plugins/"):]
 		project_copy(r, file, fmt.tprintf("assets/%s", name))
 		project_copy(r, fmt.tprintf("%s.meta", file), fmt.tprintf("assets/%s.meta", name))

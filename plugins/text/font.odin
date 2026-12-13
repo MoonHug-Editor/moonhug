@@ -261,7 +261,7 @@ font_destroy :: proc(f: ^Font) {
 	f^ = {}
 }
 
-// The font that ships with the package (assets/Roboto-Medium.ttf, Apache-2.0).
+// The font that ships with the package (assets/resources/Roboto-Medium.ttf, Apache-2.0, under resources so every build that holds text ships it).
 DEFAULT_FONT_GUID :: "22073e17-4d3a-44ab-a230-03bea296e8b7"
 
 default_font_guid :: proc() -> engine.Asset_GUID {
@@ -269,7 +269,7 @@ default_font_guid :: proc() -> engine.Asset_GUID {
 	return {}
 }
 
-// The SDF material that ships with the package (assets/materials/TextSDF.mat).
+// The SDF material that ships with the package (assets/resources/materials/TextSDF.mat, under resources so every build that holds text ships it).
 DEFAULT_MATERIAL_GUID :: "57209af0-8443-465e-ab7b-cd1deec09ec6"
 
 default_material_guid :: proc() -> engine.Asset_GUID {

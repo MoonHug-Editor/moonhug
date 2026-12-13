@@ -5,7 +5,7 @@ weight: 20
 tags: ["text", "assets"]
 ---
 
-The shader and material text draws with: `shaders/text_sdf.glsl` and `materials/TextSDF.mat`. The shader thresholds the field at 0.5 with an anti-aliasing width taken from the field's screen-space slope, so the edge is one pixel soft at every size. With a plain unlit material the raw field would draw as blurred blobs.
+The shader and material text draws with: `shaders/text_sdf.glsl` and `resources/materials/TextSDF.mat`. The shader thresholds the field at 0.5 with an anti-aliasing width taken from the field's screen-space slope, so the edge is one pixel soft at every size. With a plain unlit material the raw field would draw as blurred blobs.
 
 ## Material properties
 

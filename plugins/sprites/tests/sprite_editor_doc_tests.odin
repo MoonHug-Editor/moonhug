@@ -32,7 +32,7 @@ _PNG :: _DIR + "/Circle.png"
 @(private = "file")
 _fixture :: proc(t: ^testing.T) -> (engine.Asset_GUID, bool) {
 	os.make_directory(_DIR)
-	bytes, rerr := os.read_entire_file("plugins/mhgui/assets/white.png", context.temp_allocator)
+	bytes, rerr := os.read_entire_file("plugins/mhgui/assets/resources/white.png", context.temp_allocator)
 	testing.expect(t, rerr == nil, "reads the source png")
 	if rerr != nil do return {}, false
 	testing.expect(t, os.write_entire_file(_PNG, bytes) == nil)

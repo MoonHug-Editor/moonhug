@@ -64,7 +64,7 @@ loading_sample_frees_what_leaves_and_comes_back_to_the_same_memory :: proc(t: ^t
 		"textures/skin_red.png", "textures/skin_green.png", "textures/skin_blue.png",
 	}
 	// What the status line draws with, by guid: the metas travel with the files.
-	for file in ([]string{"plugins/text/assets/Roboto-Medium.ttf", "plugins/text/assets/shaders/text_sdf.glsl", "plugins/text/assets/materials/TextSDF.mat"}) {
+	for file in ([]string{"plugins/text/assets/resources/Roboto-Medium.ttf", "plugins/text/assets/shaders/text_sdf.glsl", "plugins/text/assets/resources/materials/TextSDF.mat"}) {
 		name := file[len("plugins/"):]
 		project_copy(r, file, fmt.tprintf("assets/%s", name))
 		project_copy(r, fmt.tprintf("%s.meta", file), fmt.tprintf("assets/%s.meta", name))

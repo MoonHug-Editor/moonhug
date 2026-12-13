@@ -2,7 +2,7 @@ package text
 
 // Text for the canvas tree (plugins/text/docs/components/Text.md): a graphic
 // whose font is an SDF artifact baked at import and whose glyphs go through
-// an SDF material (assets/materials/TextSDF.mat), so it stays sharp at any
+// an SDF material (assets/resources/materials/TextSDF.mat, under resources so every build that holds text ships it), so it stays sharp at any
 // size and gets outline, underlay shadow, dilation and softness from the
 // shader. Layout (layout.odin) is backend-neutral; the SDF font is the glyph
 // source behind the Backend seam (backend.odin), swappable by another package.

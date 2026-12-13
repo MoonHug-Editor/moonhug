@@ -13,12 +13,12 @@ ui_text_controls_from_the_menu :: proc(t: ^testing.T) {
 	r := begin(t)
 	project_write(r, "assets/Main.scene", `{"root": 1, "next_local_id": 2, "transforms": [{"local_id": 1, "name": "Main", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1, "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}}, "children": [], "components": []}], "nested_scenes": [], "breadcrumbs": [], "components": []}`)
 	for file in ([]string{
-		"plugins/mhgui/assets/white.png",
+		"plugins/mhgui/assets/resources/white.png",
 		"plugins/mhgui/assets/shaders/ui_shape.glsl",
-		"plugins/mhgui/assets/materials/UiShape.mat",
-		"plugins/text/assets/Roboto-Medium.ttf",
+		"plugins/mhgui/assets/resources/materials/UiShape.mat",
+		"plugins/text/assets/resources/Roboto-Medium.ttf",
 		"plugins/text/assets/shaders/text_sdf.glsl",
-		"plugins/text/assets/materials/TextSDF.mat",
+		"plugins/text/assets/resources/materials/TextSDF.mat",
 	}) {
 		name := file[len("plugins/"):]
 		project_copy(r, file, fmt.tprintf("assets/%s", name))

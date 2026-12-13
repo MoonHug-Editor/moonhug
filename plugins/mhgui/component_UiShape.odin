@@ -73,7 +73,7 @@ type_reset_UiShape :: proc(s: ^UiShape) {
 }
 
 // The material a UiShape draws with when its own is empty
-// (assets/materials/UiUiShape.mat, meta committed with it).
+// (assets/resources/materials/UiShape.mat, meta committed with it, under resources so every build that holds mhgui ships it).
 UI_SHAPE_MATERIAL_GUID :: "346580f8-0bbf-4885-ae8e-047e54e0d471"
 
 ui_shape_material_guid :: proc() -> engine.Asset_GUID {

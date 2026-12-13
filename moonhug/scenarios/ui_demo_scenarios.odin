@@ -18,13 +18,13 @@ ui_demo_scene_opens_and_draws :: proc(t: ^testing.T) {
 	project_copy(r, "plugins/mhgui/samples/mhgui_sample/assets/ui_demo.scene.meta", "assets/ui_demo.scene.meta")
 	// What the scene draws with, by guid: the metas travel with the files.
 	for file in ([]string{
-		"plugins/mhgui/assets/white.png",
+		"plugins/mhgui/assets/resources/white.png",
 		"plugins/mhgui/samples/mhgui_sample/assets/mask_heart.png",
 		"plugins/mhgui/assets/shaders/ui_shape.glsl",
-		"plugins/mhgui/assets/materials/UiShape.mat",
-		"plugins/text/assets/Roboto-Medium.ttf",
+		"plugins/mhgui/assets/resources/materials/UiShape.mat",
+		"plugins/text/assets/resources/Roboto-Medium.ttf",
 		"plugins/text/assets/shaders/text_sdf.glsl",
-		"plugins/text/assets/materials/TextSDF.mat",
+		"plugins/text/assets/resources/materials/TextSDF.mat",
 	}) {
 		name := file[len("plugins/"):]
 		project_copy(r, file, fmt.tprintf("assets/%s", name))

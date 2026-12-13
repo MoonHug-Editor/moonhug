@@ -9,7 +9,7 @@ package mhgui
 import "core:encoding/uuid"
 import "moonhug:packages/engine"
 
-// The package's white texture (assets/white.png, meta committed with it):
+// The package's white texture (assets/resources/white.png, meta committed with it, under resources so every build that holds mhgui ships it):
 // what an Image without a sprite draws.
 WHITE_TEXTURE_GUID :: "6ae7892c-14e2-4fc9-93ae-bf60599a235a"
 

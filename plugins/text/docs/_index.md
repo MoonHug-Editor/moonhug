@@ -31,7 +31,7 @@ The engine's canvas tree and the mhgui plugin know nothing about this plugin: it
 
 - The engine plugin, whose canvas tree and material system Text uses.
 - The [mhgui](/plugins/mhgui/docs/_index.md) plugin, whose controls InputField and Dropdown build on.
-- It ships `Roboto-Medium.ttf`, `materials/TextSDF.mat` and `shaders/text_sdf.glsl`.
+- It ships `resources/Roboto-Medium.ttf`, `resources/materials/TextSDF.mat` and `shaders/text_sdf.glsl`. The font and the material sit under `resources`, so every build that holds the plugin ships them, as a text made in code names them only by guid.
 
 ## Quick start
 

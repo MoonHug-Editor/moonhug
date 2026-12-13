@@ -61,8 +61,8 @@ G_CONFLICT = type_guid(CONTROLS, "InputDemoConflict")
 G_HINT = type_guid(CONTROLS, "InputDemoHint")
 G_JOIN = type_guid(f"{SAMPLE}/input_demo_join.odin", "InputDemoJoin")
 
-FONT = "22073e17-4d3a-44ab-a230-03bea296e8b7"           # plugins/text/assets/Roboto-Medium.ttf
-TEXT_MATERIAL = "57209af0-8443-465e-ab7b-cd1deec09ec6"  # plugins/text/assets/materials/TextSDF.mat
+FONT = "22073e17-4d3a-44ab-a230-03bea296e8b7"           # plugins/text/assets/resources/Roboto-Medium.ttf
+TEXT_MATERIAL = "57209af0-8443-465e-ab7b-cd1deec09ec6"  # plugins/text/assets/resources/materials/TextSDF.mat
 ACTIONS_ASSET = "fac7640b-8bb2-4ed4-be7a-980072d86bc7"  # assets/InputDemo.asset
 CAPSULE = "6902c2a5-44a4-4a0e-b2f5-e2c65d22835f"        # plugins/essentials/assets/meshes/Capsule.glb
 PLAYER_MATERIAL = "c53e0e16-b50b-4b0b-95e9-be4c0b555cd7"   # assets/materials/Player.mat

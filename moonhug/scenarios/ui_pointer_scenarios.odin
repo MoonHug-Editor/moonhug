@@ -19,7 +19,7 @@ _POINTER_SCENE :: `{"root":1,"next_local_id":100,"transforms":[{"local_id":1,"na
 ui_pointer_drags_a_card_in_play :: proc(t: ^testing.T) {
 	r := begin(t)
 	project_write(r, "assets/Main.scene", _POINTER_SCENE)
-	for file in ([]string{"white.png", "shaders/ui_shape.glsl", "materials/UiShape.mat"}) {
+	for file in ([]string{"resources/white.png", "shaders/ui_shape.glsl", "resources/materials/UiShape.mat"}) {
 		project_copy(r, fmt.tprintf("plugins/mhgui/assets/%s", file), fmt.tprintf("assets/%s", file))
 		project_copy(r, fmt.tprintf("plugins/mhgui/assets/%s.meta", file), fmt.tprintf("assets/%s.meta", file))
 	}
