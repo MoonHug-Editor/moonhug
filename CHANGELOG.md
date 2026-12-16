@@ -1,3 +1,15 @@
+## [0.197.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.196.0...v0.197.0) (2026-12-16)
+
+### Features
+
+* remove root assets folder and add top_packages to Project window ([fae0e42](https://github.com/MoonHug-Editor/moonhug/commit/fae0e42cd007760cde438f1c2c68358152b0df62))
+
+### Bug Fixes
+
+* **prebuild:** skip main_wrapper in editor update_gen for no-plugins builds ([99cac57](https://github.com/MoonHug-Editor/moonhug/commit/99cac57cb68e9dc57dd9c7b526eec415297fcd59))
+* **scenarios:** update hull_file PPtr lookup and input_demo stick touch coordinates ([e0e1bd9](https://github.com/MoonHug-Editor/moonhug/commit/e0e1bd9fd43c2ac6fbc0fe97eca6f745ed11d91f))
+* **tests,prebuild,core:** fix no-plugins update_gen, speed up shader test, fix 3 memory leaks ([f6f884f](https://github.com/MoonHug-Editor/moonhug/commit/f6f884f9342f3ce21f68f5055c29abfdc0587c74))
+
 ## [0.196.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.195.0...v0.196.0) (2026-12-13)
 
 ### Features
