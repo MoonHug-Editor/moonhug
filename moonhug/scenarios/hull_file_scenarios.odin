@@ -80,7 +80,7 @@ hull_file_computed_from_a_collider :: proc(t: ^testing.T) {
 	picked := ""
 	for waiting(r, &made, 60 * time.Second) {
 		frames(r, 5)
-		picked = as_string(at(call(r, "get_property", `{"name":"U","component":"MeshCollider","path":"hulls"}`), "value"))
+		picked = as_string(at(call(r, "get_property", `{"name":"U","component":"MeshCollider","path":"hulls"}`), "value", "guid"))
 		if picked != "" && picked != "00000000-0000-0000-0000-000000000000" do break
 	}
 	testing.expect(t, os.exists(project_path(r, "packages/game/assets/u_shape_hulls.glb")), "the hull file is beside the model")

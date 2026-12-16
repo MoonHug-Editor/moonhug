@@ -196,12 +196,12 @@ input_demo_moves_and_rebinds_a_control :: proc(t: ^testing.T) {
 	saved, rerr := os.read_entire_file(project_path(r, "UserSettings/user_data/input.json"), context.temp_allocator)
 	testing.expectf(t, rerr == nil && strings.contains(string(saved), "key:X") && !strings.contains(string(saved), "key:K"), "the user file holds the rebind of Move Down only: %v %s", rerr, string(saved))
 
-	// A finger on the on-screen stick, 290 canvas units right of the
-	// picture's left edge and 320 up from its bottom, drags right past half
+	// A finger on the on-screen stick (inside LayoutL -> Aspect: 274x274 square
+	// centered at x=187 from left, y=187 from bottom) drags right past half
 	// the stick's 100 unit range: the capsule walks right and the prompts
 	// name the touch screen.
 	unit := (game[3] - TOOLBAR) / 1080
-	tx, ty := game.x + 290 * unit, game.y + game[3] - 320 * unit
+	tx, ty := game.x + 187 * unit, game.y + game[3] - 187 * unit
 	x = player_x(r)
 	call(r, "input", fmt.tprintf(`{{"steps":[{{"type":"touch","id":5,"phase":"down","x":%v,"y":%v}},{{"type":"wait","frames":3}},{{"type":"touch","id":5,"phase":"move","x":%v,"y":%v}},{{"type":"wait","frames":3}},{{"type":"touch","id":5,"phase":"move","x":%v,"y":%v}},{{"type":"wait","frames":20}}]}}`, tx, ty, tx + 40 * unit, ty, tx + 80 * unit, ty))
 	testing.expect(t, strings.contains(text(r, "Prompts"), "Device: touch"), "a drag on the stick makes touch the device in use")
