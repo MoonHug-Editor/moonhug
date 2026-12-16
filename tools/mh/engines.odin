@@ -15,6 +15,8 @@ import "core:fmt"
 import "core:hash"
 import "core:os"
 import "core:path/filepath"
+import "core:slice"
+import "core:strconv"
 import "core:strings"
 
 // In the project, tracked.
@@ -151,23 +153,51 @@ engine_worktree_dir :: proc(project: string) -> string {
 	return fmt.tprintf("%s/%s-%08x", engines_worktrees(), filepath.base(project), hash.fnv32a(transmute([]u8)project))
 }
 
-// Brings the project's worktree to its pinned version, making it when
-// missing, and returns its folder. `local` is an engine checkout on this
-// machine: a source of commits and of the built imgui library.
-engine_install :: proc(project, local: string) -> (worktree: string, ok: bool) {
-	pin, pok := engine_pin_load(project)
-	if !pok {
-		fmt.eprintfln("mh: %s names no engine version (%s)", project, ENGINE_FILE)
-		return "", false
+// Uncommitted changes in a store worktree (`git status --porcelain` lines).
+// Empty when the worktree does not exist yet or is clean. Temp.
+engine_worktree_changes :: proc(worktree: string) -> []string {
+	if !os.is_dir(strings.concatenate({worktree, "/tools/mh"}, context.temp_allocator)) do return nil
+	txt, code := run_capture("git", "-C", worktree, "status", "--porcelain", "--ignore-submodules=untracked")
+	if code != 0 do return nil
+	out := make([dynamic]string, context.temp_allocator)
+	s := txt
+	for line in strings.split_lines_iterator(&s) {
+		trimmed := strings.trim_right(line, "\r\n")
+		if trimmed == "" do continue
+		append(&out, trimmed)
+	}
+	return out[:]
+}
+
+// Brings the project's worktree to its pinned version (or `pin_override` when
+// set), making it when missing, and returns its folder. `local` is an engine
+// checkout on this machine: a source of commits and of the built imgui library.
+// With `discard`, resets and cleans uncommitted changes in the store worktree
+// before checking out the target commit.
+engine_install :: proc(project, local: string, pin_override := Engine_Pin{}, discard := false) -> (worktree: string, ok: bool) {
+	pin := pin_override
+	if pin.version == "" {
+		pok: bool
+		pin, pok = engine_pin_load(project)
+		if !pok {
+			fmt.eprintfln("mh: %s names no engine version (%s)", project, ENGINE_FILE)
+			return "", false
+		}
 	}
 	commit := engine_fetch(pin, local) or_return
 	repo := engines_repo()
 	worktree = engine_worktree_dir(project)
 	if os.is_dir(strings.concatenate({worktree, "/tools/mh"}, context.temp_allocator)) {
 		head, _ := run_capture("git", "-C", worktree, "rev-parse", "HEAD")
+		if discard && is_store_worktree(worktree) {
+			_ = run("git", "-C", worktree, "reset", "--hard", "-q")
+			_ = run("git", "-C", worktree, "clean", "-fd", "-q")
+		}
 		if strings.trim_space(head) != commit {
 			if run("git", "-C", worktree, "checkout", "-q", "--detach", commit) != 0 {
 				fmt.eprintfln("mh: the engine at %s has changes, so it stays at its version", worktree)
+				for line in engine_worktree_changes(worktree) do fmt.eprintfln("  %s", line)
+				fmt.eprintln("mh: pass --discard to discard those changes and update")
 				return "", false
 			}
 			fmt.printfln("mh: the engine of %s is now at %s", project, version_short(pin.version))
@@ -276,21 +306,22 @@ project_engine_say :: proc(project: string) {
 // A project's engine, for mh projects-config. `checkout` is an engine
 // checkout's folder, for engine work, or "pinned": the project's own install
 // of the version it names, installed when missing. `version` changes the
-// named version first, and with no checkout the project then uses its install.
-project_engine_set :: proc(project, checkout, version: string) -> bool {
+// named version only once the install succeeds, so a failed update never
+// leaves ProjectSettings/engine.json out of sync with the engine worktree.
+project_engine_set :: proc(project, checkout, version: string, discard := false) -> bool {
 	if current := engine_checkout(project); current != "" && is_inner_project(project, current) {
 		fmt.eprintfln("mh: %s sits inside the engine checkout %s and always uses it, its engine does not change", project, current)
 		return false
 	}
 	checkout := checkout
 	pinned := checkout == "pinned" || checkout == ""
+	new_pin: Engine_Pin
 	if version != "" {
-		pin, _ := engine_pin_load(project)
-		pin.version = version
-		if pin.url == "" {
-			if own, ok := engine_pin_of(engine_root()); ok do pin.url = own.url
+		new_pin, _ = engine_pin_load(project)
+		new_pin.version = version
+		if new_pin.url == "" {
+			if own, ok := engine_pin_of(engine_root()); ok do new_pin.url = own.url
 		}
-		if !engine_pin_save(project, pin) do return false
 	}
 	if !pinned {
 		checkout, _ = abs_path(checkout, context.temp_allocator)
@@ -299,12 +330,15 @@ project_engine_set :: proc(project, checkout, version: string) -> bool {
 			return false
 		}
 	} else {
-		worktree, ok := engine_install(project, engine_root())
+		worktree, ok := engine_install(project, engine_root(), new_pin, discard)
 		if !ok do return false
 		checkout = worktree
 	}
 	if !set_engine_link(project, checkout) do return false
 	if !link_engine_to_project(checkout, project) do return false
+	if version != "" {
+		if !engine_pin_save(project, new_pin) do return false
+	}
 	if pinned {
 		pin, has_pin := engine_pin_load(project)
 		fmt.printfln("mh: %s uses its pinned engine, %s", project, version_short(pin.version if has_pin else ""))
@@ -425,15 +459,142 @@ _install_remove :: proc(i: Engine_Install) -> bool {
 	return true
 }
 
-// mh engines [--json] [--prune] [--prune-external] [--remove=<install>]
-// [--remove-external=<name>]: the engines installed for projects, the engine
-// checkouts projects use, and the cached external dependencies.
+// One release tag reported by `mh engines --versions`.
+Engine_Version_Entry :: struct {
+	tag:    string,
+	commit: string,
+	date:   string, // YYYY-MM-DD
+}
+
+Engine_Versions_Report :: struct {
+	versions: []Engine_Version_Entry,
+}
+
+Engine_Dirty_Report :: struct {
+	worktree: string,
+	dirty:    bool,
+	files:    []string,
+}
+
+// Release tags known to the engine store and this checkout, newest version
+// first. With `fetch`, fetches tags from origin first. Temp.
+engine_versions_list :: proc(fetch := false) -> Engine_Versions_Report {
+	repos := make([dynamic]string, context.temp_allocator)
+	store := engines_repo()
+	if os.is_dir(store) do append(&repos, store)
+	append(&repos, ".")
+
+	if fetch {
+		for repo in repos {
+			_, _ = run_capture("git", "-C", repo, "fetch", "--tags", "--quiet")
+		}
+	}
+
+	seen := make(map[string]bool, context.temp_allocator)
+	out := make([dynamic]Engine_Version_Entry, context.temp_allocator)
+	for repo in repos {
+		txt, code := run_capture("git", "-C", repo, "tag", "--sort=-v:refname", "--format=%(refname:short)\t%(objectname:short=8)\t%(creatordate:short)")
+		if code != 0 do continue
+		s := txt
+		for line in strings.split_lines_iterator(&s) {
+			trimmed := strings.trim_space(line)
+			if trimmed == "" do continue
+			parts := strings.split(trimmed, "\t", context.temp_allocator)
+			if len(parts) < 1 || parts[0] == "" do continue
+			tag := parts[0]
+			if seen[tag] do continue
+			seen[tag] = true
+			commit := parts[1] if len(parts) > 1 else ""
+			date := parts[2] if len(parts) > 2 else ""
+			append(&out, Engine_Version_Entry{tag = tag, commit = commit, date = date})
+		}
+	}
+	slice.cold_sort_by(out[:], _version_entry_newer)
+	return Engine_Versions_Report{versions = out[:]}
+}
+
+@(private = "file")
+_version_entry_newer :: proc(a, b: Engine_Version_Entry) -> bool {
+	pa, aok := _parse_semver(a.tag)
+	pb, bok := _parse_semver(b.tag)
+	if aok && bok {
+		for k in 0 ..< 3 do if pa[k] != pb[k] do return pa[k] > pb[k]
+	}
+	if aok != bok do return aok
+	return a.tag > b.tag
+}
+
+@(private = "file")
+_parse_semver :: proc(tag: string) -> (v: [3]int, ok: bool) {
+	s := strings.trim_prefix(tag, "v")
+	parts := strings.split(s, ".", context.temp_allocator)
+	if len(parts) != 3 do return {}, false
+	for k in 0 ..< 3 {
+		n, nok := strconv.parse_int(parts[k])
+		if !nok do return {}, false
+		v[k] = n
+	}
+	return v, true
+}
+
+// mh engines [--json] [--versions [--fetch]] [--prune] [--prune-external]
+// [--remove=<install>] [--remove-external=<name>]: the engines installed for
+// projects, the engine checkouts projects use, and the cached external
+// dependencies.
+// --versions lists release tags known to the store and checkout, newest first;
+// --fetch pulls tags from origin before listing.
 // --prune removes the installs no project uses: the project is gone, or has
 // another engine. It leaves the dependencies, which cost a download or a long
 // build to get back: --prune-external removes the built ones no engine on
 // this machine uses. --remove and --remove-external take one, by the name
 // the list shows, and refuse one that is in use.
 cmd_engines :: proc(args: []string) -> int {
+	if dirty_arg := flag_value(args, "--dirty"); dirty_arg != "" {
+		project := ""
+		list := projects_load()
+		if i := projects_find(list, dirty_arg); i >= 0 {
+			project = list.projects[i].path
+		} else {
+			project, _ = abs_path(dirty_arg, context.temp_allocator)
+		}
+		worktree := engine_worktree_dir(project)
+		files := engine_worktree_changes(worktree)
+		dr := Engine_Dirty_Report{
+			worktree = worktree,
+			dirty    = len(files) > 0,
+			files    = files,
+		}
+		if has_flag(args, "--json") {
+			data, err := json.marshal(dr, {pretty = true}, context.temp_allocator)
+			if err != nil do return 1
+			fmt.println(string(data))
+			return 0
+		}
+		if !dr.dirty {
+			fmt.printfln("mh: %s is clean", worktree)
+			return 0
+		}
+		fmt.printfln("mh: %s has %d uncommitted change(s):", worktree, len(dr.files))
+		for f in dr.files do fmt.printfln("  %s", f)
+		return 0
+	}
+	if has_flag(args, "--versions") {
+		vr := engine_versions_list(has_flag(args, "--fetch"))
+		if has_flag(args, "--json") {
+			data, err := json.marshal(vr, {pretty = true}, context.temp_allocator)
+			if err != nil do return 1
+			fmt.println(string(data))
+			return 0
+		}
+		if len(vr.versions) == 0 {
+			fmt.println("mh: no engine release tags found")
+			return 0
+		}
+		for v in vr.versions {
+			fmt.printfln("  %-12s %-12s %s", v.tag, v.date, v.commit)
+		}
+		return 0
+	}
 	r := engines_report()
 	changed := false
 	failed := false

@@ -156,13 +156,14 @@ cmd_projects_add :: proc(args: []string) -> int {
 // project's own install of the version it names. --version changes that
 // version first. With no option it says what the project runs and uses.
 cmd_projects_config :: proc(args: []string) -> int {
-	USAGE :: "mh projects-config <project name or folder> [--command=<line>] [--terminal=on|off] [--engine=<checkout>|pinned] [--version=<tag or commit>]"
+	USAGE :: "mh projects-config <project name or folder> [--command=<line>] [--terminal=on|off] [--engine=<checkout>|pinned] [--version=<tag or commit>] [--discard]"
 	if len(args) == 0 || strings.has_prefix(args[0], "--") {
 		fmt.eprintln("mh:", USAGE)
 		return 1
 	}
 	command, terminal, engine, version: string
 	has_command := false
+	discard := false
 	for a in args[1:] {
 		switch {
 		case strings.has_prefix(a, "--command="):
@@ -175,6 +176,8 @@ cmd_projects_config :: proc(args: []string) -> int {
 			engine = a[len("--engine="):]
 		case strings.has_prefix(a, "--version=") && len(a) > len("--version="):
 			version = a[len("--version="):]
+		case a == "--discard":
+			discard = true
 		case:
 			fmt.eprintfln("mh: %s, not %s", USAGE, a)
 			return 1
@@ -213,7 +216,7 @@ cmd_projects_config :: proc(args: []string) -> int {
 	}
 	// The engine after the list is released: an install writes the list too.
 	if engine != "" || version != "" {
-		if !project_engine_set(project, engine, version) do return 1
+		if !project_engine_set(project, engine, version, discard) do return 1
 	}
 	if listed {
 		list := projects_load()

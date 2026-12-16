@@ -106,10 +106,11 @@ ICON_CLOSE :: rune(0xe5cd)
 ICON_LINK :: rune(0xe250)
 ICON_STORAGE :: rune(0xe1db)
 ICON_DELETE :: rune(0xe872)
+ICON_UPGRADE :: rune(0xf0fb)
 ICONS := [?]rune {
 	ICON_ADD, ICON_FOLDER_OPEN, ICON_PLAY, ICON_STOP, ICON_REFRESH, ICON_REMOVE, ICON_COLLAPSED, ICON_EXPANDED,
 	ICON_ERROR, ICON_WARNING, ICON_TERMINAL, ICON_SETTINGS, ICON_EDIT, ICON_CLOSE, ICON_LINK,
-	ICON_STORAGE, ICON_DELETE,
+	ICON_STORAGE, ICON_DELETE, ICON_UPGRADE,
 }
 icon_font: rl.Font
 
@@ -117,6 +118,7 @@ Button_Kind :: enum {
 	Primary,   // blue, the main action of a view
 	Secondary, // gray
 	Quiet,     // no fill until hovered
+	Danger,    // red, destructive confirmation
 }
 
 // One project as `mh projects --json` reports it.
@@ -172,11 +174,13 @@ Tab :: struct {
 
 Dialog :: enum {
 	None,
-	New,     // a project from a template
-	Add,     // an existing project folder
-	Command, // a project's command
-	Engine,  // an engine checkout for a project
-	Remove,  // an unused install or built dependency, from the Engines page
+	New,          // a project from a template
+	Add,          // an existing project folder
+	Command,      // a project's command
+	Engine,       // an engine checkout for a project
+	Version,      // a project's engine version (tag or commit)
+	Dirty_Engine, // confirm discarding uncommitted engine worktree changes
+	Remove,       // an unused install or built dependency, from the Engines page
 }
 
 engine_root: string
@@ -266,6 +270,8 @@ main :: proc() {
 		if strings.has_prefix(a, "--screenshot=") do screenshot = a[len("--screenshot="):]
 		if a == "--dialog=new" do open_dialog(.New)
 		if a == "--dialog=add" do open_dialog(.Add)
+		if a == "--dialog=version" do version_at_start = true
+		if a == "--dialog=dirty" do dirty_at_start = true
 		if a == "--expand-all" do expand_all = true
 		if a == "--show-tip" do show_tip = true
 		if strings.has_prefix(a, "--run=") do run_at_start = a[len("--run="):]
@@ -279,6 +285,15 @@ main :: proc() {
 
 	for !rl.WindowShouldClose() {
 		poll_jobs()
+		poll_versions_fetch()
+		if version_at_start && len(projects) > 0 && dialog == .None {
+			version_at_start = false
+			open_version_dialog(projects[0])
+		}
+		if dirty_at_start && len(projects) > 0 && dialog == .None {
+			dirty_at_start = false
+			open_dirty_dialog_preview(projects[0])
+		}
 		if page_at_start != .Projects && job_of("") == nil {
 			set_page(page_at_start)
 			page_at_start = .Projects
@@ -508,8 +523,9 @@ draw_project_list :: proc(at: rl.Rectangle, hub_busy: bool) {
 		terminal_rect := rl.Rectangle{col.terminal, button_y, ICON_BUTTON, ICON_BUTTON}
 		run_rect := rl.Rectangle{col.run, button_y, ICON_BUTTON, ICON_BUTTON}
 		cog_rect := rl.Rectangle{col.cog, button_y, ICON_BUTTON, ICON_BUTTON}
-		over_button := rl.CheckCollisionPointRec(mouse, {col.terminal, button_y, col.cog + ICON_BUTTON - col.terminal, ICON_BUTTON})
-		pressed_button := rl.CheckCollisionPointRec(press_pos, {col.terminal, button_y, col.cog + ICON_BUTTON - col.terminal, ICON_BUTTON})
+		eng_hit := rl.Rectangle{col.engine - 6, mid - 14, col.engine_w + 4, 28}
+		over_button := rl.CheckCollisionPointRec(mouse, {col.terminal, button_y, col.cog + ICON_BUTTON - col.terminal, ICON_BUTTON}) || (can_change_engine(p, hub_busy) && rl.CheckCollisionPointRec(mouse, eng_hit))
+		pressed_button := rl.CheckCollisionPointRec(press_pos, {col.terminal, button_y, col.cog + ICON_BUTTON - col.terminal, ICON_BUTTON}) || (can_change_engine(p, hub_busy) && rl.CheckCollisionPointRec(press_pos, eng_hit))
 
 		hovered := input_open && in_body && rl.CheckCollisionPointRec(mouse, line)
 		if is_open {
@@ -545,14 +561,35 @@ draw_project_list :: proc(at: rl.Rectangle, hub_busy: bool) {
 		folder := p.path if p.state != "missing" else fmt.tprintf("%s (missing)", p.path)
 		text_at(elide_left(folder, .Body, col.folder_w), .Body, {col.folder, text_y}, ERROR_COLOR if kind == .Error else GRAY700)
 		engine := p.engine if p.engine != "" else (p.pinned if p.pinned != "" else "none")
-		// An engine checkout: a link icon after the version, the folder in its tooltip.
-		link_w := f32(ICON_PT + 6) if p.engine_link != "" else 0
-		engine = elide_right(engine, .Body, col.engine_w - link_w)
-		text_at(engine, .Body, {col.engine, text_y}, GRAY700)
+		latest_up, has_up := project_has_update(p)
+		extra_w := f32(0)
+		if p.engine_link != "" do extra_w += ICON_PT + 6
+		if has_up do extra_w += ICON_PT + 6
+		engine = elide_right(engine, .Body, col.engine_w - extra_w)
+		eng_rect := rl.Rectangle{col.engine - 6, mid - 14, min(col.engine_w + 4, measure(engine, .Body) + extra_w + 14), 28}
+		can_eng := can_change_engine(p, hub_busy)
+		eng_hovered := in_body && can_eng && rl.CheckCollisionPointRec(mouse, eng_rect)
+		if eng_hovered {
+			rl.DrawRectangleRounded(eng_rect, 0.2, 8, GRAY200)
+			hand_cursor = true
+			if rl.IsMouseButtonReleased(.LEFT) && rl.CheckCollisionPointRec(press_pos, eng_rect) {
+				open_version_dialog(p)
+			}
+		}
+		text_at(engine, .Body, {col.engine, text_y}, GRAY900 if eng_hovered else GRAY700)
+		icon_cur_x := col.engine + measure(engine, .Body) + 6
 		if p.engine_link != "" {
-			link_x := col.engine + measure(engine, .Body) + 6 + ICON_PT / 2
+			link_x := icon_cur_x + ICON_PT / 2
 			icon_at(ICON_LINK, {link_x, mid}, GRAY700)
 			if in_body do tip({link_x - 11, mid - 11, 22, 22}, fmt.tprintf("The project uses the engine checkout at %s, not its own install of %s.", p.engine_link, p.pinned if p.pinned != "" else "a version"))
+			icon_cur_x += ICON_PT + 6
+		}
+		if has_up {
+			up_x := icon_cur_x + ICON_PT / 2
+			icon_at(ICON_UPGRADE, {up_x, mid}, BLUE600)
+			if in_body do tip({up_x - 11, mid - 11, 22, 22}, fmt.tprintf("%s is available. Click to change engine version.", latest_up))
+		} else if eng_hovered && p.engine_link == "" {
+			tip(eng_rect, "Click to change engine version.")
 		}
 		text_at(elide_right(command_of(p), .Body, col.command_w), .Body, {col.command, text_y}, GRAY800)
 
@@ -678,6 +715,7 @@ draw_menu :: proc(hub_busy: bool) {
 	items := [?]Item {
 		{SHOW_FOLDER_LABEL, ICON_FOLDER_OPEN, p.state != "missing"},
 		{"Change command...", ICON_EDIT, true},
+		{"Change engine version...", ICON_UPGRADE, can_change_engine(p, hub_busy)},
 		{"Use engine checkout...", ICON_LINK, can_change_engine(p, hub_busy)},
 		{"Use pinned engine", ICON_REFRESH, can_change_engine(p, hub_busy) && p.pinned != "" && (p.engine_link != "" || p.engine == "" || engine_behind(p))},
 		{"Remove from list", ICON_REMOVE, can_remove(p, hub_busy)},
@@ -712,11 +750,14 @@ draw_menu :: proc(hub_busy: bool) {
 		open_command_dialog(p)
 	case 2:
 		close_menu()
-		open_engine_dialog(p)
+		open_version_dialog(p)
 	case 3:
 		close_menu()
-		use_engine(p, "")
+		open_engine_dialog(p)
 	case 4:
+		close_menu()
+		request_use_pinned(p)
+	case 5:
 		close_menu()
 		remove_project(p)
 	case:
@@ -926,6 +967,8 @@ draw_dialog :: proc(w, h: f32, hub_busy: bool) {
 	rl.DrawRectangleRec({0, 0, w, h}, SCRIM)
 	dh := f32(230)
 	if dialog == .New do dh = 300
+	if dialog == .Version do dh = 436
+	if dialog == .Dirty_Engine do dh = 408
 	box := rl.Rectangle{(w - 560) / 2, (h - dh) / 2, 560, dh}
 	rl.DrawRectangleRounded(box, 0.04, 8, GRAY100)
 	rl.DrawRectangleRoundedLinesEx(box, 0.04, 8, 1, GRAY300)
@@ -938,13 +981,20 @@ draw_dialog :: proc(w, h: f32, hub_busy: bool) {
 	case .Add: title = "Add an existing project"
 	case .Command: title = fmt.tprintf("Command for %s", dialog_project.name)
 	case .Engine: title = fmt.tprintf("Engine checkout for %s", dialog_project.name)
+	case .Version: title = fmt.tprintf("Engine version for %s", dialog_project.name)
+	case .Dirty_Engine: title = "Engine has uncommitted changes"
 	case .Remove: title = "Remove from the engine store"
 	case .None:
 	}
-	text_at(elide_right(title, .Title, inner), .Title, {x, y}, GRAY900)
+	title_w := inner - 166 if dialog == .Version else inner
+	text_at(elide_right(title, .Title, title_w), .Title, {x, y}, GRAY900)
 	y += 42
 
-	if dialog == .Remove {
+	if dialog == .Version {
+		draw_version_dialog_body(box, x, y, inner, hub_busy)
+	} else if dialog == .Dirty_Engine {
+		draw_dirty_engine_dialog_body(x, y, inner)
+	} else if dialog == .Remove {
 		text_at(elide_right(remove_name, .Body, inner), .Body, {x, y}, GRAY900)
 		y += 32
 		note := "A built dependency. The next engine that needs it builds it again, which can take minutes and a download." if remove_external else "An engine installed for a project. The project installs it again on its next run."
@@ -984,6 +1034,9 @@ draw_dialog :: proc(w, h: f32, hub_busy: bool) {
 	folder := folder_path()
 	ok_label := "Save"
 	ok_enabled := true
+	ok_kind := Button_Kind.Primary
+	ok_w := f32(110)
+	allow_enter := true
 	switch dialog {
 	case .New:
 		ok_label = "Create"
@@ -994,14 +1047,24 @@ draw_dialog :: proc(w, h: f32, hub_busy: bool) {
 	case .Engine:
 		ok_label = "Use"
 		ok_enabled = folder != "" && can_change_engine(dialog_project, hub_busy)
+	case .Version:
+		ver := version_text()
+		ok_label = "Update" if ver != "" && ver == latest_engine_version() && dialog_project.pinned != ver else "Switch"
+		ok_enabled = ver != "" && can_change_engine(dialog_project, hub_busy)
+	case .Dirty_Engine:
+		ok_label = "Discard all"
+		ok_enabled = can_change_engine(dialog_project, hub_busy)
+		ok_kind = .Danger
+		ok_w = 128
+		allow_enter = false
 	case .Remove:
 		ok_label = "Remove"
 		ok_enabled = !hub_busy
 	case .Command, .None:
 	}
-	ok := rl.Rectangle{box.x + box.width - 24 - 110, box.y + box.height - 22 - BUTTON_H, 110, BUTTON_H}
+	ok := rl.Rectangle{box.x + box.width - 24 - ok_w, box.y + box.height - 22 - BUTTON_H, ok_w, BUTTON_H}
 	cancel := rl.Rectangle{ok.x - 10 - 110, ok.y, 110, BUTTON_H}
-	confirmed := button(ok, ok_label, .Primary, ok_enabled) || (ok_enabled && rl.IsKeyPressed(.ENTER))
+	confirmed := button(ok, ok_label, ok_kind, ok_enabled) || (allow_enter && ok_enabled && rl.IsKeyPressed(.ENTER))
 	if button(cancel, "Cancel", .Secondary, true) || rl.IsKeyPressed(.ESCAPE) {
 		dialog = .None
 		return
@@ -1019,6 +1082,10 @@ draw_dialog :: proc(w, h: f32, hub_busy: bool) {
 			set_project(dialog_project, {fmt.tprintf("--command=%s", command)})
 		case .Engine:
 			use_engine(dialog_project, folder)
+		case .Version:
+			if request_engine_version(dialog_project, version_text()) do return
+		case .Dirty_Engine:
+			confirm_discard_engine()
 		case .Remove:
 			remove_confirmed()
 		case .None:
@@ -1044,6 +1111,9 @@ button :: proc(r: rl.Rectangle, label: string, kind: Button_Kind, enabled: bool,
 	case .Quiet:
 		fill = GRAY300 if held else GRAY200 if hovered else rl.BLANK
 		ink = GRAY800 if hovered else GRAY700
+	case .Danger:
+		fill = rl.Color{165, 25, 25, 255} if held else rl.Color{230, 52, 52, 255} if hovered else ERROR_COLOR
+		ink = GRAY900
 	}
 	if !enabled {
 		fill = GRAY200 if kind != .Quiet else rl.BLANK
@@ -1552,5 +1622,6 @@ refresh_projects :: proc() {
 	}
 	for k in gone do set_expanded(k, false)
 	if expand_all do for p in projects do set_expanded(p.path, true)
+	if !versions_loaded do refresh_versions()
 	set_status(hub, fmt.tprintf("%d projects", len(projects)))
 }
