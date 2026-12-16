@@ -4,9 +4,13 @@ package engine_tests
 // optional toolchain (glslc + spirv-cross) and self-skip when it's absent —
 // artifact parsing is covered toolchain-free.
 
+import "core:fmt"
+import "core:hash/xxhash"
 import "core:os"
 import "core:strings"
+import "core:sync"
 import "core:testing"
+import "core:thread"
 import gfx "moonhug:libs/gfx"
 import "moonhug:packages/engine"
 import "moonhug:packages/engine/editor/importers"
@@ -358,7 +362,8 @@ test_shader_import_manual_clip_in_both_settings :: proc(t: ^testing.T) {
 
 // Every plain fragment shader the plugins ship compiles with the UI clip
 // added: Auto Inject is the default, so a shader it cannot wrap would fail to
-// import in every project.
+// import in every project. Compiled artifacts are cached by content hash under
+// builds/test-cache/shipped_shaders/ and cache misses run in parallel.
 @(test)
 test_shader_import_auto_inject_compiles_shipped_shaders :: proc(t: ^testing.T) {
 	if !_toolchain_available() {
@@ -367,17 +372,65 @@ test_shader_import_auto_inject_compiles_shipped_shaders :: proc(t: ^testing.T) {
 	}
 	prev := _clip_mode(.Auto_Inject)
 	defer _clip_mode(prev)
-	artifact := "moonhug/tests/fixtures/shaders/_test_shipped_artifact.bin"
-	defer os.remove(artifact)
+
+	CACHE_DIR :: "builds/test-cache/shipped_shaders"
+	os.make_directory_all(CACHE_DIR)
+
 	paths := make([dynamic]string, context.temp_allocator)
 	_collect_glsl("plugins", &paths)
 	testing.expect(t, len(paths) > 5, "found the plugins' shaders")
+
+	Job :: struct {
+		path:     string,
+		source:   string,
+		artifact: string,
+		ok:       bool,
+	}
+	jobs := make([dynamic]Job, context.temp_allocator)
 	for path in paths {
 		data, err := os.read_entire_file(path, context.temp_allocator)
 		if err != nil do continue
 		source := string(data)
 		if strings.contains(source, "void surface(") && !strings.contains(source, "void main(") do continue
-		testing.expectf(t, importers.shader_compile_source(source, path, artifact), "%s compiles with the UI clip added", path)
+		key_input := fmt.tprintf("v1\x00%s\x00%s", gfx.UI_CLIP_GLSL, source)
+		key := xxhash.XXH3_64_default(transmute([]u8)key_input)
+		artifact := fmt.tprintf("%s/%016x.bin", CACHE_DIR, key)
+		if os.exists(artifact) do continue
+		append(&jobs, Job{path = path, source = source, artifact = artifact})
+	}
+
+	if len(jobs) > 0 {
+		Work :: struct {
+			jobs: []Job,
+			next: int,
+		}
+		work := Work{jobs = jobs[:]}
+		worker :: proc(th: ^thread.Thread) {
+			w := (^Work)(th.data)
+			for {
+				i := sync.atomic_add(&w.next, 1)
+				if i >= len(w.jobs) do break
+				free_all(context.temp_allocator)
+				j := &w.jobs[i]
+				j.ok = importers.shader_compile_source(j.source, j.path, j.artifact)
+				if !j.ok do os.remove(j.artifact)
+			}
+			free_all(context.temp_allocator)
+		}
+		n_threads := min(len(jobs), 8)
+		threads := make([]^thread.Thread, n_threads, context.temp_allocator)
+		for i in 0 ..< n_threads {
+			threads[i] = thread.create(worker)
+			threads[i].data = &work
+			thread.start(threads[i])
+		}
+		for th in threads {
+			thread.join(th)
+			thread.destroy(th)
+		}
+		for j in jobs {
+			testing.expectf(t, j.ok, "%s compiles with the UI clip added", j.path)
+		}
 	}
 }
 

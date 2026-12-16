@@ -44,7 +44,10 @@ test_project_path_bar_inside_a_package :: proc(t: ^testing.T) {
 @(test)
 test_project_path_bar_top_package_is_top_level_root :: proc(t: ^testing.T) {
 	append(&editor.project_packages_settings.top_packages, "my_game")
-	defer pop(&editor.project_packages_settings.top_packages)
+	defer {
+		delete(editor.project_packages_settings.top_packages)
+		editor.project_packages_settings.top_packages = nil
+	}
 
 	root_segs := editor.project_path_segments("packages/my_game/assets")
 	testing.expect_value(t, len(root_segs), 1)

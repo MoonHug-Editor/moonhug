@@ -22,7 +22,8 @@ asset_parse_as :: proc(data: []u8, $T: typeid) -> (v: T, ok: bool) {
 	if json.unmarshal(data, &h, allocator = context.temp_allocator) != nil do return {}, false
 	id, id_err := uuid.read(h.type_guid)
 	if id_err != nil || id != core.get_guid_by_typeid(T) do return {}, false
-	if core.unmarshal_over_reset(data, &v, typeid_of(T)) != nil {
+	if uerr := core.unmarshal_over_reset(data, &v, typeid_of(T)); uerr != nil {
+		if e, is_ut := uerr.(json.Unsupported_Type_Error); is_ut do delete(e.field)
 		core.type_cleanup_by_typeid(typeid_of(T), &v)
 		return {}, false
 	}

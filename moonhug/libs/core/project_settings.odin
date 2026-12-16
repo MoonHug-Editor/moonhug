@@ -41,11 +41,34 @@ project_settings_file :: proc(name: string) -> string {
 // True when the file or the overlay was read.
 project_settings_load :: proc(name: string, v: ^$T) -> bool {
     if v == nil do return false
-    loaded := false
-    if data, read_err := os.read_entire_file(project_settings_file(name), context.temp_allocator); read_err == nil {
-        loaded = json.unmarshal(data, v) == nil
+    file_data, file_err := os.read_entire_file(project_settings_file(name), context.temp_allocator)
+    has_file := file_err == nil
+    overlay, has_overlay := _overlays[project_settings_slug(name)]
+
+    if has_file && has_overlay {
+        // Merge in temp memory so fields overridden by the overlay are only
+        // unmarshaled once (avoiding leaked allocations from overwritten strings/slices).
+        base_val, berr := json.parse(file_data, allocator = context.temp_allocator)
+        over_val, oerr := json.parse_string(overlay, allocator = context.temp_allocator)
+        base_obj, b_ok := base_val.(json.Object)
+        over_obj, o_ok := over_val.(json.Object)
+        if berr == nil && oerr == nil && b_ok && o_ok {
+            for k, val in over_obj do base_obj[k] = val
+            merged, merr := json.marshal(base_obj, allocator = context.temp_allocator)
+            if merr == nil {
+                if json.unmarshal(merged, v) != nil {
+                    panic(strings.concatenate({"project settings: the override of ", name, " does not read into its settings"}, context.temp_allocator))
+                }
+                return true
+            }
+        }
     }
-    if overlay, has := _overlays[project_settings_slug(name)]; has {
+
+    loaded := false
+    if has_file {
+        loaded = json.unmarshal(file_data, v) == nil
+    }
+    if has_overlay {
         if json.unmarshal_string(overlay, v) != nil {
             panic(strings.concatenate({"project settings: the override of ", name, " does not read into its settings"}, context.temp_allocator))
         }
