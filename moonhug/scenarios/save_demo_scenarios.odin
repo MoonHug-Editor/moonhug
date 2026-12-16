@@ -15,24 +15,24 @@ save_demo_saves_and_loads_the_grid :: proc(t: ^testing.T) {
 	r := begin(t)
 	sample :: "plugins/save/samples/save_sample/assets/"
 	for f in ([]string{"demo_save.scene", "demo_save.scene.meta", "materials.meta"}) {
-		project_copy(r, fmt.tprintf("%s%s", sample, f), fmt.tprintf("assets/%s", f))
+		project_copy(r, fmt.tprintf("%s%s", sample, f), fmt.tprintf("packages/game/assets/%s", f))
 	}
 	for m in ([]string{"CellOff", "CellOn", "Lamp", "LampSaved", "LampLoaded", "LampDeleted", "Player", "Floor"}) {
-		project_copy(r, fmt.tprintf("%smaterials/%s.mat", sample, m), fmt.tprintf("assets/materials/%s.mat", m))
-		project_copy(r, fmt.tprintf("%smaterials/%s.mat.meta", sample, m), fmt.tprintf("assets/materials/%s.mat.meta", m))
+		project_copy(r, fmt.tprintf("%smaterials/%s.mat", sample, m), fmt.tprintf("packages/game/assets/materials/%s.mat", m))
+		project_copy(r, fmt.tprintf("%smaterials/%s.mat.meta", sample, m), fmt.tprintf("packages/game/assets/materials/%s.mat.meta", m))
 	}
 	// What the canvas text draws with, by guid: the metas travel with the files.
 	for file in ([]string{"plugins/text/assets/resources/Roboto-Medium.ttf", "plugins/text/assets/shaders/text_sdf.glsl", "plugins/text/assets/resources/materials/TextSDF.mat"}) {
 		name := file[len("plugins/"):]
-		project_copy(r, file, fmt.tprintf("assets/%s", name))
-		project_copy(r, fmt.tprintf("%s.meta", file), fmt.tprintf("assets/%s.meta", name))
+		project_copy(r, file, fmt.tprintf("packages/game/assets/%s", name))
+		project_copy(r, fmt.tprintf("%s.meta", file), fmt.tprintf("packages/game/assets/%s.meta", name))
 	}
 	for m in ([]string{"Cube", "Capsule"}) {
-		project_copy(r, fmt.tprintf("plugins/essentials/assets/meshes/%s.glb", m), fmt.tprintf("assets/%s.glb", m))
-		project_copy(r, fmt.tprintf("plugins/essentials/assets/meshes/%s.glb.meta", m), fmt.tprintf("assets/%s.glb.meta", m))
+		project_copy(r, fmt.tprintf("plugins/essentials/assets/meshes/%s.glb", m), fmt.tprintf("packages/game/assets/%s.glb", m))
+		project_copy(r, fmt.tprintf("plugins/essentials/assets/meshes/%s.glb.meta", m), fmt.tprintf("packages/game/assets/%s.glb.meta", m))
 	}
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/demo_save.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/demo_save.scene"}`)
 	frames(r, 5)
 	call(r, "invoke_menu", `{"path":"Window/General/Game"}`)
 	call(r, "invoke_menu", `{"path":"Edit/Play"}`)

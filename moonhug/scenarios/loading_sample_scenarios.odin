@@ -55,7 +55,7 @@ loading_sample_frees_what_leaves_and_comes_back_to_the_same_memory :: proc(t: ^t
 	sample :: "plugins/engine/samples/loading_sample/assets/"
 	// A folder of its own: the Project window draws thumbnails of the files
 	// it shows, and an asset loaded when Play starts stays loaded for the run.
-	into :: "assets/loading_sample/"
+	into :: "packages/game/assets/loading_sample/"
 	files := []string{
 		"demo_loading.scene", "level_a.scene", "level_b.scene", "enemy.scene", "materials", "textures",
 		"materials/LevelA.mat", "materials/LevelB.mat", "materials/Enemy.mat",
@@ -66,8 +66,8 @@ loading_sample_frees_what_leaves_and_comes_back_to_the_same_memory :: proc(t: ^t
 	// What the status line draws with, by guid: the metas travel with the files.
 	for file in ([]string{"plugins/text/assets/resources/Roboto-Medium.ttf", "plugins/text/assets/shaders/text_sdf.glsl", "plugins/text/assets/resources/materials/TextSDF.mat"}) {
 		name := file[len("plugins/"):]
-		project_copy(r, file, fmt.tprintf("assets/%s", name))
-		project_copy(r, fmt.tprintf("%s.meta", file), fmt.tprintf("assets/%s.meta", name))
+		project_copy(r, file, fmt.tprintf("packages/game/assets/%s", name))
+		project_copy(r, fmt.tprintf("%s.meta", file), fmt.tprintf("packages/game/assets/%s.meta", name))
 	}
 	for f in files {
 		if !strings.contains(f, ".") {
@@ -78,13 +78,13 @@ loading_sample_frees_what_leaves_and_comes_back_to_the_same_memory :: proc(t: ^t
 		project_copy(r, fmt.tprintf("%s%s.meta", sample, f), fmt.tprintf("%s%s.meta", into, f))
 	}
 	for m in ([]string{"Cube", "Sphere", "Capsule"}) {
-		project_copy(r, fmt.tprintf("plugins/essentials/assets/meshes/%s.glb", m), fmt.tprintf("assets/%s.glb", m))
-		project_copy(r, fmt.tprintf("plugins/essentials/assets/meshes/%s.glb.meta", m), fmt.tprintf("assets/%s.glb.meta", m))
+		project_copy(r, fmt.tprintf("plugins/essentials/assets/meshes/%s.glb", m), fmt.tprintf("packages/game/assets/%s.glb", m))
+		project_copy(r, fmt.tprintf("plugins/essentials/assets/meshes/%s.glb.meta", m), fmt.tprintf("packages/game/assets/%s.glb.meta", m))
 	}
 	// A short wait at a count of 0, so the frees land within a few frames.
 	project_write(r, "ProjectSettings/assets.json", `{"unload_delay": 0.3}`)
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/loading_sample/demo_loading.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/loading_sample/demo_loading.scene"}`)
 	frames(r, 5)
 	call(r, "invoke_menu", `{"path":"Window/General/Game"}`)
 	call(r, "invoke_menu", `{"path":"Edit/Play"}`)

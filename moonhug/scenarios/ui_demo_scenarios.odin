@@ -14,8 +14,8 @@ import "core:testing"
 @(test)
 ui_demo_scene_opens_and_draws :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_copy(r, "plugins/mhgui/samples/mhgui_sample/assets/ui_demo.scene", "assets/ui_demo.scene")
-	project_copy(r, "plugins/mhgui/samples/mhgui_sample/assets/ui_demo.scene.meta", "assets/ui_demo.scene.meta")
+	project_copy(r, "plugins/mhgui/samples/mhgui_sample/assets/ui_demo.scene", "packages/game/assets/ui_demo.scene")
+	project_copy(r, "plugins/mhgui/samples/mhgui_sample/assets/ui_demo.scene.meta", "packages/game/assets/ui_demo.scene.meta")
 	// What the scene draws with, by guid: the metas travel with the files.
 	for file in ([]string{
 		"plugins/mhgui/assets/resources/white.png",
@@ -27,11 +27,11 @@ ui_demo_scene_opens_and_draws :: proc(t: ^testing.T) {
 		"plugins/text/assets/resources/materials/TextSDF.mat",
 	}) {
 		name := file[len("plugins/"):]
-		project_copy(r, file, fmt.tprintf("assets/%s", name))
-		project_copy(r, fmt.tprintf("%s.meta", file), fmt.tprintf("assets/%s.meta", name))
+		project_copy(r, file, fmt.tprintf("packages/game/assets/%s", name))
+		project_copy(r, fmt.tprintf("%s.meta", file), fmt.tprintf("packages/game/assets/%s.meta", name))
 	}
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/ui_demo.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/ui_demo.scene"}`)
 	frames(r, 5)
 	call(r, "invoke_menu", `{"path":"Window/General/Game"}`)
 	frames(r, 30)

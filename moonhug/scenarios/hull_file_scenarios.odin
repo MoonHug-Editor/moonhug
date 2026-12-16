@@ -47,11 +47,11 @@ hull_file_computed_from_a_collider :: proc(t: ^testing.T) {
 		skip(t, "CoACD is not built, mh setup --coacd builds it")
 		return
 	}
-	project_copy(r, "moonhug/tests/fixtures/meshes/u_shape.gltf", "assets/u_shape.gltf")
-	project_write(r, "assets/u_shape.gltf.meta", `{"guid": "` + _U_GUID + `", "importer": "mesh", "settings": {"__type_guid": "fadd5659-ad40-4e00-95c7-908efc8e8631", "scale": 1}}`)
-	project_write(r, "assets/U.scene", _SCENE)
+	project_copy(r, "moonhug/tests/fixtures/meshes/u_shape.gltf", "packages/game/assets/u_shape.gltf")
+	project_write(r, "packages/game/assets/u_shape.gltf.meta", `{"guid": "` + _U_GUID + `", "importer": "mesh", "settings": {"__type_guid": "fadd5659-ad40-4e00-95c7-908efc8e8631", "scale": 1}}`)
+	project_write(r, "packages/game/assets/U.scene", _SCENE)
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/U.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/U.scene"}`)
 	call(r, "select", `{"name":"U"}`)
 	frames(r, 3)
 
@@ -83,13 +83,13 @@ hull_file_computed_from_a_collider :: proc(t: ^testing.T) {
 		picked = as_string(at(call(r, "get_property", `{"name":"U","component":"MeshCollider","path":"hulls"}`), "value"))
 		if picked != "" && picked != "00000000-0000-0000-0000-000000000000" do break
 	}
-	testing.expect(t, os.exists(project_path(r, "assets/u_shape_hulls.glb")), "the hull file is beside the model")
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/u_shape_hulls.glb")), "the hull file is beside the model")
 	testing.expectf(t, picked != "" && picked != "00000000-0000-0000-0000-000000000000", "the collider takes it, hulls %q", picked)
 	_, named := item_rect(r, "Inspector", "u_shape_hulls")
 	testing.expect(t, named, "and its row names it")
 
 	// The hull file's inspector: its source and Recompute.
-	select_asset(r, "assets/u_shape_hulls.glb")
+	select_asset(r, "packages/game/assets/u_shape_hulls.glb")
 	window_open(r, "Project Inspector")
 	frames(r, 3)
 	for label in ([]string{"Convex Hulls", "Source", "Up to date", "Recompute"}) {
@@ -98,7 +98,7 @@ hull_file_computed_from_a_collider :: proc(t: ^testing.T) {
 	}
 
 	// The model's inspector lists it.
-	select_asset(r, "assets/u_shape.gltf")
+	select_asset(r, "packages/game/assets/u_shape.gltf")
 	frames(r, 3)
 	_, listed := item_rect(r, "Project Inspector", "Hull Files")
 	testing.expect(t, listed, "the model's inspector has a Hull Files section")
@@ -135,11 +135,11 @@ hull_file_computed_from_a_collider :: proc(t: ^testing.T) {
 hull_file_compute_without_coacd :: proc(t: ^testing.T) {
 	r := begin(t)
 	r.env = {"MH_COACD=/nonexistent/coacd"}
-	project_copy(r, "moonhug/tests/fixtures/meshes/u_shape.gltf", "assets/u_shape.gltf")
-	project_write(r, "assets/u_shape.gltf.meta", `{"guid": "` + _U_GUID + `", "importer": "mesh", "settings": {"__type_guid": "fadd5659-ad40-4e00-95c7-908efc8e8631", "scale": 1}}`)
-	project_write(r, "assets/U.scene", _SCENE)
+	project_copy(r, "moonhug/tests/fixtures/meshes/u_shape.gltf", "packages/game/assets/u_shape.gltf")
+	project_write(r, "packages/game/assets/u_shape.gltf.meta", `{"guid": "` + _U_GUID + `", "importer": "mesh", "settings": {"__type_guid": "fadd5659-ad40-4e00-95c7-908efc8e8631", "scale": 1}}`)
+	project_write(r, "packages/game/assets/U.scene", _SCENE)
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/U.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/U.scene"}`)
 	call(r, "select", `{"name":"U"}`)
 	window_open(r, "Inspector")
 	frames(r, 3)
@@ -161,7 +161,7 @@ hull_file_compute_without_coacd :: proc(t: ^testing.T) {
 	frames(r, 3)
 	closed := call(r, "dialog")
 	testing.expectf(t, !as_bool(at(closed, "open")), "OK closes it: %v", closed)
-	testing.expect(t, !os.exists(project_path(r, "assets/u_shape_hulls.glb")), "and no hull file is written")
+	testing.expect(t, !os.exists(project_path(r, "packages/game/assets/u_shape_hulls.glb")), "and no hull file is written")
 
 	for message in log_errors(r) do testing.expectf(t, false, "the editor reported: %s", message)
 	editor_quit(r)

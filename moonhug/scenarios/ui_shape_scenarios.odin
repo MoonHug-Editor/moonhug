@@ -15,13 +15,13 @@ _set :: proc(r: ^Run, object, component, path, value: string) {
 @(test)
 ui_shape :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Main.scene", `{"root": 1, "next_local_id": 2, "transforms": [{"local_id": 1, "name": "Main", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1, "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}}, "children": [], "components": []}], "nested_scenes": [], "breadcrumbs": [], "components": []}`)
+	project_write(r, "packages/game/assets/Main.scene", `{"root": 1, "next_local_id": 2, "transforms": [{"local_id": 1, "name": "Main", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1, "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}}, "children": [], "components": []}], "nested_scenes": [], "breadcrumbs": [], "components": []}`)
 	for file in ([]string{"resources/white.png", "shaders/ui_shape.glsl", "resources/materials/UiShape.mat"}) {
-		project_copy(r, fmt.tprintf("plugins/mhgui/assets/%s", file), fmt.tprintf("assets/%s", file))
-		project_copy(r, fmt.tprintf("plugins/mhgui/assets/%s.meta", file), fmt.tprintf("assets/%s.meta", file))
+		project_copy(r, fmt.tprintf("plugins/mhgui/assets/%s", file), fmt.tprintf("packages/game/assets/%s", file))
+		project_copy(r, fmt.tprintf("plugins/mhgui/assets/%s.meta", file), fmt.tprintf("packages/game/assets/%s.meta", file))
 	}
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Main.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Main.scene"}`)
 	frames(r, 3)
 
 	call(r, "invoke_menu", `{"path":"GameObject/UI/Shape"}`)

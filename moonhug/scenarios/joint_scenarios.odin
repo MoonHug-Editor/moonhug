@@ -36,9 +36,9 @@ _HINGED_SCENE :: `{
 @(test)
 hinge_from_a_scene_file_swings_in_play :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Hinge.scene", _HINGED_SCENE)
+	project_write(r, "packages/game/assets/Hinge.scene", _HINGED_SCENE)
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Hinge.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Hinge.scene"}`)
 	frames(r, 3)
 	call(r, "invoke_menu", `{"path":"Edit/Play"}`)
 

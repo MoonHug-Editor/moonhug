@@ -317,12 +317,11 @@ build_to_file :: proc(root: string, asset_dirs: []string, library_dir: string, p
 	return save(&cf, path)
 }
 
-// The asset roots of a project under `root`: "assets" and every installed
-// package's "packages/<name>/assets" (a symlinked package included), the
-// folders the editor's asset database scans. Temp-allocated.
+// The asset roots of a project under `root`: every installed package's
+// "packages/<name>/assets" (a symlinked package included), the folders the
+// editor's asset database scans. Temp-allocated.
 project_asset_dirs :: proc(root: string) -> []string {
 	dirs := make([dynamic]string, context.temp_allocator)
-	append(&dirs, "assets")
 	packages := _rooted(root, "packages")
 	handle, err := os.open(packages)
 	if err != nil do return dirs[:]

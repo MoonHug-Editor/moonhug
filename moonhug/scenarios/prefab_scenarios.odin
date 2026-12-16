@@ -60,18 +60,18 @@ _lid :: proc(r: ^Run, name: string) -> i64 {
 @(test)
 create_prefab_keeps_references_through_save :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Main.scene", _tank_scene())
+	project_write(r, "packages/game/assets/Main.scene", _tank_scene())
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Main.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Main.scene"}`)
 	// The Project window shows the folder the prefab goes in.
-	call(r, "ping_asset", `{"path":"assets/Main.scene"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/Main.scene"}`)
 	call(r, "select", `{"name":"Tank"}`)
 	frames(r, 3)
 
 	res, code, msg := call_raw(r, "invoke_menu", `{"path":"GameObject/Create Prefab"}`)
 	if !testing.expectf(t, code == "" && as_bool(at(res, "invoked")), "Create Prefab runs: %s %s", code, msg) do return
 	frames(r, 3)
-	testing.expectf(t, os.exists(project_path(r, "assets/Tank.scene")), "the prefab is written next to the scene")
+	testing.expectf(t, os.exists(project_path(r, "packages/game/assets/Tank.scene")), "the prefab is written next to the scene")
 
 	turret := _lid(r, "Turret")
 	player := _lid(r, "Player")
@@ -81,7 +81,7 @@ create_prefab_keeps_references_through_save :: proc(t: ^testing.T) {
 
 	call(r, "invoke_menu", `{"path":"File/Save"}`)
 	frames(r, 3)
-	records, _ := at(project_json(r, "assets/Main.scene"), "nested_scenes").(json.Array)
+	records, _ := at(project_json(r, "packages/game/assets/Main.scene"), "nested_scenes").(json.Array)
 	if testing.expectf(t, len(records) == 1, "the scene holds the instance, %v records", len(records)) {
 		overrides, _ := at(records[0], "overrides").(json.Array)
 		kept := false
@@ -97,7 +97,7 @@ create_prefab_keeps_references_through_save :: proc(t: ^testing.T) {
 
 	// Reopened, both references hold.
 	editor_restart(r)
-	call(r, "open_scene", `{"path":"assets/Main.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Main.scene"}`)
 	frames(r, 3)
 	testing.expectf(t, _aim(r, "Player") == _lid(r, "Turret"), "Player still names the instance's Turret")
 	testing.expectf(t, _aim(r, "Tank") == _lid(r, "Player"), "the instance still names Player")
@@ -110,11 +110,11 @@ create_prefab_keeps_references_through_save :: proc(t: ^testing.T) {
 @(test)
 hierarchy_object_dropped_on_a_project_folder_becomes_a_prefab :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Main.scene", _tank_scene())
-	project_write(r, "assets/Prefabs/Note.txt", "the folder the prefab goes in")
+	project_write(r, "packages/game/assets/Main.scene", _tank_scene())
+	project_write(r, "packages/game/assets/Prefabs/Note.txt", "the folder the prefab goes in")
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Main.scene"}`)
-	call(r, "ping_asset", `{"path":"assets/Main.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Main.scene"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/Main.scene"}`)
 	frames(r, 3)
 
 	row, listed := item_rect(r, "Hierarchy", "Tank")
@@ -125,10 +125,10 @@ hierarchy_object_dropped_on_a_project_folder_becomes_a_prefab :: proc(t: ^testin
 	// Hovering, the drag says what the drop does, and nothing is written yet.
 	_, says := item_rect(r, "tooltip", "Make prefab Tank.scene")
 	testing.expectf(t, says, "the drag's tooltip says what the drop does")
-	testing.expectf(t, !os.exists(project_path(r, "assets/Prefabs/Tank.scene")), "hovering writes nothing")
+	testing.expectf(t, !os.exists(project_path(r, "packages/game/assets/Prefabs/Tank.scene")), "hovering writes nothing")
 	call(r, "input", `{"steps":[{"type":"up"},{"type":"wait","frames":3}]}`)
 
-	testing.expectf(t, os.exists(project_path(r, "assets/Prefabs/Tank.scene")), "the prefab is written in the folder it was dropped on")
+	testing.expectf(t, os.exists(project_path(r, "packages/game/assets/Prefabs/Tank.scene")), "the prefab is written in the folder it was dropped on")
 	turret := _lid(r, "Turret")
 	testing.expectf(t, turret != 13 && turret > 0, "Tank is an instance of it, its Turret the instance's, %v", turret)
 	testing.expectf(t, _aim(r, "Player") == turret, "Player names the instance's Turret")
@@ -145,10 +145,10 @@ hierarchy_object_dropped_on_a_project_folder_becomes_a_prefab :: proc(t: ^testin
 @(test)
 entering_a_prefab_opens_its_file_and_leaves_no_leak_on_quit :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Main.scene", _tank_scene())
+	project_write(r, "packages/game/assets/Main.scene", _tank_scene())
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Main.scene"}`)
-	call(r, "ping_asset", `{"path":"assets/Main.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Main.scene"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/Main.scene"}`)
 	call(r, "select", `{"name":"Tank"}`)
 	frames(r, 3)
 	res, code, msg := call_raw(r, "invoke_menu", `{"path":"GameObject/Create Prefab"}`)
@@ -162,7 +162,7 @@ entering_a_prefab_opens_its_file_and_leaves_no_leak_on_quit :: proc(t: ^testing.
 	click(r, window.x + window[2] - 14, tank.y + tank[3] / 2)
 	frames(r, 3)
 	scene := as_string(at(call(r, "editor_state"), "scene"))
-	if !testing.expectf(t, strings.has_suffix(scene, "assets/Tank.scene"), "the click on the row's right end opens the prefab's file, the scene is %q", scene) do return
+	if !testing.expectf(t, strings.has_suffix(scene, "packages/game/assets/Tank.scene"), "the click on the row's right end opens the prefab's file, the scene is %q", scene) do return
 
 	editor_quit(r)
 	run_log, lerr := os.read_entire_file(project_path(r, "run.log"), context.temp_allocator)

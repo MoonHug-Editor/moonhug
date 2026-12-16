@@ -20,11 +20,11 @@ _objects :: proc(r: ^Run, params: string) -> json.Array {
 assets_dragged_into_the_scene_become_objects :: proc(t: ^testing.T) {
 	r := begin(t)
 	meshes :: "plugins/essentials/assets/meshes/"
-	project_copy(r, meshes + "Cube.glb", "assets/Cube.glb")
-	project_copy(r, meshes + "Cube.glb.meta", "assets/Cube.glb.meta")
-	project_copy(r, "moonhug/tests/fixtures/meshes/textured_quads.gltf", "assets/TexturedQuads.gltf")
+	project_copy(r, meshes + "Cube.glb", "packages/game/assets/Cube.glb")
+	project_copy(r, meshes + "Cube.glb.meta", "packages/game/assets/Cube.glb.meta")
+	project_copy(r, "moonhug/tests/fixtures/meshes/textured_quads.gltf", "packages/game/assets/TexturedQuads.gltf")
 	for name in ([]string{"Crate", "Main"}) {
-		project_write(r, fmt.tprintf("assets/%s.scene", name), fmt.tprintf(`{{
+		project_write(r, fmt.tprintf("packages/game/assets/%s.scene", name), fmt.tprintf(`{{
   "root": 1, "next_local_id": 5,
   "transforms": [{{
     "local_id": 1, "name": %q, "is_active": true,
@@ -36,9 +36,9 @@ assets_dragged_into_the_scene_become_objects :: proc(t: ^testing.T) {
 }}`, name))
 	}
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Main.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Main.scene"}`)
 	frames(r, 5)
-	call(r, "ping_asset", `{"path":"assets/Crate.scene"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/Crate.scene"}`)
 	frames(r, 3)
 
 	// The prefab into the Scene window: an instance, on the grid, since the
@@ -55,7 +55,7 @@ assets_dragged_into_the_scene_become_objects :: proc(t: ^testing.T) {
 
 	// The model into the Hierarchy's empty space: its node hierarchy, the
 	// mesh node drawing its part.
-	call(r, "ping_asset", `{"path":"assets/Cube.glb"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/Cube.glb"}`)
 	frames(r, 3)
 	model, mlisted := item_rect(r, "Project", "Cube.glb")
 	if !testing.expectf(t, mlisted, "the Project window lists Cube.glb") do return
@@ -67,7 +67,7 @@ assets_dragged_into_the_scene_become_objects :: proc(t: ^testing.T) {
 
 	// A model with materials: its renderer's slots are the model's own
 	// material sub-assets, one per submesh.
-	call(r, "ping_asset", `{"path":"assets/TexturedQuads.gltf"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/TexturedQuads.gltf"}`)
 	frames(r, 3)
 	quads, qlisted := item_rect(r, "Project", "TexturedQuads.gltf")
 	if !testing.expectf(t, qlisted, "the Project window lists TexturedQuads.gltf") do return
@@ -84,7 +84,7 @@ assets_dragged_into_the_scene_become_objects :: proc(t: ^testing.T) {
 	// Saved, the scene file holds the instance as a nested scene record.
 	call(r, "invoke_menu", `{"path":"File/Save"}`)
 	frames(r, 3)
-	records, _ := at(project_json(r, "assets/Main.scene"), "nested_scenes").(json.Array)
+	records, _ := at(project_json(r, "packages/game/assets/Main.scene"), "nested_scenes").(json.Array)
 	testing.expectf(t, len(records) == 1, "the saved scene holds the instance, %v records", len(records))
 
 	for message in log_errors(r) do testing.expectf(t, false, "the editor reported: %s", message)

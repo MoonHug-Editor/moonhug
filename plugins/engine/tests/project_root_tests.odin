@@ -36,7 +36,7 @@ _root_tree_clear :: proc() {
 @(test)
 test_project_root_checkout_named_moonhug :: proc(t: ^testing.T) {
 	defer _root_tree_clear()
-	base := _root_tree(t, {"moonhug/moonhug/assets", "moonhug/moonhug/ProjectSettings"})
+	base := _root_tree(t, {"moonhug/moonhug/packages", "moonhug/moonhug/ProjectSettings"})
 
 	repo, _ := filepath.join({base, "moonhug"}, context.temp_allocator)
 	want, _ := filepath.join({repo, "moonhug"}, context.temp_allocator)
@@ -51,7 +51,7 @@ test_project_root_checkout_named_moonhug :: proc(t: ^testing.T) {
 @(test)
 test_project_root_from_any_start :: proc(t: ^testing.T) {
 	defer _root_tree_clear()
-	base := _root_tree(t, {"repo/moonhug/assets", "repo/moonhug/ProjectSettings", "repo/moonhug/editor", "repo/builds"})
+	base := _root_tree(t, {"repo/moonhug/packages", "repo/moonhug/ProjectSettings", "repo/moonhug/editor", "repo/builds"})
 
 	repo, _ := filepath.join({base, "repo"}, context.temp_allocator)
 	want, _ := filepath.join({repo, "moonhug"}, context.temp_allocator)
@@ -65,15 +65,15 @@ test_project_root_from_any_start :: proc(t: ^testing.T) {
 	}
 }
 
-// One marker is not enough: an unrelated "assets" folder must not latch.
+// One marker is not enough: an unrelated "packages" folder must not latch.
 @(test)
 test_project_root_requires_both_markers :: proc(t: ^testing.T) {
 	defer _root_tree_clear()
-	base := _root_tree(t, {"repo/assets", "repo/moonhug/assets"})
+	base := _root_tree(t, {"repo/packages", "repo/moonhug/packages"})
 
 	repo, _ := filepath.join({base, "repo"}, context.temp_allocator)
 	// The scratch tree lives inside the real project, so the walk finds the
 	// real root above it. What matters is that it did not stop at "repo".
 	got, ok := engine.project_root_find(repo)
-	testing.expect(t, !ok || got != repo, "assets alone does not identify a project root")
+	testing.expect(t, !ok || got != repo, "packages alone does not identify a project root")
 }

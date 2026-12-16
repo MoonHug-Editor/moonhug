@@ -10,11 +10,11 @@ import "core:strings"
 import assets "moonhug:libs/assets"
 import "moonhug:editor/keymap"
 
-// Whether `path` is a folder the Project window shows: one of the project,
-// or a package's assets folder.
+// Whether `path` is a folder the Project window shows: a package's assets
+// folder or any subfolder inside one.
 project_is_folder :: proc(path: string) -> bool {
 	if path == "" || path == _PROJECT_PACKAGES_PATH do return false
-	return path == projectWindowData.rootPath || project_path_is_package_root(path) || assets.asset_db_is_dir(path)
+	return project_path_is_package_root(path) || assets.asset_db_is_dir(path)
 }
 
 project_pin_is :: proc(path: string) -> bool {

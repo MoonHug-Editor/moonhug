@@ -39,13 +39,13 @@ _camera :: proc(r: ^Run, guid: string) -> (dist: f64, ok: bool) {
 per_scene_folds_and_camera_survive_switching_and_restart :: proc(t: ^testing.T) {
 	r := begin(t)
 	// A: ARoot > Parent > Kid. B: one object.
-	project_write(r, "assets/A.scene", fmt.tprintf(`{{"root": 1, "next_local_id": 4, "transforms": [%s, %s, %s], "nested_scenes": [], "breadcrumbs": [], "components": []}}`,
+	project_write(r, "packages/game/assets/A.scene", fmt.tprintf(`{{"root": 1, "next_local_id": 4, "transforms": [%s, %s, %s], "nested_scenes": [], "breadcrumbs": [], "components": []}}`,
 		_object(1, "ARoot", _ZERO, _ref(2)), _object(2, "Parent", _ref(1), _ref(3)), _object(3, "Kid", _ref(2), "")))
-	project_write(r, "assets/A.scene.meta", `{"guid": "` + _A_GUID + `"}`)
-	project_write(r, "assets/B.scene", fmt.tprintf(`{{"root": 1, "next_local_id": 2, "transforms": [%s], "nested_scenes": [], "breadcrumbs": [], "components": []}}`, _object(1, "BRoot", _ZERO, "")))
-	project_write(r, "assets/B.scene.meta", `{"guid": "` + _B_GUID + `"}`)
+	project_write(r, "packages/game/assets/A.scene.meta", `{"guid": "` + _A_GUID + `"}`)
+	project_write(r, "packages/game/assets/B.scene", fmt.tprintf(`{{"root": 1, "next_local_id": 2, "transforms": [%s], "nested_scenes": [], "breadcrumbs": [], "components": []}}`, _object(1, "BRoot", _ZERO, "")))
+	project_write(r, "packages/game/assets/B.scene.meta", `{"guid": "` + _B_GUID + `"}`)
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/A.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/A.scene"}`)
 	frames(r, 5)
 
 	// The root opens by default, Parent is closed.
@@ -69,10 +69,10 @@ per_scene_folds_and_camera_survive_switching_and_restart :: proc(t: ^testing.T) 
 
 	// B in between, then A again: Parent open as it was left. B, seen the
 	// first time, keeps the view as it is, and the wheel takes it away.
-	call(r, "open_scene", `{"path":"assets/B.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/B.scene"}`)
 	frames(r, 5)
 	wheel(r, scene, -6)
-	call(r, "open_scene", `{"path":"assets/A.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/A.scene"}`)
 	frames(r, 5)
 	_, kid_shown = item_rect(r, "Hierarchy", "Kid")
 	testing.expect(t, kid_shown, "A comes back with Parent open")
@@ -89,10 +89,10 @@ per_scene_folds_and_camera_survive_switching_and_restart :: proc(t: ^testing.T) 
 
 	// B leaves the project while the editor is closed. A restart opens A as
 	// it was: a camera put back is saved unchanged.
-	os.remove(project_path(r, "assets/B.scene"))
-	os.remove(project_path(r, "assets/B.scene.meta"))
+	os.remove(project_path(r, "packages/game/assets/B.scene"))
+	os.remove(project_path(r, "packages/game/assets/B.scene.meta"))
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/A.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/A.scene"}`)
 	frames(r, 5)
 	_, kid_shown = item_rect(r, "Hierarchy", "Kid")
 	testing.expect(t, kid_shown, "after a restart A still has Parent open")

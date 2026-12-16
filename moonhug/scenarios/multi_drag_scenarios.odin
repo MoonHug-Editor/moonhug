@@ -14,7 +14,7 @@ import "core:testing"
 several_assets_drag_as_one :: proc(t: ^testing.T) {
 	r := begin(t)
 	for name in ([]string{"Crate", "Barrel", "Main"}) {
-		project_write(r, fmt.tprintf("assets/%s.scene", name), fmt.tprintf(`{{
+		project_write(r, fmt.tprintf("packages/game/assets/%s.scene", name), fmt.tprintf(`{{
   "root": 1, "next_local_id": 5,
   "transforms": [{{
     "local_id": 1, "name": %q, "is_active": true,
@@ -25,11 +25,11 @@ several_assets_drag_as_one :: proc(t: ^testing.T) {
   "nested_scenes": [], "breadcrumbs": [], "components": []
 }}`, name))
 	}
-	project_write(r, "assets/Props/.keep", "")
+	project_write(r, "packages/game/assets/Props/.keep", "")
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Main.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Main.scene"}`)
 	frames(r, 5)
-	call(r, "ping_asset", `{"path":"assets/Crate.scene"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/Crate.scene"}`)
 	frames(r, 3)
 
 	crate, has_crate := item_rect(r, "Project", "Crate.scene")
@@ -64,8 +64,8 @@ several_assets_drag_as_one :: proc(t: ^testing.T) {
 	testing.expect(t, moves, "the drag says it moves both")
 	call(r, "input", `{"steps":[{"type":"up"},{"type":"wait","frames":5}]}`)
 	for name in ([]string{"Crate", "Barrel"}) {
-		testing.expectf(t, os.exists(project_path(r, fmt.tprintf("assets/Props/%s.scene", name))), "%s is in Props", name)
-		testing.expectf(t, !os.exists(project_path(r, fmt.tprintf("assets/%s.scene", name))), "and no longer beside Main")
+		testing.expectf(t, os.exists(project_path(r, fmt.tprintf("packages/game/assets/Props/%s.scene", name))), "%s is in Props", name)
+		testing.expectf(t, !os.exists(project_path(r, fmt.tprintf("packages/game/assets/%s.scene", name))), "and no longer beside Main")
 	}
 
 	call(r, "invoke_menu", `{"path":"File/Save"}`)

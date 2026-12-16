@@ -102,8 +102,8 @@ game_window_copies :: proc(t: ^testing.T) {
 @(test)
 lock_comes_back_with_its_window :: proc(t: ^testing.T) {
 	r := begin(t)
-	A :: "assets/a.txt"
-	B :: "assets/b.txt"
+	A :: "packages/game/assets/a.txt"
+	B :: "packages/game/assets/b.txt"
 	project_write(r, A, "a")
 	project_write(r, B, "b")
 	editor_start(r)
@@ -136,8 +136,8 @@ lock_comes_back_with_its_window :: proc(t: ^testing.T) {
 @(test)
 framed_window_keeps_its_lock_and_state :: proc(t: ^testing.T) {
 	r := begin(t)
-	A :: "assets/a.txt"
-	B :: "assets/b.txt"
+	A :: "packages/game/assets/a.txt"
+	B :: "packages/game/assets/b.txt"
 	project_write(r, A, "a")
 	project_write(r, B, "b")
 	editor_start(r)
@@ -209,15 +209,15 @@ _saved_window :: proc(r: ^Run, key: string) -> (state: json.Value) {
 @(test)
 edit_before_play_is_saved_after_stop :: proc(t: ^testing.T) {
 	r := begin(t)
-	SCENE :: "assets/demo.scene"
+	SCENE :: "packages/game/assets/demo.scene"
 	meshes :: "plugins/essentials/assets/meshes/"
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
-		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
+		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("packages/game/assets/%s", file))
 	}
 	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	// The green of the scene's Marble material, in the file.
 	green :: proc(r: ^Run) -> f64 {
-		records, _ := at(project_json(r, "assets/demo.scene"), "assets").(json.Array)
+		records, _ := at(project_json(r, "packages/game/assets/demo.scene"), "assets").(json.Array)
 		for a in records do if as_string(at(a, "name")) == "Marble" do return as_f64(at(a, "data", "color", 1))
 		return -1
 	}
@@ -248,10 +248,10 @@ edit_before_play_is_saved_after_stop :: proc(t: ^testing.T) {
 @(test)
 hierarchy_filter_finds_objects_by_component :: proc(t: ^testing.T) {
 	r := begin(t)
-	SCENE :: "assets/demo.scene"
+	SCENE :: "packages/game/assets/demo.scene"
 	meshes :: "plugins/essentials/assets/meshes/"
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
-		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
+		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("packages/game/assets/%s", file))
 	}
 	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	editor_start(r)
@@ -304,13 +304,13 @@ project_search_finds_assets_by_type_and_root_component :: proc(t: ^testing.T) {
 	r := begin(t)
 	meshes :: "plugins/essentials/assets/meshes/"
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
-		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
+		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("packages/game/assets/%s", file))
 	}
-	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", "assets/demo.scene")
-	project_copy(r, "plugins/essentials/assets/materials/Default.mat", "assets/Plain.mat")
+	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", "packages/game/assets/demo.scene")
+	project_copy(r, "plugins/essentials/assets/materials/Default.mat", "packages/game/assets/Plain.mat")
 	SCENE_HEAD :: `{"root": 1, "transforms": [{"local_id": 1, "name": "Root", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1, "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}}, "children": [], `
-	project_write(r, "assets/lamp.scene", SCENE_HEAD + `"components": [{"local_id": 3}]}], "components": [{"__type": "9f36ee91-34b6-4636-a360-ee872af0436b", "base": {"local_id": 3, "enabled": true}, "color": [1, 1, 1, 1]}]}`)
-	project_write(r, "assets/bare.scene", SCENE_HEAD + `"components": []}], "components": []}`)
+	project_write(r, "packages/game/assets/lamp.scene", SCENE_HEAD + `"components": [{"local_id": 3}]}], "components": [{"__type": "9f36ee91-34b6-4636-a360-ee872af0436b", "base": {"local_id": 3, "enabled": true}, "color": [1, 1, 1, 1]}]}`)
+	project_write(r, "packages/game/assets/bare.scene", SCENE_HEAD + `"components": []}], "components": []}`)
 	editor_start(r)
 	window_open(r, "Project")
 	frames(r, 5)
@@ -365,10 +365,10 @@ project_search_finds_assets_by_type_and_root_component :: proc(t: ^testing.T) {
 @(test)
 project_keys_step_over_sub_asset_rows :: proc(t: ^testing.T) {
 	r := begin(t)
-	SCENE :: "assets/demo.scene"
+	SCENE :: "packages/game/assets/demo.scene"
 	meshes :: "plugins/essentials/assets/meshes/"
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
-		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
+		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("packages/game/assets/%s", file))
 	}
 	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	editor_start(r)
@@ -448,7 +448,7 @@ project_keys_step_over_sub_asset_rows :: proc(t: ^testing.T) {
 
 	// Search results are a grid too while the zoom slider is on the grid:
 	// the sub-asset is a cell, and the keys move between cells.
-	select_asset(r, "assets/Cube.glb")
+	select_asset(r, "packages/game/assets/Cube.glb")
 	click(r, field.x + 4, field.y + field[3] / 2)
 	call(r, "input", `{"steps":[{"type":"text","text":"marble"},{"type":"wait","frames":3}]}`)
 	_, cell_named := item_rect(r, "Project", "Marble")

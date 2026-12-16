@@ -532,7 +532,7 @@ editor_init :: proc() {
     init_project_window()
     progress.report("Scanning assets")
     asset_pipeline.asset_pipeline_init()
-    assets.asset_db_init("assets")
+    assets.asset_db_init(assets.ASSET_DB_PACKAGES_DIR)
     asset_pipeline.asset_pipeline_import_all()
     init_scene_window()
     init_game_window()

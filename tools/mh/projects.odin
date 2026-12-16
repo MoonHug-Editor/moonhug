@@ -505,6 +505,15 @@ rename_game :: proc(dir, name: string) -> bool {
 			state.ok = false
 		}
 	}, &state)
+	// Update ProjectSettings/project.json top_packages from "game" to the new package name.
+	proj_settings := strings.concatenate({dir, "/ProjectSettings/project.json"}, context.temp_allocator)
+	if text, rerr := os.read_entire_file(proj_settings, context.temp_allocator); rerr == nil {
+		out, _ := strings.replace_all(string(text), "\"game\"", fmt.tprintf("%q", name), context.temp_allocator)
+		if werr := os.write_entire_file(proj_settings, transmute([]u8)out); werr != nil {
+			fmt.eprintfln("mh: cannot write %s: %v", proj_settings, werr)
+			state.ok = false
+		}
+	}
 	return state.ok
 }
 

@@ -7,10 +7,139 @@ package editor
 // non-renameable, non-deletable, no file ops on the rows themselves.
 // Everything BELOW a package root is regular real paths.
 
+import "base:runtime"
 import "core:fmt"
+import "core:os"
 import "core:strings"
 import "moonhug:editor/inspector"
+import "moonhug:editor/keymap"
 import assets "moonhug:libs/assets"
+import core "moonhug:libs/core"
+
+// Project-level Project window preferences, persisted in ProjectSettings/project.json.
+Project_Packages_Settings :: struct {
+	// Packages shown at the top level of the Project window, above Packages, instead of inside it.
+	top_packages: [dynamic]string,
+}
+
+@(project_settings = {name = "Project"})
+project_packages_settings: Project_Packages_Settings
+
+project_top_package_is :: proc(name: string) -> bool {
+	for p in project_packages_settings.top_packages do if p == name do return true
+	return false
+}
+
+project_path_is_top_package :: proc(path: string) -> bool {
+	return project_path_is_package_root(path) && project_top_package_is(project_package_root_name(path))
+}
+
+project_top_package_toggle :: proc(name: string) {
+	context.allocator = runtime.default_allocator()
+	found := false
+	for p, i in project_packages_settings.top_packages do if p == name {
+		delete(p)
+		ordered_remove(&project_packages_settings.top_packages, i)
+		found = true
+		break
+	}
+	if !found {
+		append(&project_packages_settings.top_packages, strings.clone(name))
+	}
+	core.project_settings_save("Project", &project_packages_settings, typeid_of(Project_Packages_Settings))
+	_pv.tree_dirty = true
+}
+
+// Default folder the Project window opens to: the first installed top package,
+// else the Packages node. Temp-allocated.
+project_default_path :: proc() -> string {
+	for name in project_packages_settings.top_packages {
+		p := fmt.tprintf("%s/%s/assets", _PROJECT_PACKAGES_PATH, name)
+		if os.is_dir(p) do return p
+	}
+	return _PROJECT_PACKAGES_PATH
+}
+
+// Installed packages split into top-level packages (in top_packages order) and
+// the remaining packages (alphabetical). Temp-allocated.
+project_packages_split :: proc() -> (top: []Project_Package, regular: []Project_Package) {
+	all := project_packages_list()
+	if len(all) == 0 do return nil, nil
+	top_list := make([dynamic]Project_Package, context.temp_allocator)
+	for want in project_packages_settings.top_packages {
+		for pkg in all do if pkg.name == want {
+			append(&top_list, pkg)
+			break
+		}
+	}
+	reg_list := make([dynamic]Project_Package, context.temp_allocator)
+	for pkg in all {
+		if !project_top_package_is(pkg.name) do append(&reg_list, pkg)
+	}
+	return top_list[:], reg_list[:]
+}
+
+// Display path for search results: drops "packages/<pkg>/assets/" for top
+// packages ("Art/Rock.scene") and shortens regular packages to "<pkg>/<rel>".
+// Temp-allocated.
+_project_search_display :: proc(path: string) -> string {
+	prefix :: _PROJECT_PACKAGES_PATH + "/"
+	if !strings.has_prefix(path, prefix) do return path
+	rest := path[len(prefix):]
+	i := strings.index(rest, "/")
+	if i <= 0 do return path
+	pkg := rest[:i]
+	after := rest[i + 1:]
+	if !strings.has_prefix(after, "assets/") do return path
+	rel := after[len("assets/"):]
+	if project_top_package_is(pkg) do return rel
+	return fmt.tprintf("%s/%s", pkg, rel)
+}
+
+// Whether `path` sits inside a non-top package (one listed under the Packages node).
+project_path_is_under_regular_package :: proc(path: string) -> bool {
+	prefix :: _PROJECT_PACKAGES_PATH + "/"
+	if !strings.has_prefix(path, prefix) do return false
+	rest := path[len(prefix):]
+	i := strings.index(rest, "/")
+	if i <= 0 do return false
+	return !project_top_package_is(rest[:i])
+}
+
+@(private = "file")
+_top_pkg_target :: proc() -> string {
+	if sel_proj_count() != 1 do return ""
+	sel := projectWindowData.selectedFile
+	if !project_path_is_package_root(sel) do return ""
+	return project_package_root_name(sel)
+}
+
+@(private)
+_top_pkg_can_add :: proc() -> bool {
+	name := _top_pkg_target()
+	return name != "" && !project_top_package_is(name)
+}
+
+@(private)
+_top_pkg_can_remove :: proc() -> bool {
+	name := _top_pkg_target()
+	return name != "" && project_top_package_is(name)
+}
+
+@(private)
+_top_pkg_enabled :: proc() -> bool {
+	return _top_pkg_target() != "" || keymap.disabled("Select one package")
+}
+
+@(menu_item = {path = "Assets/Mark as Top Package", order = -63, enabled = _top_pkg_enabled, visible = _top_pkg_can_add, help = "Shows this package at the top level of the Project window, above Packages"})
+project_menu_top_package_add :: proc() {
+	if name := _top_pkg_target(); name != "" do project_top_package_toggle(name)
+}
+
+@(menu_item = {path = "Assets/Unmark as Top Package", order = -63, enabled = _top_pkg_enabled, visible = _top_pkg_can_remove, help = "Moves this package back under Packages in the Project window"})
+project_menu_top_package_remove :: proc() {
+	if name := _top_pkg_target(); name != "" do project_top_package_toggle(name)
+}
 
 _PROJECT_PACKAGES_PATH :: "packages"
 
@@ -54,24 +183,24 @@ project_package_root_name :: proc(path: string) -> string {
 	return rest[:strings.index(rest, "/")]
 }
 
-// Roots (Assets, Packages, each package) are structural: no rename, no file
-// ops on the row itself. Mirrors the existing Assets-root guard.
+// Roots (Packages, each package) are structural: no rename, no file ops on the
+// row itself.
 project_path_is_protected :: proc(path: string) -> bool {
-	return path == projectWindowData.rootPath ||
-	       path == _PROJECT_PACKAGES_PATH ||
+	return path == _PROJECT_PACKAGES_PATH ||
 	       project_path_is_package_root(path)
 }
 
-// Parent for "go up" navigation, aware of the package roots: a package root's
-// parent is the Packages node (never the raw package folder, which would
-// expose code to the file list), and the Packages node is a top.
+// Parent for "go up" navigation, aware of the package roots: a top package is
+// a root of its own, a regular package root's parent is the Packages node
+// (never the raw package folder, which would expose code to the file list),
+// and the Packages node is a top.
 _project_parent_dir :: proc(path: string) -> (parent: string, ok: bool) {
-	if path == projectWindowData.rootPath || path == _PROJECT_PACKAGES_PATH do return "", false
+	if path == _PROJECT_PACKAGES_PATH || project_path_is_top_package(path) do return "", false
 	if project_path_is_package_root(path) do return _PROJECT_PACKAGES_PATH, true
 	if i := strings.last_index(path, "/"); i > 0 {
 		return path[:i], true
 	}
-	return projectWindowData.rootPath, true
+	return "", false
 }
 
 // One segment of the Project window's path bar: the label to show and the path

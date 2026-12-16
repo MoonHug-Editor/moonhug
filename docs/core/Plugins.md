@@ -482,12 +482,12 @@ core.per_asset_entry(&scene_cameras, scene_guid)^ = now
 
 ## Assets
 
-The asset db walks `assets/` plus `packages/<name>/assets` per package.
+The asset db walks `packages/<name>/assets` per installed package.
 - Metas are committed with the package, so its guids are the same in every project.
 - References are guid-based, so removing a package just leaves unresolved refs.
 - Duplicate guids error loudly on refresh.
 
-Each package's `assets/` folder is an **additional root**, the same concept as the existing Assets root: label = package name, path = the root directory (`packages/<name>/assets`). Project window shows these roots under a top-level **Packages** node, one row per installed package — the root directory always exists because refresh auto-creates a missing `assets/` folder. The Packages node and its direct children (the package rows) are special the way the Assets root already is: non-renameable, non-deletable, no file ops on the rows themselves. Selecting a package — the left-pane node or the right-pane row — opens the package inspector:
+Each package's `assets/` folder is a root: label = package name, path = the root directory (`packages/<name>/assets`). By default, the Project window shows these roots under a top-level **Packages** node, one row per installed package — the root directory always exists because refresh auto-creates a missing `assets/` folder. Packages listed in `ProjectSettings/project.json`'s `top_packages` (toggled via right-click / *Assets ▸ Mark as Top Package* in the Project window, defaulting to the project's own game package) are promoted above **Packages** with a distinct icon instead of appearing inside **Packages**. The Packages node and the package rows are structural: non-renameable, non-deletable, no file ops on the rows themselves. Selecting a package — the left-pane node or the right-pane row — opens the package inspector:
 
 - A header: the package's name, its folder and asset count, and a warning when a dependency is not installed. A package without a manifest says which `mh deps` command makes it.
 - A **Description** tab: the description from the package's `mh_plugin.json`.

@@ -12,9 +12,9 @@
 
 - [x] ~~project file ops: Windows trash/reveal (darwin-only today, see project_os_stub.odin)~~
 
-- [ ] the project's `moonhug/assets` folder: decide whether it stays. It belongs to no plugin, so it has no Odin package of its own, while every other asset lives in a plugin folder
+- [x] ~~the project's `moonhug/assets` folder: removed `<project>/assets/`; all assets live in `packages/<name>/assets/`, with `top_packages` in `ProjectSettings/project.json` promoting chosen packages to the top of the Project window~~
 
-- [ ] input_actions generated names: an Input Actions asset with Generate Names on, in a folder outside every plugin (such as `moonhug/assets`), gets no generated file and the build reports nothing. Decide what happens there once the fate of `moonhug/assets` is decided
+- [x] ~~input_actions generated names: resolved by removing `<project>/assets/` — every asset now lives inside a plugin package~~
 
 - [ ] bulk entity tier for mass simulation (100k-scale sprite battles): SoA arrays + fixed-tick sim + GPU instancing, see [Components](plugins/engine/docs/Components.md) "Two data regimes"
 

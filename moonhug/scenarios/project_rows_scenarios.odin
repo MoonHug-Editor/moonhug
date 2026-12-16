@@ -35,7 +35,7 @@ _rects :: proc(r: ^Run, label: string) -> [][4]f64 {
 	out := make([dynamic][4]f64, context.temp_allocator)
 	for m in matches {
 		// The label is a part of the text found: "Art" is in the footer's
-		// "assets/Art" too. A row's text is its name, after its glyph when
+		// "packages/game/assets/Art" too. A row's text is its name, after its glyph when
 		// the glyph is drawn with it. The path bar is one text: its first
 		// folder starts it.
 		text := as_string(at(m, "label"))
@@ -53,13 +53,13 @@ _guid_of :: proc(r: ^Run, meta: string) -> string {
 @(test)
 project_rows_move_by_drag_and_select :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Rock.scene", _scene("Rock"))
-	project_write(r, "assets/Rock.scene.meta", `{"guid": "` + _ROCK_GUID + `"}`)
-	project_write(r, "assets/Stone.scene", _scene("Stone"))
-	project_write(r, "assets/Art/Inside.scene", _scene("Inside"))
-	project_write(r, "assets/Box/Lid.scene", _scene("Lid"))
+	project_write(r, "packages/game/assets/Rock.scene", _scene("Rock"))
+	project_write(r, "packages/game/assets/Rock.scene.meta", `{"guid": "` + _ROCK_GUID + `"}`)
+	project_write(r, "packages/game/assets/Stone.scene", _scene("Stone"))
+	project_write(r, "packages/game/assets/Art/Inside.scene", _scene("Inside"))
+	project_write(r, "packages/game/assets/Box/Lid.scene", _scene("Lid"))
 	editor_start(r)
-	call(r, "ping_asset", `{"path":"assets/Rock.scene"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/Rock.scene"}`)
 	frames(r, 5)
 
 	rock := _rects(r, "Rock.scene")
@@ -71,16 +71,16 @@ project_rows_move_by_drag_and_select :: proc(t: ^testing.T) {
 	drag_mouse(r, rock[0].x + 10, rock[0].y + rock[0][3] / 2, art[0].x + 10, art[0].y + art[0][3] / 2, release = false)
 	_, says := item_rect(r, "tooltip", "Move Rock.scene to Art")
 	testing.expect(t, says, "the drag's tooltip says the file moves to Art")
-	testing.expect(t, os.exists(project_path(r, "assets/Rock.scene")), "hovering moves nothing")
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Rock.scene")), "hovering moves nothing")
 	call(r, "input", `{"steps":[{"type":"up"},{"type":"wait","frames":5}]}`)
-	testing.expect(t, os.exists(project_path(r, "assets/Art/Rock.scene")) && !os.exists(project_path(r, "assets/Rock.scene")), "Rock.scene is in Art")
-	testing.expect(t, !os.exists(project_path(r, "assets/Rock.scene.meta")), "its .meta left with it")
-	testing.expectf(t, _guid_of(r, "assets/Art/Rock.scene.meta") == _ROCK_GUID, "and it keeps its id: %v", _guid_of(r, "assets/Art/Rock.scene.meta"))
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Art/Rock.scene")) && !os.exists(project_path(r, "packages/game/assets/Rock.scene")), "Rock.scene is in Art")
+	testing.expect(t, !os.exists(project_path(r, "packages/game/assets/Rock.scene.meta")), "its .meta left with it")
+	testing.expectf(t, _guid_of(r, "packages/game/assets/Art/Rock.scene.meta") == _ROCK_GUID, "and it keeps its id: %v", _guid_of(r, "packages/game/assets/Art/Rock.scene.meta"))
 
 	// The list shows Art now, where the moved file is selected. Back to the
 	// root: Stone.scene onto the list's Art row, the folder Box onto the
 	// tree's.
-	roots := _rects(r, "assets")
+	roots := _rects(r, "game")
 	if !testing.expect(t, len(roots) > 0, "the tree shows the assets root") do return
 	click(r, roots[0].x + 10, roots[0].y + roots[0][3] / 2)
 	stone := _rects(r, "Stone.scene")
@@ -88,7 +88,7 @@ project_rows_move_by_drag_and_select :: proc(t: ^testing.T) {
 	if !testing.expectf(t, len(stone) == 1 && len(art) == 2, "the root lists Stone.scene and Art again: %v, %v", stone, art) do return
 	drag_mouse(r, stone[0].x + 10, stone[0].y + stone[0][3] / 2, art[1].x + 10, art[1].y + art[1][3] / 2)
 	frames(r, 3)
-	testing.expect(t, os.exists(project_path(r, "assets/Art/Stone.scene")), "Stone.scene moved onto the list's Art row")
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Art/Stone.scene")), "Stone.scene moved onto the list's Art row")
 
 	click(r, roots[0].x + 10, roots[0].y + roots[0][3] / 2)
 	box := _rects(r, "Box")
@@ -96,14 +96,14 @@ project_rows_move_by_drag_and_select :: proc(t: ^testing.T) {
 	if !testing.expectf(t, len(box) == 2 && len(art) == 2, "the root lists the folders Box and Art: %v, %v", box, art) do return
 	drag_mouse(r, box[1].x + 10, box[1].y + box[1][3] / 2, art[0].x + 10, art[0].y + art[0][3] / 2)
 	frames(r, 3)
-	testing.expect(t, os.exists(project_path(r, "assets/Art/Box/Lid.scene")) && !os.exists(project_path(r, "assets/Box")), "the folder Box moved into Art with what it holds")
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Art/Box/Lid.scene")) && !os.exists(project_path(r, "packages/game/assets/Box")), "the folder Box moved into Art with what it holds")
 
 	// A right click on a folder's row selects it, and the footer names it.
 	click(r, roots[0].x + 10, roots[0].y + roots[0][3] / 2)
 	art = _rects(r, "Art")
 	if !testing.expect(t, len(art) == 2, "Art is still in the tree and the list") do return
 	call(r, "input", fmt.tprintf(`{{"steps":[{{"type":"move","x":%v,"y":%v}},{{"type":"wait","frames":1}},{{"type":"down","button":"right"}},{{"type":"up","button":"right"}},{{"type":"wait","frames":3}},{{"type":"key","name":"Escape"}},{{"type":"key","name":"Escape","down":false}},{{"type":"wait","frames":3}}]}}`, art[1].x + 10, art[1].y + art[1][3] / 2))
-	_, named := item_rect(r, "Project", "assets/Art")
+	_, named := item_rect(r, "Project", "packages/game/assets/Art")
 	testing.expect(t, named, "the footer shows the right-clicked folder's path")
 
 	for message in log_errors(r) do testing.expectf(t, false, "the editor reported: %s", message)
@@ -113,10 +113,10 @@ project_rows_move_by_drag_and_select :: proc(t: ^testing.T) {
 @(test)
 project_grid_band_selects_cells :: proc(t: ^testing.T) {
 	r := begin(t)
-	for name in ([]string{"A", "B", "C"}) do project_write(r, fmt.tprintf("assets/%s.scene", name), _scene(name))
+	for name in ([]string{"A", "B", "C"}) do project_write(r, fmt.tprintf("packages/game/assets/%s.scene", name), _scene(name))
 	editor_start(r)
 	call(r, "editor_setting", `{"name":"project_zoom","value":"0.5"}`)
-	call(r, "ping_asset", `{"path":"assets/A.scene"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/A.scene"}`)
 	frames(r, 8)
 
 	a := _rects(r, "A.scene")
@@ -146,29 +146,29 @@ _chord :: proc(r: ^Run, key: string) {
 @(test)
 project_rows_path_bar_auto_open_and_name_clash :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Rock.scene", _scene("Rock"))
-	project_write(r, "assets/Rock.scene.meta", `{"guid": "` + _ROCK_GUID + `"}`)
-	project_write(r, "assets/Stone.scene", _scene("Stone"))
-	project_write(r, "assets/Art/Rock.scene", _scene("OldRock"))
-	project_write(r, "assets/Art/Stone.scene", _scene("OldStone"))
-	project_write(r, "assets/Art/Inside.scene", _scene("Inside"))
-	project_write(r, "assets/Art/Up.scene", _scene("Up"))
-	project_write(r, "assets/Art/Deep/Far.scene", _scene("Far"))
+	project_write(r, "packages/game/assets/Rock.scene", _scene("Rock"))
+	project_write(r, "packages/game/assets/Rock.scene.meta", `{"guid": "` + _ROCK_GUID + `"}`)
+	project_write(r, "packages/game/assets/Stone.scene", _scene("Stone"))
+	project_write(r, "packages/game/assets/Art/Rock.scene", _scene("OldRock"))
+	project_write(r, "packages/game/assets/Art/Stone.scene", _scene("OldStone"))
+	project_write(r, "packages/game/assets/Art/Inside.scene", _scene("Inside"))
+	project_write(r, "packages/game/assets/Art/Up.scene", _scene("Up"))
+	project_write(r, "packages/game/assets/Art/Deep/Far.scene", _scene("Far"))
 	editor_start(r)
-	call(r, "ping_asset", `{"path":"assets/Art/Inside.scene"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/Art/Inside.scene"}`)
 	frames(r, 5)
 
 	// Up.scene onto "assets" in the path bar: it moves to the root.
 	up := _rects(r, "Up.scene")
-	roots := _rects(r, "assets")
+	roots := _rects(r, "game")
 	if !testing.expectf(t, len(up) == 1 && len(roots) == 2, "Art lists Up.scene, and assets is in the tree and in the path bar: %v, %v", up, roots) do return
 	drag_mouse(r, up[0].x + 10, up[0].y + up[0][3] / 2, roots[1].x + 6, roots[1].y + roots[1][3] / 2)
 	frames(r, 3)
-	testing.expect(t, os.exists(project_path(r, "assets/Up.scene")) && !os.exists(project_path(r, "assets/Art/Up.scene")), "Up.scene moved to the folder named in the path bar")
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Up.scene")) && !os.exists(project_path(r, "packages/game/assets/Art/Up.scene")), "Up.scene moved to the folder named in the path bar")
 
 	// The list shows the root now. Back in Art: a drag resting on the
 	// tree's folded Art opens it, and the drop lands on Deep, inside it.
-	call(r, "ping_asset", `{"path":"assets/Art/Inside.scene"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/Art/Inside.scene"}`)
 	frames(r, 5)
 	inside := _rects(r, "Inside.scene")
 	art := _rects(r, "Art")
@@ -185,11 +185,11 @@ project_rows_path_bar_auto_open_and_name_clash :: proc(t: ^testing.T) {
 		return
 	}
 	call(r, "input", fmt.tprintf(`{{"steps":[{{"type":"move","x":%v,"y":%v}},{{"type":"wait","frames":3}},{{"type":"up"}},{{"type":"wait","frames":5}}]}}`, deep[0].x + 10, deep[0].y + deep[0][3] / 2))
-	testing.expect(t, os.exists(project_path(r, "assets/Art/Deep/Inside.scene")), "Inside.scene landed in Deep")
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Art/Deep/Inside.scene")), "Inside.scene landed in Deep")
 
 	// Rock.scene onto Art, which has one: the editor asks. Keep Both gives
 	// the new one another name.
-	roots = _rects(r, "assets")
+	roots = _rects(r, "game")
 	if !testing.expect(t, len(roots) > 0, "the tree shows the assets root") do return
 	click(r, roots[0].x + 10, roots[0].y + roots[0][3] / 2)
 	rock := _rects(r, "Rock.scene")
@@ -199,11 +199,11 @@ project_rows_path_bar_auto_open_and_name_clash :: proc(t: ^testing.T) {
 	frames(r, 3)
 	asked := call(r, "dialog")
 	testing.expectf(t, as_bool(at(asked, "open")) && as_string(at(asked, "title")) == "Art already has Rock.scene", "the move asks about the taken name: %v", asked)
-	testing.expect(t, os.exists(project_path(r, "assets/Rock.scene")), "nothing moved before the answer")
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Rock.scene")), "nothing moved before the answer")
 	call(r, "dialog", `{"press":"Keep Both"}`)
 	frames(r, 5)
-	testing.expect(t, os.exists(project_path(r, "assets/Art/Rock 1.scene")) && os.exists(project_path(r, "assets/Art/Rock.scene")) && !os.exists(project_path(r, "assets/Rock.scene")), "Keep Both: the moved file has another name beside the one that was there")
-	testing.expectf(t, _guid_of(r, "assets/Art/Rock 1.scene.meta") == _ROCK_GUID, "and keeps its id: %v", _guid_of(r, "assets/Art/Rock 1.scene.meta"))
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Art/Rock 1.scene")) && os.exists(project_path(r, "packages/game/assets/Art/Rock.scene")) && !os.exists(project_path(r, "packages/game/assets/Rock.scene")), "Keep Both: the moved file has another name beside the one that was there")
+	testing.expectf(t, _guid_of(r, "packages/game/assets/Art/Rock 1.scene.meta") == _ROCK_GUID, "and keeps its id: %v", _guid_of(r, "packages/game/assets/Art/Rock 1.scene.meta"))
 
 	// Stone.scene the same way, answered with Skip: both stay.
 	click(r, roots[0].x + 10, roots[0].y + roots[0][3] / 2)
@@ -214,7 +214,7 @@ project_rows_path_bar_auto_open_and_name_clash :: proc(t: ^testing.T) {
 	frames(r, 3)
 	call(r, "dialog", `{"press":"Skip"}`)
 	frames(r, 5)
-	testing.expect(t, os.exists(project_path(r, "assets/Stone.scene")) && os.exists(project_path(r, "assets/Art/Stone.scene")), "Skip leaves both where they are")
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Stone.scene")) && os.exists(project_path(r, "packages/game/assets/Art/Stone.scene")), "Skip leaves both where they are")
 
 	// The keys: Duplicate copies the selected file beside it, Copy and Paste
 	// the same.
@@ -222,13 +222,13 @@ project_rows_path_bar_auto_open_and_name_clash :: proc(t: ^testing.T) {
 	if !testing.expect(t, len(stone) == 1, "Stone.scene is still listed") do return
 	click(r, stone[0].x + 10, stone[0].y + stone[0][3] / 2)
 	_chord(r, "D")
-	testing.expect(t, os.exists(project_path(r, "assets/Stone 1.scene")), "Duplicate on its key copies the selected file")
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Stone 1.scene")), "Duplicate on its key copies the selected file")
 	stone = _rects(r, "Stone.scene")
 	if !testing.expect(t, len(stone) == 1, "Stone.scene is still listed after the copy") do return
 	click(r, stone[0].x + 10, stone[0].y + stone[0][3] / 2)
 	_chord(r, "C")
 	_chord(r, "V")
-	testing.expect(t, os.exists(project_path(r, "assets/Stone 2.scene")), "Copy and Paste on their keys copy it again")
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Stone 2.scene")), "Copy and Paste on their keys copy it again")
 
 	// A right click on a file: the menu starts with the Edit band, and
 	// Delete on its key asks about the selected file.
@@ -254,9 +254,9 @@ project_rows_path_bar_auto_open_and_name_clash :: proc(t: ^testing.T) {
 @(test)
 project_rows_scroll_under_a_drag :: proc(t: ^testing.T) {
 	r := begin(t)
-	for i in 0 ..< 60 do project_write(r, fmt.tprintf("assets/Many/F%02d.scene", i), _scene("F"))
+	for i in 0 ..< 60 do project_write(r, fmt.tprintf("packages/game/assets/Many/F%02d.scene", i), _scene("F"))
 	editor_start(r)
-	call(r, "ping_asset", `{"path":"assets/Many/F00.scene"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/Many/F00.scene"}`)
 	frames(r, 5)
 
 	first := _rects(r, "F01.scene")
@@ -276,7 +276,7 @@ project_rows_scroll_under_a_drag :: proc(t: ^testing.T) {
 	}
 	call(r, "input", `{"steps":[{"type":"up"},{"type":"wait","frames":3}]}`)
 	testing.expect(t, reached, "the drag held near the bottom edge scrolled to the last row")
-	testing.expect(t, os.exists(project_path(r, "assets/Many/F01.scene")), "and the release over a file of the same folder moved nothing")
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Many/F01.scene")), "and the release over a file of the same folder moved nothing")
 	for message in log_errors(r) do testing.expectf(t, false, "the editor reported: %s", message)
 	editor_quit(r)
 }
@@ -286,8 +286,8 @@ project_rows_scroll_under_a_drag :: proc(t: ^testing.T) {
 @(test)
 project_takes_files_dropped_from_the_os :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Keep.scene", _scene("Keep"))
-	project_write(r, "assets/Art/Inside.scene", _scene("Inside"))
+	project_write(r, "packages/game/assets/Keep.scene", _scene("Keep"))
+	project_write(r, "packages/game/assets/Art/Inside.scene", _scene("Inside"))
 	// Outside the assets folder: files of the disk, not of the project.
 	project_write(r, "outside/New.scene", _scene("New"))
 	project_write(r, "outside/Other.scene", _scene("Other"))
@@ -297,7 +297,7 @@ project_takes_files_dropped_from_the_os :: proc(t: ^testing.T) {
 		return path
 	}
 	editor_start(r)
-	call(r, "ping_asset", `{"path":"assets/Keep.scene"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/Keep.scene"}`)
 	frames(r, 5)
 
 	art := _rects(r, "Art")
@@ -313,12 +313,12 @@ project_takes_files_dropped_from_the_os :: proc(t: ^testing.T) {
 	// A file and a folder onto the list's Art row: copies of both in Art,
 	// the sources where they were.
 	drop(r, art[1].x + 10, art[1].y + art[1][3] / 2, abs(r, "outside/New.scene"), abs(r, "outside/Pack"))
-	testing.expect(t, os.exists(project_path(r, "assets/Art/New.scene")) && os.exists(project_path(r, "assets/Art/Pack/Deep.scene")), "the dropped file and folder are copied into Art")
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Art/New.scene")) && os.exists(project_path(r, "packages/game/assets/Art/Pack/Deep.scene")), "the dropped file and folder are copied into Art")
 	testing.expect(t, os.exists(project_path(r, "outside/New.scene")), "the source stays where it was")
-	testing.expect(t, os.exists(project_path(r, "assets/Art/New.scene.meta")), "the copy is an asset with an id of its own")
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Art/New.scene.meta")), "the copy is an asset with an id of its own")
 
 	// Onto the tree's Art row, where the name is taken now: the editor asks.
-	roots := _rects(r, "assets")
+	roots := _rects(r, "game")
 	if !testing.expect(t, len(roots) > 0, "the tree shows the assets root") do return
 	click(r, roots[0].x + 10, roots[0].y + roots[0][3] / 2)
 	art = _rects(r, "Art")
@@ -328,14 +328,14 @@ project_takes_files_dropped_from_the_os :: proc(t: ^testing.T) {
 	testing.expectf(t, as_bool(at(asked, "open")) && as_string(at(asked, "title")) == "Art already has New.scene", "a taken name is asked about: %v", asked)
 	call(r, "dialog", `{"press":"Skip"}`)
 	frames(r, 3)
-	testing.expect(t, !os.exists(project_path(r, "assets/Art/New 1.scene")), "Skip copies nothing")
+	testing.expect(t, !os.exists(project_path(r, "packages/game/assets/Art/New 1.scene")), "Skip copies nothing")
 
 	// Onto the list's empty space, under its rows: the folder it shows.
 	window, shown := window_rect(r, "Project")
 	keep = _rects(r, "Keep.scene")
 	if !testing.expect(t, shown && len(keep) == 1, "the list shows the root") do return
 	drop(r, keep[0].x + 40, window.y + window[3] - 70, abs(r, "outside/Other.scene"))
-	testing.expect(t, os.exists(project_path(r, "assets/Other.scene")), "a drop on the list's empty space copies into the folder it shows")
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Other.scene")), "a drop on the list's empty space copies into the folder it shows")
 
 	for message in log_errors(r) do testing.expectf(t, false, "the editor reported: %s", message)
 	editor_quit(r)
@@ -346,11 +346,11 @@ project_takes_files_dropped_from_the_os :: proc(t: ^testing.T) {
 @(test)
 project_moves_and_renames_undo :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Rock.scene", _scene("Rock"))
-	project_write(r, "assets/Rock.scene.meta", `{"guid": "` + _ROCK_GUID + `"}`)
-	project_write(r, "assets/Art/Inside.scene", _scene("Inside"))
+	project_write(r, "packages/game/assets/Rock.scene", _scene("Rock"))
+	project_write(r, "packages/game/assets/Rock.scene.meta", `{"guid": "` + _ROCK_GUID + `"}`)
+	project_write(r, "packages/game/assets/Art/Inside.scene", _scene("Inside"))
 	editor_start(r)
-	call(r, "ping_asset", `{"path":"assets/Rock.scene"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/Rock.scene"}`)
 	frames(r, 5)
 
 	rock := _rects(r, "Rock.scene")
@@ -358,15 +358,15 @@ project_moves_and_renames_undo :: proc(t: ^testing.T) {
 	if !testing.expectf(t, len(rock) == 1 && len(art) == 2, "the root lists Rock.scene and Art: %v, %v", rock, art) do return
 	drag_mouse(r, rock[0].x + 10, rock[0].y + rock[0][3] / 2, art[1].x + 10, art[1].y + art[1][3] / 2)
 	frames(r, 3)
-	if !testing.expect(t, os.exists(project_path(r, "assets/Art/Rock.scene")), "Rock.scene moved into Art") do return
+	if !testing.expect(t, os.exists(project_path(r, "packages/game/assets/Art/Rock.scene")), "Rock.scene moved into Art") do return
 
 	call(r, "invoke_menu", `{"path":"Edit/Undo"}`)
 	frames(r, 4)
-	testing.expect(t, os.exists(project_path(r, "assets/Rock.scene")) && !os.exists(project_path(r, "assets/Art/Rock.scene")), "undo puts Rock.scene back")
-	testing.expectf(t, _guid_of(r, "assets/Rock.scene.meta") == _ROCK_GUID, "with its .meta and its id: %v", _guid_of(r, "assets/Rock.scene.meta"))
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Rock.scene")) && !os.exists(project_path(r, "packages/game/assets/Art/Rock.scene")), "undo puts Rock.scene back")
+	testing.expectf(t, _guid_of(r, "packages/game/assets/Rock.scene.meta") == _ROCK_GUID, "with its .meta and its id: %v", _guid_of(r, "packages/game/assets/Rock.scene.meta"))
 	call(r, "invoke_menu", `{"path":"Edit/Redo"}`)
 	frames(r, 4)
-	testing.expect(t, os.exists(project_path(r, "assets/Art/Rock.scene")) && !os.exists(project_path(r, "assets/Rock.scene")), "redo moves it again")
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Art/Rock.scene")) && !os.exists(project_path(r, "packages/game/assets/Rock.scene")), "redo moves it again")
 	call(r, "invoke_menu", `{"path":"Edit/Undo"}`)
 	frames(r, 4)
 
@@ -377,11 +377,11 @@ project_moves_and_renames_undo :: proc(t: ^testing.T) {
 	call(r, "invoke_menu", `{"path":"Edit/Rename"}`)
 	frames(r, 3)
 	call(r, "input", `{"steps":[{"type":"text","text":"Boulder.scene"},{"type":"wait","frames":2},{"type":"key","name":"Enter"},{"type":"key","name":"Enter","down":false},{"type":"wait","frames":5}]}`)
-	if !testing.expect(t, os.exists(project_path(r, "assets/Boulder.scene")) && !os.exists(project_path(r, "assets/Rock.scene")), "the rename gave the file its new name") do return
+	if !testing.expect(t, os.exists(project_path(r, "packages/game/assets/Boulder.scene")) && !os.exists(project_path(r, "packages/game/assets/Rock.scene")), "the rename gave the file its new name") do return
 	call(r, "invoke_menu", `{"path":"Edit/Undo"}`)
 	frames(r, 4)
-	testing.expect(t, os.exists(project_path(r, "assets/Rock.scene")) && !os.exists(project_path(r, "assets/Boulder.scene")), "undo gives it the old name back")
-	testing.expectf(t, _guid_of(r, "assets/Rock.scene.meta") == _ROCK_GUID, "with the same id: %v", _guid_of(r, "assets/Rock.scene.meta"))
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Rock.scene")) && !os.exists(project_path(r, "packages/game/assets/Boulder.scene")), "undo gives it the old name back")
+	testing.expectf(t, _guid_of(r, "packages/game/assets/Rock.scene.meta") == _ROCK_GUID, "with the same id: %v", _guid_of(r, "packages/game/assets/Rock.scene.meta"))
 
 	for message in log_errors(r) do testing.expectf(t, false, "the editor reported: %s", message)
 	editor_quit(r)
@@ -397,11 +397,11 @@ _right_click :: proc(r: ^Run, x, y: f64) {
 @(test)
 project_pinned_folders :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Keep.scene", _scene("Keep"))
-	project_write(r, "assets/Art/Inside.scene", _scene("Inside"))
-	project_write(r, "assets/Box/Lid.scene", _scene("Lid"))
+	project_write(r, "packages/game/assets/Keep.scene", _scene("Keep"))
+	project_write(r, "packages/game/assets/Art/Inside.scene", _scene("Inside"))
+	project_write(r, "packages/game/assets/Box/Lid.scene", _scene("Lid"))
 	editor_start(r)
-	call(r, "ping_asset", `{"path":"assets/Keep.scene"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/Keep.scene"}`)
 	frames(r, 5)
 
 	art := _rects(r, "Art")
@@ -425,14 +425,14 @@ project_pinned_folders :: proc(t: ^testing.T) {
 	testing.expect(t, len(_rects(r, "Inside.scene")) == 1, "a click on the pin shows Art")
 
 	// Art moves into Box: the pin follows it.
-	roots := _rects(r, "assets")
+	roots := _rects(r, "game")
 	click(r, roots[0].x + 10, roots[0].y + roots[0][3] / 2)
 	art = _rects(r, "Art")
 	box = _rects(r, "Box")
 	if !testing.expectf(t, len(art) == 3 && len(box) == 2, "the root lists Art and Box: %v, %v", art, box) do return
 	drag_mouse(r, art[2].x + 10, art[2].y + art[2][3] / 2, box[1].x + 10, box[1].y + box[1][3] / 2)
 	frames(r, 4)
-	if !testing.expect(t, os.exists(project_path(r, "assets/Box/Art/Inside.scene")), "Art moved into Box") do return
+	if !testing.expect(t, os.exists(project_path(r, "packages/game/assets/Box/Art/Inside.scene")), "Art moved into Box") do return
 	art = _rects(r, "Art")
 	if !testing.expectf(t, len(art) >= 1, "the pin is still there: %v", art) do return
 	click(r, art[0].x + 10, art[0].y + art[0][3] / 2)
@@ -440,7 +440,7 @@ project_pinned_folders :: proc(t: ^testing.T) {
 
 	editor_quit(r)
 	pins, _ := at(project_json(r, "UserSettings/editor_settings.json"), "project_pins").(json.Array)
-	testing.expectf(t, len(pins) == 1 && as_string(pins[0]) == "assets/Box/Art", "the pin is saved with the folder's new path: %v", pins)
+	testing.expectf(t, len(pins) == 1 && as_string(pins[0]) == "packages/game/assets/Box/Art", "the pin is saved with the folder's new path: %v", pins)
 }
 
 // The search box's words used in place: the folder keeps its folders and
@@ -449,12 +449,12 @@ project_pinned_folders :: proc(t: ^testing.T) {
 @(test)
 project_filter_in_place :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Rock.scene", _scene("Rock"))
-	project_write(r, "assets/Stone.scene", _scene("Stone"))
-	project_write(r, "assets/Art/RockTwo.scene", _scene("RockTwo"))
-	project_write(r, "assets/Empty/Other.scene", _scene("Other"))
+	project_write(r, "packages/game/assets/Rock.scene", _scene("Rock"))
+	project_write(r, "packages/game/assets/Stone.scene", _scene("Stone"))
+	project_write(r, "packages/game/assets/Art/RockTwo.scene", _scene("RockTwo"))
+	project_write(r, "packages/game/assets/Empty/Other.scene", _scene("Other"))
 	editor_start(r)
-	call(r, "ping_asset", `{"path":"assets/Stone.scene"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/Stone.scene"}`)
 	frames(r, 5)
 
 	TYPE :: `{{"steps":[{{"type":"text","text":%q}},{{"type":"wait","frames":4}}]}}`
@@ -485,7 +485,7 @@ project_filter_in_place :: proc(t: ^testing.T) {
 
 	// With the window's setting, a folder with no match is left out of the list.
 	call(r, "editor_setting", `{"name":"project_filter_hides","value":"true"}`)
-	roots := _rects(r, "assets")
+	roots := _rects(r, "game")
 	click(r, roots[0].x + 10, roots[0].y + roots[0][3] / 2)
 	testing.expectf(t, len(_rects(r, "Empty")) == 1 && len(_rects(r, "Art")) == 2, "Empty is in the tree only, Art in both: %v, %v", _rects(r, "Empty"), _rects(r, "Art"))
 
@@ -498,12 +498,12 @@ project_filter_in_place :: proc(t: ^testing.T) {
 @(test)
 project_one_column_layout :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Keep.scene", _scene("Keep"))
-	project_write(r, "assets/Art/Inside.scene", _scene("Inside"))
-	project_write(r, "assets/Art/Deep/Far.scene", _scene("Far"))
+	project_write(r, "packages/game/assets/Keep.scene", _scene("Keep"))
+	project_write(r, "packages/game/assets/Art/Inside.scene", _scene("Inside"))
+	project_write(r, "packages/game/assets/Art/Deep/Far.scene", _scene("Far"))
 	editor_start(r)
 	call(r, "editor_setting", `{"name":"project_one_column","value":"true"}`)
-	call(r, "ping_asset", `{"path":"assets/Keep.scene"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/Keep.scene"}`)
 	frames(r, 5)
 
 	// One list: the root open to its folder and its file, Art folded.
@@ -526,7 +526,7 @@ project_one_column_layout :: proc(t: ^testing.T) {
 	keep = _rects(r, "Keep.scene")
 	drag_mouse(r, keep[0].x + 10, keep[0].y + keep[0][3] / 2, deep[0].x + 10, deep[0].y + deep[0][3] / 2)
 	frames(r, 4)
-	testing.expect(t, os.exists(project_path(r, "assets/Art/Deep/Keep.scene")), "Keep.scene moved into Deep")
+	testing.expect(t, os.exists(project_path(r, "packages/game/assets/Art/Deep/Keep.scene")), "Keep.scene moved into Deep")
 
 	// The arrow keys: Left on the open Art folds it.
 	art = _rects(r, "Art")
@@ -537,7 +537,7 @@ project_one_column_layout :: proc(t: ^testing.T) {
 	testing.expect(t, len(_rects(r, "Inside.scene")) == 1, "Right unfolds it")
 
 	// Another window asks for a file two folders down: the folders above it open.
-	call(r, "ping_asset", `{"path":"assets/Art/Deep/Far.scene"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/Art/Deep/Far.scene"}`)
 	frames(r, 5)
 	testing.expect(t, len(_rects(r, "Far.scene")) == 1, "a file asked for shows, its folders opened")
 

@@ -199,7 +199,7 @@ _project_os_drop :: proc(fallback: string, pane_lo, pane_hi: im.Vec2) {
 @(private = "file")
 _tree_is_open :: proc(path: string) -> bool {
     if open, seen := _pv.tree_open_state[path]; seen do return open
-    return path == projectWindowData.rootPath || path == _PROJECT_PACKAGES_PATH
+    return path == _PROJECT_PACKAGES_PATH || project_path_is_top_package(path)
 }
 
 // Opens or closes a folder of the tree. Keys are cloned once and overwritten
@@ -231,17 +231,18 @@ _project_tree_build :: proc() {
     _pv.tree_built_ns = now
     clear(&_pv.tree_rows)
     virtual.arena_free_all(&_pv.tree_arena)
-    _tree_add(projectWindowData.rootPath, filepath.base(projectWindowData.rootPath), 0, false)
 
-    pkgs := project_packages_list()
-    open := len(pkgs) > 0 && _tree_is_open(_PROJECT_PACKAGES_PATH)
-    if len(pkgs) > 0 && _pv.tree_reveal && _project_path_is_ancestor(_PROJECT_PACKAGES_PATH, _pv.current_path) && !open {
+    top_pkgs, reg_pkgs := project_packages_split()
+    for pkg in top_pkgs do _tree_add(pkg.assets_path, pkg.name, 0, pkg.is_link, is_top = true)
+
+    open := len(reg_pkgs) > 0 && _tree_is_open(_PROJECT_PACKAGES_PATH)
+    if len(reg_pkgs) > 0 && _pv.tree_reveal && project_path_is_under_regular_package(_pv.current_path) && !open {
         open = true
         _project_tree_set_open(_PROJECT_PACKAGES_PATH, true)
     }
     a := virtual.arena_allocator(&_pv.tree_arena)
-    append(&_pv.tree_rows, Project_Tree_Row{path = strings.clone(_PROJECT_PACKAGES_PATH, a), name = "packages", has_sub = len(pkgs) > 0, open = open})
-    if open do for pkg in pkgs do _tree_add(pkg.assets_path, pkg.name, 1, pkg.is_link)
+    append(&_pv.tree_rows, Project_Tree_Row{path = strings.clone(_PROJECT_PACKAGES_PATH, a), name = "packages", has_sub = len(reg_pkgs) > 0, open = open})
+    if open do for pkg in reg_pkgs do _tree_add(pkg.assets_path, pkg.name, 1, pkg.is_link)
     // Reveal requests from the list pane are consumed by this build, and the
     // folder it went to comes into view.
     if _pv.tree_reveal do _pv.scroll_to_tree_sel = true
@@ -249,7 +250,7 @@ _project_tree_build :: proc() {
 }
 
 @(private = "file")
-_tree_add :: proc(path, name: string, depth: int, is_link: bool) {
+_tree_add :: proc(path, name: string, depth: int, is_link: bool, is_top := false) {
     // The list pane went somewhere: the folders above it open.
     revealed := _pv.tree_reveal && _project_path_is_ancestor(path, _pv.current_path)
     want_open := _tree_is_open(path) || revealed
@@ -271,7 +272,7 @@ _tree_add :: proc(path, name: string, depth: int, is_link: bool) {
     open := has_sub && want_open
     if open && revealed && !_tree_is_open(path) do _project_tree_set_open(path, true)
     a := virtual.arena_allocator(&_pv.tree_arena)
-    append(&_pv.tree_rows, Project_Tree_Row{path = strings.clone(path, a), name = strings.clone(name, a), depth = depth, has_sub = has_sub, is_link = is_link, open = open})
+    append(&_pv.tree_rows, Project_Tree_Row{path = strings.clone(path, a), name = strings.clone(name, a), depth = depth, has_sub = has_sub, is_link = is_link, is_top = is_top, open = open})
     if !open do return
     for entry in entries {
         if !entry.is_dir do continue
@@ -422,12 +423,12 @@ _tree_draw_row :: proc(look: ^_Rows_Look, dl: ^im.DrawList, row: Project_Tree_Ro
     x := x_at(look, rmin, row.depth)
     if row.has_sub do _rows_arrow(dl, im.Vec2{x + look.arrow_w * 0.5, rmin.y + look.row_h * 0.5}, row.open, look.text)
     icon_x := x + look.arrow_w
-    icon := _project_dir_icon(row.is_link, row.open)
-    im.DrawList_AddText(dl, im.Vec2{icon_x, rmin.y + look.text_pad}, look.text, strings.clone_to_cstring(icon, context.temp_allocator))
-    name_x := icon_x + look.icon_w + 2
-    label, cut := _project_fit_name(row.name, rmax.x - name_x - look.pad_x)
+    icon := icons.ICON_MD_FOLDER_SPECIAL if row.is_top else _project_dir_icon(row.is_link, row.open)
     // Under a filter, a folder with no match in it is faded.
     faded := _pv.filtering && row.path != _PROJECT_PACKAGES_PATH && !(row.path in _pv.filter_dirs)
+    im.DrawList_AddText(dl, im.Vec2{icon_x, rmin.y + look.text_pad}, look.dim if faded else look.text, strings.clone_to_cstring(icon, context.temp_allocator))
+    name_x := icon_x + look.icon_w + 2
+    label, cut := _project_fit_name(row.name, rmax.x - name_x - look.pad_x)
     im.DrawList_AddText(dl, im.Vec2{name_x, rmin.y + look.text_pad}, look.dim if faded else look.text, label)
     if cut && hovered && !dragging do _project_name_tooltip(row.name)
 
@@ -486,22 +487,19 @@ _project_list_build :: proc(query: string, filter := "") -> int {
         reveal := _pv.tree_reveal
         _pv.tree_reveal = false
         if reveal do _pv.scroll_to_list_sel = true
-        _one_column_add(projectWindowData.rootPath, filepath.base(projectWindowData.rootPath), 0, false, filtering, hides, reveal)
-        pkgs := project_packages_list()
-        open := len(pkgs) > 0 && (_tree_is_open(_PROJECT_PACKAGES_PATH) || (reveal && _project_path_is_ancestor(_PROJECT_PACKAGES_PATH, _pv.current_path)))
-        _project_list_row_add("packages", _PROJECT_PACKAGES_PATH, true, has_sub = len(pkgs) > 0, open = open)
-        if open do for pkg in pkgs do _one_column_add(pkg.assets_path, pkg.name, 1, pkg.is_link, filtering, hides, reveal)
+        top_pkgs, reg_pkgs := project_packages_split()
+        for pkg in top_pkgs do _one_column_add(pkg.assets_path, pkg.name, 0, pkg.is_link, filtering, hides, reveal, is_top = true)
+        open := len(reg_pkgs) > 0 && (_tree_is_open(_PROJECT_PACKAGES_PATH) || (reveal && project_path_is_under_regular_package(_pv.current_path)))
+        _project_list_row_add("packages", _PROJECT_PACKAGES_PATH, true, has_sub = len(reg_pkgs) > 0, open = open)
+        if open do for pkg in reg_pkgs do _one_column_add(pkg.assets_path, pkg.name, 1, pkg.is_link, filtering, hides, reveal)
         return 0
     }
 
     if query != "" {
         hits := _project_search_hits(query)
-        prefix := strings.concatenate({projectWindowData.rootPath, "/"}, context.temp_allocator)
         for h in hits {
             if h.sub != 0 do continue
-            display := h.path
-            if strings.has_prefix(h.path, prefix) do display = h.path[len(prefix):]
-            _project_list_row_add(display, h.path, h.is_dir)
+            _project_list_row_add(_project_search_display(h.path), h.path, h.is_dir)
             if !h.is_dir && _pv.expanded[h.path] {
                 sub, _ := _project_sub_assets(h.path, false)
                 _project_list_rows_add_subs(h.path, sub)
@@ -524,10 +522,11 @@ _project_list_build :: proc(query: string, filter := "") -> int {
         return len(hits)
     }
 
-    // The Packages node lists package roots, never the raw packages folder,
-    // which would show code in the list.
+    // The Packages node lists regular (non-top) package roots, never the raw
+    // packages folder, which would show code in the list.
     if _pv.current_path == _PROJECT_PACKAGES_PATH {
-        for pkg in project_packages_list() {
+        _, reg_pkgs := project_packages_split()
+        for pkg in reg_pkgs {
             has := !filtering || pkg.assets_path in _pv.filter_dirs
             if !has && hides do continue
             _project_list_row_add(pkg.name, pkg.assets_path, true, is_link = pkg.is_link, faded = !has)
@@ -564,7 +563,7 @@ _project_list_build :: proc(query: string, filter := "") -> int {
 // folders and then its files. `reveal`: the folders above the one the window
 // is at open, and that one too, so what was asked for shows.
 @(private = "file")
-_one_column_add :: proc(path, name: string, depth: int, is_link: bool, filtering, hides, reveal: bool) {
+_one_column_add :: proc(path, name: string, depth: int, is_link: bool, filtering, hides, reveal: bool, is_top := false) {
     has_match := !filtering || path in _pv.filter_dirs
     if !has_match && hides && depth > 0 do return
     revealed := reveal && (path == _pv.current_path || _project_path_is_ancestor(path, _pv.current_path))
@@ -586,7 +585,7 @@ _one_column_add :: proc(path, name: string, depth: int, is_link: bool, filtering
     }
     open := has_sub && want_open
     if open && revealed && !_tree_is_open(path) do _project_tree_set_open(path, true)
-    _project_list_row_add(name, path, true, is_link = is_link, faded = !has_match, depth = depth, has_sub = has_sub, open = open)
+    _project_list_row_add(name, path, true, is_link = is_link, is_top = is_top, faded = !has_match, depth = depth, has_sub = has_sub, open = open)
     if !open do return
     for entry in entries {
         if !entry.is_dir do continue
@@ -702,9 +701,7 @@ _list_draw_row :: proc(look: ^_Rows_Look, dl: ^im.DrawList, row: Project_Row, dr
         provider, has := subassets.find(strings.to_lower(filepath.ext(row.path), context.temp_allocator))
         label := row.name
         if row.hit {
-            prefix := strings.concatenate({projectWindowData.rootPath, "/"}, context.temp_allocator)
-            where_ := row.path[len(prefix):] if strings.has_prefix(row.path, prefix) else row.path
-            label = fmt.tprintf("%s  (%s)", row.name, where_)
+            label = fmt.tprintf("%s  (%s)", row.name, _project_search_display(row.path))
         }
         shown, cut := _project_fit_name(label, rmax.x - name_x - look.pad_x)
         if !known || !has {
@@ -743,7 +740,7 @@ _list_draw_row :: proc(look: ^_Rows_Look, dl: ^im.DrawList, row: Project_Row, dr
 
     dim := row.faded || (!row.is_dir && !is_known_extension(row.path)) || project_file_is_cut(row.path)
     col := look.dim if dim else look.text
-    icon := _project_dir_icon(row.is_link, folds && open) if row.is_dir else _project_file_icon(row.path)
+    icon := (icons.ICON_MD_FOLDER_SPECIAL if row.is_top else _project_dir_icon(row.is_link, folds && open)) if row.is_dir else _project_file_icon(row.path)
     drew_thumb := false
     if !row.is_dir {
         if tid, tok := thumbnails.get(row.path); tok {

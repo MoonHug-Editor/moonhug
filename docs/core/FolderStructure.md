@@ -22,7 +22,7 @@ moonhug/                    ← the editor and the libraries
 plugins/                    ← every plugin, enabled by its link in a project's packages/ (see Plugins)
   engine/                   ← the engine plugin: scenes, transforms, components, rendering:  package engine
 templates/                  ← the folders mh projects-new copies as a project (Projects)
-demo/                       ← the demo game, a project whose engine is this checkout (Projects)
+demo/                       ← the demo project (Projects)
 builds/                     ← build results: the editor and the profile runner
 tools/                      ← mh, the build tool, and the documentation site
 ```
@@ -32,8 +32,7 @@ A project (Projects):
 ```
 my-game/
   engine/                   ← the engine repo, a submodule or a link
-  packages/                 ← one link per installed plugin into engine/plugins/, and the game's own plugin folders
-  assets/                   ← assets outside any plugin
+  packages/                 ← one link per installed plugin into engine/plugins/, and the game's own plugin folders (each holds its own assets/)
   builds/                   ← the games its build profiles build and export, ignored by git
   library/                  ← derived-data cache (see Library below). Safe to delete, rebuilt on the next run
   ProjectSettings/          ← settings about the PROJECT, committed: mcp.json and one <slug>.json per @(project_settings) tab

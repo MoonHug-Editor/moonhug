@@ -28,7 +28,7 @@ _RECORDER_SETTINGS :: `{
 @(test)
 recorder_records_frames_and_sound :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Main.scene", `{
+	project_write(r, "packages/game/assets/Main.scene", `{
   "root": 1, "next_local_id": 2,
   "transforms": [{
     "local_id": 1, "name": "Main", "is_active": true,
@@ -40,7 +40,7 @@ recorder_records_frames_and_sound :: proc(t: ^testing.T) {
 }`)
 	project_write(r, "UserSettings/recorder.json", _RECORDER_SETTINGS)
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Main.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Main.scene"}`)
 	frames(r, 3)
 
 	call(r, "invoke_menu", `{"path":"Edit/Recorder/Start Recording"}`)

@@ -33,12 +33,12 @@ _row :: proc(r: ^Run, name: string) -> (rect: [4]f64, shown: bool) {
 hierarchy_rows_reorder_reparent_and_fold :: proc(t: ^testing.T) {
 	r := begin(t)
 	// Top > Alpha, Beta > Kid, Gamma.
-	project_write(r, "assets/Main.scene", fmt.tprintf(`{{"root": 1, "next_local_id": 6, "transforms": [%s, %s, %s, %s, %s], "nested_scenes": [], "breadcrumbs": [], "components": []}}`,
+	project_write(r, "packages/game/assets/Main.scene", fmt.tprintf(`{{"root": 1, "next_local_id": 6, "transforms": [%s, %s, %s, %s, %s], "nested_scenes": [], "breadcrumbs": [], "components": []}}`,
 		_object(1, "Top", _ZERO, fmt.tprintf("%s, %s, %s", _ref(2), _ref(3), _ref(5))),
 		_object(2, "Alpha", _ref(1), ""), _object(3, "Beta", _ref(1), _ref(4)), _object(4, "Kid", _ref(3), ""), _object(5, "Gamma", _ref(1), "")))
-	project_write(r, "assets/Main.scene.meta", `{"guid": "5ce4e000-0000-4000-8000-0000000000c1"}`)
+	project_write(r, "packages/game/assets/Main.scene.meta", `{"guid": "5ce4e000-0000-4000-8000-0000000000c1"}`)
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Main.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Main.scene"}`)
 	window_open(r, "Hierarchy")
 	frames(r, 5)
 
@@ -142,12 +142,12 @@ _rows :: proc(r: ^Run, name: string) -> [][4]f64 {
 hierarchy_edit_keys_take_the_selection :: proc(t: ^testing.T) {
 	r := begin(t)
 	// Top > Alpha, Beta, Holder.
-	project_write(r, "assets/Main.scene", fmt.tprintf(`{{"root": 1, "next_local_id": 5, "transforms": [%s, %s, %s, %s], "nested_scenes": [], "breadcrumbs": [], "components": []}}`,
+	project_write(r, "packages/game/assets/Main.scene", fmt.tprintf(`{{"root": 1, "next_local_id": 5, "transforms": [%s, %s, %s, %s], "nested_scenes": [], "breadcrumbs": [], "components": []}}`,
 		_object(1, "Top", _ZERO, fmt.tprintf("%s, %s, %s", _ref(2), _ref(3), _ref(4))),
 		_object(2, "Alpha", _ref(1), ""), _object(3, "Beta", _ref(1), ""), _object(4, "Holder", _ref(1), "")))
-	project_write(r, "assets/Main.scene.meta", `{"guid": "5ce4e000-0000-4000-8000-0000000000c2"}`)
+	project_write(r, "packages/game/assets/Main.scene.meta", `{"guid": "5ce4e000-0000-4000-8000-0000000000c2"}`)
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Main.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Main.scene"}`)
 	window_open(r, "Hierarchy")
 	frames(r, 5)
 

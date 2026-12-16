@@ -148,7 +148,7 @@ _project_files_moved :: proc(done: [][2]string) {
 	}
 	// The folder the list showed may have gone back to another name: the
 	// nearest one still there.
-	for _pv.current_path != projectWindowData.rootPath && _pv.current_path != _PROJECT_PACKAGES_PATH && !os.exists(_pv.current_path) {
+	for _pv.current_path != _PROJECT_PACKAGES_PATH && !project_path_is_top_package(_pv.current_path) && !os.exists(_pv.current_path) {
 		parent, ok := _project_parent_dir(_pv.current_path)
 		if !ok do break
 		_project_set_current(parent)
@@ -762,7 +762,7 @@ _project_selection_renameable :: proc() -> bool {
 	}
 	sel := projectWindowData.selectedFile
 	if sel == "" do return keymap.disabled("No file is selected")
-	if project_path_is_protected(sel) do return keymap.disabled("The Assets and Packages roots and the package folders keep their names")
+	if project_path_is_protected(sel) do return keymap.disabled("The Packages root and package folders keep their names")
 	return true
 }
 

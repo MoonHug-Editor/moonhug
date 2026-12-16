@@ -155,7 +155,7 @@ _project_window :: proc(w: ^wnd.Window) -> ^Project_Window {
 // on the caller's, as the draw that grows it.
 @(private = "file")
 _project_window_init :: proc(pv: ^Project_Window) {
-    pv.current_path = strings.clone("assets", runtime.default_allocator())
+    pv.current_path = strings.clone(project_default_path(), runtime.default_allocator())
     pv.active_pane = .List
     pv.path_hovered = -1
     pv.split_ratio = 0.5
@@ -206,6 +206,7 @@ Project_Tree_Row :: struct {
     depth:   int,
     has_sub: bool,   // it has subfolders: a fold arrow
     is_link: bool,
+    is_top:  bool,   // promoted top-level package (top_packages)
     open:    bool,   // it shows its subfolders
 }
 Project_Row :: struct {
@@ -214,6 +215,7 @@ Project_Row :: struct {
                      // names collide across folders in search results)
     is_dir:  bool,
     is_link: bool,
+    is_top:  bool,   // promoted top-level package (top_packages)
     sub:     core.Local_ID, // not 0: the sub-asset of the file at `path` with this id
     hit:     bool,          // a sub-asset found by a search: its file is beside its name
     faded:   bool,          // a folder with no file that passes the filter under it
@@ -232,9 +234,7 @@ Project_Pane :: enum { Tree, List }
 _PROJECT_PING_NS :: i64(800_000_000)
 
 init_project_window :: proc() {
-    // The asset DB is rooted at "assets" (relative to the normalized moonhug/
-    // cwd); the project window mirrors it so paths line up with asset lookups.
-    projectWindowData.rootPath = strings.clone("assets")
+    projectWindowData.rootPath = strings.clone(_PROJECT_PACKAGES_PATH)
     project_file_ops_init()
     _project_window_init(&_pv_plain)
 }
@@ -327,7 +327,7 @@ _project_cancel_search :: proc() {
     if sel != "" && os.exists(sel) {
         parent := filepath.dir(sel) // slice into sel — don't delete
         if parent == "" {
-            parent = projectWindowData.rootPath
+            parent = project_default_path()
         }
         _project_set_current(parent)
         _pv.tree_reveal = true
@@ -1225,7 +1225,7 @@ _project_reveal_keep_selection :: proc(path: string) {
     mem.zero(&_pv.search_buf, len(_pv.search_buf))
     parent := filepath.dir(path) // slice into path — not owned
     if parent == "" {
-        parent = projectWindowData.rootPath
+        parent = project_default_path()
     }
     _project_set_current(parent)
     _pv.scroll_to_list_sel = true
@@ -1251,10 +1251,14 @@ _project_reveal_path :: proc(path: string, select: bool, sub: core.Local_ID = 0)
     mem.zero(&_pv.search_buf, len(_pv.search_buf))
     parent := filepath.dir(path) // slice into path — not owned
     if parent == "" {
-        parent = projectWindowData.rootPath
+        parent = project_default_path()
     }
-    // A package root's row is under the Packages node, not its own folder.
-    if project_path_is_package_root(path) do parent = _PROJECT_PACKAGES_PATH
+    // A top package is its own root; a regular package root's row is under Packages.
+    if project_path_is_top_package(path) {
+        parent = path
+    } else if project_path_is_package_root(path) {
+        parent = _PROJECT_PACKAGES_PATH
+    }
     _project_set_current(parent)
     if select {
         _project_set_selected(path)
@@ -1532,9 +1536,9 @@ project_window_draw :: proc(w: ^wnd.Window) {
 // pane (Tree or List). The row lists are the ones the last draw built.
 
 // Adds a row to the list pane's rows, its strings in the window's row arena.
-_project_list_row_add :: proc(name, path: string, is_dir: bool, sub: core.Local_ID = 0, is_link := false, hit := false, faded := false, depth := 0, has_sub := false, open := false) {
+_project_list_row_add :: proc(name, path: string, is_dir: bool, sub: core.Local_ID = 0, is_link := false, is_top := false, hit := false, faded := false, depth := 0, has_sub := false, open := false) {
     a := virtual.arena_allocator(&_pv.list_arena)
-    append(&_pv.list_rows, Project_Row{name = strings.clone(name, a), path = strings.clone(path, a), is_dir = is_dir, sub = sub, is_link = is_link, hit = hit, faded = faded, depth = depth, has_sub = has_sub, open = open})
+    append(&_pv.list_rows, Project_Row{name = strings.clone(name, a), path = strings.clone(path, a), is_dir = is_dir, sub = sub, is_link = is_link, is_top = is_top, hit = hit, faded = faded, depth = depth, has_sub = has_sub, open = open})
 }
 
 // The rows of an unfolded file's sub-assets follow their file's row, two

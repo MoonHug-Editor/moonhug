@@ -48,11 +48,11 @@ _rects :: proc(r: ^Run, window, label: string) -> [][4]f64 {
 @(test)
 scene_editing_conveniences :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Main.scene", `{"root": 1, "next_local_id": 2, "transforms": [{"local_id": 1, "name": "Main", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1, "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}}, "children": [], "components": []}], "nested_scenes": [], "breadcrumbs": [], "components": []}`)
-	project_copy(r, "plugins/mhgui/assets/resources/white.png", "assets/white.png")
-	project_copy(r, "plugins/mhgui/assets/resources/white.png.meta", "assets/white.png.meta")
+	project_write(r, "packages/game/assets/Main.scene", `{"root": 1, "next_local_id": 2, "transforms": [{"local_id": 1, "name": "Main", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1, "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}}, "children": [], "components": []}], "nested_scenes": [], "breadcrumbs": [], "components": []}`)
+	project_copy(r, "plugins/mhgui/assets/resources/white.png", "packages/game/assets/white.png")
+	project_copy(r, "plugins/mhgui/assets/resources/white.png.meta", "packages/game/assets/white.png.meta")
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Main.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Main.scene"}`)
 	frames(r, 3)
 	scene, shown := window_rect(r, "Scene")
 	if !testing.expect(t, shown, "the Scene window is open") do return
@@ -141,9 +141,9 @@ scene_editing_conveniences :: proc(t: ^testing.T) {
 @(test)
 scene_nudge :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Main.scene", `{"root": 1, "next_local_id": 2, "transforms": [{"local_id": 1, "name": "Main", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1, "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}}, "children": [], "components": []}], "nested_scenes": [], "breadcrumbs": [], "components": []}`)
+	project_write(r, "packages/game/assets/Main.scene", `{"root": 1, "next_local_id": 2, "transforms": [{"local_id": 1, "name": "Main", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1, "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}}, "children": [], "components": []}], "nested_scenes": [], "breadcrumbs": [], "components": []}`)
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Main.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Main.scene"}`)
 	frames(r, 3)
 
 	undo_top :: proc(r: ^Run) -> i64 { return as_int(at(call(r, "undo_history"), "top")) }
@@ -205,13 +205,13 @@ scene_nudge :: proc(t: ^testing.T) {
 @(test)
 render_layers_to_children :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Main.scene", `{"root": 1, "next_local_id": 4, "transforms": [
+	project_write(r, "packages/game/assets/Main.scene", `{"root": 1, "next_local_id": 4, "transforms": [
 		{"local_id": 1, "name": "Main", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1, "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}}, "children": [{"pptr": {"local_id": 2, "guid": "00000000-0000-0000-0000-000000000000"}}], "components": []},
 		{"local_id": 2, "name": "Child", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1, "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}}, "children": [{"pptr": {"local_id": 3, "guid": "00000000-0000-0000-0000-000000000000"}}], "components": []},
 		{"local_id": 3, "name": "Leaf", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1, "parent": {"pptr": {"local_id": 2, "guid": "00000000-0000-0000-0000-000000000000"}}, "children": [], "components": []}
 	], "nested_scenes": [], "breadcrumbs": [], "components": []}`)
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Main.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Main.scene"}`)
 	frames(r, 3)
 
 	layers :: proc(r: ^Run, name: string) -> i64 {
@@ -284,9 +284,9 @@ render_layers_to_children :: proc(t: ^testing.T) {
 @(test)
 scene_zoom_goes_to_the_pointer :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Main.scene", `{"root": 1, "next_local_id": 2, "transforms": [{"local_id": 1, "name": "Main", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1, "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}}, "children": [], "components": []}], "nested_scenes": [], "breadcrumbs": [], "components": []}`)
+	project_write(r, "packages/game/assets/Main.scene", `{"root": 1, "next_local_id": 2, "transforms": [{"local_id": 1, "name": "Main", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1, "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}}, "children": [], "components": []}], "nested_scenes": [], "breadcrumbs": [], "components": []}`)
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Main.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Main.scene"}`)
 	frames(r, 3)
 	scene, shown := window_rect(r, "Scene")
 	if !testing.expect(t, shown, "the Scene window is open") do return
@@ -344,11 +344,11 @@ scene_zoom_goes_to_the_pointer :: proc(t: ^testing.T) {
 @(test)
 ui_polygon_points_drag_in_the_scene :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Main.scene", `{"root": 1, "next_local_id": 2, "transforms": [{"local_id": 1, "name": "Main", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1, "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}}, "children": [], "components": []}], "nested_scenes": [], "breadcrumbs": [], "components": []}`)
-	project_copy(r, "plugins/mhgui/assets/resources/white.png", "assets/white.png")
-	project_copy(r, "plugins/mhgui/assets/resources/white.png.meta", "assets/white.png.meta")
+	project_write(r, "packages/game/assets/Main.scene", `{"root": 1, "next_local_id": 2, "transforms": [{"local_id": 1, "name": "Main", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1, "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}}, "children": [], "components": []}], "nested_scenes": [], "breadcrumbs": [], "components": []}`)
+	project_copy(r, "plugins/mhgui/assets/resources/white.png", "packages/game/assets/white.png")
+	project_copy(r, "plugins/mhgui/assets/resources/white.png.meta", "packages/game/assets/white.png.meta")
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Main.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Main.scene"}`)
 	frames(r, 3)
 	scene, shown := window_rect(r, "Scene")
 	if !testing.expect(t, shown, "the Scene window is open") do return

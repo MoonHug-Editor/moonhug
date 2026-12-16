@@ -30,8 +30,10 @@ asset_db_refresh :: proc() {
 	walk: _Db_Walk
 	walk.files = make(map[string]assets.Asset_File_Stamp, context.temp_allocator)
 	walk.metas = make([dynamic]string, context.temp_allocator)
-	_db_walk(assets.asset_db.root_path, &walk)
-	// Installed packages: each packages/<name>/assets is a further root,
+	if assets.asset_db.root_path != "" && assets.asset_db.root_path != assets.ASSET_DB_PACKAGES_DIR {
+		_db_walk(assets.asset_db.root_path, &walk)
+	}
+	// Installed packages: each packages/<name>/assets is an asset-db root,
 	// scanned by the same machinery (docs/core/Plugins.md).
 	for root in assets.asset_db_package_roots() {
 		_db_walk(root.assets_path, &walk)

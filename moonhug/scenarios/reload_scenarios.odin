@@ -42,11 +42,11 @@ _state :: proc(r: ^Run) -> string {
 @(test)
 reload_starts_the_next_session_in_the_same_process :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Reload.scene", fmt.tprintf(`{{"root": 1, "next_local_id": 3, "transforms": [%s, %s], "nested_scenes": [], "breadcrumbs": [], "components": []}}`,
+	project_write(r, "packages/game/assets/Reload.scene", fmt.tprintf(`{{"root": 1, "next_local_id": 3, "transforms": [%s, %s], "nested_scenes": [], "breadcrumbs": [], "components": []}}`,
 		_object(1, "Root", _ZERO, _ref(2)), _object(2, "Kid", _ref(1), "")))
-	project_write(r, "assets/Reload.scene.meta", `{"guid": "` + _GUID + `"}`)
+	project_write(r, "packages/game/assets/Reload.scene.meta", `{"guid": "` + _GUID + `"}`)
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Reload.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Reload.scene"}`)
 	frames(r, 5)
 	call(r, "select", `{"name":"Kid"}`)
 	call(r, "set_transform", `{"name":"Kid","field":"position","x":3,"y":4,"z":5}`)
@@ -145,12 +145,12 @@ when ODIN_OS == .Darwin {
 @(test)
 reload_restarts_the_process_when_the_setting_says_so :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Reload.scene", fmt.tprintf(`{{"root": 1, "next_local_id": 3, "transforms": [%s, %s], "nested_scenes": [], "breadcrumbs": [], "components": []}}`,
+	project_write(r, "packages/game/assets/Reload.scene", fmt.tprintf(`{{"root": 1, "next_local_id": 3, "transforms": [%s, %s], "nested_scenes": [], "breadcrumbs": [], "components": []}}`,
 		_object(1, "Root", _ZERO, _ref(2)), _object(2, "Kid", _ref(1), "")))
-	project_write(r, "assets/Reload.scene.meta", `{"guid": "` + _GUID + `"}`)
+	project_write(r, "packages/game/assets/Reload.scene.meta", `{"guid": "` + _GUID + `"}`)
 	project_write(r, "UserSettings/reload.json", `{"restart_process": true}`)
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Reload.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Reload.scene"}`)
 	frames(r, 5)
 	call(r, "select", `{"name":"Kid"}`)
 	before := _state(r)

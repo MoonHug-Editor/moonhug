@@ -17,11 +17,11 @@ sub_assets_demo_scene_renders :: proc(t: ^testing.T) {
 	r := begin(t)
 	meshes :: "plugins/essentials/assets/meshes/"
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
-		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
+		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("packages/game/assets/%s", file))
 	}
-	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", "assets/sub_assets_demo.scene")
+	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", "packages/game/assets/sub_assets_demo.scene")
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/sub_assets_demo.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/sub_assets_demo.scene"}`)
 	frames(r, 10)
 
 	for name in ([]string{"Marble", "Clouds", "Lava", "Scales", "Floor"}) {
@@ -44,10 +44,10 @@ sub_assets_demo_scene_renders :: proc(t: ^testing.T) {
 @(test)
 sub_asset_material_edit_is_saved_with_its_scene :: proc(t: ^testing.T) {
 	r := begin(t)
-	SCENE :: "assets/sub_assets_demo.scene"
+	SCENE :: "packages/game/assets/sub_assets_demo.scene"
 	meshes :: "plugins/essentials/assets/meshes/"
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
-		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
+		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("packages/game/assets/%s", file))
 	}
 	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	marble := as_int(at(_sub_asset_record(r, SCENE, "Marble"), "local_id"))
@@ -94,10 +94,10 @@ sub_asset_material_unfolds_under_its_slot :: proc(t: ^testing.T) {
 	r := begin(t)
 	// A short name: the unfolded material is indented, and a reference row
 	// cuts a label that does not fit.
-	SCENE :: "assets/demo.scene"
+	SCENE :: "packages/game/assets/demo.scene"
 	meshes :: "plugins/essentials/assets/meshes/"
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
-		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
+		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("packages/game/assets/%s", file))
 	}
 	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	editor_start(r)
@@ -161,15 +161,15 @@ _sub_asset_record :: proc(r: ^Run, rel: string, name: string) -> json.Value {
 @(test)
 sub_asset_is_deleted_renamed_and_created :: proc(t: ^testing.T) {
 	r := begin(t)
-	SCENE :: "assets/demo.scene"
+	SCENE :: "packages/game/assets/demo.scene"
 	meshes :: "plugins/essentials/assets/meshes/"
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
-		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
+		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("packages/game/assets/%s", file))
 	}
 	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	marble := as_int(at(_sub_asset_record(r, SCENE, "Marble"), "local_id"))
 	if !testing.expectf(t, marble != 0, "the demo scene holds a material named Marble") do return
-	project_write(r, "assets/Red.mat", `{"__type_guid":"4d201ba5-2097-48bb-abd3-1a79e4f6f6f4","color":[1,0,0,1]}`)
+	project_write(r, "packages/game/assets/Red.mat", `{"__type_guid":"4d201ba5-2097-48bb-abd3-1a79e4f6f6f4","color":[1,0,0,1]}`)
 	editor_start(r)
 	call(r, "open_scene", fmt.tprintf(`{{"path":%q}}`, SCENE))
 	frames(r, 5)
@@ -230,8 +230,8 @@ sub_asset_is_deleted_renamed_and_created :: proc(t: ^testing.T) {
 	frames(r, 3)
 	call(r, "invoke_menu", `{"path":"Edit/Duplicate"}`)
 	frames(r, 5)
-	if testing.expect(t, os.exists(project_path(r, "assets/Stone.mat")), "Duplicate writes the material as a file named after it") {
-		file := project_json(r, "assets/Stone.mat")
+	if testing.expect(t, os.exists(project_path(r, "packages/game/assets/Stone.mat")), "Duplicate writes the material as a file named after it") {
+		file := project_json(r, "packages/game/assets/Stone.mat")
 		testing.expectf(t, as_int(at(file, "texture", "local_id")) == as_int(at(_sub_asset_record(r, SCENE, "Stone"), "data", "texture", "local_id")), "the file keeps the material's texture, got %v", at(file, "texture"))
 		testing.expectf(t, as_string(at(file, "texture", "guid")) != ZERO_GUID, "named by the scene's file")
 	}
@@ -243,7 +243,7 @@ sub_asset_is_deleted_renamed_and_created :: proc(t: ^testing.T) {
 	call(r, "invoke_menu", `{"path":"Assets/Create/Noise Map"}`)
 	frames(r, 3)
 	call(r, "input", `{"steps":[{"type":"text","text":"Fog"},{"type":"wait","frames":2},{"type":"key","name":"Enter"},{"type":"key","name":"Enter","down":false},{"type":"wait","frames":3}]}`)
-	testing.expect(t, !os.exists(project_path(r, "assets/New Noise Map.noise")), "no file is made")
+	testing.expect(t, !os.exists(project_path(r, "packages/game/assets/New Noise Map.noise")), "no file is made")
 
 	// New Material in the slot's picker adds a material to the scene and
 	// puts it in the slot.
@@ -322,10 +322,10 @@ sub_asset_is_deleted_renamed_and_created :: proc(t: ^testing.T) {
 @(test)
 sub_asset_of_a_closed_scene_is_saved_into_its_file :: proc(t: ^testing.T) {
 	r := begin(t)
-	SCENE :: "assets/demo.scene"
+	SCENE :: "packages/game/assets/demo.scene"
 	meshes :: "plugins/essentials/assets/meshes/"
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
-		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
+		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("packages/game/assets/%s", file))
 	}
 	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	before := project_json(r, SCENE)
@@ -378,10 +378,10 @@ sub_asset_of_a_closed_scene_is_saved_into_its_file :: proc(t: ^testing.T) {
 @(test)
 sub_assets_of_a_closed_scene_are_managed_like_files :: proc(t: ^testing.T) {
 	r := begin(t)
-	SCENE :: "assets/demo.scene"
+	SCENE :: "packages/game/assets/demo.scene"
 	meshes :: "plugins/essentials/assets/meshes/"
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
-		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
+		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("packages/game/assets/%s", file))
 	}
 	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	before := project_json(r, SCENE)
@@ -420,7 +420,7 @@ sub_assets_of_a_closed_scene_are_managed_like_files :: proc(t: ^testing.T) {
 	call(r, "input", fmt.tprintf(TYPE_AND_ENTER, "Fog"))
 	fog := _sub_asset_record(r, SCENE, "Fog")
 	testing.expectf(t, as_string(at(fog, "type")) == "noise" && as_int(at(fog, "local_id")) != 0, "Create writes a new noise map into the file, got %v", fog)
-	testing.expect(t, !os.exists(project_path(r, "assets/New Noise Map.noise")), "and makes no file")
+	testing.expect(t, !os.exists(project_path(r, "packages/game/assets/New Noise Map.noise")), "and makes no file")
 
 	// Delete asks, and says undo does not restore it.
 	select(r, copy_id)
@@ -449,10 +449,10 @@ sub_assets_of_a_closed_scene_are_managed_like_files :: proc(t: ^testing.T) {
 @(test)
 embedded_asset_is_stored_inside_its_slot :: proc(t: ^testing.T) {
 	r := begin(t)
-	SCENE :: "assets/demo.scene"
+	SCENE :: "packages/game/assets/demo.scene"
 	meshes :: "plugins/essentials/assets/meshes/"
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
-		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
+		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("packages/game/assets/%s", file))
 	}
 	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	records_before, _ := at(project_json(r, SCENE), "assets").(json.Array)
@@ -547,11 +547,11 @@ embedded_asset_is_stored_inside_its_slot :: proc(t: ^testing.T) {
 @(test)
 embedded_asset_edit_belongs_to_its_scene :: proc(t: ^testing.T) {
 	r := begin(t)
-	SCENE :: "assets/demo.scene"
-	OTHER :: "assets/other.scene"
+	SCENE :: "packages/game/assets/demo.scene"
+	OTHER :: "packages/game/assets/other.scene"
 	meshes :: "plugins/essentials/assets/meshes/"
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
-		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
+		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("packages/game/assets/%s", file))
 	}
 	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	project_write(r, OTHER, _ONE_OBJECT_SCENE)
@@ -621,10 +621,10 @@ embedded_asset_edit_belongs_to_its_scene :: proc(t: ^testing.T) {
 @(test)
 embedded_asset_edit_undoes_after_play :: proc(t: ^testing.T) {
 	r := begin(t)
-	SCENE :: "assets/demo.scene"
+	SCENE :: "packages/game/assets/demo.scene"
 	meshes :: "plugins/essentials/assets/meshes/"
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
-		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
+		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("packages/game/assets/%s", file))
 	}
 	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", SCENE)
 	editor_start(r)
@@ -706,7 +706,7 @@ _saved_alpha_clip :: proc(r: ^Run, scene: string) -> int {
 @(test)
 embedded_asset_in_a_material_file :: proc(t: ^testing.T) {
 	r := begin(t)
-	MAT :: "assets/Plain.mat"
+	MAT :: "packages/game/assets/Plain.mat"
 	project_copy(r, "plugins/essentials/assets/materials/Default.mat", MAT)
 	editor_start(r)
 	window_open(r, "Project Inspector")

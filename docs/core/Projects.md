@@ -17,9 +17,9 @@ my-game/
     engine -> ../engine/plugins/engine
     essentials -> ../engine/plugins/essentials
     my_game/               ← the game's own plugin, a real folder: mh_plugin.json, code, assets/, editor/, build_steps/, tests/
-  assets/                  ← assets outside any plugin
   ProjectSettings/         ← committed
     engine.json            ← the engine version the project uses
+    project.json           ← project window settings (top_packages defaults to ["my_game"])
   UserSettings/            ← per developer, ignored by git
   library/                 ← derived data, ignored by git
   Makefile                 ← forwards every make command to the engine's mh, for this project, and installs the engine when `engine` is missing

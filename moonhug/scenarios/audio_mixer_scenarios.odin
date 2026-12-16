@@ -10,7 +10,7 @@ import "core:fmt"
 import "core:testing"
 
 @(private = "file")
-_PATH :: "assets/Main.mixer"
+_PATH :: "packages/game/assets/Main.mixer"
 
 @(private = "file")
 _MIXER :: `{

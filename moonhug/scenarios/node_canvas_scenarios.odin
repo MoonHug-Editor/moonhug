@@ -27,7 +27,7 @@ _GRAPH :: `{
 }`
 
 @(private = "file")
-_PATH :: "assets/Test.shadergraph"
+_PATH :: "packages/game/assets/Test.shadergraph"
 
 @(private = "file")
 _graph :: proc(r: ^Run) -> json.Value {

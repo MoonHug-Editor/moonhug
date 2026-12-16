@@ -80,7 +80,9 @@ asset_pipeline_init :: proc() {
 
 asset_pipeline_import_all :: proc() {
 	assets._artifact_index_batch_set(true) // one index write for the whole pass
-	_import_directory(assets.asset_db.root_path)
+	if assets.asset_db.root_path != "" && assets.asset_db.root_path != assets.ASSET_DB_PACKAGES_DIR {
+		_import_directory(assets.asset_db.root_path)
+	}
 	for root in assets.asset_db_package_roots() {
 		_import_directory(root.assets_path)
 	}

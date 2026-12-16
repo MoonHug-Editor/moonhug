@@ -13,12 +13,12 @@ project_context_menu_shows_what_fits_the_selected_asset :: proc(t: ^testing.T) {
 	r := begin(t)
 	meshes :: "plugins/essentials/assets/meshes/"
 	for file in ([]string{"Sphere.glb", "Sphere.glb.meta", "Cube.glb", "Cube.glb.meta"}) {
-		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("assets/%s", file))
+		project_copy(r, fmt.tprintf("%s%s", meshes, file), fmt.tprintf("packages/game/assets/%s", file))
 	}
-	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", "assets/demo.scene")
+	project_copy(r, "plugins/engine/samples/rendering_sample/assets/demo_sub_assets/demo_sub_assets.scene", "packages/game/assets/demo.scene")
 	editor_start(r)
 	frames(r, 5)
-	call(r, "ping_asset", `{"path":"assets/demo.scene"}`)
+	call(r, "ping_asset", `{"path":"packages/game/assets/demo.scene"}`)
 	frames(r, 3)
 
 	// Right-click on a row's name, `at` points into the row: it is selected

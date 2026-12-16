@@ -139,9 +139,10 @@ _project_make :: proc(r: ^Run, loc: runtime.Source_Code_Location) {
 		if info.type != .Directory do testing.fail_now(r.t, fmt.tprintf("%s is not a directory, it is left alone", r.project), loc)
 		if rerr := os.remove_all(r.project); rerr != nil do testing.fail_now(r.t, fmt.tprintf("cannot empty %s: %v", r.project, rerr), loc)
 	}
-	for dir in ([]string{"assets", "ProjectSettings"}) {
+	for dir in ([]string{"packages/game/assets", "ProjectSettings"}) {
 		if err := os.make_directory_all(project_path(r, dir)); err != nil do testing.fail_now(r.t, fmt.tprintf("cannot make %s: %v", project_path(r, dir), err), loc)
 	}
+	project_write(r, "ProjectSettings/project.json", "{\"top_packages\": [\"game\"]}\n", loc)
 }
 
 // The absolute path of `rel` in the scenario's project (temp).

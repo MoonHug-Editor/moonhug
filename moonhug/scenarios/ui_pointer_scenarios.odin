@@ -18,13 +18,13 @@ _POINTER_SCENE :: `{"root":1,"next_local_id":100,"transforms":[{"local_id":1,"na
 @(test)
 ui_pointer_drags_a_card_in_play :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Main.scene", _POINTER_SCENE)
+	project_write(r, "packages/game/assets/Main.scene", _POINTER_SCENE)
 	for file in ([]string{"resources/white.png", "shaders/ui_shape.glsl", "resources/materials/UiShape.mat"}) {
-		project_copy(r, fmt.tprintf("plugins/mhgui/assets/%s", file), fmt.tprintf("assets/%s", file))
-		project_copy(r, fmt.tprintf("plugins/mhgui/assets/%s.meta", file), fmt.tprintf("assets/%s.meta", file))
+		project_copy(r, fmt.tprintf("plugins/mhgui/assets/%s", file), fmt.tprintf("packages/game/assets/%s", file))
+		project_copy(r, fmt.tprintf("plugins/mhgui/assets/%s.meta", file), fmt.tprintf("packages/game/assets/%s.meta", file))
 	}
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Main.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Main.scene"}`)
 	frames(r, 3)
 	call(r, "invoke_menu", `{"path":"Window/General/Game"}`)
 	frames(r, 3)

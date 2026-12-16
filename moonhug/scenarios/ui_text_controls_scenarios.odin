@@ -11,7 +11,7 @@ import "core:testing"
 @(test)
 ui_text_controls_from_the_menu :: proc(t: ^testing.T) {
 	r := begin(t)
-	project_write(r, "assets/Main.scene", `{"root": 1, "next_local_id": 2, "transforms": [{"local_id": 1, "name": "Main", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1, "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}}, "children": [], "components": []}], "nested_scenes": [], "breadcrumbs": [], "components": []}`)
+	project_write(r, "packages/game/assets/Main.scene", `{"root": 1, "next_local_id": 2, "transforms": [{"local_id": 1, "name": "Main", "is_active": true, "position": [0,0,0], "rotation": [0,0,0,1], "scale": [1,1,1], "render_layer": 1, "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}}, "children": [], "components": []}], "nested_scenes": [], "breadcrumbs": [], "components": []}`)
 	for file in ([]string{
 		"plugins/mhgui/assets/resources/white.png",
 		"plugins/mhgui/assets/shaders/ui_shape.glsl",
@@ -21,11 +21,11 @@ ui_text_controls_from_the_menu :: proc(t: ^testing.T) {
 		"plugins/text/assets/resources/materials/TextSDF.mat",
 	}) {
 		name := file[len("plugins/"):]
-		project_copy(r, file, fmt.tprintf("assets/%s", name))
-		project_copy(r, fmt.tprintf("%s.meta", file), fmt.tprintf("assets/%s.meta", name))
+		project_copy(r, file, fmt.tprintf("packages/game/assets/%s", name))
+		project_copy(r, fmt.tprintf("%s.meta", file), fmt.tprintf("packages/game/assets/%s.meta", name))
 	}
 	editor_start(r)
-	call(r, "open_scene", `{"path":"assets/Main.scene"}`)
+	call(r, "open_scene", `{"path":"packages/game/assets/Main.scene"}`)
 	frames(r, 3)
 	// How many objects have `name` in their name: "Text" counts Text Area too.
 	count :: proc(r: ^Run, name: string) -> int {

@@ -36,11 +36,11 @@ engine_root :: proc() -> string {
     return filepath.dir(filepath.dir(filepath.dir(strings.trim_right(#directory, "/\\"))))
 }
 
-// Directories that together identify the moonhug source root. Both are
-// committed (ProjectSettings holds a .gitkeep), so a fresh clone has them.
-// Requiring BOTH avoids matching an unrelated "assets" folder on the way up.
+// Directories that together identify a project root. Both are committed
+// (packages/ holds the project's plugins, ProjectSettings/ its settings).
+// Requiring BOTH avoids matching an unrelated "packages" folder on the way up.
 @(private = "file")
-_ROOT_MARKERS :: [?]string{"assets", "ProjectSettings"}
+_ROOT_MARKERS :: [?]string{"packages", "ProjectSettings"}
 
 @(private = "file")
 _is_project_root :: proc(dir: string) -> bool {
