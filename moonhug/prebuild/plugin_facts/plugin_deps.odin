@@ -104,21 +104,12 @@ plugin_dir_imports :: proc(dir: string) -> [dynamic]Plugin_Import {
 	if kept, has := _dir_imports[dir]; has do return kept
 	keep := runtime.default_allocator()
 	out := make([dynamic]Plugin_Import, keep)
-	PREFIX :: "\"moonhug:packages/"
 	for path in plugin_dir_odin_files(dir) {
-		data, ferr := os.read_entire_file(path, context.temp_allocator)
-		if ferr != nil do continue
-		file := ""
-		for line, i in strings.split_lines(string(data), context.temp_allocator) {
-			l := strings.trim_space(line)
-			if !strings.has_prefix(l, "import") do continue
-			at := strings.index(l, PREFIX)
-			if at < 0 do continue
-			rest := l[at + len(PREFIX):]
-			end := strings.index_byte(rest, '"')
-			if end <= 0 do continue
-			if file == "" do file = strings.clone(path, keep)
-			append(&out, Plugin_Import{file = file, line = i + 1, path = strings.clone(rest[:end], keep)})
+		imps := _cached_odin_imports(path)
+		if len(imps) == 0 do continue
+		file := strings.clone(path, keep)
+		for imp in imps {
+			append(&out, Plugin_Import{file = file, line = imp.line, path = strings.clone(imp.path, keep)})
 		}
 	}
 	if _dir_imports == nil do _dir_imports = make(map[string][dynamic]Plugin_Import, keep)

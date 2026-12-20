@@ -49,11 +49,10 @@ plugin_types_on_disk :: proc(root := PLUGINS_DIR) -> [dynamic]Plugin_Type_Decl {
 		plugin_files(p.dir, {"samples", "tests", "gen"}, &files)
 		for f in files {
 			if !strings.has_suffix(f, ".odin") || strings.has_suffix(f, "_generated.odin") do continue
-			data, err := os.read_entire_file(f, context.temp_allocator)
-			if err != nil do continue
-			plugin_scan_typ_guids(string(data), p.name, f[:strings.last_index_byte(f, '/')], &out)
+			_cached_typ_guids(f, p.name, f[:strings.last_index_byte(f, '/')], &out)
 		}
 	}
+	plugin_cache_flush()
 	slice.cold_sort_by(out[:], proc(a, b: Plugin_Type_Decl) -> bool { return a.guid < b.guid })
 	return out
 }
@@ -79,32 +78,45 @@ plugin_scan_typ_guids :: proc(src, pkg, dir: string, out: ^[dynamic]Plugin_Type_
 }
 
 // Every uuid in `src` (8-4-4-4-12 hex), lowercased (temp).
+// Jumps between '-' positions via strings.index_byte instead of testing every
+// byte offset, which speeds up scanning large text assets significantly.
 plugin_scan_uuids :: proc(src: string, out: ^[dynamic]string) {
-	is_hex :: proc(c: u8) -> bool {
+	is_hex :: #force_inline proc(c: u8) -> bool {
 		return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
 	}
 	UUID_LEN :: 36
-	i := 0
-	for i + UUID_LEN <= len(src) {
-		if i > 0 && is_hex(src[i - 1]) {
-			i += 1
+	pos := 0
+	for pos + UUID_LEN <= len(src) {
+		rel := strings.index_byte(src[pos:], '-')
+		if rel < 0 do break
+		dash := pos + rel
+		start := dash - 8
+		if start < pos || start + UUID_LEN > len(src) {
+			pos = dash + 1
+			continue
+		}
+		if src[start + 13] != '-' || src[start + 18] != '-' || src[start + 23] != '-' {
+			pos = dash + 1
+			continue
+		}
+		if (start > 0 && is_hex(src[start - 1])) || (start + UUID_LEN < len(src) && is_hex(src[start + UUID_LEN])) {
+			pos = dash + 1
 			continue
 		}
 		ok := true
 		for k in 0 ..< UUID_LEN {
-			c := src[i + k]
-			dash := k == 8 || k == 13 || k == 18 || k == 23
-			if dash ? c != '-' : !is_hex(c) {
+			if k == 8 || k == 13 || k == 18 || k == 23 do continue
+			if !is_hex(src[start + k]) {
 				ok = false
 				break
 			}
 		}
-		if ok && (i + UUID_LEN == len(src) || !is_hex(src[i + UUID_LEN])) {
-			append(out, strings.to_lower(src[i:i + UUID_LEN], context.temp_allocator))
-			i += UUID_LEN
-			continue
+		if ok {
+			append(out, strings.to_lower(src[start:start + UUID_LEN], context.temp_allocator))
+			pos = start + UUID_LEN
+		} else {
+			pos = dash + 1
 		}
-		i += 1
 	}
 }
 

@@ -29,18 +29,14 @@ plugin_owners :: proc(pkgs: []Plugin_Folder) -> map[string]Plugin_Owner {
 		plugin_files(p.dir, {"samples", "tests", "gen"}, &files)
 		for f in files {
 			if strings.has_suffix(f, ".meta") {
-				data, err := os.read_entire_file(f, context.temp_allocator)
-				if err != nil do continue
 				ids := make([dynamic]string, context.temp_allocator)
-				_scan_meta_guids(string(data), &ids)
+				_cached_meta_guids(f, &ids)
 				asset := strings.clone(f[len(p.dir) + 1:len(f) - len(".meta")])
 				for id in ids do if id not_in owners do owners[strings.clone(id)] = Plugin_Owner{pkg = strings.clone(p.name), what = asset}
 			} else if strings.has_suffix(f, ".odin") && !strings.has_suffix(f, "_generated.odin") {
-				data, err := os.read_entire_file(f, context.temp_allocator)
-				if err != nil do continue
 				dir := f[:strings.last_index_byte(f, '/')]
 				decls := make([dynamic]Plugin_Type_Decl, context.temp_allocator)
-				plugin_scan_typ_guids(string(data), p.name, dir, &decls)
+				_cached_typ_guids(f, p.name, dir, &decls)
 				for d in decls do owners[strings.clone(d.guid)] = Plugin_Owner{pkg = strings.clone(d.pkg), what = strings.clone(d.name), dir = strings.clone(d.dir), type = true}
 			}
 		}
@@ -51,7 +47,7 @@ plugin_owners :: proc(pkgs: []Plugin_Folder) -> map[string]Plugin_Owner {
 // The guids a .meta owns: the values of its "guid" keys (the asset's, and a
 // sub-asset's, a model clip's). Other uuids in it are not the asset's: the
 // settings' __type_guid names an engine type.
-@(private = "file")
+@(private = "package")
 _scan_meta_guids :: proc(src: string, out: ^[dynamic]string) {
 	KEY :: "\"guid\""
 	rest := src
@@ -65,11 +61,27 @@ _scan_meta_guids :: proc(src: string, out: ^[dynamic]string) {
 	}
 }
 
+// Known binary asset extensions skipped before opening/sniffing the file.
+@(private = "package")
+_is_known_binary_ext :: proc(path: string) -> bool {
+	dot := strings.last_index_byte(path, '.')
+	if dot < 0 do return false
+	ext := strings.to_lower(path[dot:], context.temp_allocator)
+	switch ext {
+	case ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tga", ".gif", ".ico", ".dds", ".ktx", ".ktx2", ".hdr", ".exr",
+	     ".glb", ".bin", ".wav", ".ogg", ".mp3", ".flac", ".ttf", ".otf", ".woff", ".woff2",
+	     ".spv", ".a", ".so", ".dylib", ".dll", ".exe", ".lib", ".o":
+		return true
+	}
+	return false
+}
+
 // A text file's contents, or ok=false for a binary or oversized one (temp).
 // Sniffs the first 8 KB before reading the rest: a texture or an audio file
 // costs one small read, not its size, so the scan grows with the text in
 // the tree, not with the assets.
 plugin_read_text :: proc(path: string) -> (string, bool) {
+	if _is_known_binary_ext(path) do return "", false
 	MAX :: 64 * 1024 * 1024
 	info, serr := os.stat(path, context.temp_allocator)
 	if serr != nil || info.size > MAX do return "", false
@@ -115,10 +127,8 @@ plugin_all_uses :: proc(p: Plugin_Folder, dirs: map[string]string, owners: map[s
 	slice.cold_sort(files[:])
 	reached_by := make(map[string]map[string]bool, context.temp_allocator)
 	for f in files {
-		text, ok := plugin_read_text(f)
-		if !ok do continue
 		ids := make([dynamic]string, context.temp_allocator)
-		plugin_scan_uuids(text, &ids)
+		_cached_file_uuids(f, &ids)
 		for id in ids {
 			o, owned := owners[id]
 			if !owned do continue
@@ -221,6 +231,7 @@ _plugin_deps_scan :: proc(root: string) -> [dynamic]Plugin_Dep_Row {
 			}
 		}
 	}
+	plugin_cache_flush()
 	slice.cold_sort_by(rows[:], proc(a, b: Plugin_Dep_Row) -> bool {
 		if a.plugin != b.plugin do return a.plugin < b.plugin
 		return a.needs < b.needs
