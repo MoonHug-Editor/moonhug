@@ -70,7 +70,7 @@ reflection_probes_pass :: proc(ctx: ^Render_Ctx) {
 	clear(&_probes.candidates)
 	_probes.world = world
 
-	it := pool_iterator(reflection__probes(world))
+	it := pool_iterator(reflection_probes(world))
 	for p in pool_next(&it) {
 		if !p.enabled || !transform_active_in_hierarchy(p.owner) do continue
 		owner := Transform_Handle(p.owner)

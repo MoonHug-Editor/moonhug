@@ -66,12 +66,30 @@ _register_components :: proc "contextless" () {
 
 _to_snake_case :: proc(name: string) -> string {
 	b := strings.builder_make()
-	for r, i in name {
-		if r >= 'A' && r <= 'Z' {
-			if i > 0 do strings.write_byte(&b, '_')
-			strings.write_rune(&b, rune(int(r) + 32))
+	bytes := transmute([]u8)name
+	for i in 0 ..< len(bytes) {
+		c := bytes[i]
+		if c >= 'A' && c <= 'Z' {
+			if i > 0 {
+				prev := bytes[i - 1]
+				prev_is_digit := prev >= '0' && prev <= '9'
+				prev_is_upper := prev >= 'A' && prev <= 'Z'
+				next_is_lower := i + 1 < len(bytes) && bytes[i + 1] >= 'a' && bytes[i + 1] <= 'z'
+				if prev != '_' && !prev_is_digit && (!prev_is_upper || next_is_lower) {
+					strings.write_byte(&b, '_')
+				}
+			}
+			strings.write_byte(&b, c + 32)
+		} else if c >= '0' && c <= '9' {
+			if i > 0 {
+				prev := bytes[i - 1]
+				if (prev >= 'a' && prev <= 'z') || (prev >= 'A' && prev <= 'Z') {
+					strings.write_byte(&b, '_')
+				}
+			}
+			strings.write_byte(&b, c)
 		} else {
-			strings.write_rune(&b, r)
+			strings.write_byte(&b, c)
 		}
 	}
 	return strings.to_string(b)

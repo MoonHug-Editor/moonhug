@@ -318,7 +318,7 @@ _platform_cast_fcn :: proc "c" (shape: b2.ShapeId, point: b2.Pos, normal: b2.Vec
 // to their objects by velocity, so what they move into is pushed. Their
 // masks leave out MOVER_QUERY_BIT: a controller never stops on its own.
 _sync_controllers :: proc(w: ^engine.World, fixed_dt: f32) {
-	it := engine.pool_iterator(character_controller2_ds(w))
+	it := engine.pool_iterator(character_controller_2ds(w))
 	for cc, _ in engine.pool_next(&it) {
 		if !engine.pool_valid(&w.transforms, engine.Handle(cc.owner)) do continue
 		mask := collision_mask(cc.layers, cc.layer_overrides, {})
