@@ -433,44 +433,48 @@ _pool_type :: proc(b: ^strings.Builder, type_name: string, max: int) {
 _write_desc_registrations :: proc(b: ^strings.Builder, entries: []ComponentEntry, pkg_path: string, qual: string) {
 	for e in entries {
 		if e.pkg_path != pkg_path do continue
-		pool_t := fmt.tprintf("%sPool(%s, %d)", qual, e.type_name, e.max) if e.max > 0 else fmt.tprintf("%sPool(%s)", qual, e.type_name)
-		fmt.sbprintf(b, "\t\t%scomponent_register(%sComponent_Desc{{\n", qual, qual)
-		fmt.sbprintf(b, "\t\t\ttype_key  = .%s,\n", e.type_name)
-		fmt.sbprintf(b, "\t\t\ttype_guid = uuid.read(%q) or_else uuid.Identifier{{}},\n", e.guid)
-		fmt.sbprintf(b, "\t\t\ttid       = typeid_of(%s),\n", e.type_name)
-		fmt.sbprintf(b, "\t\t\tptr_tid   = typeid_of(^%s),\n", e.type_name)
-		fmt.sbprintf(b, "\t\t\tpool_create = proc() -> rawptr {{ p := new(%s); %spool_init(p); return p }},\n", pool_t, qual)
-		fmt.sbprintf(b, "\t\t\tpool_destroy = proc(pool: rawptr) {{ free(cast(^%s)pool) }},\n", pool_t)
-		fmt.sbprintf(b, "\t\t\tmake_entry = proc(pool: rawptr) -> %sPool_Entry {{ return %spool_make_entry(cast(^%s)pool) }},\n", qual, qual, pool_t)
-		fmt.sbprintf(b, "\t\t\teach_alive = proc(pool: rawptr, fn: proc(key: %sTypeKey, comp: rawptr)) {{\n\t\t\t\tit := %spool_iterator(cast(^%s)pool)\n\t\t\t\tfor data, _ in %spool_next(&it) do fn(.%s, data)\n\t\t\t}},\n", qual, qual, pool_t, qual, e.type_name)
-		if e.has_awake {
-			fmt.sbprintf(b, "\t\t\tawake = proc(ptr: rawptr) {{ comp_awake_%s(cast(^%s)ptr) }},\n", e.type_name, e.type_name)
+		has_hooks := e.has_awake || e.has_on_destroy || e.has_on_enable || e.has_on_disable ||
+			e.has_on_collision_enter || e.has_on_collision_exit ||
+			e.has_on_trigger_enter || e.has_on_trigger_exit ||
+			e.has_on_joint_break || len(e.ref_tags) > 0
+		fmt.sbprintf(b, "\t\t%scomponent_register_type(%s, .%s, uuid.read(%q) or_else uuid.Identifier{{}}, ", qual, e.type_name, e.type_name, e.guid)
+		if e.max > 0 {
+			fmt.sbprintf(b, "%d", e.max)
+		} else {
+			fmt.sbprintf(b, "%sMAX", qual)
 		}
-		if e.has_on_destroy {
-			fmt.sbprintf(b, "\t\t\ton_destroy = proc(ptr: rawptr) {{ comp_on_destroy_%s(cast(^%s)ptr) }},\n", e.type_name, e.type_name)
-		}
-		if e.has_on_enable {
-			fmt.sbprintf(b, "\t\t\ton_enable = proc(ptr: rawptr) {{ comp_on_enable_%s(cast(^%s)ptr) }},\n", e.type_name, e.type_name)
-		}
-		if e.has_on_disable {
-			fmt.sbprintf(b, "\t\t\ton_disable = proc(ptr: rawptr) {{ comp_on_disable_%s(cast(^%s)ptr) }},\n", e.type_name, e.type_name)
-		}
-		for hook, i in ([4]string{"on_collision_enter", "on_collision_exit", "on_trigger_enter", "on_trigger_exit"}) {
-			if !([4]bool{e.has_on_collision_enter, e.has_on_collision_exit, e.has_on_trigger_enter, e.has_on_trigger_exit})[i] do continue
-			fmt.sbprintf(b, "\t\t\t%s = proc(ptr: rawptr, other: %sTransform_Handle) {{ comp_%s_%s(cast(^%s)ptr, other) }},\n", hook, qual, hook, e.type_name, e.type_name)
-		}
-		if e.has_on_joint_break {
-			fmt.sbprintf(b, "\t\t\ton_joint_break = proc(ptr: rawptr, joint: %sHandle) {{ comp_on_joint_break_%s(cast(^%s)ptr, joint) }},\n", qual, e.type_name, e.type_name)
-		}
-		if len(e.ref_tags) > 0 {
-			strings.write_string(b, "\t\t\tref_tags = {")
-			for tag, i in e.ref_tags {
-				if i > 0 do strings.write_string(b, ", ")
-				fmt.sbprintf(b, "%q", tag)
+		if has_hooks {
+			strings.write_string(b, ", hooks = {\n")
+			if e.has_awake {
+				fmt.sbprintf(b, "\t\t\tawake = proc(ptr: rawptr) {{ comp_awake_%s(cast(^%s)ptr) }},\n", e.type_name, e.type_name)
 			}
-			strings.write_string(b, "},\n")
+			if e.has_on_destroy {
+				fmt.sbprintf(b, "\t\t\ton_destroy = proc(ptr: rawptr) {{ comp_on_destroy_%s(cast(^%s)ptr) }},\n", e.type_name, e.type_name)
+			}
+			if e.has_on_enable {
+				fmt.sbprintf(b, "\t\t\ton_enable = proc(ptr: rawptr) {{ comp_on_enable_%s(cast(^%s)ptr) }},\n", e.type_name, e.type_name)
+			}
+			if e.has_on_disable {
+				fmt.sbprintf(b, "\t\t\ton_disable = proc(ptr: rawptr) {{ comp_on_disable_%s(cast(^%s)ptr) }},\n", e.type_name, e.type_name)
+			}
+			for hook, i in ([4]string{"on_collision_enter", "on_collision_exit", "on_trigger_enter", "on_trigger_exit"}) {
+				if !([4]bool{e.has_on_collision_enter, e.has_on_collision_exit, e.has_on_trigger_enter, e.has_on_trigger_exit})[i] do continue
+				fmt.sbprintf(b, "\t\t\t%s = proc(ptr: rawptr, other: %sTransform_Handle) {{ comp_%s_%s(cast(^%s)ptr, other) }},\n", hook, qual, hook, e.type_name, e.type_name)
+			}
+			if e.has_on_joint_break {
+				fmt.sbprintf(b, "\t\t\ton_joint_break = proc(ptr: rawptr, joint: %sHandle) {{ comp_on_joint_break_%s(cast(^%s)ptr, joint) }},\n", qual, e.type_name, e.type_name)
+			}
+			if len(e.ref_tags) > 0 {
+				strings.write_string(b, "\t\t\tref_tags = {")
+				for tag, i in e.ref_tags {
+					if i > 0 do strings.write_string(b, ", ")
+					fmt.sbprintf(b, "%q", tag)
+				}
+				strings.write_string(b, "},\n")
+			}
+			strings.write_string(b, "\t\t}")
 		}
-		strings.write_string(b, "\t\t})\n")
+		strings.write_string(b, ")\n")
 	}
 }
 

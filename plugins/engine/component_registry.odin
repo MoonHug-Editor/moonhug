@@ -131,6 +131,53 @@ component_register :: proc(desc: Component_Desc) {
 	}
 }
 
+@(private = "file")
+_ext_pool_free :: proc(pool: rawptr) {
+	free(pool)
+}
+
+Component_Hooks :: struct {
+	awake:              proc(comp: rawptr),
+	on_destroy:         proc(comp: rawptr),
+	on_enable:          proc(comp: rawptr),
+	on_disable:         proc(comp: rawptr),
+	on_collision_enter: Physics_Hook_Proc,
+	on_collision_exit:  Physics_Hook_Proc,
+	on_trigger_enter:   Physics_Hook_Proc,
+	on_trigger_exit:    Physics_Hook_Proc,
+	on_joint_break:     Joint_Break_Proc,
+	ref_tags:           []string,
+}
+
+// Generic registration helper used by generated component files: wires the
+// concrete Pool(T, N) storage thunks and optional lifecycle/physics hooks once
+// instead of repeating 4 closures per component in every plugin.
+component_register_type :: proc($T: typeid, $KEY: TypeKey, guid: uuid.Identifier, $N: int, hooks: Component_Hooks = {}) {
+	component_register(Component_Desc{
+		type_key           = KEY,
+		type_guid          = guid,
+		tid                = typeid_of(T),
+		ptr_tid            = typeid_of(^T),
+		pool_create        = proc() -> rawptr { p := new(Pool(T, N)); pool_init(p); return p },
+		pool_destroy       = _ext_pool_free,
+		make_entry         = proc(pool: rawptr) -> Pool_Entry { return pool_make_entry(cast(^Pool(T, N))pool) },
+		each_alive         = proc(pool: rawptr, fn: proc(key: TypeKey, comp: rawptr)) {
+			it := pool_iterator(cast(^Pool(T, N))pool)
+			for data, _ in pool_next(&it) do fn(KEY, data)
+		},
+		awake              = hooks.awake,
+		on_destroy         = hooks.on_destroy,
+		on_enable          = hooks.on_enable,
+		on_disable         = hooks.on_disable,
+		on_collision_enter = hooks.on_collision_enter,
+		on_collision_exit  = hooks.on_collision_exit,
+		on_trigger_enter   = hooks.on_trigger_enter,
+		on_trigger_exit    = hooks.on_trigger_exit,
+		on_joint_break     = hooks.on_joint_break,
+		ref_tags           = hooks.ref_tags,
+	})
+}
+
 // Instantiate the desc's pool in this world (idempotent). Registration order
 // and world creation order are decoupled: w_init ensures pools for descs
 // registered before the world existed, component_register for the current one.
