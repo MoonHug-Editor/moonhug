@@ -219,8 +219,8 @@ build_plugin_graph :: proc(
 		} else if n.missing {
 			graph_node_add_row(&g, ni, "status", "missing", allocator)
 		} else {
-			role := "used by" if n.layer < 0 else "dependency"
-			graph_node_add_row(&g, ni, role, fmt.tprintf("L%d", abs(n.layer)), allocator)
+			role := "used by" if n.hop_dist < 0 else "dependency"
+			graph_node_add_row(&g, ni, role, fmt.tprintf("L%d", abs(n.hop_dist)), allocator)
 			if in_cnt > 0 || out_cnt > 0 {
 				graph_node_add_row(&g, ni, "links", fmt.tprintf("%d in / %d out", in_cnt, out_cnt), allocator)
 			}

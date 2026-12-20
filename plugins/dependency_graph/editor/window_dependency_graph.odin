@@ -598,7 +598,7 @@ _draw_miller_columns :: proc() {
 			for b >= 0 {
 				na := g.nodes[list[b]]
 				nb := g.nodes[key]
-				la, lb := abs(na.layer), abs(nb.layer)
+				la, lb := abs(na.hop_dist), abs(nb.hop_dist)
 				swap := false
 				if la != lb {
 					swap = la > lb
@@ -691,8 +691,8 @@ _draw_miller_columns :: proc() {
 					case .Missing:             meta_col = {0.92, 0.30, 0.30, 1.0}
 					}
 				}
-				if show_layer && abs(n.layer) > 1 {
-					meta = fmt.tprintf("L%d  %s", abs(n.layer), meta) if meta != "" else fmt.tprintf("L%d", abs(n.layer))
+				if show_layer && abs(n.hop_dist) > 1 {
+					meta = fmt.tprintf("L%d  %s", abs(n.hop_dist), meta) if meta != "" else fmt.tprintf("L%d", abs(n.hop_dist))
 				}
 				if meta != "" {
 					meta_cs := _cstr("%s", meta)
