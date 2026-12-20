@@ -381,6 +381,12 @@ _draw_package_inspector :: proc() {
     location := fmt.tprintf("packages/%s", name)
     if n := inspectorData.packageAssetCount; n > 0 do location = fmt.tprintf("%s · %d %s", location, n, "asset" if n == 1 else "assets")
     im.TextDisabledUnformatted(tc(location))
+    if has_dependency_graph() {
+        im.Dummy({0, 4})
+        if im.Button(tc(fmt.tprintf("%s Show Dependency Graph", icons.ICON_MD_HUB))) {
+            open_dependency_graph(.Plugin, name)
+        }
+    }
     missing := 0
     for d in m.dependencies do if !d.installed do missing += 1
     switch {

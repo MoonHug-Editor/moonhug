@@ -17,6 +17,29 @@ _PACKAGES_DIR :: "packages"
 @(private = "file")
 _MANIFEST :: "mh_plugin.json"
 
+// Optional jump-to-graph hook registered by plugins/dependency_graph (if installed).
+// Keeps core editor windows decoupled from the optional graph plugin.
+Dep_Graph_Target_Kind :: enum {
+	Plugin,
+	Build_Report,
+	Asset,
+}
+
+@(private = "file")
+_dep_graph_opener: proc(kind: Dep_Graph_Target_Kind, target: string)
+
+register_dependency_graph_opener :: proc(fn: proc(kind: Dep_Graph_Target_Kind, target: string)) {
+	_dep_graph_opener = fn
+}
+
+has_dependency_graph :: proc() -> bool {
+	return _dep_graph_opener != nil
+}
+
+open_dependency_graph :: proc(kind: Dep_Graph_Target_Kind, target: string) {
+	if _dep_graph_opener != nil do _dep_graph_opener(kind, target)
+}
+
 Plugin_Dependency :: struct {
 	name:      string,
 	installed: bool,

@@ -1,0 +1,7 @@
+{
+  "name": "dependency_graph",
+  "guid": "7e4a2b91-c8f3-4d6e-a512-9b0c3e7f4a21",
+  "description": "Editor-only Dependency Graph & Build Inspector: focused Used-by / Selected / Uses graph for plugins, build reports, report diffs, and asset references",
+  "dependencies": [],
+  "dependencies_custom": []
+}

@@ -19,6 +19,7 @@ import assets "moonhug:libs/assets"
 import core "moonhug:libs/core"
 import wnd "moonhug:editor/window"
 import "moonhug:editor/builder"
+import "moonhug:editor/inspector"
 import "moonhug:editor/simulate"
 import "moonhug:editor/icons"
 import "moonhug:editor/widgets"
@@ -499,6 +500,12 @@ _build_profiles_report :: proc(v: ^_Build_Profiles_Window) {
     im.TextUnformatted(fmt.ctprintf("%s, %s, %s", r.name, r.target, r.optimization))
     im.SameLine()
     im.TextDisabledUnformatted(fmt.ctprintf("built %s in %.0f s, %s", r.time, r.seconds, _report_of(row.out)))
+    if inspector.has_dependency_graph() {
+        im.SameLine()
+        if im.SmallButton("Inspect Graph") {
+            inspector.open_dependency_graph(.Build_Report, _report_of(row.out))
+        }
+    }
     if r.target == "web" {
         im.TextUnformatted(fmt.ctprintf("%.1f MB in all, wasm %.1f MB, %.1f MB gzipped, data %.1f MB, %d assets left out", _mb(r.totals.total), _mb(r.totals.binary), _mb(r.totals.wasm_gzip), _mb(r.totals.data), r.assets_left_out))
     } else {

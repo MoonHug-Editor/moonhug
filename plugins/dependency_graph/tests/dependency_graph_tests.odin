@@ -1,0 +1,106 @@
+package dependency_graph_tests
+
+import "core:encoding/uuid"
+import "core:testing"
+import "moonhug:editor/builder"
+import "moonhug:editor/inspector"
+import dg "moonhug:packages/dependency_graph/editor"
+
+@(test)
+test_graph_layout_three_zones :: proc(t: ^testing.T) {
+	g: dg.Dep_Graph
+	defer dg.graph_destroy(&g)
+
+	n_left := dg.graph_add_node(&g, "sample", "sample", "", "plugin", -1, dg.COL_USED_BY)
+	n_center := dg.graph_add_node(&g, "physics2d", "physics2d", "", "plugin", 0, dg.COL_CENTER)
+	n_right_a := dg.graph_add_node(&g, "engine", "engine", "", "plugin", 1, dg.COL_USES)
+	n_right_b := dg.graph_add_node(&g, "sprites", "sprites", "", "plugin", 1, dg.COL_USES)
+	dg.graph_add_edge(&g, n_left, n_center, .Compile)
+	dg.graph_add_edge(&g, n_center, n_right_a, .Compile)
+	dg.graph_add_edge(&g, n_center, n_right_b, .Content)
+
+	dg.graph_layout(&g)
+	testing.expect(t, g.has_bounds, "layout should compute bounds")
+	testing.expect(t, g.nodes[n_left].pos.x < g.nodes[n_center].pos.x, "Used-by node should be left of center")
+	testing.expect(t, g.nodes[n_center].pos.x == 0, "Center node should sit at X=0")
+	testing.expect(t, g.nodes[n_right_a].pos.x > g.nodes[n_center].pos.x, "Uses node should be right of center")
+	testing.expect(t, g.nodes[n_right_a].pos.x == g.nodes[n_right_b].pos.x, "Same layer shares X")
+	testing.expect(t, g.nodes[n_right_a].pos.y != g.nodes[n_right_b].pos.y, "Nodes in same layer must not overlap")
+}
+
+@(test)
+test_plugin_graph_bfs_and_tests_filter :: proc(t: ^testing.T) {
+	deps := []inspector.Plugin_Dep{
+		{plugin = "app", needs = "physics2d", compile = true},
+		{plugin = "physics2d", needs = "engine", compile = true},
+		{plugin = "physics2d", needs = "sprites", content = true},
+		{plugin = "physics2d", needs = "test_only_pkg", tests = true},
+		{plugin = "engine", needs = "core_ext", compile = true},
+	}
+
+	// Without tests, depth=1: should include app (-1), physics2d (0), engine (+1), sprites (+1), NOT core_ext or test_only_pkg.
+	g1 := dg.build_plugin_graph("physics2d", 1, false, deps)
+	defer dg.graph_destroy(&g1)
+	testing.expect_value(t, len(g1.nodes), 4)
+	testing.expect_value(t, len(g1.edges), 3)
+
+	// With tests, depth=2: should include test_only_pkg and core_ext too (6 nodes).
+	g2 := dg.build_plugin_graph("physics2d", 2, true, deps)
+	defer dg.graph_destroy(&g2)
+	testing.expect_value(t, len(g2.nodes), 6)
+	testing.expect_value(t, len(g2.edges), 5)
+}
+
+@(test)
+test_report_graph_and_diff :: proc(t: ^testing.T) {
+	deps := []inspector.Plugin_Dep{
+		{plugin = "game", needs = "physics2d", compile = true},
+		{plugin = "physics2d", needs = "engine", compile = true},
+	}
+	a := builder.Build_Report{
+		name         = "game:web",
+		target       = "web",
+		optimization = "speed",
+		totals       = {total = 3_000_000, binary = 2_500_000, wasm_gzip = 900_000, data = 500_000},
+		plugins      = {{name = "game", why = "start scene"}, {name = "physics2d", why = "used by game"}, {name = "engine", why = "used by physics2d"}},
+		files        = {
+			{path = "index.wasm", size = 2_500_000},
+			{path = "a.bin", asset = "packages/physics2d/assets/a.asset", size = 100_000},
+		},
+	}
+	b := builder.Build_Report{
+		name         = "game:web",
+		target       = "web",
+		optimization = "speed",
+		totals       = {total = 2_850_000, binary = 2_400_000, wasm_gzip = 860_000, data = 450_000},
+		plugins      = {{name = "game", why = "start scene"}, {name = "engine", why = "used by game"}, {name = "tween", why = "used by game"}},
+		files        = {
+			{path = "index.wasm", size = 2_400_000},
+			{path = "b.bin", asset = "packages/tween/assets/b.asset", size = 50_000},
+		},
+	}
+
+	rg := dg.build_report_graph(&a, deps)
+	defer dg.graph_destroy(&rg)
+	testing.expect_value(t, len(rg.nodes), 3)
+	testing.expect_value(t, len(rg.edges), 2)
+
+	diff := dg.compute_report_diff(&a, &b)
+	defer dg.report_diff_destroy(&diff)
+	testing.expect_value(t, diff.total_delta, i64(-150_000))
+	testing.expect_value(t, diff.binary_delta, i64(-100_000))
+	testing.expect_value(t, diff.wasm_gzip_delta, i64(-40_000))
+	testing.expect_value(t, len(diff.added_plugins), 1)
+	testing.expect_value(t, diff.added_plugins[0], "tween")
+	testing.expect_value(t, len(diff.removed_plugins), 1)
+	testing.expect_value(t, diff.removed_plugins[0], "physics2d")
+	testing.expect_value(t, len(diff.file_deltas), 3)
+}
+
+@(test)
+test_extract_uuids_from_text :: proc(t: ^testing.T) {
+	src := `{"a": "045643aa-2c30-4146-8589-b130f5b9787f", "dup": "045643aa-2c30-4146-8589-b130f5b9787f", "bad": "045643aa-2c30-4146-8589-b130f5b9787fz", "b": "1e2d0da1-9df6-4668-9f86-f76351378394"}`
+	out := make([dynamic]uuid.Identifier, context.temp_allocator)
+	dg.extract_uuids_from_text(src, &out)
+	testing.expect_value(t, len(out), 2)
+}
