@@ -175,7 +175,7 @@ shadow_atlas :: proc(ctx: ^Render_Ctx) {
 	// budget: lights past it in that order render unshadowed, said once.
 	shadowed := make([dynamic]Shadowed, 0, 16, context.temp_allocator)
 	tiles, n, skipped := 0, 0, 0
-	it := pool_iterator(lights(ctx_world()))
+	it := pool_iterator(pool_get_Light(ctx_world()))
 	for l, _ in pool_next(&it) {
 		if n >= gfx.MAX_LIGHTS do break
 		if !l.enabled || !transform_active_in_hierarchy(l.owner) do continue
@@ -297,7 +297,7 @@ _atlas: struct {
 @(private = "file")
 _shadow_directional :: proc() -> (index: int, dir: [3]f32, caster_mask: u32, found: bool) {
 	n := 0
-	it := pool_iterator(lights(ctx_world()))
+	it := pool_iterator(pool_get_Light(ctx_world()))
 	for l, _ in pool_next(&it) {
 		if n >= gfx.MAX_LIGHTS do break
 		if !l.enabled || !transform_active_in_hierarchy(l.owner) do continue

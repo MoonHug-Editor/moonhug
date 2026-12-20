@@ -82,7 +82,7 @@ body_of :: proc(tH: engine.Transform_Handle) -> (b3.BodyId, bool) {
 	if t == nil do return {}, false
 	owned, idx := engine.transform_find_comp(t, .Rigidbody)
 	if idx < 0 do return {}, false
-	pool := rigidbodies(w)
+	pool := pool_get_Rigidbody(w)
 	if pool == nil do return {}, false
 	rb := engine.pool_get(pool, owned.handle)
 	if rb == nil || !b3.Body_IsValid(rb.body) do return {}, false
@@ -161,7 +161,7 @@ engine_shutdown_physics3d :: proc() {
 // step, after the colliders sync: the inertia scales by the same ratio, and
 // the center of mass stays where the shapes put it.
 _sync_mass :: proc(w: ^engine.World) {
-	it := engine.pool_iterator(rigidbodies(w))
+	it := engine.pool_iterator(pool_get_Rigidbody(w))
 	for rb, _ in engine.pool_next(&it) {
 		if rb.is_kinematic || !b3.Body_IsValid(rb.body) do continue
 		want := max(rb.mass, 0.0001)
@@ -188,15 +188,15 @@ _push_materials :: proc(w: ^engine.World) {
 		material_apply(&s, material_of(material))
 		b3.Shape_SetSurfaceMaterial(shape, s)
 	}
-	{ it := engine.pool_iterator(box_colliders(w)); for c, _ in engine.pool_next(&it) do push(c.shape, c.material) }
-	{ it := engine.pool_iterator(sphere_colliders(w)); for c, _ in engine.pool_next(&it) do push(c.shape, c.material) }
-	{ it := engine.pool_iterator(capsule_colliders(w)); for c, _ in engine.pool_next(&it) do push(c.shape, c.material) }
+	{ it := engine.pool_iterator(pool_get_BoxCollider(w)); for c, _ in engine.pool_next(&it) do push(c.shape, c.material) }
+	{ it := engine.pool_iterator(pool_get_SphereCollider(w)); for c, _ in engine.pool_next(&it) do push(c.shape, c.material) }
+	{ it := engine.pool_iterator(pool_get_CapsuleCollider(w)); for c, _ in engine.pool_next(&it) do push(c.shape, c.material) }
 	// A MeshCollider's hull, mesh or decomposition takes the edit in place. A
 	// compound of mesh chunks keeps the surface in each child, which box3d
 	// cannot change, so one whose surface changed is taken down here and the
 	// mesh collider sync, later in this same step, builds it again.
 	{
-		it := engine.pool_iterator(mesh_colliders(w))
+		it := engine.pool_iterator(pool_get_MeshCollider(w))
 		for c, _ in engine.pool_next(&it) {
 			for sh in c.shapes do push(sh, c.material)
 			if c.compound == nil {
@@ -218,7 +218,7 @@ _world_quat :: proc(rotation: [4]f32) -> b3.Quat {
 }
 
 _sync_bodies :: proc(w: ^engine.World, fixed_dt: f32) {
-	it := engine.pool_iterator(rigidbodies(w))
+	it := engine.pool_iterator(pool_get_Rigidbody(w))
 	for rb, _ in engine.pool_next(&it) {
 		if !engine.pool_valid(&w.transforms, engine.Handle(rb.owner)) do continue
 
@@ -281,7 +281,7 @@ _ancestor_body :: proc(w: ^engine.World, tH: engine.Transform_Handle) -> (body: 
 		t := engine.pool_get(&w.transforms, engine.Handle(cur))
 		owned, idx := engine.transform_find_comp(t, .Rigidbody)
 		if idx >= 0 {
-			pool := rigidbodies(w)
+			pool := pool_get_Rigidbody(w)
 			if pool != nil {
 				rb := engine.pool_get(pool, owned.handle)
 				if rb != nil && b3.Body_IsValid(rb.body) {
@@ -309,7 +309,7 @@ _body_overrides :: proc(w: ^engine.World, tH: engine.Transform_Handle) -> Physic
 		t := engine.pool_get(&w.transforms, engine.Handle(cur))
 		owned, idx := engine.transform_find_comp(t, .Rigidbody)
 		if idx >= 0 {
-			pool := rigidbodies(w)
+			pool := pool_get_Rigidbody(w)
 			if pool == nil do return {}
 			rb := engine.pool_get(pool, owned.handle)
 			return rb != nil ? rb.layer_overrides : {}
@@ -482,7 +482,7 @@ _sync_colliders :: proc(w: ^engine.World) {
 		_push_materials(w)
 	}
 	{
-		it := engine.pool_iterator(box_colliders(w))
+		it := engine.pool_iterator(pool_get_BoxCollider(w))
 		for c, _ in engine.pool_next(&it) {
 			if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
 			fields := struct #packed { size, center: [3]f32, density: f32, trigger: bool }{c.size, c.center, c.density, c.is_trigger}
@@ -508,7 +508,7 @@ _sync_colliders :: proc(w: ^engine.World) {
 		}
 	}
 	{
-		it := engine.pool_iterator(sphere_colliders(w))
+		it := engine.pool_iterator(pool_get_SphereCollider(w))
 		for c, _ in engine.pool_next(&it) {
 			if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
 			fields := struct #packed { center: [3]f32, radius, density: f32, trigger: bool }{c.center, c.radius, c.density, c.is_trigger}
@@ -533,7 +533,7 @@ _sync_colliders :: proc(w: ^engine.World) {
 		}
 	}
 	{
-		it := engine.pool_iterator(capsule_colliders(w))
+		it := engine.pool_iterator(pool_get_CapsuleCollider(w))
 		for c, _ in engine.pool_next(&it) {
 			if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
 			fields := struct #packed { center: [3]f32, radius, height, density: f32, direction: Capsule_Direction, trigger: bool }{c.center, c.radius, c.height, c.density, c.direction, c.is_trigger}
@@ -578,7 +578,7 @@ HULL_MAX_VERTICES :: 44
 // signed, so a mirrored object collides mirrored.
 @(private = "file")
 _sync_mesh_colliders :: proc(w: ^engine.World) {
-	it := engine.pool_iterator(mesh_colliders(w))
+	it := engine.pool_iterator(pool_get_MeshCollider(w))
 	for c, _ in engine.pool_next(&it) {
 		if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
 		ref, has := mesh_collider_ref(c)
@@ -797,7 +797,7 @@ _owner_name :: proc(w: ^engine.World, tH: engine.Transform_Handle) -> string {
 // --- Write back: box3d -> transforms --------------------------------------------
 
 _write_back :: proc(w: ^engine.World) {
-	it := engine.pool_iterator(rigidbodies(w))
+	it := engine.pool_iterator(pool_get_Rigidbody(w))
 	for rb, _ in engine.pool_next(&it) {
 		if rb.is_kinematic || !rb.enabled || !b3.Body_IsValid(rb.body) do continue
 		if !engine.pool_valid(&w.transforms, engine.Handle(rb.owner)) do continue

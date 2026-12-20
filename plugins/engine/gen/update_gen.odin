@@ -453,9 +453,9 @@ _write_wrapper :: proc(b: ^strings.Builder, e: _UpdateRow, host: string, kind: U
 	if e.comp_poolable {
 		pool = fmt.tprintf("&w.%s", e.comp_plural)
 	} else if e.comp_pkg == host {
-		pool = fmt.tprintf("%s(w)", e.comp_plural)
+		pool = fmt.tprintf("pool_get_%s(w)", e.component)
 	} else {
-		pool = fmt.tprintf("%s.%s(w)", e.comp_pkg, e.comp_plural)
+		pool = fmt.tprintf("%s.pool_get_%s(w)", e.comp_pkg, e.component)
 	}
 	fmt.sbprintf(b, "// @(%s={{component=%s}}) %s\n", _attr_name(kind, true), e.component, call)
 	fmt.sbprintf(b, "%s :: proc(dt: f32) {{\n", _wrapper_name(e, kind))

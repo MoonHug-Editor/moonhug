@@ -82,7 +82,7 @@ body_of :: proc(tH: engine.Transform_Handle) -> (b2.BodyId, bool) {
 	if t == nil do return {}, false
 	owned, idx := engine.transform_find_comp(t, .Rigidbody2D)
 	if idx < 0 do return {}, false
-	pool := rigidbody_2ds(w)
+	pool := pool_get_Rigidbody2D(w)
 	if pool == nil do return {}, false
 	rb := engine.pool_get(pool, owned.handle)
 	if rb == nil || !b2.Body_IsValid(rb.body) do return {}, false
@@ -167,7 +167,7 @@ _world_z_angle :: proc(rotation: [4]f32) -> f32 {
 }
 
 _sync_bodies :: proc(w: ^engine.World, fixed_dt: f32) {
-	it := engine.pool_iterator(rigidbody_2ds(w))
+	it := engine.pool_iterator(pool_get_Rigidbody2D(w))
 	for rb, _ in engine.pool_next(&it) {
 		if !engine.pool_valid(&w.transforms, engine.Handle(rb.owner)) do continue
 
@@ -229,7 +229,7 @@ _ancestor_body :: proc(w: ^engine.World, tH: engine.Transform_Handle) -> (body: 
 		t := engine.pool_get(&w.transforms, engine.Handle(cur))
 		owned, idx := engine.transform_find_comp(t, .Rigidbody2D)
 		if idx >= 0 {
-			pool := rigidbody_2ds(w)
+			pool := pool_get_Rigidbody2D(w)
 			if pool != nil {
 				rb := engine.pool_get(pool, owned.handle)
 				if rb != nil && b2.Body_IsValid(rb.body) {
@@ -257,7 +257,7 @@ _body_overrides :: proc(w: ^engine.World, tH: engine.Transform_Handle) -> Physic
 		t := engine.pool_get(&w.transforms, engine.Handle(cur))
 		owned, idx := engine.transform_find_comp(t, .Rigidbody2D)
 		if idx >= 0 {
-			pool := rigidbody_2ds(w)
+			pool := pool_get_Rigidbody2D(w)
 			if pool == nil do return {}
 			rb := engine.pool_get(pool, owned.handle)
 			return rb != nil ? rb.layer_overrides : {}
@@ -331,7 +331,7 @@ _shape_target :: proc(w: ^engine.World, owner: engine.Transform_Handle, offset: 
 // the same ratio, and the center of mass stays where the shapes put it. A
 // body switched to auto mass gets its shapes' mass back.
 _sync_mass :: proc(w: ^engine.World) {
-	it := engine.pool_iterator(rigidbody_2ds(w))
+	it := engine.pool_iterator(pool_get_Rigidbody2D(w))
 	for rb, _ in engine.pool_next(&it) {
 		if rb.body_type != .Dynamic || !b2.Body_IsValid(rb.body) do continue
 		if rb.use_auto_mass {
@@ -370,11 +370,11 @@ _push_materials :: proc(w: ^engine.World) {
 		material_apply(&s, material_of(_collider_material(w, owner, material)))
 		b2.Shape_SetSurfaceMaterial(shape, s)
 	}
-	{ it := engine.pool_iterator(box_collider_2ds(w)); for c, _ in engine.pool_next(&it) do push(w, c.shape, c.owner, c.material) }
-	{ it := engine.pool_iterator(circle_collider_2ds(w)); for c, _ in engine.pool_next(&it) do push(w, c.shape, c.owner, c.material) }
-	{ it := engine.pool_iterator(capsule_collider_2ds(w)); for c, _ in engine.pool_next(&it) do push(w, c.shape, c.owner, c.material) }
-	{ it := engine.pool_iterator(polygon_collider_2ds(w)); for c, _ in engine.pool_next(&it) do for sh in c.shapes do push(w, sh, c.owner, c.material) }
-	{ it := engine.pool_iterator(edge_collider_2ds(w)); for c, _ in engine.pool_next(&it) do for sh in c.segments do push(w, sh, c.owner, c.material) }
+	{ it := engine.pool_iterator(pool_get_BoxCollider2D(w)); for c, _ in engine.pool_next(&it) do push(w, c.shape, c.owner, c.material) }
+	{ it := engine.pool_iterator(pool_get_CircleCollider2D(w)); for c, _ in engine.pool_next(&it) do push(w, c.shape, c.owner, c.material) }
+	{ it := engine.pool_iterator(pool_get_CapsuleCollider2D(w)); for c, _ in engine.pool_next(&it) do push(w, c.shape, c.owner, c.material) }
+	{ it := engine.pool_iterator(pool_get_PolygonCollider2D(w)); for c, _ in engine.pool_next(&it) do for sh in c.shapes do push(w, sh, c.owner, c.material) }
+	{ it := engine.pool_iterator(pool_get_EdgeCollider2D(w)); for c, _ in engine.pool_next(&it) do for sh in c.segments do push(w, sh, c.owner, c.material) }
 }
 
 _shape_def :: proc(density: f32, material: engine.Asset_GUID, is_trigger: bool, layer, mask: u32) -> b2.ShapeDef {
@@ -481,7 +481,7 @@ _sync_colliders :: proc(w: ^engine.World) {
 		_push_materials(w)
 	}
 	{
-		it := engine.pool_iterator(box_collider_2ds(w))
+		it := engine.pool_iterator(pool_get_BoxCollider2D(w))
 		for c, _ in engine.pool_next(&it) {
 			if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
 			fields := struct #packed { size, offset: [2]f32, density: f32, trigger: bool }{c.size, c.offset, c.density, c.is_trigger}
@@ -506,7 +506,7 @@ _sync_colliders :: proc(w: ^engine.World) {
 		}
 	}
 	{
-		it := engine.pool_iterator(circle_collider_2ds(w))
+		it := engine.pool_iterator(pool_get_CircleCollider2D(w))
 		for c, _ in engine.pool_next(&it) {
 			if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
 			fields := struct #packed { offset: [2]f32, radius, density: f32, trigger: bool }{c.offset, c.radius, c.density, c.is_trigger}
@@ -531,7 +531,7 @@ _sync_colliders :: proc(w: ^engine.World) {
 		}
 	}
 	{
-		it := engine.pool_iterator(capsule_collider_2ds(w))
+		it := engine.pool_iterator(pool_get_CapsuleCollider2D(w))
 		for c, _ in engine.pool_next(&it) {
 			if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
 			fields := struct #packed { size, offset: [2]f32, density: f32, direction: Capsule_Direction, trigger: bool }{c.size, c.offset, c.density, c.direction, c.is_trigger}
@@ -579,7 +579,7 @@ _sync_colliders :: proc(w: ^engine.World) {
 // in the body's space.
 @(private = "file")
 _sync_polygon_colliders :: proc(w: ^engine.World) {
-	it := engine.pool_iterator(polygon_collider_2ds(w))
+	it := engine.pool_iterator(pool_get_PolygonCollider2D(w))
 	for c, _ in engine.pool_next(&it) {
 		if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
 		fields := struct #packed { offset: [2]f32, density: f32, trigger: bool, points: u64 }{c.offset, c.density, c.is_trigger, hash.fnv64a(_point_bytes(c.points[:]))}
@@ -629,7 +629,7 @@ _sync_polygon_colliders :: proc(w: ^engine.World) {
 // an open chain.
 @(private = "file")
 _sync_edge_colliders :: proc(w: ^engine.World) {
-	it := engine.pool_iterator(edge_collider_2ds(w))
+	it := engine.pool_iterator(pool_get_EdgeCollider2D(w))
 	for c, _ in engine.pool_next(&it) {
 		if !engine.pool_valid(&w.transforms, engine.Handle(c.owner)) do continue
 		fields := struct #packed { offset: [2]f32, two_sided: bool, points: u64 }{c.offset, c.two_sided, hash.fnv64a(_point_bytes(c.points[:]))}
@@ -694,7 +694,7 @@ _owner_name :: proc(w: ^engine.World, tH: engine.Transform_Handle) -> string {
 // --- Write back: box2d -> transforms --------------------------------------------
 
 _write_back :: proc(w: ^engine.World) {
-	it := engine.pool_iterator(rigidbody_2ds(w))
+	it := engine.pool_iterator(pool_get_Rigidbody2D(w))
 	for rb, _ in engine.pool_next(&it) {
 		if rb.body_type != .Dynamic || !rb.enabled || !b2.Body_IsValid(rb.body) do continue
 		if !engine.pool_valid(&w.transforms, engine.Handle(rb.owner)) do continue

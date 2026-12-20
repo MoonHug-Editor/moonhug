@@ -108,7 +108,7 @@ test_ext_component_override_round_trip :: proc(t: ^testing.T) {
 
 	// Live plugin component exists with the authored value.
 	find_projectile :: proc(w: ^engine.World) -> ^pe.TestMover {
-		it := engine.pool_iterator(pe.test_movers(w))
+		it := engine.pool_iterator(pe.pool_get_TestMover(w))
 		for proj, _ in engine.pool_next(&it) {
 			return proj
 		}
@@ -226,7 +226,7 @@ test_ext_component_nested_intra_prefab_refs :: proc(t: ^testing.T) {
 
 	w := &tc_mem.world
 	find_tank :: proc(w: ^engine.World) -> ^pe.TestRig {
-		it := engine.pool_iterator(pe.test_rigs(w))
+		it := engine.pool_iterator(pe.pool_get_TestRig(w))
 		for tank, _ in engine.pool_next(&it) {
 			return tank
 		}
@@ -337,7 +337,7 @@ test_ext_component_ref_override_round_trip :: proc(t: ^testing.T) {
 
 	w := &tc_mem.world
 	find_tank :: proc(w: ^engine.World) -> ^pe.TestRig {
-		it := engine.pool_iterator(pe.test_rigs(w))
+		it := engine.pool_iterator(pe.pool_get_TestRig(w))
 		for tank, _ in engine.pool_next(&it) {
 			return tank
 		}
@@ -497,7 +497,7 @@ test_host_ref_into_nested_instance_round_trip :: proc(t: ^testing.T) {
 		return {}
 	}
 	find_refs :: proc(w: ^engine.World) -> ^pe.TestRefHolder {
-		it := engine.pool_iterator(pe.test_ref_holders(w))
+		it := engine.pool_iterator(pe.pool_get_TestRefHolder(w))
 		for refs, _ in engine.pool_next(&it) {
 			return refs
 		}

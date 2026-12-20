@@ -92,7 +92,7 @@ _volumes_settings :: proc(lane: []Pipeline_Instance, cam_pos: [3]f32) -> []rawpt
 	world := ctx_world()
 	if world == nil do return nil
 	active := make([dynamic]Active, context.temp_allocator)
-	it := pool_iterator(volumes(world))
+	it := pool_iterator(pool_get_Volume(world))
 	for v, _ in pool_next(&it) {
 		if !v.enabled || len(v.overrides) == 0 || !transform_active_in_hierarchy(v.owner) do continue
 		w := volume_weight(v, transform_world(Transform_Handle(v.owner)), cam_pos)

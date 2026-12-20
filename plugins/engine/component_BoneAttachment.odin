@@ -128,7 +128,7 @@ bone_attachments_frame :: proc() {
 // poses, then following objects take their bones' places.
 bone_attachments_update :: proc() {
 	w := ctx_world()
-	pool := bone_attachments(w)
+	pool := pool_get_BoneAttachment(w)
 	if pool == nil do return
 	for mode in Bone_Attachment_Mode {
 		// Drive is second in the enum and first here.

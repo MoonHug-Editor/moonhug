@@ -73,7 +73,7 @@ test_undo_delete_restores_refs_outside_subtree :: proc(t: ^testing.T) {
 	if !tok do return
 
 	find_tank :: proc(w: ^engine.World) -> ^pe.TestRig {
-		it := engine.pool_iterator(pe.test_rigs(w))
+		it := engine.pool_iterator(pe.pool_get_TestRig(w))
 		for tank, _ in engine.pool_next(&it) {
 			return tank
 		}
@@ -176,7 +176,7 @@ test_undo_group_delete_restores_cross_subtree_refs :: proc(t: ^testing.T) {
 	if !aok || !bok do return
 
 	find_tank :: proc(w: ^engine.World) -> ^pe.TestRig {
-		it := engine.pool_iterator(pe.test_rigs(w))
+		it := engine.pool_iterator(pe.pool_get_TestRig(w))
 		for tank, _ in engine.pool_next(&it) {
 			return tank
 		}

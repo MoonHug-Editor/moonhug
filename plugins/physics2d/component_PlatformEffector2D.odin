@@ -70,7 +70,7 @@ platform_effector_2d_up :: proc(e: ^PlatformEffector2D) -> [2]f32 {
 _sync_platforms :: proc(w: ^engine.World) {
 	clear(&_state.platforms)
 	owners := make(map[engine.Transform_Handle]_Platform, context.temp_allocator)
-	it := engine.pool_iterator(platform_effector_2ds(w))
+	it := engine.pool_iterator(pool_get_PlatformEffector2D(w))
 	for e, _ in engine.pool_next(&it) {
 		if !e.enabled || !engine.pool_valid(&w.transforms, engine.Handle(e.owner)) do continue
 		half := math.to_radians(clamp(e.surface_arc, 1, 360)) * 0.5

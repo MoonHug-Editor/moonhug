@@ -155,43 +155,43 @@ draw_platform_effector_2d_wires :: proc(e: ^PlatformEffector2D, color: [4]f32) {
 @(phase={key=DebugDraw, mode=App})
 debug_draw :: proc() {
 	w := engine.ctx_world()
-	it := engine.pool_iterator(box_collider_2ds(w))
+	it := engine.pool_iterator(pool_get_BoxCollider2D(w))
 	for c, _ in engine.pool_next(&it) {
 		if c.enabled do draw_box_collider_wires(c, COLLIDER_GIZMO_COLOR)
 	}
-	it2 := engine.pool_iterator(circle_collider_2ds(w))
+	it2 := engine.pool_iterator(pool_get_CircleCollider2D(w))
 	for c, _ in engine.pool_next(&it2) {
 		if c.enabled do draw_circle_collider_wires(c, COLLIDER_GIZMO_COLOR)
 	}
-	it3 := engine.pool_iterator(capsule_collider_2ds(w))
+	it3 := engine.pool_iterator(pool_get_CapsuleCollider2D(w))
 	for c, _ in engine.pool_next(&it3) {
 		if c.enabled do draw_capsule_collider_wires(c, COLLIDER_GIZMO_COLOR)
 	}
-	it4 := engine.pool_iterator(polygon_collider_2ds(w))
+	it4 := engine.pool_iterator(pool_get_PolygonCollider2D(w))
 	for c, _ in engine.pool_next(&it4) {
 		if c.enabled do draw_polygon_collider_wires(c, COLLIDER_GIZMO_COLOR)
 	}
-	it5 := engine.pool_iterator(edge_collider_2ds(w))
+	it5 := engine.pool_iterator(pool_get_EdgeCollider2D(w))
 	for c, _ in engine.pool_next(&it5) {
 		if c.enabled do draw_edge_collider_wires(c, COLLIDER_GIZMO_COLOR)
 	}
-	it6 := engine.pool_iterator(character_controller_2ds(w))
+	it6 := engine.pool_iterator(pool_get_CharacterController2D(w))
 	for cc, _ in engine.pool_next(&it6) {
 		if cc.enabled do draw_character_controller_2d_wires(cc, COLLIDER_GIZMO_COLOR)
 	}
-	it7 := engine.pool_iterator(area_effector_2ds(w))
+	it7 := engine.pool_iterator(pool_get_AreaEffector2D(w))
 	for e, _ in engine.pool_next(&it7) {
 		if e.enabled do draw_area_effector_2d_wires(e, COLLIDER_GIZMO_COLOR)
 	}
-	it8 := engine.pool_iterator(point_effector_2ds(w))
+	it8 := engine.pool_iterator(pool_get_PointEffector2D(w))
 	for e, _ in engine.pool_next(&it8) {
 		if e.enabled do draw_point_effector_2d_wires(e, COLLIDER_GIZMO_COLOR)
 	}
-	it9 := engine.pool_iterator(buoyancy_effector_2ds(w))
+	it9 := engine.pool_iterator(pool_get_BuoyancyEffector2D(w))
 	for e, _ in engine.pool_next(&it9) {
 		if e.enabled do draw_buoyancy_effector_2d_wires(e, COLLIDER_GIZMO_COLOR)
 	}
-	it10 := engine.pool_iterator(platform_effector_2ds(w))
+	it10 := engine.pool_iterator(pool_get_PlatformEffector2D(w))
 	for e, _ in engine.pool_next(&it10) {
 		if e.enabled do draw_platform_effector_2d_wires(e, COLLIDER_GIZMO_COLOR)
 	}

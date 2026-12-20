@@ -128,7 +128,7 @@ camera_active :: proc() -> ^Camera {
 	world := ctx_world()
 	best: ^Camera
 	best_order: i32 = min(i32)
-	it := pool_iterator(cameras(world))
+	it := pool_iterator(pool_get_Camera(world))
 	for cam, _ in pool_next(&it) {
 		if !cam.enabled do continue
 		if !transform_active_in_hierarchy(cam.owner) do continue
@@ -217,7 +217,7 @@ collect_mesh_renderers :: proc(view: Render_View, out: ^[dynamic]Render_Command)
 	prof.zone()
 	if view.quads_only do return
 	world := ctx_world()
-	mr_it := pool_iterator(mesh_renderers(world))
+	mr_it := pool_iterator(pool_get_MeshRenderer(world))
 	for mr, _ in pool_next(&mr_it) {
 		if !mr.enabled do continue
 
@@ -259,7 +259,7 @@ collect_mesh_renderers :: proc(view: Render_View, out: ^[dynamic]Render_Command)
 // ambient; count 0 leaves the gfx default in effect.
 scene_collect_lights :: proc(buf: []gfx.Light) -> (n: int, ambient: f32) {
 	world := ctx_world()
-	it := pool_iterator(lights(world))
+	it := pool_iterator(pool_get_Light(world))
 	for l, _ in pool_next(&it) {
 		if n >= len(buf) do break
 		if !l.enabled do continue
@@ -657,7 +657,7 @@ debug_draw_enabled: bool
 render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() = nil) -> bool {
 	world := ctx_world()
 	cams := make([dynamic]^Camera, 0, 8, context.temp_allocator)
-	it := pool_iterator(cameras(world))
+	it := pool_iterator(pool_get_Camera(world))
 	for cam, _ in pool_next(&it) {
 		if !cam.enabled do continue
 		if !transform_active_in_hierarchy(cam.owner) do continue

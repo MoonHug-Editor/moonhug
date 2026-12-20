@@ -38,7 +38,7 @@ POINTER_RADIUS :: f32(0.001)
 pointer_raycast :: proc(position: [2]f32, viewport: [2]f32) -> (best: pointer.Pointer_Hit, ok: bool) {
 	w := engine.ctx_world()
 	if w == nil do return
-	pool := physics_2d_raycasters(w)
+	pool := pool_get_Physics2DRaycaster(w)
 	if pool == nil || pool.count == 0 do return
 	it := engine.pool_iterator(pool)
 	for r, _ in engine.pool_next(&it) {

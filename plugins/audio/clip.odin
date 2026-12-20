@@ -146,7 +146,7 @@ asset_unload_audio_clip :: proc(ref: engine.PPtr) {
 	}
 	_one_shots_clear_clip(guid) // their tracks hold the dying mix.Audio
 	if w := engine.ctx_world(); w != nil {
-		if pool := audio_sources(w); pool != nil {
+		if pool := pool_get_AudioSource(w); pool != nil {
 			it := engine.pool_iterator(pool)
 			for src, _ in engine.pool_next(&it) {
 				if src.track == nil || src.clip.guid != guid do continue

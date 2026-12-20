@@ -438,7 +438,7 @@ test_dropdown_opens_picks_and_closes :: proc(t: ^testing.T) {
 	rows: [3]^text.DropdownItem
 	count := 0
 	{
-		it := engine.pool_iterator(text.dropdown_items(engine.ctx_world()))
+		it := engine.pool_iterator(text.pool_get_DropdownItem(engine.ctx_world()))
 		for found, _ in engine.pool_next(&it) {
 			if found.dropdown != node || found.index < 0 do continue
 			count += 1

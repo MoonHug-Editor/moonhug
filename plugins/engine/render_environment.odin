@@ -166,7 +166,7 @@ environment_preview_bind :: proc(turn: f32 = 0) {
 _active_environment :: proc() -> ^Environment {
 	w := ctx_world()
 	if w == nil do return nil
-	it := pool_iterator(environments(w))
+	it := pool_iterator(pool_get_Environment(w))
 	for e in pool_next(&it) {
 		if e.enabled && transform_active_in_hierarchy(e.owner) do return e
 	}
@@ -212,7 +212,7 @@ _capture_params :: proc(env: ^Environment) -> (p: _Capture_Params, pano: gfx.Tex
 _sun :: proc() -> (gfx.Light, bool) {
 	w := ctx_world()
 	if w == nil do return {}, false
-	it := pool_iterator(lights(w))
+	it := pool_iterator(pool_get_Light(w))
 	for l in pool_next(&it) {
 		if !l.enabled || l.type != .Directional || !transform_active_in_hierarchy(l.owner) do continue
 		return light_to_gfx(l, transform_world(Transform_Handle(l.owner))), true

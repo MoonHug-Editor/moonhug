@@ -339,7 +339,7 @@ audio_update :: proc(dt: f32) {
 	_listener.ok = false
 	_listener.owner = {}
 	_listener.rot = engine.QUAT_IDENTITY
-	if lpool := audio_listeners(w); lpool != nil {
+	if lpool := pool_get_AudioListener(w); lpool != nil {
 		lit := engine.pool_iterator(lpool)
 		for l, _ in engine.pool_next(&lit) {
 			if !l.enabled || !engine.pool_valid(&w.transforms, engine.Handle(l.owner)) do continue
@@ -357,7 +357,7 @@ audio_update :: proc(dt: f32) {
 	_one_shots_reap()
 	for &shot in _one_shots do _one_shot_apply(&shot)
 
-	pool := audio_sources(w)
+	pool := pool_get_AudioSource(w)
 	if pool == nil do return
 	it := engine.pool_iterator(pool)
 	for src, _ in engine.pool_next(&it) {

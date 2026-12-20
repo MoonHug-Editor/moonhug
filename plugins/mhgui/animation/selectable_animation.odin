@@ -19,15 +19,15 @@ import mhgui "moonhug:packages/mhgui"
 selectable_animation_tick :: proc(dt: f32) {
 	w := engine.ctx_world()
 	{
-		it := engine.pool_iterator(mhgui.buttons(w))
+		it := engine.pool_iterator(mhgui.pool_get_Button(w))
 		for c, _ in engine.pool_next(&it) do if c.enabled do _play(&c.selectable, c.owner)
 	}
 	{
-		it := engine.pool_iterator(mhgui.toggles(w))
+		it := engine.pool_iterator(mhgui.pool_get_Toggle(w))
 		for c, _ in engine.pool_next(&it) do if c.enabled do _play(&c.selectable, c.owner)
 	}
 	{
-		it := engine.pool_iterator(mhgui.sliders(w))
+		it := engine.pool_iterator(mhgui.pool_get_Slider(w))
 		for c, _ in engine.pool_next(&it) do if c.enabled do _play(&c.selectable, c.owner)
 	}
 }

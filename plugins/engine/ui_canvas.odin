@@ -135,7 +135,7 @@ canvas_group_state :: proc(tH: Transform_Handle) -> Canvas_Group_State {
 	state := Canvas_Group_State{1, true, true}
 	w := ctx_world()
 	// With no CanvasGroup in the world, no node looks for one.
-	if canvas_groups(w).count == 0 do return state
+	if pool_get_CanvasGroup(w).count == 0 do return state
 	node := tH
 	for n := 0; node != {} && n < 4096; n += 1 {
 		t := pool_get(&w.transforms, Handle(node))
@@ -887,7 +887,7 @@ canvas_collect_graphics :: proc(view: Render_View, out: ^[dynamic]Render_Command
 	w := ctx_world()
 	stacks := make(map[Transform_Handle][]gfx.Clip_Mask, context.temp_allocator)
 
-	it := pool_iterator(canvases(w))
+	it := pool_iterator(pool_get_Canvas(w))
 	for canvas, _ in pool_next(&it) {
 		if !canvas.enabled do continue
 		ct := pool_get(&w.transforms, Handle(canvas.owner))

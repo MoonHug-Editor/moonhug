@@ -146,7 +146,7 @@ dropdown_show :: proc(d: ^Dropdown) {
 	// The row to copy: the first DropdownItem under the list.
 	first: ^DropdownItem
 	{
-		it := engine.pool_iterator(dropdown_items(w))
+		it := engine.pool_iterator(pool_get_DropdownItem(w))
 		for item, _ in engine.pool_next(&it) {
 			if _under(item.owner, list) {
 				first = item
@@ -272,7 +272,7 @@ dropdown_tick :: proc(dt: f32) {
 	}
 	picks := make([dynamic]Pick, context.temp_allocator)
 	{
-		it := engine.pool_iterator(dropdown_items(w))
+		it := engine.pool_iterator(pool_get_DropdownItem(w))
 		for item, _ in engine.pool_next(&it) {
 			live := item.enabled && engine.transform_active_in_hierarchy(item.owner)
 			chosen := live && selected == item.owner
@@ -284,7 +284,7 @@ dropdown_tick :: proc(dt: f32) {
 		}
 	}
 
-	it := engine.pool_iterator(dropdowns(w))
+	it := engine.pool_iterator(pool_get_Dropdown(w))
 	for d, _ in engine.pool_next(&it) {
 		d.changed = false
 		live := d.enabled && engine.transform_active_in_hierarchy(d.owner)

@@ -18,7 +18,7 @@ import "moonhug:packages/engine"
 particles_tick :: proc(dt: f32) {
 	w := engine.ctx_world()
 	mark_sub_targets(w)
-	it := engine.pool_iterator(particle_systems(w))
+	it := engine.pool_iterator(pool_get_ParticleSystem(w))
 	for ps, _ in engine.pool_next(&it) {
 		if !ps.enabled do continue
 		if !engine.pool_valid(&w.transforms, engine.Handle(ps.owner)) do continue
@@ -31,12 +31,12 @@ particles_tick :: proc(dt: f32) {
 // timeline — triggers drive it. Recomputed before every tick
 // pass; callers driving system_tick directly (the edit preview) call it too.
 mark_sub_targets :: proc(w: ^engine.World) {
-	it := engine.pool_iterator(particle_systems(w))
+	it := engine.pool_iterator(pool_get_ParticleSystem(w))
 	for ps, _ in engine.pool_next(&it) {
 		ps.is_sub_target = false
 		ps.suppress_sub_emitters = false // editor-preview leftover
 	}
-	it = engine.pool_iterator(particle_systems(w))
+	it = engine.pool_iterator(pool_get_ParticleSystem(w))
 	for ps, _ in engine.pool_next(&it) {
 		for &sub in ps.sub_emitters {
 			if !engine.world_pool_valid(w, sub.target.handle) do continue
@@ -571,7 +571,7 @@ collect_particles :: proc(view: engine.Render_View, out: ^[dynamic]engine.Render
 	up := [3]f32{view.view[1, 0], view.view[1, 1], view.view[1, 2]}
 
 	seq: u16 = 0
-	it := engine.pool_iterator(particle_systems(w))
+	it := engine.pool_iterator(pool_get_ParticleSystem(w))
 	for ps, _ in engine.pool_next(&it) {
 		if !ps.enabled || len(ps.particles) == 0 do continue
 		if engine.asset_guid_is_empty(ps.sprite.guid) do continue

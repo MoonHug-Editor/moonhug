@@ -187,7 +187,7 @@ _wardrobe_status :: proc(w: ^LoadingDemoWardrobe) -> string {
 // The skin the level's wardrobe has on, none when it has none.
 @(private = "file")
 _worn_skin :: proc() -> engine.PPtr {
-	it := engine.pool_iterator(loading_demo_wardrobes(engine.ctx_world()))
+	it := engine.pool_iterator(pool_get_LoadingDemoWardrobe(engine.ctx_world()))
 	for w, _ in engine.pool_next(&it) do if w.enabled && w.worn > 0 do return w.skins[w.worn - 1].ref
 	return {}
 }
@@ -272,7 +272,7 @@ _autoplay_level_done :: proc() -> bool {
 		if root := engine.pool_get(&w.transforms, s.root.handle); root != nil do name = root.name
 	}
 	log.infof("[Loading sample] level %d, %s: %d files, %d bytes", _autoplay.levels, name, files, bytes)
-	it := engine.pool_iterator(loading_demo_wardrobes(engine.ctx_world()))
+	it := engine.pool_iterator(pool_get_LoadingDemoWardrobe(engine.ctx_world()))
 	for w, _ in engine.pool_next(&it) do log.infof("[Loading sample] %s", _wardrobe_status(w))
 	// The sample's own files that are loaded, by name and count: in a build
 	// every file sits under the export's folder, so the match is the sample's

@@ -184,7 +184,7 @@ _cell_show :: proc(c: ^SaveDemoCell) {
 
 @(private = "file")
 _player :: proc() -> ^SaveDemoPlayer {
-	it := engine.pool_iterator(save_demo_players(engine.ctx_world()))
+	it := engine.pool_iterator(pool_get_SaveDemoPlayer(engine.ctx_world()))
 	for p, _ in engine.pool_next(&it) do if p.enabled do return p
 	return nil
 }
@@ -224,7 +224,7 @@ type_cleanup_SaveDemoSlot :: proc(s: ^SaveDemoSlot) {
 
 // The slot of the scene's SaveDemoSlot, "" when there is none.
 save_demo_slot_name :: proc() -> string {
-	it := engine.pool_iterator(save_demo_slots(engine.ctx_world()))
+	it := engine.pool_iterator(pool_get_SaveDemoSlot(engine.ctx_world()))
 	for s, _ in engine.pool_next(&it) do if s.enabled do return s.slot
 	return ""
 }

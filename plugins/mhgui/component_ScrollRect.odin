@@ -334,7 +334,7 @@ _to_view :: proc(view_tH: engine.Transform_Handle, canvas_dir: [2]f32) -> [2]f32
 scroll_tick :: proc(dt_game: f32) {
 	dt := time.delta_time(.Unscaled) // a menu scrolls while the game's time is held
 	w := engine.ctx_world()
-	it := engine.pool_iterator(scroll_rects(w))
+	it := engine.pool_iterator(pool_get_ScrollRect(w))
 	for s, _ in engine.pool_next(&it) {
 		if !s.enabled || !engine.transform_active_in_hierarchy(s.owner) do continue
 		scroll_rect_step(s, dt)

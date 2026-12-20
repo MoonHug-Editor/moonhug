@@ -300,7 +300,7 @@ _flat_length :: proc(v: [3]f32) -> f32 {
 // The controllers' capsules in the world: made on the first step, then moved
 // to their objects by velocity, so what they move into is pushed.
 _sync_controllers :: proc(w: ^engine.World, fixed_dt: f32) {
-	it := engine.pool_iterator(character_controllers(w))
+	it := engine.pool_iterator(pool_get_CharacterController(w))
 	for cc, _ in engine.pool_next(&it) {
 		if !engine.pool_valid(&w.transforms, engine.Handle(cc.owner)) do continue
 		mask := collision_mask(cc.layers, cc.layer_overrides, {})

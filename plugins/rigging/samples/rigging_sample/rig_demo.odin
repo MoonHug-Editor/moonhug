@@ -30,7 +30,7 @@ type_reset_RigDemoMover :: proc(m: ^RigDemoMover) {
 @(update)
 rig_demo_mover_tick :: proc(dt: f32) {
 	w := engine.ctx_world()
-	it := engine.pool_iterator(rig_demo_movers(w))
+	it := engine.pool_iterator(pool_get_RigDemoMover(w))
 	for m, _ in engine.pool_next(&it) {
 		if !m.enabled do continue
 		t := engine.pool_get(&w.transforms, engine.Handle(m.owner))
@@ -67,7 +67,7 @@ type_cleanup_RigDemoPlay :: proc(p: ^RigDemoPlay) {
 @(update)
 rig_demo_play_tick :: proc(dt: f32) {
 	w := engine.ctx_world()
-	it := engine.pool_iterator(rig_demo_plays(w))
+	it := engine.pool_iterator(pool_get_RigDemoPlay(w))
 	for p, _ in engine.pool_next(&it) {
 		if !p.enabled || p.started do continue
 		_, a := engine.transform_get_comp(p.owner, anim.Animation)

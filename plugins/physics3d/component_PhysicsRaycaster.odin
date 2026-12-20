@@ -35,7 +35,7 @@ type_reset_PhysicsRaycaster :: proc(r: ^PhysicsRaycaster) {
 pointer_raycast :: proc(position: [2]f32, viewport: [2]f32) -> (best: pointer.Pointer_Hit, ok: bool) {
 	w := engine.ctx_world()
 	if w == nil do return
-	pool := physics_raycasters(w)
+	pool := pool_get_PhysicsRaycaster(w)
 	if pool == nil || pool.count == 0 do return
 	it := engine.pool_iterator(pool)
 	for r, _ in engine.pool_next(&it) {

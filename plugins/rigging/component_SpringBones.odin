@@ -159,7 +159,7 @@ _collider_spheres :: proc(under: engine.Transform_Handle) -> []_Sphere {
 	w := engine.ctx_world()
 	out := make([dynamic]_Sphere, context.temp_allocator)
 	if under == {} || !engine.pool_valid(&w.transforms, engine.Handle(under)) do return out[:]
-	pool := spring_bone_colliders(w)
+	pool := pool_get_SpringBoneCollider(w)
 	if pool == nil do return out[:]
 	it := engine.pool_iterator(pool)
 	for c, _ in engine.pool_next(&it) {
@@ -385,7 +385,7 @@ spring_bones_step :: proc(s: ^SpringBones, dt: f32) {
 spring_bones_update :: proc(dt: f32) {
 	w := engine.ctx_world()
 	if w == nil do return
-	pool := spring_boneses(w)
+	pool := pool_get_SpringBones(w)
 	if pool == nil do return
 	// A long frame (a load, a breakpoint) is not a long pull.
 	step := min(dt, 1.0 / 20)

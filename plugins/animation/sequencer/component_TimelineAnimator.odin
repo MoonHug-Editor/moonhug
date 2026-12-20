@@ -417,7 +417,7 @@ timeline_animator_step :: proc(a: ^TimelineAnimator, dt: f32, mode := seq.Track_
 @(update={order=2})
 timeline_animator_tick :: proc(dt: f32) {
 	w := engine.ctx_world()
-	it := engine.pool_iterator(timeline_animators(w))
+	it := engine.pool_iterator(pool_get_TimelineAnimator(w))
 	for a, _ in engine.pool_next(&it) {
 		if !engine.pool_valid(&w.transforms, engine.Handle(a.owner)) do continue
 		timeline_animator_step(a, dt)

@@ -110,7 +110,7 @@ _frame_xz :: proc(x, z: [3]f32) -> b3.Quat {
 // angle and motor are B's turn relative to A, so they are the object's own.
 _sync_joints :: proc(w: ^engine.World) {
 	{
-		it := engine.pool_iterator(hinge_joints(w))
+		it := engine.pool_iterator(pool_get_HingeJoint(w))
 		for j, _ in engine.pool_next(&it) {
 			if !j.enabled {
 				_destroy_joint(&j.joint)
@@ -135,7 +135,7 @@ _sync_joints :: proc(w: ^engine.World) {
 		}
 	}
 	{
-		it := engine.pool_iterator(distance_joints(w))
+		it := engine.pool_iterator(pool_get_DistanceJoint(w))
 		for j, _ in engine.pool_next(&it) {
 			if !j.enabled {
 				_destroy_joint(&j.joint)
@@ -161,7 +161,7 @@ _sync_joints :: proc(w: ^engine.World) {
 		}
 	}
 	{
-		it := engine.pool_iterator(slider_joints(w))
+		it := engine.pool_iterator(pool_get_SliderJoint(w))
 		for j, _ in engine.pool_next(&it) {
 			if !j.enabled {
 				_destroy_joint(&j.joint)
@@ -186,7 +186,7 @@ _sync_joints :: proc(w: ^engine.World) {
 		}
 	}
 	{
-		it := engine.pool_iterator(wheel_joints(w))
+		it := engine.pool_iterator(pool_get_WheelJoint(w))
 		for j, _ in engine.pool_next(&it) {
 			if !j.enabled {
 				_destroy_joint(&j.joint)
@@ -212,7 +212,7 @@ _sync_joints :: proc(w: ^engine.World) {
 		}
 	}
 	{
-		it := engine.pool_iterator(ball_joints(w))
+		it := engine.pool_iterator(pool_get_BallJoint(w))
 		for j, _ in engine.pool_next(&it) {
 			if !j.enabled {
 				_destroy_joint(&j.joint)
@@ -237,7 +237,7 @@ _sync_joints :: proc(w: ^engine.World) {
 		}
 	}
 	{
-		it := engine.pool_iterator(fixed_joints(w))
+		it := engine.pool_iterator(pool_get_FixedJoint(w))
 		for j, _ in engine.pool_next(&it) {
 			if !j.enabled {
 				_destroy_joint(&j.joint)
@@ -473,27 +473,27 @@ _break_joints :: proc(w: ^engine.World) {
 		return true
 	}
 	{
-		it := engine.pool_iterator(hinge_joints(w))
+		it := engine.pool_iterator(pool_get_HingeJoint(w))
 		for j, h in engine.pool_next(&it) do if check(&j.joint, &j.enabled, j.break_force, j.break_torque) do _joint_broke(j.owner, h, .HingeJoint)
 	}
 	{
-		it := engine.pool_iterator(distance_joints(w))
+		it := engine.pool_iterator(pool_get_DistanceJoint(w))
 		for j, h in engine.pool_next(&it) do if check(&j.joint, &j.enabled, j.break_force, 0) do _joint_broke(j.owner, h, .DistanceJoint)
 	}
 	{
-		it := engine.pool_iterator(slider_joints(w))
+		it := engine.pool_iterator(pool_get_SliderJoint(w))
 		for j, h in engine.pool_next(&it) do if check(&j.joint, &j.enabled, j.break_force, j.break_torque) do _joint_broke(j.owner, h, .SliderJoint)
 	}
 	{
-		it := engine.pool_iterator(wheel_joints(w))
+		it := engine.pool_iterator(pool_get_WheelJoint(w))
 		for j, h in engine.pool_next(&it) do if check(&j.joint, &j.enabled, j.break_force, j.break_torque) do _joint_broke(j.owner, h, .WheelJoint)
 	}
 	{
-		it := engine.pool_iterator(ball_joints(w))
+		it := engine.pool_iterator(pool_get_BallJoint(w))
 		for j, h in engine.pool_next(&it) do if check(&j.joint, &j.enabled, j.break_force, j.break_torque) do _joint_broke(j.owner, h, .BallJoint)
 	}
 	{
-		it := engine.pool_iterator(fixed_joints(w))
+		it := engine.pool_iterator(pool_get_FixedJoint(w))
 		for j, h in engine.pool_next(&it) do if check(&j.joint, &j.enabled, j.break_force, j.break_torque) do _joint_broke(j.owner, h, .FixedJoint)
 	}
 }

@@ -125,7 +125,7 @@ _measure_end :: proc(f: handles.Frame) -> (_End, bool) {
 		found = true
 	}
 	w := engine.ctx_world()
-	if pool := engine.canvases(w); pool != nil {
+	if pool := engine.pool_get_Canvas(w); pool != nil {
 		it := engine.pool_iterator(pool)
 		for cv, _ in engine.pool_next(&it) {
 			if !cv.enabled || !engine.transform_active_in_hierarchy(cv.owner) do continue

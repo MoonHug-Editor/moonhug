@@ -50,7 +50,7 @@ comp_on_draw_gizmos_SpringBones :: proc(s: ^rigging.SpringBones, ctx: handles.Gi
 	}
 	under := engine.Transform_Handle(s.colliders.handle)
 	if !engine.pool_valid(&w.transforms, engine.Handle(under)) do return
-	pool := rigging.spring_bone_colliders(w)
+	pool := rigging.pool_get_SpringBoneCollider(w)
 	if pool == nil do return
 	gizmos.with_color(RIG_COLLIDER_COLOR)
 	it := engine.pool_iterator(pool)

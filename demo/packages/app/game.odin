@@ -33,7 +33,7 @@ fixed_update_game :: proc(dt: f32) {
 }
 
 scene_refs_get :: proc() -> ^SceneRefs {
-    it := engine.pool_iterator(scene_refses(engine.ctx_world()))
+    it := engine.pool_iterator(pool_get_SceneRefs(engine.ctx_world()))
     for refs, _ in engine.pool_next(&it) {
         return refs
     }
@@ -102,7 +102,7 @@ fire :: proc(tank: ^Tank, spawn_parent: engine.Transform_Handle) {
 
 projectiles_tick :: proc(dt: f32) {
     w := engine.ctx_world()
-    it := engine.pool_iterator(projectiles(w))
+    it := engine.pool_iterator(pool_get_Projectile(w))
     for p, _ in engine.pool_next(&it) {
         if !p.enabled do continue
 

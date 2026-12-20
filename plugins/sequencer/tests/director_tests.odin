@@ -77,7 +77,7 @@ test_track_target_survives_serialize_roundtrip :: proc(t: ^testing.T) {
 
 	d2: ^seq.PlayableDirector
 	{
-		it := engine.pool_iterator(seq.playable_directors(&tc.world))
+		it := engine.pool_iterator(seq.pool_get_PlayableDirector(&tc.world))
 		for dd, _ in engine.pool_next(&it) do d2 = dd
 	}
 	testing.expect(t, d2 != nil, "director survives the round trip")
@@ -269,7 +269,7 @@ test_timeline_prefab_instance_targets_host_object :: proc(t: ^testing.T) {
 	// It drives the host object.
 	di: ^seq.PlayableDirector
 	{
-		it := engine.pool_iterator(seq.playable_directors(&tc.world))
+		it := engine.pool_iterator(seq.pool_get_PlayableDirector(&tc.world))
 		for dd, _ in engine.pool_next(&it) do di = dd
 	}
 	testing.expect(t, di != nil)

@@ -249,7 +249,7 @@ _layer_sphere :: proc(tc: ^common.TestCtx, tH: engine.Transform_Handle) -> ^phys
 	t := engine.pool_get(&tc.world.transforms, engine.Handle(tH))
 	owned, idx := engine.transform_find_comp(t, .SphereCollider)
 	assert(idx >= 0, "the ball has a SphereCollider")
-	return engine.pool_get(physics3d.sphere_colliders(&tc.world), owned.handle)
+	return engine.pool_get(physics3d.pool_get_SphereCollider(&tc.world), owned.handle)
 }
 
 @(private = "file")

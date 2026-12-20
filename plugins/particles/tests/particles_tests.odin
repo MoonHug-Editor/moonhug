@@ -416,7 +416,7 @@ test_particles_nested_scene_save :: proc(t: ^testing.T) {
 	if loaded == nil do return
 	tc_mem.scene = loaded
 
-	it := engine.pool_iterator(particles.particle_systems(&tc_mem.world))
+	it := engine.pool_iterator(particles.pool_get_ParticleSystem(&tc_mem.world))
 	found := false
 	for ps, _ in engine.pool_next(&it) {
 		found = true
@@ -453,7 +453,7 @@ test_particles_museum_nested_save :: proc(t: ^testing.T) {
 	if hostH == {} do return
 
 	// Simulate a while (the user played before saving).
-	it := engine.pool_iterator(particles.particle_systems(&tc_mem.world))
+	it := engine.pool_iterator(particles.pool_get_ParticleSystem(&tc_mem.world))
 	n := 0
 	particles.mark_sub_targets(&tc_mem.world)
 	rocket: ^particles.ParticleSystem
@@ -651,7 +651,7 @@ test_particles_sub_emitters :: proc(t: ^testing.T) {
 
 	target_handle: engine.Handle
 	{
-		it := engine.pool_iterator(particles.particle_systems(&tc_mem.world))
+		it := engine.pool_iterator(particles.pool_get_ParticleSystem(&tc_mem.world))
 		for ps, h in engine.pool_next(&it) {
 			if ps == target do target_handle = h
 		}

@@ -387,8 +387,8 @@ type_reset_AspectRatioFitter :: proc(a: ^AspectRatioFitter) {
 canvas_rect_fitters :: proc(tH: engine.Transform_Handle, parent: engine.Rect, rect: engine.Rect) -> (engine.Rect, bool) {
 	// With no fitter in the world, no node looks for one.
 	w := engine.ctx_world()
-	any_fit := content_size_fitters(w).count > 0
-	any_aspect := aspect_ratio_fitters(w).count > 0
+	any_fit := pool_get_ContentSizeFitter(w).count > 0
+	any_aspect := pool_get_AspectRatioFitter(w).count > 0
 	if !any_fit && !any_aspect do return rect, false
 	_, rt := engine.transform_get_comp(tH, engine.RectTransform)
 	if rt == nil do return rect, false

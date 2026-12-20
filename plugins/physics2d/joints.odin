@@ -101,7 +101,7 @@ _axis_frame :: proc(body: b2.BodyId, p, x: [2]f32) -> b2.Transform {
 // live fields. Before the world step.
 _sync_joints :: proc(w: ^engine.World) {
 	{
-		it := engine.pool_iterator(hinge_joint_2ds(w))
+		it := engine.pool_iterator(pool_get_HingeJoint2D(w))
 		for j, _ in engine.pool_next(&it) {
 			if !j.enabled {
 				_destroy_joint(&j.joint)
@@ -128,7 +128,7 @@ _sync_joints :: proc(w: ^engine.World) {
 		}
 	}
 	{
-		it := engine.pool_iterator(distance_joint_2ds(w))
+		it := engine.pool_iterator(pool_get_DistanceJoint2D(w))
 		for j, _ in engine.pool_next(&it) {
 			if !j.enabled {
 				_destroy_joint(&j.joint)
@@ -157,7 +157,7 @@ _sync_joints :: proc(w: ^engine.World) {
 	// object, both frames at the anchor with their x axis along the joint's
 	// axis. B slides along A's x axis, and a wheel's motor is B's own spin.
 	{
-		it := engine.pool_iterator(slider_joint_2ds(w))
+		it := engine.pool_iterator(pool_get_SliderJoint2D(w))
 		for j, _ in engine.pool_next(&it) {
 			if !j.enabled {
 				_destroy_joint(&j.joint)
@@ -179,7 +179,7 @@ _sync_joints :: proc(w: ^engine.World) {
 		}
 	}
 	{
-		it := engine.pool_iterator(wheel_joint_2ds(w))
+		it := engine.pool_iterator(pool_get_WheelJoint2D(w))
 		for j, _ in engine.pool_next(&it) {
 			if !j.enabled {
 				_destroy_joint(&j.joint)
@@ -201,7 +201,7 @@ _sync_joints :: proc(w: ^engine.World) {
 		}
 	}
 	{
-		it := engine.pool_iterator(fixed_joint_2ds(w))
+		it := engine.pool_iterator(pool_get_FixedJoint2D(w))
 		for j, _ in engine.pool_next(&it) {
 			if !j.enabled {
 				_destroy_joint(&j.joint)
@@ -388,23 +388,23 @@ _break_joints :: proc(w: ^engine.World) {
 		return true
 	}
 	{
-		it := engine.pool_iterator(hinge_joint_2ds(w))
+		it := engine.pool_iterator(pool_get_HingeJoint2D(w))
 		for j, h in engine.pool_next(&it) do if check(&j.joint, &j.enabled, j.break_force, j.break_torque) do _joint_broke(j.owner, h, .HingeJoint2D)
 	}
 	{
-		it := engine.pool_iterator(distance_joint_2ds(w))
+		it := engine.pool_iterator(pool_get_DistanceJoint2D(w))
 		for j, h in engine.pool_next(&it) do if check(&j.joint, &j.enabled, j.break_force, 0) do _joint_broke(j.owner, h, .DistanceJoint2D)
 	}
 	{
-		it := engine.pool_iterator(slider_joint_2ds(w))
+		it := engine.pool_iterator(pool_get_SliderJoint2D(w))
 		for j, h in engine.pool_next(&it) do if check(&j.joint, &j.enabled, j.break_force, j.break_torque) do _joint_broke(j.owner, h, .SliderJoint2D)
 	}
 	{
-		it := engine.pool_iterator(wheel_joint_2ds(w))
+		it := engine.pool_iterator(pool_get_WheelJoint2D(w))
 		for j, h in engine.pool_next(&it) do if check(&j.joint, &j.enabled, j.break_force, j.break_torque) do _joint_broke(j.owner, h, .WheelJoint2D)
 	}
 	{
-		it := engine.pool_iterator(fixed_joint_2ds(w))
+		it := engine.pool_iterator(pool_get_FixedJoint2D(w))
 		for j, h in engine.pool_next(&it) do if check(&j.joint, &j.enabled, j.break_force, j.break_torque) do _joint_broke(j.owner, h, .FixedJoint2D)
 	}
 }

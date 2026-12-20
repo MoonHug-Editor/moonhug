@@ -257,9 +257,9 @@ _write_dispatcher :: proc(b: ^strings.Builder, name: string, rows: []_Row, kind:
 _write_row :: proc(b: ^strings.Builder, r: _Row, call: string, selected_only: bool) {
 	if r.comp_engine {
 		// Engine components live in ext_pools like everything else
-		// (unified components) — go through the typed plural accessor.
+		// (unified components) — go through the typed pool accessor.
 		strings.write_string(b, "\t{\n")
-		fmt.sbprintf(b, "\t\tit := engine.pool_iterator(engine.%s(w))\n", r.comp_plural)
+		fmt.sbprintf(b, "\t\tit := engine.pool_iterator(engine.pool_get_%s(w))\n", r.component)
 		strings.write_string(b, "\t\tfor c, _ in engine.pool_next(&it) {\n")
 		strings.write_string(b, "\t\t\tif !c.enabled do continue\n")
 		strings.write_string(b, "\t\t\tctx := gizmo_context(engine.Transform_Handle(c.owner))\n")

@@ -185,7 +185,7 @@ button_find_in_direction :: proc(from: engine.Transform_Handle, dir: [2]f32) -> 
 	screen := input.viewport_size()
 	spots := make([dynamic]Spot, context.temp_allocator)
 	nodes := make([dynamic]engine.Node_Rect, context.temp_allocator)
-	it := engine.pool_iterator(engine.canvases(w))
+	it := engine.pool_iterator(engine.pool_get_Canvas(w))
 	for canvas, _ in engine.pool_next(&it) {
 		if !canvas.enabled || !engine.transform_active_in_hierarchy(canvas.owner) do continue
 		root, _, in_world := engine.canvas_placement(canvas.owner, screen)
@@ -229,7 +229,7 @@ button_find_in_direction :: proc(from: engine.Transform_Handle, dir: [2]f32) -> 
 // (the pointer package's update, order -110) sets this frame's.
 @(update={order=-120})
 ui_frame_begin :: proc(dt: f32) {
-	it := engine.pool_iterator(buttons(engine.ctx_world()))
+	it := engine.pool_iterator(pool_get_Button(engine.ctx_world()))
 	for b, _ in engine.pool_next(&it) do b.clicked = false
 	toggles_frame_begin()
 	sliders_frame_begin()
@@ -259,7 +259,7 @@ ui_tick :: proc(dt: f32) {
 	selected := ui_selected()
 	// Real time: a menu responds while the game's time is slowed or held.
 	real_dt := time.delta_time(.Unscaled)
-	it := engine.pool_iterator(buttons(w))
+	it := engine.pool_iterator(pool_get_Button(w))
 	for b, _ in engine.pool_next(&it) {
 		live := b.enabled && engine.transform_active_in_hierarchy(b.owner)
 		chosen := live && selected == b.owner

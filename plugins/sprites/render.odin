@@ -54,12 +54,12 @@ collect_sprites :: proc(view: engine.Render_View, out: ^[dynamic]engine.Render_C
 	w := engine.ctx_world()
 	// No sprite, nothing to draw: the sort keys below cost a pass over every
 	// object of every loaded scene.
-	if sprite_renderers(w).count == 0 do return
+	if pool_get_SpriteRenderer(w).count == 0 do return
 
 	// One tree pass resolves every sprite's sort key (groups folded in).
 	sort_keys := sprite_sort_build_keys(view)
 
-	sr_it := engine.pool_iterator(sprite_renderers(w))
+	sr_it := engine.pool_iterator(pool_get_SpriteRenderer(w))
 	for sr, _ in engine.pool_next(&sr_it) {
 		if !sr.enabled do continue
 		if engine.asset_guid_is_empty(sr.sprite.guid) do continue

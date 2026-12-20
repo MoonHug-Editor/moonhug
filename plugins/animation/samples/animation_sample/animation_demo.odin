@@ -92,7 +92,7 @@ ad_stop :: proc(d: ^AnimationDemo) {
 @(update)
 animation_demo_tick :: proc(dt: f32) {
 	w := engine.ctx_world()
-	it := engine.pool_iterator(animation_demos(w))
+	it := engine.pool_iterator(pool_get_AnimationDemo(w))
 	for d, _ in engine.pool_next(&it) {
 		if !d.enabled do continue
 		a := _ad_animation(d)

@@ -669,7 +669,7 @@ _rp_users :: proc(slot: string) -> string {
 	scene_slot := engine.pipeline_find_slot(_rp.doc, engine.EDITOR_SLOT) ? engine.EDITOR_SLOT : engine.MAIN_SLOT
 	if slot == scene_slot do append(&users, "the Scene window")
 	if w := engine.ctx_world(); w != nil {
-		it := engine.pool_iterator(engine.cameras(w))
+		it := engine.pool_iterator(engine.pool_get_Camera(w))
 		for cam in engine.pool_next(&it) {
 			name := cam.slot != "" ? cam.slot : engine.MAIN_SLOT
 			if !engine.pipeline_find_slot(_rp.doc, name) do name = engine.MAIN_SLOT

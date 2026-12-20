@@ -190,7 +190,7 @@ mask_stack :: proc(c: engine.Canvas_Pixels, tH: engine.Transform_Handle, nodes: 
 _mask_install :: proc "contextless" () {
 	context = runtime.default_context()
 	engine.canvas_clip_install({
-		any     = proc() -> bool { return ui_masks(engine.ctx_world()).count > 0 },
+		any     = proc() -> bool { return pool_get_UiMask(engine.ctx_world()).count > 0 },
 		nearest = node_mask,
 		stack   = mask_stack,
 	})

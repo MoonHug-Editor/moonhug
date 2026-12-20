@@ -124,7 +124,7 @@ canvas_raycast :: proc(point: [2]f32, viewport: [2]f32) -> engine.Transform_Hand
 		ignore_reversed: bool,
 	}
 	hit_canvases := make([dynamic]Hit_Canvas, context.temp_allocator)
-	it := engine.pool_iterator(engine.canvases(w))
+	it := engine.pool_iterator(engine.pool_get_Canvas(w))
 	for canvas, _ in engine.pool_next(&it) {
 		if !canvas.enabled || !engine.transform_active_in_hierarchy(canvas.owner) do continue
 		_, rc := engine.transform_get_comp(canvas.owner, GraphicRaycaster)

@@ -532,7 +532,7 @@ _write_pool_accessors :: proc(b: ^strings.Builder, entries: []ComponentEntry, pk
 	for e in entries {
 		if e.pkg_path != pkg_path do continue
 		pool_t := fmt.tprintf("%sPool(%s, %d)", qual, e.type_name, e.max) if e.max > 0 else fmt.tprintf("%sPool(%s)", qual, e.type_name)
-		fmt.sbprintf(b, "%s :: proc(w: ^%sWorld) -> ^%s {{\n", e.plural, qual, pool_t)
+		fmt.sbprintf(b, "pool_get_%s :: proc(w: ^%sWorld) -> ^%s {{\n", e.type_name, qual, pool_t)
 		fmt.sbprintf(b, "\treturn cast(^%s) w.ext_pools[%sTypeKey.%s]\n", pool_t, qual, e.type_name)
 		strings.write_string(b, "}\n\n")
 	}

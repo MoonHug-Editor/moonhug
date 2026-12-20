@@ -23,7 +23,7 @@ import "moonhug:packages/engine"
 @(update={order=2})
 directors_tick :: proc(dt: f32) {
 	w := engine.ctx_world()
-	it := engine.pool_iterator(playable_directors(w))
+	it := engine.pool_iterator(pool_get_PlayableDirector(w))
 	for d, _ in engine.pool_next(&it) {
 		if !d.enabled do continue
 		if !engine.pool_valid(&w.transforms, engine.Handle(d.owner)) do continue

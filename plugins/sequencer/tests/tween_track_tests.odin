@@ -206,7 +206,7 @@ test_tween_clip_serialize_roundtrip :: proc(t: ^testing.T) {
 
 	d2: ^seq.PlayableDirector
 	{
-		it := engine.pool_iterator(seq.playable_directors(&tc.world))
+		it := engine.pool_iterator(seq.pool_get_PlayableDirector(&tc.world))
 		for dd, _ in engine.pool_next(&it) do d2 = dd
 	}
 	testing.expect(t, d2 != nil)

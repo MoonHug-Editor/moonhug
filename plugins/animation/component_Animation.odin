@@ -686,7 +686,7 @@ animation_tick :: proc(dt: f32) {
 	// Events reach game code: only while the game runs (events.odin).
 	_animation_events_on = engine.game_running()
 	defer if _animation_events_on do _anim_dispatch_events()
-	it := engine.pool_iterator(animations(w))
+	it := engine.pool_iterator(pool_get_Animation(w))
 	for a, _ in engine.pool_next(&it) {
 		if !a.enabled do continue
 		if a.timeline_driven do continue // a timeline track owns this object

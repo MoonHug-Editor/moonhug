@@ -182,14 +182,14 @@ slider_nav :: proc(selected: engine.Transform_Handle, dir: [2]f32) -> bool {
 
 // ui_tick: last frame's changes are over.
 sliders_frame_begin :: proc() {
-	it := engine.pool_iterator(sliders(engine.ctx_world()))
+	it := engine.pool_iterator(pool_get_Slider(engine.ctx_world()))
 	for s, _ in engine.pool_next(&it) do s.changed = false
 }
 
 // ui_tick: every Slider's fill and handle follow its value, set by the
 // pointer, a key or code, then its look.
 sliders_update :: proc(selected: engine.Transform_Handle, dt: f32) {
-	it := engine.pool_iterator(sliders(engine.ctx_world()))
+	it := engine.pool_iterator(pool_get_Slider(engine.ctx_world()))
 	for s, _ in engine.pool_next(&it) {
 		live := s.enabled && engine.transform_active_in_hierarchy(s.owner)
 		if live do _slider_place(s)

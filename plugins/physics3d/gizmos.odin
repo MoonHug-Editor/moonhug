@@ -176,35 +176,35 @@ draw_point_effector_wires :: proc(e: ^PointEffector, color: [4]f32) {
 @(phase={key=DebugDraw, mode=App})
 debug_draw :: proc() {
 	w := engine.ctx_world()
-	it := engine.pool_iterator(box_colliders(w))
+	it := engine.pool_iterator(pool_get_BoxCollider(w))
 	for c, _ in engine.pool_next(&it) {
 		if c.enabled do draw_box_collider_wires(c, COLLIDER_GIZMO_COLOR)
 	}
-	it2 := engine.pool_iterator(sphere_colliders(w))
+	it2 := engine.pool_iterator(pool_get_SphereCollider(w))
 	for c, _ in engine.pool_next(&it2) {
 		if c.enabled do draw_sphere_collider_wires(c, COLLIDER_GIZMO_COLOR)
 	}
-	it3 := engine.pool_iterator(capsule_colliders(w))
+	it3 := engine.pool_iterator(pool_get_CapsuleCollider(w))
 	for c, _ in engine.pool_next(&it3) {
 		if c.enabled do draw_capsule_collider_wires(c, COLLIDER_GIZMO_COLOR)
 	}
-	it4 := engine.pool_iterator(mesh_colliders(w))
+	it4 := engine.pool_iterator(pool_get_MeshCollider(w))
 	for c, _ in engine.pool_next(&it4) {
 		if c.enabled do draw_mesh_collider_wires(c, COLLIDER_GIZMO_COLOR)
 	}
-	it5 := engine.pool_iterator(character_controllers(w))
+	it5 := engine.pool_iterator(pool_get_CharacterController(w))
 	for cc, _ in engine.pool_next(&it5) {
 		if cc.enabled do draw_character_controller_wires(cc, COLLIDER_GIZMO_COLOR)
 	}
-	it6 := engine.pool_iterator(area_effectors(w))
+	it6 := engine.pool_iterator(pool_get_AreaEffector(w))
 	for e, _ in engine.pool_next(&it6) {
 		if e.enabled do draw_area_effector_wires(e, COLLIDER_GIZMO_COLOR)
 	}
-	it7 := engine.pool_iterator(point_effectors(w))
+	it7 := engine.pool_iterator(pool_get_PointEffector(w))
 	for e, _ in engine.pool_next(&it7) {
 		if e.enabled do draw_point_effector_wires(e, COLLIDER_GIZMO_COLOR)
 	}
-	it8 := engine.pool_iterator(buoyancy_effectors(w))
+	it8 := engine.pool_iterator(pool_get_BuoyancyEffector(w))
 	for e, _ in engine.pool_next(&it8) {
 		if e.enabled do draw_buoyancy_effector_wires(e, COLLIDER_GIZMO_COLOR)
 	}

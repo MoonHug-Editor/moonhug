@@ -274,7 +274,7 @@ _bone_set_world_rotation :: proc(s: ^engine.Skeleton, bone: i32, rotation: Quat)
 two_bone_ik_update :: proc(dt: f32) {
 	w := engine.ctx_world()
 	if w == nil do return
-	pool := two_bone_iks(w)
+	pool := pool_get_TwoBoneIK(w)
 	if pool == nil do return
 	it := engine.pool_iterator(pool)
 	for ik, _ in engine.pool_next(&it) {

@@ -190,7 +190,7 @@ _set_text :: proc(tx: ^text.Text, s: string) {
 }
 
 demo_menu_get :: proc() -> ^DemoMenu {
-    it := engine.pool_iterator(demo_menus(engine.ctx_world()))
+    it := engine.pool_iterator(pool_get_DemoMenu(engine.ctx_world()))
     for m, _ in engine.pool_next(&it) {
         if m.enabled do return m
     }

@@ -345,7 +345,7 @@ _layer_circle :: proc(tc: ^common.TestCtx, tH: engine.Transform_Handle) -> ^phys
 	t := engine.pool_get(&tc.world.transforms, engine.Handle(tH))
 	owned, idx := engine.transform_find_comp(t, .CircleCollider2D)
 	assert(idx >= 0, "the ball has a CircleCollider2D")
-	return engine.pool_get(physics2d.circle_collider_2ds(&tc.world), owned.handle)
+	return engine.pool_get(physics2d.pool_get_CircleCollider2D(&tc.world), owned.handle)
 }
 
 @(private = "file")

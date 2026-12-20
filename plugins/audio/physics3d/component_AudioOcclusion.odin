@@ -41,7 +41,7 @@ type_reset_AudioOcclusion :: proc(o: ^AudioOcclusion) {
 audio_occlusion_update :: proc(dt: f32) {
 	w := engine.ctx_world()
 	if w == nil do return
-	pool := audio_occlusions(w)
+	pool := pool_get_AudioOcclusion(w)
 	if pool == nil do return
 	ear, _, ear_owner, has_ear := audio.audio_listener()
 	it := engine.pool_iterator(pool)

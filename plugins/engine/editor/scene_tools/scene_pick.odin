@@ -113,7 +113,7 @@ _pick_geometry :: proc(view: engine.Render_View, ray: engine.Ray) -> []Scene_Hit
 		}
 	}
 
-	mr_it := engine.pool_iterator(engine.mesh_renderers(w))
+	mr_it := engine.pool_iterator(engine.pool_get_MeshRenderer(w))
 	for mr, _ in engine.pool_next(&mr_it) {
 		if !mr.enabled do continue
 		if !engine.transform_active_in_hierarchy(mr.owner) do continue
@@ -139,7 +139,7 @@ _pick_geometry :: proc(view: engine.Render_View, ray: engine.Ray) -> []Scene_Hit
 	// pose in the skeleton's own space, so the transform-relative test above
 	// would look for a character wherever its rig was authored — which is why
 	// clicking one selected nothing.
-	smr_it := engine.pool_iterator(engine.skinned_mesh_renderers(w))
+	smr_it := engine.pool_iterator(engine.pool_get_SkinnedMeshRenderer(w))
 	for smr, _ in engine.pool_next(&smr_it) {
 		if !smr.enabled do continue
 		if !engine.transform_active_in_hierarchy(smr.owner) do continue
@@ -153,7 +153,7 @@ _pick_geometry :: proc(view: engine.Render_View, ray: engine.Ray) -> []Scene_Hit
 	// UI: every drawn graphic's rect where the canvas sits, the same set box
 	// select takes (any graphic a package registers).
 	nodes := make([dynamic]engine.Node_Rect, context.temp_allocator)
-	cv_it := engine.pool_iterator(engine.canvases(w))
+	cv_it := engine.pool_iterator(engine.pool_get_Canvas(w))
 	for canvas, _ in engine.pool_next(&cv_it) {
 		if !canvas.enabled || !engine.transform_active_in_hierarchy(canvas.owner) do continue
 		clear(&nodes)
@@ -204,7 +204,7 @@ scene_window_band_query :: proc(view: engine.Render_View, rmin, rmax: [2]f32) ->
 
 	// UI: every drawn graphic's rect, where the canvas sits (all render modes).
 	nodes := make([dynamic]engine.Node_Rect, context.temp_allocator)
-	cv_it := engine.pool_iterator(engine.canvases(w))
+	cv_it := engine.pool_iterator(engine.pool_get_Canvas(w))
 	for canvas, _ in engine.pool_next(&cv_it) {
 		if !canvas.enabled || !engine.transform_active_in_hierarchy(canvas.owner) do continue
 		clear(&nodes)
@@ -218,7 +218,7 @@ scene_window_band_query :: proc(view: engine.Render_View, rmin, rmax: [2]f32) ->
 		}
 	}
 
-	mr_it := engine.pool_iterator(engine.mesh_renderers(w))
+	mr_it := engine.pool_iterator(engine.pool_get_MeshRenderer(w))
 	for mr, _ in engine.pool_next(&mr_it) {
 		if !mr.enabled do continue
 		if !engine.transform_active_in_hierarchy(mr.owner) do continue
@@ -246,7 +246,7 @@ scene_window_band_query :: proc(view: engine.Render_View, rmin, rmax: [2]f32) ->
 
 	// Skinned meshes: their posed bounds are already world-space, so unlike the
 	// mesh renderers above there is no model matrix to push the corners through.
-	smr_it := engine.pool_iterator(engine.skinned_mesh_renderers(w))
+	smr_it := engine.pool_iterator(engine.pool_get_SkinnedMeshRenderer(w))
 	for smr, _ in engine.pool_next(&smr_it) {
 		if !smr.enabled do continue
 		if !engine.transform_active_in_hierarchy(smr.owner) do continue

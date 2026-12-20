@@ -52,7 +52,7 @@ toggle_set :: proc(t: ^Toggle, on: bool) {
 		if !on && !group.allow_switch_off do return
 		if on {
 			w := engine.ctx_world()
-			it := engine.pool_iterator(toggles(w))
+			it := engine.pool_iterator(pool_get_Toggle(w))
 			for other, _ in engine.pool_next(&it) {
 				if other == t || !other.is_on || engine.Transform_Handle(other.group.handle) != group_tH do continue
 				other.is_on = false
@@ -84,13 +84,13 @@ comp_on_pointer_Toggle :: proc(t: ^Toggle, ev: ^pointer.Pointer_Event) {
 
 // ui_tick: last frame's changes are over.
 toggles_frame_begin :: proc() {
-	it := engine.pool_iterator(toggles(engine.ctx_world()))
+	it := engine.pool_iterator(pool_get_Toggle(engine.ctx_world()))
 	for t, _ in engine.pool_next(&it) do t.changed = false
 }
 
 // ui_tick: the submit key flips the selected Toggle, then every Toggle's look.
 toggles_update :: proc(selected: engine.Transform_Handle, submit, submit_down: bool, dt: f32) {
-	it := engine.pool_iterator(toggles(engine.ctx_world()))
+	it := engine.pool_iterator(pool_get_Toggle(engine.ctx_world()))
 	for t, _ in engine.pool_next(&it) {
 		live := t.enabled && engine.transform_active_in_hierarchy(t.owner)
 		chosen := live && selected == t.owner

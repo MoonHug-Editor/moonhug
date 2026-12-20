@@ -299,7 +299,7 @@ collect_skinned_meshes :: proc(view: Render_View, out: ^[dynamic]Render_Command)
     prof.zone()
     if view.quads_only do return
     w := ctx_world()
-    it := pool_iterator(skinned_mesh_renderers(w))
+    it := pool_iterator(pool_get_SkinnedMeshRenderer(w))
     for smr, _ in pool_next(&it) {
         if !smr.enabled do continue
         t := pool_get(&w.transforms, Handle(smr.owner))

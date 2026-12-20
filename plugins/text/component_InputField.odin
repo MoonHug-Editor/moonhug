@@ -611,7 +611,7 @@ input_field_tick :: proc(dt: f32) {
 	w := engine.ctx_world()
 	selected := mhgui.ui_selected()
 	real_dt := time.delta_time(.Unscaled)
-	it := engine.pool_iterator(input_fields(w))
+	it := engine.pool_iterator(pool_get_InputField(w))
 	for f, _ in engine.pool_next(&it) {
 		f.changed, f.submitted, f.ended = false, false, false
 		live := f.enabled && engine.transform_active_in_hierarchy(f.owner)

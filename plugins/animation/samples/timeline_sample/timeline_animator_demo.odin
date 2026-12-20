@@ -86,7 +86,7 @@ tad_stop :: proc(d: ^TimelineAnimatorDemo) {
 @(update)
 timeline_animator_demo_tick :: proc(dt: f32) {
 	w := engine.ctx_world()
-	it := engine.pool_iterator(timeline_animator_demos(w))
+	it := engine.pool_iterator(pool_get_TimelineAnimatorDemo(w))
 	for d, _ in engine.pool_next(&it) {
 		if !d.enabled do continue
 		a := _tad_animator(d)

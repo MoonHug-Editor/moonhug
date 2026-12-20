@@ -23,7 +23,7 @@ app_init :: proc() {
 
 setup_player_animations :: proc()
 {
-    it := engine.pool_iterator(players(engine.ctx_world()))
+    it := engine.pool_iterator(pool_get_Player(engine.ctx_world()))
     for p, _ in engine.pool_next(&it) {
         for &ht, i in p.animations{
         	anim_key := fmt.tprintf("Anim%d", i)
