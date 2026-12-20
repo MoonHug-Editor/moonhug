@@ -1,3 +1,18 @@
+## [0.199.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.198.0...v0.199.0) (2026-12-20)
+
+### Features
+
+* **dependency_graph,prebuild:** frozen-layout filtering, UI polish, and project package dep scopes ([c121938](https://github.com/MoonHug-Editor/moonhug/commit/c121938cb3b1b8cc0032435e8fcc53892a0b1359))
+* **dependency_graph:** add 3-column Miller list view toggle ([f5ca8e8](https://github.com/MoonHug-Editor/moonhug/commit/f5ca8e87db43628b74633a433f3b4c7a11c8a928))
+* **dependency_graph:** fix asset ref paths, async scan, transitive reduction, hover-focus and legend ([2d92772](https://github.com/MoonHug-Editor/moonhug/commit/2d927725bf8137f341796397829c578d73704abe))
+* **plugins:** add editor-only dependency_graph plugin ([f382839](https://github.com/MoonHug-Editor/moonhug/commit/f382839c122134e8ceabacc7d0ff0ff685dd76d2))
+
+### Bug Fixes
+
+* **dependency_graph:** handle cyclic edges in layering and show mutual refs in both columns ([2d42f6e](https://github.com/MoonHug-Editor/moonhug/commit/2d42f6e2348b6d09e0c2aeed6fdccfde3638794a))
+* **dependency_graph:** show true BFS hop_dist for L<n> badges instead of visual layout column ([69f6eb8](https://github.com/MoonHug-Editor/moonhug/commit/69f6eb89913e97892ed8b5f6a55dbae5fe73b22b))
+* **dependency_graph:** use tab bar, fix selection drop on actions, include project packages like app ([ff688bc](https://github.com/MoonHug-Editor/moonhug/commit/ff688bcc0e8086835faeb698a8bbf98a1ff8d054))
+
 ## [0.198.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.197.0...v0.198.0) (2026-12-20)
 
 ### Features
