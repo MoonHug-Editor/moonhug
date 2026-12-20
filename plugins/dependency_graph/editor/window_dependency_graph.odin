@@ -40,6 +40,8 @@ _State :: struct {
 	selected_plugin:  string,
 	depth:            i32,
 	show_tests:       bool,
+	hide_engine:      bool,
+	minimal:          bool,
 	filter_buf:       [128]u8,
 
 	// Build Report mode
@@ -101,6 +103,7 @@ _ensure_init :: proc() {
 	_st.initialized = true
 	nc.canvas_init(&_st.canvas)
 	_st.depth = 2
+	_st.minimal = true
 	_st.detail_ratio = 0.28
 	_st.graph.center_idx = -1
 
@@ -137,7 +140,7 @@ _open_from_hook :: proc(kind: inspector.Dep_Graph_Target_Kind, target: string) {
 		_select_report(target)
 	case .Asset:
 		_switch_mode(.Asset)
-		if !_st.asset_index.built do asset_ref_index_rebuild(&_st.asset_index, runtime.default_allocator())
+		if !_st.asset_index.built && !asset_ref_index_scanning() do asset_ref_index_start_async()
 		if g, ok := assets.asset_db_get_guid(target); ok {
 			_select_asset(core.Asset_GUID(g))
 		} else if id, uerr := uuid.read(target); uerr == nil {
@@ -154,7 +157,7 @@ _select_plugin :: proc(name: string) {
 	delete(_st.selected_plugin, alloc)
 	_st.selected_plugin = next
 	graph_destroy(&_st.graph, alloc)
-	_st.graph = build_plugin_graph(_st.selected_plugin, int(_st.depth), _st.show_tests, all_plugin_deps(), alloc)
+	_st.graph = build_plugin_graph(_st.selected_plugin, int(_st.depth), _st.show_tests, all_plugin_deps(), alloc, _st.hide_engine, _st.minimal)
 	_st.canvas.sel = _st.graph.center_idx
 	_st.canvas.sel_link = -1
 	_st.needs_fit = true
@@ -174,7 +177,7 @@ _select_report :: proc(path: string) {
 	if _st.report_path != "" {
 		_st.report, _st.has_report = builder.report_read(_st.report_path, alloc)
 		if _st.has_report {
-			_st.graph = build_report_graph(&_st.report, all_plugin_deps(), alloc)
+			_st.graph = build_report_graph(&_st.report, all_plugin_deps(), alloc, _st.minimal)
 		}
 	}
 	_st.canvas.sel = _st.graph.center_idx
@@ -186,9 +189,9 @@ _select_report :: proc(path: string) {
 _select_asset :: proc(guid: core.Asset_GUID) {
 	alloc := runtime.default_allocator()
 	_st.selected_asset = guid
-	if !_st.asset_index.built do asset_ref_index_rebuild(&_st.asset_index, alloc)
+	if !_st.asset_index.built && !asset_ref_index_scanning() do asset_ref_index_start_async()
 	graph_destroy(&_st.graph, alloc)
-	_st.graph = build_asset_graph(&_st.asset_index, guid, int(_st.depth), alloc)
+	_st.graph = build_asset_graph(&_st.asset_index, guid, int(_st.depth), alloc, _st.minimal)
 	_st.canvas.sel = _st.graph.center_idx
 	_st.canvas.sel_link = -1
 	_st.needs_fit = true
@@ -234,6 +237,13 @@ _load_diff_side :: proc(is_b: bool, path: string) {
 @(editor_window={id="dependency_graph", title="Dependency Graph", icon="HUB", width=1040, height=640})
 dependency_graph_window_draw :: proc(w: ^wnd.Window) {
 	_ensure_init()
+
+	// Apply finished background asset reference scan on the main thread.
+	if asset_ref_index_poll(&_st.asset_index, runtime.default_allocator()) {
+		if _st.mode == .Asset && _st.selected_asset != {} {
+			_select_asset(_st.selected_asset)
+		}
+	}
 
 	// Mode selector bar.
 	_draw_toolbar()
@@ -331,7 +341,7 @@ _draw_toolbar :: proc() {
 		if im.BeginTabItem(_cstr("%s Asset", icons.ICON_MD_ACCOUNT_TREE), nil, tab_flags(.Asset)) {
 			if _st.mode != .Asset {
 				_st.mode = .Asset
-				if !_st.asset_index.built do asset_ref_index_rebuild(&_st.asset_index, runtime.default_allocator())
+				if !_st.asset_index.built && !asset_ref_index_scanning() do asset_ref_index_start_async()
 				if _st.selected_asset != {} {
 					_select_asset(_st.selected_asset)
 				} else {
@@ -367,9 +377,14 @@ _draw_toolbar :: proc() {
 		im.SetNextItemWidth(80)
 		if im.SliderInt("Depth", &_st.depth, 1, 4) do _select_plugin(_st.selected_plugin)
 		im.SameLine()
+		if im.Checkbox("Minimal", &_st.minimal) do _select_plugin(_st.selected_plugin)
+		im.SameLine()
+		if im.Checkbox("Hide engine", &_st.hide_engine) do _select_plugin(_st.selected_plugin)
+		im.SameLine()
 		if im.Checkbox("Tests", &_st.show_tests) do _select_plugin(_st.selected_plugin)
 		im.SameLine()
 		if im.Button(_cstr("%s Fit", icons.ICON_MD_FIT_SCREEN)) do _st.needs_fit = true
+		_draw_edge_legend(true)
 
 	case .Build_Report:
 		reports := discover_build_reports()
@@ -382,9 +397,12 @@ _draw_toolbar :: proc() {
 			im.EndCombo()
 		}
 		im.SameLine()
+		if im.Checkbox("Minimal", &_st.minimal) do _select_report(_st.report_path)
+		im.SameLine()
 		if im.Button(_cstr("%s Reload", icons.ICON_MD_REFRESH)) do _select_report(_st.report_path)
 		im.SameLine()
 		if im.Button(_cstr("%s Fit", icons.ICON_MD_FIT_SCREEN)) do _st.needs_fit = true
+		_draw_edge_legend(false)
 
 	case .Report_Diff:
 		reports := discover_build_reports()
@@ -429,12 +447,31 @@ _draw_toolbar :: proc() {
 		im.SetNextItemWidth(80)
 		if im.SliderInt("Depth", &_st.depth, 1, 4) do _select_asset(_st.selected_asset)
 		im.SameLine()
-		if im.Button(_cstr("%s Rescan", icons.ICON_MD_REFRESH)) {
-			asset_ref_index_rebuild(&_st.asset_index)
-			_select_asset(_st.selected_asset)
+		if im.Checkbox("Minimal", &_st.minimal) do _select_asset(_st.selected_asset)
+		im.SameLine()
+		if asset_ref_index_scanning() {
+			im.TextDisabledUnformatted("Scanning...")
+		} else if im.Button(_cstr("%s Rescan", icons.ICON_MD_REFRESH)) {
+			asset_ref_index_start_async()
 		}
 		im.SameLine()
 		if im.Button(_cstr("%s Fit", icons.ICON_MD_FIT_SCREEN)) do _st.needs_fit = true
+	}
+}
+
+@(private = "file")
+_draw_edge_legend :: proc(include_tests: bool) {
+	im.SameLine()
+	im.TextDisabledUnformatted("|")
+	im.SameLine()
+	im.TextColoredUnformatted({0.35, 0.65, 0.98, 1.0}, "compile")
+	im.SameLine()
+	im.TextColoredUnformatted({0.95, 0.68, 0.25, 1.0}, "content")
+	im.SameLine()
+	im.TextColoredUnformatted({0.45, 0.85, 0.62, 1.0}, "both")
+	if include_tests && _st.show_tests {
+		im.SameLine()
+		im.TextColoredUnformatted({0.62, 0.56, 0.72, 1.0}, "tests")
 	}
 }
 

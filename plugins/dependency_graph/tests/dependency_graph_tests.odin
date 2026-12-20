@@ -104,3 +104,22 @@ test_extract_uuids_from_text :: proc(t: ^testing.T) {
 	dg.extract_uuids_from_text(src, &out)
 	testing.expect_value(t, len(out), 2)
 }
+
+@(test)
+test_graph_transitive_reduce :: proc(t: ^testing.T) {
+	g: dg.Dep_Graph
+	defer dg.graph_destroy(&g)
+
+	a := dg.graph_add_node(&g, "app", "app", "", "plugin", 0, dg.COL_CENTER)
+	b := dg.graph_add_node(&g, "physics2d", "physics2d", "", "plugin", 1, dg.COL_USES)
+	c := dg.graph_add_node(&g, "engine", "engine", "", "plugin", 2, dg.COL_USES)
+	dg.graph_add_edge(&g, a, b, .Compile)
+	dg.graph_add_edge(&g, b, c, .Compile)
+	dg.graph_add_edge(&g, a, c, .Compile) // redundant shortcut
+
+	dg.graph_transitive_reduce(&g)
+	testing.expect_value(t, len(g.edges), 2)
+	for e in g.edges {
+		testing.expect(t, !(e.from == a && e.to == c), "redundant shortcut edge a->c should be removed")
+	}
+}

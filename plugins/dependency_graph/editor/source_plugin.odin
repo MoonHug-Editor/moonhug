@@ -95,10 +95,16 @@ build_plugin_graph :: proc(
 	show_tests: bool,
 	deps := inspector.plugin_deps,
 	allocator := context.allocator,
+	hide_engine := false,
+	minimal := true,
 ) -> (g: Dep_Graph) {
 	context.allocator = allocator
 	g.center_idx = -1
 	if target == "" do return
+
+	skip_pkg :: proc(name, target: string, hide_engine: bool) -> bool {
+		return hide_engine && name == "engine" && target != "engine"
+	}
 
 	depth_cap := clamp(max_depth, 1, 6)
 	g.title = strings.clone(target)
@@ -118,6 +124,7 @@ build_plugin_graph :: proc(
 			if cur.depth >= depth_cap do continue
 			for d in deps {
 				if d.plugin != cur.name do continue
+				if skip_pkg(d.needs, target, hide_engine) do continue
 				if _, ok := _plugin_edge_kind(d, show_tests); !ok do continue
 				if d.needs in node_of do continue
 				installed := os.exists(strings.join({"packages", d.needs}, "/", context.temp_allocator))
@@ -140,6 +147,7 @@ build_plugin_graph :: proc(
 			if cur.depth >= depth_cap do continue
 			for d in deps {
 				if d.needs != cur.name do continue
+				if skip_pkg(d.plugin, target, hide_engine) do continue
 				if _, ok := _plugin_edge_kind(d, show_tests); !ok do continue
 				if d.plugin in node_of do continue
 				idx := graph_add_node(&g, d.plugin, d.plugin, "Dependent plugin", "plugin", -(cur.depth + 1), COL_USED_BY, allocator)
@@ -164,6 +172,8 @@ build_plugin_graph :: proc(
 		why := fmt.tprintf("%s needs %s (%s)", d.plugin, d.needs, edge_kind_label(ek))
 		graph_add_edge(&g, fi, ti, ek, edge_kind_label(ek), why, allocator)
 	}
+
+	if minimal do graph_transitive_reduce(&g, allocator)
 
 	// Populate concise body rows on each node.
 	for &n, ni in g.nodes {

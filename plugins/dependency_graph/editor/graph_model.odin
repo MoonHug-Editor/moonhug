@@ -68,16 +68,19 @@ COL_MISSING  :: im.Vec4{0.76, 0.22, 0.22, 1.0} // red
 LAYOUT_X_GAP :: f32(84)
 LAYOUT_Y_GAP :: f32(20)
 
-edge_color :: proc(kind: Edge_Kind) -> u32 {
+edge_color :: proc(kind: Edge_Kind, alpha_scale: f32 = 1.0) -> u32 {
+	c: im.Vec4
 	switch kind {
-	case .Compile:             return im.ColorConvertFloat4ToU32({0.35, 0.65, 0.98, 0.90})
-	case .Content:             return im.ColorConvertFloat4ToU32({0.95, 0.68, 0.25, 0.90})
-	case .Compile_And_Content: return im.ColorConvertFloat4ToU32({0.45, 0.85, 0.62, 0.92})
-	case .Tests:               return im.ColorConvertFloat4ToU32({0.62, 0.56, 0.72, 0.65})
-	case .Asset:               return im.ColorConvertFloat4ToU32({0.52, 0.76, 0.92, 0.88})
-	case .Missing:             return im.ColorConvertFloat4ToU32({0.92, 0.30, 0.30, 0.95})
+	case .Compile:             c = {0.35, 0.65, 0.98, 0.90}
+	case .Content:             c = {0.95, 0.68, 0.25, 0.90}
+	case .Compile_And_Content: c = {0.45, 0.85, 0.62, 0.92}
+	case .Tests:               c = {0.62, 0.56, 0.72, 0.65}
+	case .Asset:               c = {0.52, 0.76, 0.92, 0.88}
+	case .Missing:             c = {0.92, 0.30, 0.30, 0.95}
+	case:                      c = {0.70, 0.70, 0.70, 0.80}
 	}
-	return im.ColorConvertFloat4ToU32({0.7, 0.7, 0.7, 0.8})
+	c.w *= alpha_scale
+	return im.ColorConvertFloat4ToU32(c)
 }
 
 edge_kind_label :: proc(kind: Edge_Kind) -> string {
@@ -244,12 +247,97 @@ format_bytes :: proc(n: i64) -> string {
 	return fmt.tprintf("%s%d B", sign, abs_n)
 }
 
+// Removes redundant shortcut edges: an edge (u -> v) is dropped when another
+// path of length >= 2 already reaches v from u. Fast O(E * (V + E)) on small
+// focused subgraphs; turns dense webs into clean layered trees.
+graph_transitive_reduce :: proc(g: ^Dep_Graph, allocator := context.allocator) {
+	n := len(g.nodes)
+	if n == 0 || len(g.edges) <= 1 do return
+
+	adj := make([][dynamic]int, n, context.temp_allocator)
+	for e in g.edges {
+		if e.from >= 0 && e.from < n && e.to >= 0 && e.to < n {
+			append(&adj[e.from], e.to)
+		}
+	}
+
+	reachable_indirect :: proc(adj: [][dynamic]int, start, target: int) -> bool {
+		visited := make([]bool, len(adj), context.temp_allocator)
+		queue := make([dynamic]int, context.temp_allocator)
+		// Start from direct neighbors of `start` other than `target`.
+		for nb in adj[start] {
+			if nb == target do continue
+			if !visited[nb] {
+				visited[nb] = true
+				append(&queue, nb)
+			}
+		}
+		for qi := 0; qi < len(queue); qi += 1 {
+			cur := queue[qi]
+			for nb in adj[cur] {
+				if nb == target do return true
+				if !visited[nb] {
+					visited[nb] = true
+					append(&queue, nb)
+				}
+			}
+		}
+		return false
+	}
+
+	context.allocator = allocator
+	kept := make([dynamic]Graph_Edge, 0, len(g.edges))
+	for e in g.edges {
+		if reachable_indirect(adj, e.from, e.to) {
+			delete(e.label)
+			delete(e.why)
+			continue
+		}
+		append(&kept, e)
+	}
+	delete(g.edges)
+	g.edges = kept
+}
+
 // Draws the graph inside an active `nc.canvas_begin` / `nc.canvas_end` block.
+// Highlights edges and neighbors connected to the hovered (or selected) node
+// while dimming unrelated wires to keep dense graphs readable. Edge labels are
+// shown only on the hovered or selected edge.
 // Returns the index of a double-clicked node (-1 if none) so the caller can
 // re-center or navigate.
 graph_draw_on_canvas :: proc(cv: ^nc.Node_Canvas, g: ^Dep_Graph) -> (double_clicked: int) {
 	double_clicked = -1
 	if len(g.nodes) == 0 do return
+
+	// Hit-test hovered node first so edge highlighting responds on the same frame.
+	mp := im.GetMousePos()
+	hovered_node := -1
+	for &n, ni in g.nodes {
+		sz := nc.canvas_node_size(max(len(n.rows), 1))
+		rmin := nc.canvas_to_screen(cv, n.pos)
+		rmax := rmin + sz * cv.zoom
+		if mp.x >= rmin.x && mp.x <= rmax.x && mp.y >= rmin.y && mp.y <= rmax.y {
+			hovered_node = ni
+			break
+		}
+	}
+
+	// Focus node: hovered node takes priority; otherwise a non-center selected node.
+	focus := hovered_node
+	if focus < 0 && cv.sel >= 0 && cv.sel < len(g.nodes) && cv.sel != g.center_idx {
+		focus = cv.sel
+	}
+
+	// Mark nodes connected to `focus` (direct neighbors + focus itself) so
+	// unrelated nodes & edges dim cleanly.
+	node_lit := make([]bool, len(g.nodes), context.temp_allocator)
+	if focus >= 0 {
+		node_lit[focus] = true
+		for e in g.edges {
+			if e.from == focus do node_lit[e.to] = true
+			if e.to == focus do node_lit[e.from] = true
+		}
+	}
 
 	// Edges first so nodes render cleanly on top.
 	for e, ei in g.edges {
@@ -257,9 +345,18 @@ graph_draw_on_canvas :: proc(cv: ^nc.Node_Canvas, g: ^Dep_Graph) -> (double_clic
 		to_n := &g.nodes[e.to]
 		from_pt := nc.canvas_port_out(cv, from_n.pos, 0)
 		to_pt := nc.canvas_port_in(cv, to_n.pos, 0)
-		thickness := f32(2.0) if (e.kind == .Compile || e.kind == .Compile_And_Content || e.kind == .Missing) else f32(1.5)
-		lbl := strings.clone_to_cstring(e.label, context.temp_allocator) if e.label != "" else nil
-		nc.canvas_link(cv, from_pt, to_pt, edge_color(e.kind), thickness = thickness, label = lbl, index = ei)
+
+		is_edge_hot := (cv.link_hover == ei || cv.sel_link == ei)
+		is_incident := (focus < 0) || (e.from == focus || e.to == focus) || is_edge_hot
+		alpha := f32(1.0) if is_incident else f32(0.14)
+		base_thick := f32(2.0) if (e.kind == .Compile || e.kind == .Compile_And_Content || e.kind == .Missing) else f32(1.5)
+		thickness := base_thick + (0.6 if (focus >= 0 && is_incident) else 0)
+		// Only show text label on hovered/selected edge to avoid wire text clutter.
+		lbl: cstring = nil
+		if is_edge_hot && e.label != "" {
+			lbl = strings.clone_to_cstring(e.label, context.temp_allocator)
+		}
+		nc.canvas_link(cv, from_pt, to_pt, edge_color(e.kind, alpha), thickness = thickness, label = lbl, index = ei)
 	}
 
 	// Nodes.
@@ -289,18 +386,13 @@ graph_draw_on_canvas :: proc(cv: ^nc.Node_Canvas, g: ^Dep_Graph) -> (double_clic
 				})
 			}
 		}
+		dim := n.dimmed || (focus >= 0 && !node_lit[ni])
 		title_cs := strings.clone_to_cstring(n.title, context.temp_allocator)
-		nc.canvas_node(cv, ni, &n.pos, title_cs, n.color, rows_buf[:], has_out = has_out, out_row = 0, movable = true, dimmed = n.dimmed)
+		nc.canvas_node(cv, ni, &n.pos, title_cs, n.color, rows_buf[:], has_out = has_out, out_row = 0, movable = true, dimmed = dim)
 
 		// Detect double-click on a node to re-center.
-		if cv.sel == ni && im.IsMouseDoubleClicked(.Left) {
-			sz := nc.canvas_node_size(max(len(rows_buf), 1))
-			rmin := nc.canvas_to_screen(cv, n.pos)
-			rmax := rmin + sz * cv.zoom
-			mp := im.GetMousePos()
-			if mp.x >= rmin.x && mp.x <= rmax.x && mp.y >= rmin.y && mp.y <= rmax.y {
-				double_clicked = ni
-			}
+		if cv.sel == ni && im.IsMouseDoubleClicked(.Left) && hovered_node == ni {
+			double_clicked = ni
 		}
 	}
 	return

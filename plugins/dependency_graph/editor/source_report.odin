@@ -63,6 +63,7 @@ build_report_graph :: proc(
 	r: ^builder.Build_Report,
 	deps := inspector.plugin_deps,
 	allocator := context.allocator,
+	minimal := true,
 ) -> (g: Dep_Graph) {
 	context.allocator = allocator
 	g.center_idx = -1
@@ -166,6 +167,7 @@ build_report_graph :: proc(
 		graph_add_edge(&g, fi, ti, ek, edge_kind_label(ek), why, allocator)
 	}
 
+	if minimal do graph_transitive_reduce(&g, allocator)
 	graph_layout(&g)
 	return
 }
