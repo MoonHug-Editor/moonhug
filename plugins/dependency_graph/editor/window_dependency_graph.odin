@@ -30,6 +30,8 @@ Graph_Mode :: enum {
 _State :: struct {
 	initialized:      bool,
 	mode:             Graph_Mode,
+	pending_tab:      Graph_Mode,
+	has_pending_tab:  bool,
 	canvas:           nc.Node_Canvas,
 	graph:            Dep_Graph,
 	needs_fit:        bool,
@@ -116,19 +118,26 @@ _ensure_init :: proc() {
 // Entry point called by core editor hooks (mh_plugin.json inspector, Build
 // Profiles report panel, Project window context menu).
 @(private = "file")
+_switch_mode :: proc(m: Graph_Mode) {
+	_st.mode = m
+	_st.pending_tab = m
+	_st.has_pending_tab = true
+}
+
+@(private = "file")
 _open_from_hook :: proc(kind: inspector.Dep_Graph_Target_Kind, target: string) {
 	_ensure_init()
 	wnd.open("dependency_graph")
 	switch kind {
 	case .Plugin:
-		_st.mode = .Plugin
+		_switch_mode(.Plugin)
 		_select_plugin(target)
 	case .Build_Report:
-		_st.mode = .Build_Report
+		_switch_mode(.Build_Report)
 		_select_report(target)
 	case .Asset:
-		_st.mode = .Asset
-		if !_st.asset_index.built do asset_ref_index_rebuild(&_st.asset_index)
+		_switch_mode(.Asset)
+		if !_st.asset_index.built do asset_ref_index_rebuild(&_st.asset_index, runtime.default_allocator())
 		if g, ok := assets.asset_db_get_guid(target); ok {
 			_select_asset(core.Asset_GUID(g))
 		} else if id, uerr := uuid.read(target); uerr == nil {
@@ -139,11 +148,13 @@ _open_from_hook :: proc(kind: inspector.Dep_Graph_Target_Kind, target: string) {
 
 @(private = "file")
 _select_plugin :: proc(name: string) {
+	if name == "" do return
 	alloc := runtime.default_allocator()
+	next := strings.clone(name, alloc)
 	delete(_st.selected_plugin, alloc)
-	_st.selected_plugin = strings.clone(name, alloc)
+	_st.selected_plugin = next
 	graph_destroy(&_st.graph, alloc)
-	_st.graph = build_plugin_graph(_st.selected_plugin, int(_st.depth), _st.show_tests, inspector.plugin_deps, alloc)
+	_st.graph = build_plugin_graph(_st.selected_plugin, int(_st.depth), _st.show_tests, all_plugin_deps(), alloc)
 	_st.canvas.sel = _st.graph.center_idx
 	_st.canvas.sel_link = -1
 	_st.needs_fit = true
@@ -152,17 +163,18 @@ _select_plugin :: proc(name: string) {
 @(private = "file")
 _select_report :: proc(path: string) {
 	alloc := runtime.default_allocator()
+	next := strings.clone(path, alloc)
 	delete(_st.report_path, alloc)
-	_st.report_path = strings.clone(path, alloc)
+	_st.report_path = next
 	if _st.has_report {
 		builder.report_destroy(&_st.report, alloc)
 		_st.has_report = false
 	}
 	graph_destroy(&_st.graph, alloc)
-	if path != "" {
-		_st.report, _st.has_report = builder.report_read(path, alloc)
+	if _st.report_path != "" {
+		_st.report, _st.has_report = builder.report_read(_st.report_path, alloc)
 		if _st.has_report {
-			_st.graph = build_report_graph(&_st.report, inspector.plugin_deps, alloc)
+			_st.graph = build_report_graph(&_st.report, all_plugin_deps(), alloc)
 		}
 	}
 	_st.canvas.sel = _st.graph.center_idx
@@ -198,22 +210,23 @@ _recompute_diff :: proc() {
 @(private = "file")
 _load_diff_side :: proc(is_b: bool, path: string) {
 	alloc := runtime.default_allocator()
+	next := strings.clone(path, alloc)
 	if !is_b {
 		delete(_st.diff_path_a, alloc)
-		_st.diff_path_a = strings.clone(path, alloc)
+		_st.diff_path_a = next
 		if _st.has_diff_a {
 			builder.report_destroy(&_st.diff_report_a, alloc)
 			_st.has_diff_a = false
 		}
-		if path != "" do _st.diff_report_a, _st.has_diff_a = builder.report_read(path, alloc)
+		if _st.diff_path_a != "" do _st.diff_report_a, _st.has_diff_a = builder.report_read(_st.diff_path_a, alloc)
 	} else {
 		delete(_st.diff_path_b, alloc)
-		_st.diff_path_b = strings.clone(path, alloc)
+		_st.diff_path_b = next
 		if _st.has_diff_b {
 			builder.report_destroy(&_st.diff_report_b, alloc)
 			_st.has_diff_b = false
 		}
-		if path != "" do _st.diff_report_b, _st.has_diff_b = builder.report_read(path, alloc)
+		if _st.diff_path_b != "" do _st.diff_report_b, _st.has_diff_b = builder.report_read(_st.diff_path_b, alloc)
 	}
 	_recompute_diff()
 }
@@ -251,7 +264,7 @@ dependency_graph_window_draw :: proc(w: ^wnd.Window) {
 				case .Plugin:
 					_select_plugin(node.id)
 				case .Build_Report:
-					_st.mode = .Plugin
+					_switch_mode(.Plugin)
 					_select_plugin(node.id)
 				case .Asset:
 					if !node.missing && node.asset_guid != {} {
@@ -280,53 +293,59 @@ dependency_graph_window_draw :: proc(w: ^wnd.Window) {
 
 @(private = "file")
 _draw_toolbar :: proc() {
-	mode_btn :: proc(label: cstring, m: Graph_Mode) -> bool {
-		active := _st.mode == m
-		if active do im.PushStyleColorImVec4(.Button, im.GetStyleColorVec4(.ButtonActive)^)
-		clicked := im.Button(label)
-		if active do im.PopStyleColor()
-		return clicked
-	}
-
-	if mode_btn(_cstr("%s Plugin", icons.ICON_MD_EXTENSION), .Plugin) {
-		_st.mode = .Plugin
-		if _st.selected_plugin != "" do _select_plugin(_st.selected_plugin)
-	}
-	im.SameLine()
-	if mode_btn(_cstr("%s Build Report", icons.ICON_MD_BUILD), .Build_Report) {
-		_st.mode = .Build_Report
-		if _st.report_path == "" {
-			reports := discover_build_reports()
-			if len(reports) > 0 do _select_report(reports[0])
-		} else {
-			_select_report(_st.report_path)
+	// Real ImGui tabs for switching graph mode.
+	if im.BeginTabBar("##dep_graph_tabs") {
+		tab_flags :: proc(m: Graph_Mode) -> im.TabItemFlags {
+			if _st.has_pending_tab && _st.pending_tab == m do return {.SetSelected}
+			return {}
 		}
-	}
-	im.SameLine()
-	if mode_btn(_cstr("%s Report Diff", icons.ICON_MD_SWAP_HORIZ), .Report_Diff) {
-		_st.mode = .Report_Diff
-		reports := discover_build_reports()
-		if _st.diff_path_a == "" && len(reports) > 0 do _load_diff_side(false, reports[0])
-		if _st.diff_path_b == "" && len(reports) > 1 do _load_diff_side(true, reports[1])
-		else if _st.diff_path_b == "" && len(reports) > 0 do _load_diff_side(true, reports[0])
-	}
-	im.SameLine()
-	if mode_btn(_cstr("%s Asset", icons.ICON_MD_ACCOUNT_TREE), .Asset) {
-		_st.mode = .Asset
-		if !_st.asset_index.built do asset_ref_index_rebuild(&_st.asset_index)
-		if _st.selected_asset != {} {
-			_select_asset(_st.selected_asset)
-		} else {
-			all := list_all_assets()
-			if len(all) > 0 {
-				if g, ok := assets.asset_db_get_guid(all[0]); ok do _select_asset(core.Asset_GUID(g))
+		if im.BeginTabItem(_cstr("%s Plugin", icons.ICON_MD_EXTENSION), nil, tab_flags(.Plugin)) {
+			if _st.mode != .Plugin {
+				_st.mode = .Plugin
+				if _st.selected_plugin != "" do _select_plugin(_st.selected_plugin)
 			}
+			im.EndTabItem()
 		}
+		if im.BeginTabItem(_cstr("%s Build Report", icons.ICON_MD_BUILD), nil, tab_flags(.Build_Report)) {
+			if _st.mode != .Build_Report {
+				_st.mode = .Build_Report
+				if _st.report_path == "" {
+					reports := discover_build_reports()
+					if len(reports) > 0 do _select_report(reports[0])
+				} else {
+					_select_report(_st.report_path)
+				}
+			}
+			im.EndTabItem()
+		}
+		if im.BeginTabItem(_cstr("%s Report Diff", icons.ICON_MD_SWAP_HORIZ), nil, tab_flags(.Report_Diff)) {
+			if _st.mode != .Report_Diff {
+				_st.mode = .Report_Diff
+				reports := discover_build_reports()
+				if _st.diff_path_a == "" && len(reports) > 0 do _load_diff_side(false, reports[0])
+				if _st.diff_path_b == "" && len(reports) > 1 do _load_diff_side(true, reports[1])
+				else if _st.diff_path_b == "" && len(reports) > 0 do _load_diff_side(true, reports[0])
+			}
+			im.EndTabItem()
+		}
+		if im.BeginTabItem(_cstr("%s Asset", icons.ICON_MD_ACCOUNT_TREE), nil, tab_flags(.Asset)) {
+			if _st.mode != .Asset {
+				_st.mode = .Asset
+				if !_st.asset_index.built do asset_ref_index_rebuild(&_st.asset_index, runtime.default_allocator())
+				if _st.selected_asset != {} {
+					_select_asset(_st.selected_asset)
+				} else {
+					all := list_all_assets()
+					if len(all) > 0 {
+						if g, ok := assets.asset_db_get_guid(all[0]); ok do _select_asset(core.Asset_GUID(g))
+					}
+				}
+			}
+			im.EndTabItem()
+		}
+		_st.has_pending_tab = false
+		im.EndTabBar()
 	}
-
-	im.SameLine()
-	im.TextDisabledUnformatted("|")
-	im.SameLine()
 
 	switch _st.mode {
 	case .Plugin:
@@ -448,7 +467,7 @@ _draw_details_pane :: proc() {
 	if _st.mode == .Build_Report {
 		im.SameLine()
 		if im.SmallButton("Open in Plugin Graph") {
-			_st.mode = .Plugin
+			_switch_mode(.Plugin)
 			_select_plugin(n.id)
 			return
 		}

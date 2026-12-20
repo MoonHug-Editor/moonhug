@@ -9,6 +9,50 @@ import "core:slice"
 import "core:strings"
 import "moonhug:editor/inspector"
 
+// Combined dependency list: `inspector.plugin_deps` (plugins/ on disk) plus
+// manifest dependencies of project-local packages under `packages/` (like
+// `app` or a user's game package) that live outside `plugins/`. Temp.
+all_plugin_deps :: proc(base := inspector.plugin_deps) -> []inspector.Plugin_Dep {
+	out := make([dynamic]inspector.Plugin_Dep, 0, len(base) + 16, context.temp_allocator)
+	seen := make(map[string]bool, context.temp_allocator)
+	for d in base {
+		append(&out, d)
+		seen[fmt.tprintf("%s\x00%s", d.plugin, d.needs)] = true
+	}
+	if handle, err := os.open("packages"); err == nil {
+		defer os.close(handle)
+		if entries, rerr := os.read_dir(handle, -1, context.temp_allocator); rerr == nil {
+			for e in entries {
+				if strings.has_prefix(e.name, ".") do continue
+				pkg := strings.clone(e.name, context.temp_allocator)
+				view := inspector.plugin_manifest_load(pkg)
+				defer inspector.plugin_manifest_free(&view)
+				if !view.found || !view.ok do continue
+				for dep in view.dependencies {
+					key := fmt.tprintf("%s\x00%s", pkg, dep.name)
+					if key in seen do continue
+					seen[key] = true
+					// Manifest entries for project-local packages (e.g. app) have no
+					// plugin_deps_generated row, so default to compile=true when all
+					// three scope flags are false.
+					c := dep.compile
+					t := dep.tests
+					ct := dep.content
+					if !c && !t && !ct do c = true
+					append(&out, inspector.Plugin_Dep{
+						plugin  = pkg,
+						needs   = strings.clone(dep.name, context.temp_allocator),
+						compile = c,
+						tests   = t,
+						content = ct,
+					})
+				}
+			}
+		}
+	}
+	return out[:]
+}
+
 // Sorted list of all known plugins (from plugin_deps and installed packages/). Temp.
 list_all_plugins :: proc(deps := inspector.plugin_deps) -> []string {
 	seen := make(map[string]bool, context.temp_allocator)
