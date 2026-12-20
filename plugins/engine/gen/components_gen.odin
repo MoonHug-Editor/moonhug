@@ -481,7 +481,7 @@ _write_desc_registrations :: proc(b: ^strings.Builder, entries: []ComponentEntry
 			fmt.sbprintf(b, "%sMAX", qual)
 		}
 		if has_hooks {
-			strings.write_string(b, ", hooks = {\n")
+			fmt.sbprintf(b, ", hooks = {{ // %q\n", e.guid)
 			if e.has_awake {
 				fmt.sbprintf(b, "\t\t\tawake = proc(ptr: rawptr) {{ comp_awake_%s(cast(^%s)ptr) }},\n", e.type_name, e.type_name)
 			}
@@ -509,9 +509,10 @@ _write_desc_registrations :: proc(b: ^strings.Builder, entries: []ComponentEntry
 				}
 				strings.write_string(b, "},\n")
 			}
-			strings.write_string(b, "\t\t}")
+			strings.write_string(b, "\t\t})\n")
+		} else {
+			fmt.sbprintf(b, ") // %q\n", e.guid)
 		}
-		strings.write_string(b, ")\n")
 	}
 }
 
