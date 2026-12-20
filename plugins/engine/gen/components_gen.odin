@@ -579,16 +579,10 @@ components_generate :: proc(w: ^db.World) -> bool {
 	strings.write_string(&b, "}\n\n")
 
 	strings.write_string(&b, "transform_get_comp :: proc(tH: Transform_Handle, $T: typeid) -> (Owned, ^T) {\n")
-	strings.write_string(&b, "\tw := ctx_world()\n")
-	strings.write_string(&b, "\tt := pool_get(&w.transforms, Handle(tH))\n")
-	strings.write_string(&b, "\tif t == nil do return {}, nil\n")
 	for e, i in eng {
-		if i == 0 {
-			fmt.sbprintf(&b, "\twhen T == %s ", e.type_name)
-		} else {
-			fmt.sbprintf(&b, "\telse when T == %s ", e.type_name)
-		}
-		fmt.sbprintf(&b, "{{\n\t\towned, _ := transform_find_comp(t, .%s)\n\t\tif owned.handle.type_key == INVALID_TYPE_KEY do return owned, nil\n\t\tpool := %s(w)\n\t\tif pool == nil do return owned, nil\n\t\treturn owned, pool_get(pool, owned.handle)\n\t}}\n", e.type_name, e.plural)
+		kw := "when" if i == 0 else "else when"
+		cap_str := fmt.tprintf("%d", e.max) if e.max > 0 else "MAX"
+		fmt.sbprintf(&b, "\t%s T == %s do return transform_get_ext_comp(tH, %s, .%s, %s)\n", kw, e.type_name, e.type_name, e.type_name, cap_str)
 	}
 	strings.write_string(&b, "\t// Types without a fast path above (package components) resolve through\n")
 	strings.write_string(&b, "\t// the runtime type-key registry — any registered component works.\n")
@@ -1017,21 +1011,11 @@ generate_ext_components :: proc(w: ^db.World) -> bool {
 		for e in data.entries {
 			if _is_engine(e) || e.pkg_path != pkg_path do continue
 			kw := "when" if first else "else when"
-			fmt.sbprintf(&b, "\t%s T == %s {{\n", kw, e.type_name)
-			strings.write_string(&b, "\t\tw := engine.ctx_world()\n")
-			strings.write_string(&b, "\t\tt := engine.pool_get(&w.transforms, engine.Handle(tH))\n")
-			strings.write_string(&b, "\t\tif t == nil do return {}, nil\n")
-			fmt.sbprintf(&b, "\t\towned, _ := engine.transform_find_comp(t, .%s)\n", e.type_name)
-			strings.write_string(&b, "\t\tif owned.handle.type_key == engine.INVALID_TYPE_KEY do return owned, nil\n")
-			fmt.sbprintf(&b, "\t\tpool := %s(w)\n", e.plural)
-			strings.write_string(&b, "\t\tif pool == nil do return owned, nil\n")
-			strings.write_string(&b, "\t\treturn owned, engine.pool_get(pool, owned.handle)\n")
-			strings.write_string(&b, "\t}\n")
+			cap_str := fmt.tprintf("%d", e.max) if e.max > 0 else "engine.MAX"
+			fmt.sbprintf(&b, "\t%s T == %s do return engine.transform_get_ext_comp(tH, %s, .%s, %s)\n", kw, e.type_name, e.type_name, e.type_name, cap_str)
 			first = false
 		}
-		strings.write_string(&b, "\telse {\n")
-		strings.write_string(&b, "\t\treturn engine.transform_get_comp(tH, T)\n")
-		strings.write_string(&b, "\t}\n")
+		strings.write_string(&b, "\telse do return engine.transform_get_comp(tH, T)\n")
 		strings.write_string(&b, "}\n")
 
 		path := fmt.tprintf("%s/components_ext_generated.odin", pkg_path)

@@ -46,6 +46,19 @@ transform_get_comp_key :: proc(tH: Transform_Handle, key: TypeKey) -> (Owned, ra
     return owned, world_pool_get(w, owned.handle)
 }
 
+// Typed lookup for a component whose TypeKey and pool capacity are known at
+// compile time. Shared by generated transform_get_comp and per-plugin get_comp.
+transform_get_ext_comp :: #force_inline proc(tH: Transform_Handle, $T: typeid, $KEY: TypeKey, $N: int) -> (Owned, ^T) {
+    w := ctx_world()
+    t := pool_get(&w.transforms, Handle(tH))
+    if t == nil do return {}, nil
+    owned, _ := transform_find_comp(t, KEY)
+    if owned.handle.type_key == INVALID_TYPE_KEY do return owned, nil
+    pool := cast(^Pool(T, N))w.ext_pools[KEY]
+    if pool == nil do return owned, nil
+    return owned, pool_get(pool, owned.handle)
+}
+
 // The generated transform_get_comp's fallback: types without a generated
 // fast path (package components) resolve through the type-key registry.
 // No map lookup — every Owned entry carries its TypeKey, and key -> typeid
