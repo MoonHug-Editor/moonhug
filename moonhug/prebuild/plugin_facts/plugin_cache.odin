@@ -162,7 +162,10 @@ plugin_cache_flush :: proc() {
 		}
 		strings.write_byte(&b, '\n')
 	}
-	_ = os.write_entire_file(_CACHE_PATH, transmute([]u8)strings.to_string(b))
+	tmp := _CACHE_PATH + ".tmp"
+	if os.write_entire_file(tmp, transmute([]u8)strings.to_string(b)) == nil {
+		_ = os.rename(tmp, _CACHE_PATH)
+	}
 }
 
 @(private = "file")

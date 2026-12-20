@@ -175,14 +175,18 @@ open_version_dialog :: proc(p: Project) {
 	text_edit = false
 }
 
-// Queries `mh engines --dirty=<project> --json` for uncommitted changes in the
-// project's store worktree. Fast local git status check.
-check_engine_dirty :: proc(p: Project) -> bool {
+// Queries `mh engines --dirty=<project> [--target=<ver>] --json` for uncommitted
+// changes that would block switching the project's store worktree to `target_version`.
+check_engine_dirty :: proc(p: Project, target_version := "") -> bool {
 	virtual.arena_free_all(&dirty_arena)
 	dirty_files = nil
 	dirty_worktree = ""
 	if mh_path == "" do return false
-	state, out, _, err := os.process_exec({command = {mh_path, "engines", fmt.tprintf("--dirty=%s", p.path), "--json"}, working_dir = engine_root}, context.temp_allocator)
+	cmd := make([dynamic]string, context.temp_allocator)
+	append(&cmd, mh_path, "engines", fmt.tprintf("--dirty=%s", p.path))
+	if target_version != "" do append(&cmd, fmt.tprintf("--target=%s", target_version))
+	append(&cmd, "--json")
+	state, out, _, err := os.process_exec({command = cmd[:], working_dir = engine_root}, context.temp_allocator)
 	if err != nil || state.exit_code != 0 do return false
 	report: Engine_Dirty_Report
 	if uerr := json.unmarshal(out, &report, allocator = virtual.arena_allocator(&dirty_arena)); uerr != nil do return false
@@ -205,7 +209,7 @@ set_engine_version :: proc(p: Project, version: string, discard := false) {
 // Checks for uncommitted engine changes before updating. Returns true if it
 // opened the Dirty_Engine confirmation dialog instead of starting immediately.
 request_engine_version :: proc(p: Project, version: string) -> bool {
-	if check_engine_dirty(p) {
+	if check_engine_dirty(p, version) {
 		delete(dirty_target_version)
 		dirty_target_version = strings.clone(version)
 		dirty_scroll = 0

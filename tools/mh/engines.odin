@@ -558,7 +558,26 @@ cmd_engines :: proc(args: []string) -> int {
 			project, _ = abs_path(dirty_arg, context.temp_allocator)
 		}
 		worktree := engine_worktree_dir(project)
-		files := engine_worktree_changes(worktree)
+		target_ver := flag_value(args, "--target")
+		if target_ver == "" {
+			if pin, pok := engine_pin_load(project); pok do target_ver = pin.version
+		}
+		needs_checkout := true
+		if target_ver != "" && os.is_dir(strings.concatenate({worktree, "/tools/mh"}, context.temp_allocator)) {
+			head, hcode := run_capture("git", "-C", worktree, "rev-parse", "HEAD")
+			if hcode == 0 {
+				target_commit := _store_commit(target_ver)
+				if target_commit == "" {
+					if c, ccode := run_capture("git", "rev-parse", "--verify", "-q", fmt.tprintf("%s^{{commit}}", target_ver)); ccode == 0 {
+						target_commit = strings.trim_space(c)
+					}
+				}
+				if target_commit != "" && strings.trim_space(head) == target_commit {
+					needs_checkout = false
+				}
+			}
+		}
+		files := engine_worktree_changes(worktree) if needs_checkout else nil
 		dr := Engine_Dirty_Report{
 			worktree = worktree,
 			dirty    = len(files) > 0,
