@@ -372,7 +372,8 @@ build_asset_graph :: proc(
 		}
 	}
 
-	if minimal do graph_transitive_reduce(&g, allocator)
+	graph_mark_redundant_edges(&g)
 	graph_layout(&g)
+	if minimal do graph_apply_filters(&g, 0, true, false, true)
 	return
 }

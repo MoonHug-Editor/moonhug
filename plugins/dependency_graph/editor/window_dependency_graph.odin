@@ -15,6 +15,7 @@ import "moonhug:editor/builder"
 import "moonhug:editor/icons"
 import "moonhug:editor/inspector"
 import nc "moonhug:editor/node_canvas"
+import "moonhug:editor/widgets"
 import wnd "moonhug:editor/window"
 import "moonhug:libs/assets"
 import "moonhug:libs/core"
@@ -81,6 +82,12 @@ _st: _State
 _init_dependency_graph :: proc "contextless" () {
 	context = runtime.default_context()
 	inspector.register_dependency_graph_opener(_open_from_hook)
+}
+
+@(menu_item={path="Window/General/Dependency Graph", help="Opens the Dependency Graph for plugins, build reports, and asset references"})
+menu_open_dependency_graph :: proc() {
+	_ensure_init()
+	wnd.open("dependency_graph")
 }
 
 @(menu_item={path="Assets/Show Dependencies", order=390, help="Open the Dependency Graph for the selected asset or package"})
@@ -155,6 +162,25 @@ _open_from_hook :: proc(kind: inspector.Dep_Graph_Target_Kind, target: string) {
 	}
 }
 
+MAX_FILTER_DEPTH :: 4
+
+TIP_DEPTH   :: "Maximum hops to traverse in both directions (Used by and Uses)"
+TIP_MINIMAL :: "Hides redundant shortcut edges (A -> C when A -> B -> C already exists)"
+TIP_FIT     :: "Frame the visible graph in view"
+
+@(private = "file")
+_apply_filters :: proc() {
+	switch _st.mode {
+	case .Plugin:
+		graph_apply_filters(&_st.graph, int(_st.depth), _st.minimal, _st.hide_engine, _st.show_tests)
+	case .Build_Report:
+		graph_apply_filters(&_st.graph, 0, _st.minimal, false, true)
+	case .Asset:
+		graph_apply_filters(&_st.graph, int(_st.depth), _st.minimal, false, true)
+	case .Report_Diff:
+	}
+}
+
 @(private = "file")
 _select_plugin :: proc(name: string) {
 	if name == "" do return
@@ -163,7 +189,8 @@ _select_plugin :: proc(name: string) {
 	delete(_st.selected_plugin, alloc)
 	_st.selected_plugin = next
 	graph_destroy(&_st.graph, alloc)
-	_st.graph = build_plugin_graph(_st.selected_plugin, int(_st.depth), _st.show_tests, all_plugin_deps(), alloc, _st.hide_engine, _st.minimal)
+	_st.graph = build_plugin_graph(_st.selected_plugin, MAX_FILTER_DEPTH, true, all_plugin_deps(), alloc, false, false)
+	_apply_filters()
 	_st.canvas.sel = _st.graph.center_idx
 	_st.canvas.sel_link = -1
 	_st.needs_fit = true
@@ -183,7 +210,8 @@ _select_report :: proc(path: string) {
 	if _st.report_path != "" {
 		_st.report, _st.has_report = builder.report_read(_st.report_path, alloc)
 		if _st.has_report {
-			_st.graph = build_report_graph(&_st.report, all_plugin_deps(), alloc, _st.minimal)
+			_st.graph = build_report_graph(&_st.report, all_plugin_deps(), alloc, false)
+			_apply_filters()
 		}
 	}
 	_st.canvas.sel = _st.graph.center_idx
@@ -197,7 +225,8 @@ _select_asset :: proc(guid: core.Asset_GUID) {
 	_st.selected_asset = guid
 	if !_st.asset_index.built && !asset_ref_index_scanning() do asset_ref_index_start_async()
 	graph_destroy(&_st.graph, alloc)
-	_st.graph = build_asset_graph(&_st.asset_index, guid, int(_st.depth), alloc, _st.minimal)
+	_st.graph = build_asset_graph(&_st.asset_index, guid, MAX_FILTER_DEPTH, alloc, false)
+	_apply_filters()
 	_st.canvas.sel = _st.graph.center_idx
 	_st.canvas.sel_link = -1
 	_st.needs_fit = true
@@ -269,8 +298,10 @@ dependency_graph_window_draw :: proc(w: ^wnd.Window) {
 		if _st.view == .Columns {
 			_draw_miller_columns()
 		} else if nc.canvas_begin(&_st.canvas, "##dep_graph_canvas") {
-			if _st.needs_fit && _st.graph.has_bounds {
-				nc.canvas_frame(&_st.canvas, _st.graph.bounds_lo, _st.graph.bounds_hi)
+			if _st.needs_fit {
+				if lo, hi, ok := graph_visible_bounds(&_st.graph); ok {
+					nc.canvas_frame(&_st.canvas, lo, hi)
+				}
 				_st.needs_fit = false
 			}
 			dbl := graph_draw_on_canvas(&_st.canvas, &_st.graph)
@@ -355,11 +386,13 @@ _draw_toolbar :: proc() {
 
 	switch _st.mode {
 	case .Plugin:
+		_draw_view_toggle()
+		im.SameLine()
 		plugins := list_all_plugins()
 		im.SetNextItemWidth(220)
 		preview := _cstr("%s", _st.selected_plugin if _st.selected_plugin != "" else "(select plugin)")
 		if im.BeginCombo("##plugin_pick", preview) {
-			im.SetNextItemWidth(-1)
+			im.SetNextItemWidth(200)
 			im.InputTextWithHint("##plugin_filter", "Filter...", cstring(&_st.filter_buf[0]), len(_st.filter_buf))
 			filter := strings.to_lower(strings.trim_space(string(cstring(&_st.filter_buf[0]))), context.temp_allocator)
 			for p in plugins {
@@ -371,21 +404,27 @@ _draw_toolbar :: proc() {
 		}
 		im.SameLine()
 		im.SetNextItemWidth(80)
-		if im.SliderInt("Depth", &_st.depth, 1, 4) do _select_plugin(_st.selected_plugin)
+		if im.SliderInt("Depth", &_st.depth, 1, MAX_FILTER_DEPTH) do _apply_filters()
+		widgets.tooltip(TIP_DEPTH)
 		im.SameLine()
-		if im.Checkbox("Minimal", &_st.minimal) do _select_plugin(_st.selected_plugin)
+		if im.Checkbox("Minimal", &_st.minimal) do _apply_filters()
+		widgets.tooltip(TIP_MINIMAL)
 		im.SameLine()
-		if im.Checkbox("Hide engine", &_st.hide_engine) do _select_plugin(_st.selected_plugin)
+		if im.Checkbox("Hide engine", &_st.hide_engine) do _apply_filters()
+		widgets.tooltip("Hide the ubiquitous engine plugin unless engine itself is selected")
 		im.SameLine()
-		if im.Checkbox("Tests", &_st.show_tests) do _select_plugin(_st.selected_plugin)
-		_draw_view_toggle()
+		if im.Checkbox("Tests", &_st.show_tests) do _apply_filters()
+		widgets.tooltip("Include test-only plugin dependencies")
 		if _st.view == .Graph {
 			im.SameLine()
 			if im.Button(_cstr("%s Fit", icons.ICON_MD_FIT_SCREEN)) do _st.needs_fit = true
+			widgets.tooltip(TIP_FIT)
 		}
 		_draw_edge_legend(true)
 
 	case .Build_Report:
+		_draw_view_toggle()
+		im.SameLine()
 		reports := discover_build_reports()
 		im.SetNextItemWidth(300)
 		preview := _cstr("%s", _st.report_path if _st.report_path != "" else "(no builds/*_report.json)")
@@ -395,14 +434,17 @@ _draw_toolbar :: proc() {
 			}
 			im.EndCombo()
 		}
+		widgets.tooltip("Select a build report (builds/*_report.json)")
 		im.SameLine()
-		if im.Checkbox("Minimal", &_st.minimal) do _select_report(_st.report_path)
+		if im.Checkbox("Minimal", &_st.minimal) do _apply_filters()
+		widgets.tooltip(TIP_MINIMAL)
 		im.SameLine()
 		if im.Button(_cstr("%s Reload", icons.ICON_MD_REFRESH)) do _select_report(_st.report_path)
-		_draw_view_toggle()
+		widgets.tooltip("Reload the selected build report from disk")
 		if _st.view == .Graph {
 			im.SameLine()
 			if im.Button(_cstr("%s Fit", icons.ICON_MD_FIT_SCREEN)) do _st.needs_fit = true
+			widgets.tooltip(TIP_FIT)
 		}
 		_draw_edge_legend(false)
 
@@ -429,12 +471,14 @@ _draw_toolbar :: proc() {
 		}
 
 	case .Asset:
+		_draw_view_toggle()
+		im.SameLine()
 		all := list_all_assets()
 		cur_path, _ := assets.asset_db_get_path(uuid.Identifier(_st.selected_asset))
 		im.SetNextItemWidth(300)
 		preview := _cstr("%s", cur_path if cur_path != "" else "(select asset)")
 		if im.BeginCombo("##asset_pick", preview) {
-			im.SetNextItemWidth(-1)
+			im.SetNextItemWidth(280)
 			im.InputTextWithHint("##asset_filter", "Filter path...", cstring(&_st.asset_filter_buf[0]), len(_st.asset_filter_buf))
 			filter := strings.to_lower(strings.trim_space(string(cstring(&_st.asset_filter_buf[0]))), context.temp_allocator)
 			for p in all {
@@ -447,37 +491,39 @@ _draw_toolbar :: proc() {
 		}
 		im.SameLine()
 		im.SetNextItemWidth(80)
-		if im.SliderInt("Depth", &_st.depth, 1, 4) do _select_asset(_st.selected_asset)
+		if im.SliderInt("Depth", &_st.depth, 1, MAX_FILTER_DEPTH) do _apply_filters()
+		widgets.tooltip(TIP_DEPTH)
 		im.SameLine()
-		if im.Checkbox("Minimal", &_st.minimal) do _select_asset(_st.selected_asset)
+		if im.Checkbox("Minimal", &_st.minimal) do _apply_filters()
+		widgets.tooltip(TIP_MINIMAL)
 		im.SameLine()
 		if asset_ref_index_scanning() {
 			im.TextDisabledUnformatted("Scanning...")
-		} else if im.Button(_cstr("%s Rescan", icons.ICON_MD_REFRESH)) {
-			asset_ref_index_start_async()
+			widgets.tooltip("Scanning project assets on a background thread for reverse references")
+		} else {
+			if im.Button(_cstr("%s Rescan", icons.ICON_MD_REFRESH)) {
+				asset_ref_index_start_async()
+			}
+			widgets.tooltip("Rescan all project assets on a background thread")
 		}
-		_draw_view_toggle()
 		if _st.view == .Graph {
 			im.SameLine()
 			if im.Button(_cstr("%s Fit", icons.ICON_MD_FIT_SCREEN)) do _st.needs_fit = true
+			widgets.tooltip(TIP_FIT)
 		}
 	}
 }
 
 @(private = "file")
 _draw_view_toggle :: proc() {
-	im.SameLine()
-	im.TextDisabledUnformatted("|")
-	im.SameLine()
-	view_btn :: proc(label: cstring, v: View_Mode) {
-		active := _st.view == v
-		if active do im.PushStyleColorImVec4(.Button, im.GetStyleColorVec4(.ButtonActive)^)
-		if im.Button(label) do _st.view = v
-		if active do im.PopStyleColor()
+	BTN_W :: f32(94)
+	if _st.view == .Graph {
+		if im.Button(_cstr("%s Graph", icons.ICON_MD_HUB), {BTN_W, 0}) do _st.view = .Columns
+		widgets.tooltip("Graph view — click to switch to 3-column Miller list (Used by | Selected | Uses)")
+	} else {
+		if im.Button(_cstr("%s Columns", icons.ICON_MD_LIST), {BTN_W, 0}) do _st.view = .Graph
+		widgets.tooltip("Columns view — click to switch to interactive node graph")
 	}
-	view_btn(_cstr("%s Graph", icons.ICON_MD_HUB), .Graph)
-	im.SameLine()
-	view_btn(_cstr("%s Columns", icons.ICON_MD_LIST), .Columns)
 }
 
 @(private = "file")
@@ -513,6 +559,7 @@ _draw_miller_columns :: proc() {
 	center := make([dynamic]int, context.temp_allocator)
 	right := make([dynamic]int, context.temp_allocator)
 	for n, i in g.nodes {
+		if n.hidden do continue
 		switch {
 		case n.layer < 0: append(&left, i)
 		case n.layer == 0: append(&center, i)
@@ -550,16 +597,38 @@ _draw_miller_columns :: proc() {
 	sort_col(g, center[:], by_size)
 	sort_col(g, right[:], by_size)
 
-	// Helper to find the primary edge kind between center and a neighbor.
-	edge_badge_for :: proc(g: ^Dep_Graph, idx: int) -> (kind: Edge_Kind, has: bool) {
+	// Helper to find the stable edge kind badge for `idx`. Ignores `Minimal`
+	// and `Hide engine` edge hiding so toggling those never flips a node's badge.
+	edge_badge_for :: proc(g: ^Dep_Graph, idx: int, show_tests: bool) -> (kind: Edge_Kind, has: bool) {
 		for e in g.edges {
+			if !show_tests && e.kind == .Tests do continue
 			if (e.from == idx && e.to == g.center_idx) || (e.from == g.center_idx && e.to == idx) {
 				return e.kind, true
 			}
 		}
+		// For transitive L2+ nodes, inspect edges in the dependency direction
+		// (incoming for Uses, outgoing for Used by) rather than arbitrary neighbors.
+		want_in := g.nodes[idx].layer > 0
+		has_compile, has_content, has_tests, has_asset, has_missing: bool
 		for e in g.edges {
-			if e.from == idx || e.to == idx do return e.kind, true
+			if !show_tests && e.kind == .Tests do continue
+			if want_in && e.to != idx do continue
+			if !want_in && e.from != idx do continue
+			switch e.kind {
+			case .Compile:             has_compile = true
+			case .Content:             has_content = true
+			case .Compile_And_Content: has_compile = true; has_content = true
+			case .Tests:               has_tests = true
+			case .Asset:               has_asset = true
+			case .Missing:             has_missing = true
+			}
 		}
+		if has_missing do return .Missing, true
+		if has_compile && has_content do return .Compile_And_Content, true
+		if has_compile do return .Compile, true
+		if has_content do return .Content, true
+		if has_asset do return .Asset, true
+		if has_tests do return .Tests, true
 		return .Compile, false
 	}
 
@@ -589,7 +658,7 @@ _draw_miller_columns :: proc() {
 				if n.size_bytes > 0 {
 					meta = format_bytes(n.size_bytes)
 					meta_col = {0.72, 0.80, 0.90, 1.0}
-				} else if ek, has_e := edge_badge_for(g, idx); has_e && idx != g.center_idx {
+				} else if ek, has_e := edge_badge_for(g, idx, _st.show_tests); has_e && idx != g.center_idx {
 					meta = edge_kind_label(ek)
 					switch ek {
 					case .Compile:             meta_col = {0.35, 0.65, 0.98, 1.0}
@@ -619,7 +688,7 @@ _draw_miller_columns :: proc() {
 	nav := -1
 	if im.BeginTable("##miller_cols", 3, im.TableFlags_Resizable | im.TableFlags_BordersInnerV | im.TableFlags_SizingStretchSame, {0, 0}) {
 		left_hdr := _cstr("Used by (%d)", len(left))
-		mid_hdr := _cstr("Root (%d)" if _st.mode == .Build_Report else "Selected", len(center))
+		mid_hdr := _cstr("Root (%d)", len(center)) if _st.mode == .Build_Report else cstring("Selected")
 		right_hdr := _cstr("Included (%d)" if _st.mode == .Build_Report else "Uses (%d)", len(right))
 		im.TableSetupColumn(left_hdr)
 		im.TableSetupColumn(mid_hdr)
@@ -658,7 +727,7 @@ _draw_edge_legend :: proc(include_tests: bool) {
 @(private = "file")
 _draw_details_pane :: proc() {
 	// Edge selection details take priority when an edge is clicked.
-	if _st.canvas.sel_link >= 0 && _st.canvas.sel_link < len(_st.graph.edges) {
+	if _st.canvas.sel_link >= 0 && _st.canvas.sel_link < len(_st.graph.edges) && !_st.graph.edges[_st.canvas.sel_link].hidden {
 		e := _st.graph.edges[_st.canvas.sel_link]
 		im.TextUnformatted(_cstr("Edge: %s  ->  %s  (%s)", _st.graph.nodes[e.from].title, _st.graph.nodes[e.to].title, e.label))
 		if e.why != "" do im.TextDisabledUnformatted(_cstr("%s", e.why))
@@ -666,7 +735,7 @@ _draw_details_pane :: proc() {
 	}
 
 	sel := _st.canvas.sel
-	if sel < 0 || sel >= len(_st.graph.nodes) do sel = _st.graph.center_idx
+	if sel < 0 || sel >= len(_st.graph.nodes) || _st.graph.nodes[sel].hidden do sel = _st.graph.center_idx
 	if sel < 0 || sel >= len(_st.graph.nodes) {
 		im.TextDisabledUnformatted("Select a plugin, build report, or asset above. Double-click any node to re-center.")
 		return
@@ -723,6 +792,7 @@ _draw_details_pane :: proc() {
 		im.Spacing()
 		im.TextDisabledUnformatted("Double-click any node to re-center. Click any edge to inspect why it exists.")
 		for e in _st.graph.edges {
+			if e.hidden do continue
 			if e.from == sel {
 				im.BulletText("%s", _cstr("uses %s (%s)", _st.graph.nodes[e.to].title, e.label))
 			} else if e.to == sel {

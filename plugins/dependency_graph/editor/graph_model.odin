@@ -28,22 +28,27 @@ Graph_Node :: struct {
 	title:      string, // header text
 	subtitle:   string, // shown in details panel
 	kind:       string, // "plugin", "asset", "missing", "build"
-	layer:      int,    // < 0: Used by, 0: Selected/Root, > 0: Uses
+	layer:      int,    // < 0: Used by, 0: Selected/Root, > 0: Uses (visual column)
+	hop_dist:   int,    // signed BFS distance from center used by Depth filter
 	color:      im.Vec4,
 	pos:        im.Vec2,
 	rows:       [dynamic]Graph_Row,
 	dimmed:     bool,
 	missing:    bool,
+	tests_only: bool, // reachable only via test-scope dependencies
+	hidden:     bool, // filtered out by toolbar toggles (position stays frozen)
 	asset_guid: core.Asset_GUID, // non-zero for pingable assets
 	size_bytes: i64,             // optional packed/file size
 }
 
 Graph_Edge :: struct {
-	from:  int, // index in Dep_Graph.nodes
-	to:    int,
-	kind:  Edge_Kind,
-	label: string,
-	why:   string, // detailed explanation shown in side/bottom inspector
+	from:      int, // index in Dep_Graph.nodes
+	to:        int,
+	kind:      Edge_Kind,
+	label:     string,
+	why:       string, // detailed explanation shown in side/bottom inspector
+	redundant: bool,   // shortcut edge hidden when Minimal is enabled
+	hidden:    bool,   // filtered out by toolbar toggles
 }
 
 Dep_Graph :: struct {
@@ -135,6 +140,7 @@ graph_add_node :: proc(
 		subtitle = strings.clone(subtitle),
 		kind     = strings.clone(kind),
 		layer    = layer,
+		hop_dist = layer,
 		color    = color,
 	})
 	return idx
@@ -234,6 +240,111 @@ graph_layout :: proc(g: ^Dep_Graph) {
 	g.has_bounds = true
 }
 
+// Computes the bounding box of currently visible (`!hidden`) nodes so Fit
+// frames only what is on screen without moving any node positions.
+graph_visible_bounds :: proc(g: ^Dep_Graph) -> (lo, hi: im.Vec2, ok: bool) {
+	lo = {1e9, 1e9}
+	hi = {-1e9, -1e9}
+	for n in g.nodes {
+		if n.hidden do continue
+		sz := nc.canvas_node_size(max(len(n.rows), 1))
+		lo.x = min(lo.x, n.pos.x)
+		lo.y = min(lo.y, n.pos.y)
+		hi.x = max(hi.x, n.pos.x + sz.x)
+		hi.y = max(hi.y, n.pos.y + sz.y)
+		ok = true
+	}
+	return
+}
+
+// Non-destructive transitive reduction: marks redundant shortcut edges
+// (`e.redundant = true`) and recomputes visual `layer` by longest path so
+// non-redundant wires flow strictly left-to-right. Test edges never cause
+// non-test edges to be marked redundant.
+graph_mark_redundant_edges :: proc(g: ^Dep_Graph) {
+	n := len(g.nodes)
+	if n == 0 || len(g.edges) <= 1 do return
+
+	adj_prod := make([][dynamic]int, n, context.temp_allocator)
+	adj_all := make([][dynamic]int, n, context.temp_allocator)
+	for e in g.edges {
+		if e.from >= 0 && e.from < n && e.to >= 0 && e.to < n {
+			append(&adj_all[e.from], e.to)
+			if e.kind != .Tests do append(&adj_prod[e.from], e.to)
+		}
+	}
+
+	reachable_indirect :: proc(adj: [][dynamic]int, start, target: int) -> bool {
+		visited := make([]bool, len(adj), context.temp_allocator)
+		queue := make([dynamic]int, context.temp_allocator)
+		for nb in adj[start] {
+			if nb == target do continue
+			if !visited[nb] {
+				visited[nb] = true
+				append(&queue, nb)
+			}
+		}
+		for qi := 0; qi < len(queue); qi += 1 {
+			cur := queue[qi]
+			for nb in adj[cur] {
+				if nb == target do return true
+				if !visited[nb] {
+					visited[nb] = true
+					append(&queue, nb)
+				}
+			}
+		}
+		return false
+	}
+
+	for &e in g.edges {
+		adj := adj_all if e.kind == .Tests else adj_prod
+		e.redundant = reachable_indirect(adj, e.from, e.to)
+	}
+
+	// Recompute visual layers by longest path over non-redundant edges so
+	// Minimal wires flow strictly left-to-right (no same-column vertical wires).
+	max_passes := min(n, 16)
+	for _ in 0 ..< max_passes {
+		changed := false
+		for e in g.edges {
+			if e.redundant do continue
+			lf := g.nodes[e.from].layer
+			lt := g.nodes[e.to].layer
+			if lf >= 0 && lt > 0 && lt <= lf {
+				g.nodes[e.to].layer = lf + 1
+				changed = true
+			} else if lt <= 0 && lf < 0 && lf >= lt {
+				g.nodes[e.from].layer = lt - 1
+				changed = true
+			}
+		}
+		if !changed do break
+	}
+}
+
+// Updates `hidden` flags on nodes and edges in-place without rebuilding or
+// moving any node positions. Pass `max_depth <= 0` to disable depth filtering.
+graph_apply_filters :: proc(g: ^Dep_Graph, max_depth: int, minimal, hide_engine, show_tests: bool) {
+	for &n, i in g.nodes {
+		if i == g.center_idx {
+			n.hidden = false
+			continue
+		}
+		hide := false
+		if max_depth > 0 && abs(n.hop_dist) > max_depth do hide = true
+		if hide_engine && n.id == "engine" do hide = true
+		if !show_tests && n.tests_only do hide = true
+		n.hidden = hide
+	}
+	for &e in g.edges {
+		hide := g.nodes[e.from].hidden || g.nodes[e.to].hidden
+		if !show_tests && e.kind == .Tests do hide = true
+		if minimal && e.redundant do hide = true
+		e.hidden = hide
+	}
+}
+
 // Formats a byte count cleanly ("142 B", "12.4 KB", "3.2 MB"). Temp.
 format_bytes :: proc(n: i64) -> string {
 	abs_n := n if n >= 0 else -n
@@ -297,6 +408,25 @@ graph_transitive_reduce :: proc(g: ^Dep_Graph, allocator := context.allocator) {
 	}
 	delete(g.edges)
 	g.edges = kept
+
+	// Recompute layers by longest path from center so every remaining wire
+	// flows strictly left-to-right (no same-column vertical wires).
+	max_passes := min(n, 16)
+	for _ in 0 ..< max_passes {
+		changed := false
+		for e in g.edges {
+			lf := g.nodes[e.from].layer
+			lt := g.nodes[e.to].layer
+			if lf >= 0 && lt > 0 && lt <= lf {
+				g.nodes[e.to].layer = lf + 1
+				changed = true
+			} else if lt <= 0 && lf < 0 && lf >= lt {
+				g.nodes[e.from].layer = lt - 1
+				changed = true
+			}
+		}
+		if !changed do break
+	}
 }
 
 // Draws the graph inside an active `nc.canvas_begin` / `nc.canvas_end` block.
@@ -313,6 +443,7 @@ graph_draw_on_canvas :: proc(cv: ^nc.Node_Canvas, g: ^Dep_Graph) -> (double_clic
 	mp := im.GetMousePos()
 	hovered_node := -1
 	for &n, ni in g.nodes {
+		if n.hidden do continue
 		sz := nc.canvas_node_size(max(len(n.rows), 1))
 		rmin := nc.canvas_to_screen(cv, n.pos)
 		rmax := rmin + sz * cv.zoom
@@ -324,7 +455,7 @@ graph_draw_on_canvas :: proc(cv: ^nc.Node_Canvas, g: ^Dep_Graph) -> (double_clic
 
 	// Focus node: hovered node takes priority; otherwise a non-center selected node.
 	focus := hovered_node
-	if focus < 0 && cv.sel >= 0 && cv.sel < len(g.nodes) && cv.sel != g.center_idx {
+	if focus < 0 && cv.sel >= 0 && cv.sel < len(g.nodes) && cv.sel != g.center_idx && !g.nodes[cv.sel].hidden {
 		focus = cv.sel
 	}
 
@@ -334,6 +465,7 @@ graph_draw_on_canvas :: proc(cv: ^nc.Node_Canvas, g: ^Dep_Graph) -> (double_clic
 	if focus >= 0 {
 		node_lit[focus] = true
 		for e in g.edges {
+			if e.hidden do continue
 			if e.from == focus do node_lit[e.to] = true
 			if e.to == focus do node_lit[e.from] = true
 		}
@@ -341,6 +473,7 @@ graph_draw_on_canvas :: proc(cv: ^nc.Node_Canvas, g: ^Dep_Graph) -> (double_clic
 
 	// Edges first so nodes render cleanly on top.
 	for e, ei in g.edges {
+		if e.hidden do continue
 		from_n := &g.nodes[e.from]
 		to_n := &g.nodes[e.to]
 		from_pt := nc.canvas_port_out(cv, from_n.pos, 0)
@@ -362,10 +495,12 @@ graph_draw_on_canvas :: proc(cv: ^nc.Node_Canvas, g: ^Dep_Graph) -> (double_clic
 	// Nodes.
 	rows_buf := make([dynamic]nc.Canvas_Row, context.temp_allocator)
 	for &n, ni in g.nodes {
+		if n.hidden do continue
 		clear(&rows_buf)
 		has_in := false
 		has_out := false
 		for e in g.edges {
+			if e.hidden do continue
 			if e.to == ni do has_in = true
 			if e.from == ni do has_out = true
 		}

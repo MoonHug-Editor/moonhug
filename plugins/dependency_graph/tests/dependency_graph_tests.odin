@@ -123,3 +123,53 @@ test_graph_transitive_reduce :: proc(t: ^testing.T) {
 		testing.expect(t, !(e.from == a && e.to == c), "redundant shortcut edge a->c should be removed")
 	}
 }
+
+@(test)
+test_graph_apply_filters_preserves_positions :: proc(t: ^testing.T) {
+	deps := []inspector.Plugin_Dep{
+		{plugin = "app", needs = "physics2d", compile = true},
+		{plugin = "app", needs = "engine", compile = true}, // redundant shortcut via physics2d
+		{plugin = "physics2d", needs = "engine", compile = true},
+		{plugin = "physics2d", needs = "test_only_pkg", tests = true},
+		{plugin = "engine", needs = "deep_pkg", compile = true},
+	}
+
+	g := dg.build_plugin_graph("app", 4, true, deps, hide_engine = false, minimal = false)
+	defer dg.graph_destroy(&g)
+
+	// Snapshot initial frozen positions.
+	orig_pos := make([][2]f32, len(g.nodes), context.temp_allocator)
+	for n, i in g.nodes do orig_pos[i] = n.pos
+
+	// Toggle Depth=1, Minimal=true, Hide engine=true, Tests=false.
+	dg.graph_apply_filters(&g, 1, true, true, false)
+
+	// Positions must remain completely unchanged.
+	for n, i in g.nodes {
+		testing.expect_value(t, n.pos, orig_pos[i])
+	}
+
+	// Verify visibility of specific nodes.
+	for n in g.nodes {
+		switch n.id {
+		case "app", "physics2d": testing.expect(t, !n.hidden, "app and physics2d should stay visible")
+		case "engine":           testing.expect(t, n.hidden, "engine should be hidden when hide_engine=true")
+		case "test_only_pkg":    testing.expect(t, n.hidden, "test_only_pkg should be hidden when show_tests=false")
+		case "deep_pkg":         testing.expect(t, n.hidden, "deep_pkg should be hidden at depth=1")
+		}
+	}
+
+	// Toggle Minimal on/off with all nodes visible: shortcut app -> engine hides/unhides in place.
+	dg.graph_apply_filters(&g, 4, true, false, true)
+	for e in g.edges {
+		if g.nodes[e.from].id == "app" && g.nodes[e.to].id == "engine" {
+			testing.expect(t, e.redundant && e.hidden, "app->engine shortcut should be hidden when minimal=true")
+		}
+	}
+	dg.graph_apply_filters(&g, 4, false, false, true)
+	for e in g.edges {
+		if g.nodes[e.from].id == "app" && g.nodes[e.to].id == "engine" {
+			testing.expect(t, !e.hidden, "app->engine shortcut should reappear when minimal=false")
+		}
+	}
+}

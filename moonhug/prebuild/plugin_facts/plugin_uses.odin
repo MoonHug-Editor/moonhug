@@ -211,6 +211,21 @@ _plugin_deps_scan :: proc(root: string) -> [dynamic]Plugin_Dep_Row {
 	pkgs := plugin_folders(root)
 	dirs := make(map[string]string, context.temp_allocator)
 	for p in pkgs do dirs[p.name] = p.dir
+	// Also include project-local packages under moonhug/packages/ (e.g. `app`
+	// or a user's game package) that are not already under `plugins/`, so both
+	// the Plugin Inspector and Dependency Graph get real compile/tests/content
+	// scopes for them.
+	if root == PLUGINS_DIR {
+		PACKAGES_DIR :: "moonhug/packages"
+		for name in plugin_subdirs(PACKAGES_DIR) {
+			if name in dirs do continue
+			dir := strings.join({PACKAGES_DIR, name}, "/", context.temp_allocator)
+			manifest := strings.join({dir, PLUGIN_MANIFEST}, "/", context.temp_allocator)
+			if !os.exists(manifest) do continue
+			append(&pkgs, Plugin_Folder{name = name, dir = dir})
+			dirs[name] = dir
+		}
+	}
 	owners := plugin_owners(pkgs[:])
 	rows := make([dynamic]Plugin_Dep_Row, context.temp_allocator)
 	for p in pkgs {
