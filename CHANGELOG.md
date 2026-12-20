@@ -1,3 +1,18 @@
+## [0.198.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.197.0...v0.198.0) (2026-12-20)
+
+### Features
+
+* **hub,mh:** add engine version picker and dirty-worktree discard flow ([5ffba2e](https://github.com/MoonHug-Editor/moonhug/commit/5ffba2ed178974bd03c8edea6905646747bc5d9f))
+
+### Bug Fixes
+
+* **hub,prebuild:** skip dirty prompt on same commit and write deps cache atomically ([2831216](https://github.com/MoonHug-Editor/moonhug/commit/2831216c05bfb7196082184ace3f33c55d7f0b91))
+
+### Performance Improvements
+
+* **mh:** skip rebuilding moonhug/host loader when up to date ([72c3c60](https://github.com/MoonHug-Editor/moonhug/commit/72c3c600935a630357fb063563584bcf41094a17))
+* **prebuild:** cache plugin_facts per file and optimize UUID/binary scanning ([87de42f](https://github.com/MoonHug-Editor/moonhug/commit/87de42faa2f4373c125751a70b38bc5d98948ca8))
+
 ## [0.197.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.196.0...v0.197.0) (2026-12-16)
 
 ### Features
