@@ -26,10 +26,16 @@ Graph_Mode :: enum {
 	Asset,
 }
 
+View_Mode :: enum {
+	Graph,
+	Columns,
+}
+
 @(private = "file")
 _State :: struct {
 	initialized:      bool,
 	mode:             Graph_Mode,
+	view:             View_Mode,
 	pending_tab:      Graph_Mode,
 	has_pending_tab:  bool,
 	canvas:           nc.Node_Canvas,
@@ -254,13 +260,15 @@ dependency_graph_window_draw :: proc(w: ^wnd.Window) {
 		return
 	}
 
-	// Graph canvas + resizable bottom detail/asset pane.
+	// Graph canvas (or Miller 3-column list) + resizable bottom detail pane.
 	avail := im.GetContentRegionAvail()
 	detail_h := clamp(avail.y * _st.detail_ratio, 110, max(avail.y - 160, 110))
 	canvas_h := max(avail.y - detail_h - 8, 120)
 
 	if im.BeginChild("##dep_graph_canvas_host", {0, canvas_h}) {
-		if nc.canvas_begin(&_st.canvas, "##dep_graph_canvas") {
+		if _st.view == .Columns {
+			_draw_miller_columns()
+		} else if nc.canvas_begin(&_st.canvas, "##dep_graph_canvas") {
 			if _st.needs_fit && _st.graph.has_bounds {
 				nc.canvas_frame(&_st.canvas, _st.graph.bounds_lo, _st.graph.bounds_hi)
 				_st.needs_fit = false
@@ -269,19 +277,7 @@ dependency_graph_window_draw :: proc(w: ^wnd.Window) {
 			nc.canvas_end(&_st.canvas)
 
 			if dbl >= 0 && dbl < len(_st.graph.nodes) {
-				node := _st.graph.nodes[dbl]
-				switch _st.mode {
-				case .Plugin:
-					_select_plugin(node.id)
-				case .Build_Report:
-					_switch_mode(.Plugin)
-					_select_plugin(node.id)
-				case .Asset:
-					if !node.missing && node.asset_guid != {} {
-						_select_asset(node.asset_guid)
-					}
-				case .Report_Diff:
-				}
+				_navigate_to_node(dbl)
 			}
 		}
 	}
@@ -382,8 +378,11 @@ _draw_toolbar :: proc() {
 		if im.Checkbox("Hide engine", &_st.hide_engine) do _select_plugin(_st.selected_plugin)
 		im.SameLine()
 		if im.Checkbox("Tests", &_st.show_tests) do _select_plugin(_st.selected_plugin)
-		im.SameLine()
-		if im.Button(_cstr("%s Fit", icons.ICON_MD_FIT_SCREEN)) do _st.needs_fit = true
+		_draw_view_toggle()
+		if _st.view == .Graph {
+			im.SameLine()
+			if im.Button(_cstr("%s Fit", icons.ICON_MD_FIT_SCREEN)) do _st.needs_fit = true
+		}
 		_draw_edge_legend(true)
 
 	case .Build_Report:
@@ -400,8 +399,11 @@ _draw_toolbar :: proc() {
 		if im.Checkbox("Minimal", &_st.minimal) do _select_report(_st.report_path)
 		im.SameLine()
 		if im.Button(_cstr("%s Reload", icons.ICON_MD_REFRESH)) do _select_report(_st.report_path)
-		im.SameLine()
-		if im.Button(_cstr("%s Fit", icons.ICON_MD_FIT_SCREEN)) do _st.needs_fit = true
+		_draw_view_toggle()
+		if _st.view == .Graph {
+			im.SameLine()
+			if im.Button(_cstr("%s Fit", icons.ICON_MD_FIT_SCREEN)) do _st.needs_fit = true
+		}
 		_draw_edge_legend(false)
 
 	case .Report_Diff:
@@ -454,9 +456,187 @@ _draw_toolbar :: proc() {
 		} else if im.Button(_cstr("%s Rescan", icons.ICON_MD_REFRESH)) {
 			asset_ref_index_start_async()
 		}
-		im.SameLine()
-		if im.Button(_cstr("%s Fit", icons.ICON_MD_FIT_SCREEN)) do _st.needs_fit = true
+		_draw_view_toggle()
+		if _st.view == .Graph {
+			im.SameLine()
+			if im.Button(_cstr("%s Fit", icons.ICON_MD_FIT_SCREEN)) do _st.needs_fit = true
+		}
 	}
+}
+
+@(private = "file")
+_draw_view_toggle :: proc() {
+	im.SameLine()
+	im.TextDisabledUnformatted("|")
+	im.SameLine()
+	view_btn :: proc(label: cstring, v: View_Mode) {
+		active := _st.view == v
+		if active do im.PushStyleColorImVec4(.Button, im.GetStyleColorVec4(.ButtonActive)^)
+		if im.Button(label) do _st.view = v
+		if active do im.PopStyleColor()
+	}
+	view_btn(_cstr("%s Graph", icons.ICON_MD_HUB), .Graph)
+	im.SameLine()
+	view_btn(_cstr("%s Columns", icons.ICON_MD_LIST), .Columns)
+}
+
+@(private = "file")
+_navigate_to_node :: proc(idx: int) {
+	if idx < 0 || idx >= len(_st.graph.nodes) do return
+	node := _st.graph.nodes[idx]
+	switch _st.mode {
+	case .Plugin:
+		_select_plugin(node.id)
+	case .Build_Report:
+		_switch_mode(.Plugin)
+		_select_plugin(node.id)
+	case .Asset:
+		if !node.missing && node.asset_guid != {} {
+			_select_asset(node.asset_guid)
+		}
+	case .Report_Diff:
+	}
+}
+
+// Miller 3-column view: Used by | Selected | Uses — zero wire crossings, scales
+// cleanly to large plugin/asset graphs. Single-click selects for details,
+// double-click slides that item into the center.
+@(private = "file")
+_draw_miller_columns :: proc() {
+	g := &_st.graph
+	if len(g.nodes) == 0 {
+		im.TextDisabledUnformatted("Nothing selected.")
+		return
+	}
+
+	left := make([dynamic]int, context.temp_allocator)
+	center := make([dynamic]int, context.temp_allocator)
+	right := make([dynamic]int, context.temp_allocator)
+	for n, i in g.nodes {
+		switch {
+		case n.layer < 0: append(&left, i)
+		case n.layer == 0: append(&center, i)
+		case: append(&right, i)
+		}
+	}
+
+	// Sort each column: closer layers first (abs(layer)), then by size desc in
+	// Build Report mode, else alphabetically by title.
+	sort_col :: proc(g: ^Dep_Graph, list: []int, by_size: bool) {
+		for a in 1 ..< len(list) {
+			key := list[a]
+			b := a - 1
+			for b >= 0 {
+				na := g.nodes[list[b]]
+				nb := g.nodes[key]
+				la, lb := abs(na.layer), abs(nb.layer)
+				swap := false
+				if la != lb {
+					swap = la > lb
+				} else if by_size && na.size_bytes != nb.size_bytes {
+					swap = na.size_bytes < nb.size_bytes
+				} else {
+					swap = na.title > nb.title
+				}
+				if !swap do break
+				list[b + 1] = list[b]
+				b -= 1
+			}
+			list[b + 1] = key
+		}
+	}
+	by_size := _st.mode == .Build_Report
+	sort_col(g, left[:], by_size)
+	sort_col(g, center[:], by_size)
+	sort_col(g, right[:], by_size)
+
+	// Helper to find the primary edge kind between center and a neighbor.
+	edge_badge_for :: proc(g: ^Dep_Graph, idx: int) -> (kind: Edge_Kind, has: bool) {
+		for e in g.edges {
+			if (e.from == idx && e.to == g.center_idx) || (e.from == g.center_idx && e.to == idx) {
+				return e.kind, true
+			}
+		}
+		for e in g.edges {
+			if e.from == idx || e.to == idx do return e.kind, true
+		}
+		return .Compile, false
+	}
+
+	draw_col_list :: proc(g: ^Dep_Graph, child_id: cstring, items: []int, show_layer: bool) -> (nav_idx: int) {
+		nav_idx = -1
+		if im.BeginChild(child_id, {0, 0}, {.Borders}) {
+			if len(items) == 0 {
+				im.TextDisabledUnformatted("(none)")
+			}
+			for idx in items {
+				n := g.nodes[idx]
+				sel := _st.canvas.sel == idx
+				if n.missing do im.PushStyleColorImVec4(.Text, {0.95, 0.40, 0.40, 1.0})
+				label := _cstr("%s##col_%d", n.title, idx)
+				if im.Selectable(label, sel, {.AllowDoubleClick}) {
+					_st.canvas.sel = idx
+					_st.canvas.sel_link = -1
+					if im.IsMouseDoubleClicked(.Left) && idx != g.center_idx {
+						nav_idx = idx
+					}
+				}
+				if n.missing do im.PopStyleColor()
+
+				// Right-aligned metadata: layer (if > 1) + edge kind or packed size.
+				meta := ""
+				meta_col := im.Vec4{0.62, 0.62, 0.65, 1.0}
+				if n.size_bytes > 0 {
+					meta = format_bytes(n.size_bytes)
+					meta_col = {0.72, 0.80, 0.90, 1.0}
+				} else if ek, has_e := edge_badge_for(g, idx); has_e && idx != g.center_idx {
+					meta = edge_kind_label(ek)
+					switch ek {
+					case .Compile:             meta_col = {0.35, 0.65, 0.98, 1.0}
+					case .Content:             meta_col = {0.95, 0.68, 0.25, 1.0}
+					case .Compile_And_Content: meta_col = {0.45, 0.85, 0.62, 1.0}
+					case .Tests:               meta_col = {0.62, 0.56, 0.72, 1.0}
+					case .Asset:               meta_col = {0.52, 0.76, 0.92, 1.0}
+					case .Missing:             meta_col = {0.92, 0.30, 0.30, 1.0}
+					}
+				}
+				if show_layer && abs(n.layer) > 1 {
+					meta = fmt.tprintf("L%d  %s", abs(n.layer), meta) if meta != "" else fmt.tprintf("L%d", abs(n.layer))
+				}
+				if meta != "" {
+					meta_cs := _cstr("%s", meta)
+					w := im.CalcTextSize(meta_cs).x
+					avail_x := im.GetContentRegionAvail().x
+					im.SameLine(max(avail_x - w + 4, 120))
+					im.TextColoredUnformatted(meta_col, meta_cs)
+				}
+			}
+		}
+		im.EndChild()
+		return
+	}
+
+	nav := -1
+	if im.BeginTable("##miller_cols", 3, im.TableFlags_Resizable | im.TableFlags_BordersInnerV | im.TableFlags_SizingStretchSame, {0, 0}) {
+		left_hdr := _cstr("Used by (%d)", len(left))
+		mid_hdr := _cstr("Root (%d)" if _st.mode == .Build_Report else "Selected", len(center))
+		right_hdr := _cstr("Included (%d)" if _st.mode == .Build_Report else "Uses (%d)", len(right))
+		im.TableSetupColumn(left_hdr)
+		im.TableSetupColumn(mid_hdr)
+		im.TableSetupColumn(right_hdr)
+		im.TableHeadersRow()
+		im.TableNextRow()
+
+		im.TableNextColumn()
+		if n := draw_col_list(g, "##m_left", left[:], true); n >= 0 do nav = n
+		im.TableNextColumn()
+		if n := draw_col_list(g, "##m_mid", center[:], false); n >= 0 do nav = n
+		im.TableNextColumn()
+		if n := draw_col_list(g, "##m_right", right[:], true); n >= 0 do nav = n
+
+		im.EndTable()
+	}
+	if nav >= 0 do _navigate_to_node(nav)
 }
 
 @(private = "file")
