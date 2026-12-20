@@ -204,6 +204,7 @@ build_editor_library :: proc(cmd: ^[dynamic]string, out: string) -> bool {
 // place and moved in: a Reload Editor builds while the loader runs, and a program
 // that is running is replaced whole, never written into.
 build_loader :: proc(out: string) -> bool {
+	if binary_is_fresh(out, "moonhug/host") do return true
 	next := fmt.tprintf("%s.next", out)
 	if !step("loader build", "odin", "build", "moonhug/host", fmt.tprintf("-out:%s", next)) do return false
 	when ODIN_OS == .Windows {

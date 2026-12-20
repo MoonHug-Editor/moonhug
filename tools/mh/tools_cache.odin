@@ -32,20 +32,24 @@ refresh_odin_stamp :: proc() {
 	_ = os.write_entire_file(ODIN_STAMP, transmute([]byte)want)
 }
 
+// True when `bin` exists and is newer than ODIN_STAMP and every .odin file
+// under `src` and `deps`.
+binary_is_fresh :: proc(bin, src: string, deps: []string = nil) -> bool {
+	bin_t, berr := os.modification_time_by_path(bin)
+	if berr != nil do return false
+	// Built by another Odin installation: its vendor paths and runtime are gone.
+	stamp_t, serr := os.modification_time_by_path(ODIN_STAMP)
+	if serr != nil || time.diff(bin_t, stamp_t) > 0 do return false
+	if _any_odin_newer(src, bin_t) do return false
+	for d in deps do if _any_odin_newer(d, bin_t) do return false
+	return true
+}
+
 // The binary for the tool whose package is `src`, built with `args` when it
 // is missing or any .odin file under `src` or `deps` is newer than it.
 tool_bin :: proc(name, src: string, deps: []string, args: ..string) -> (bin: string, ok: bool) {
 	bin = fmt.tprintf("%s/%s%s", TOOLS_DIR, name, EXE)
-	bin_t, berr := os.modification_time_by_path(bin)
-	stale := berr != nil
-	// Built by another Odin installation: its vendor paths and runtime are gone.
-	if !stale {
-		stamp_t, serr := os.modification_time_by_path(ODIN_STAMP)
-		if serr != nil || time.diff(bin_t, stamp_t) > 0 do stale = true
-	}
-	if !stale && _any_odin_newer(src, bin_t) do stale = true
-	if !stale do for d in deps do if _any_odin_newer(d, bin_t) { stale = true; break }
-	if !stale do return bin, true
+	if binary_is_fresh(bin, src, deps) do return bin, true
 
 	os.make_directory_all(TOOLS_DIR)
 	cmd := make([dynamic]string, context.temp_allocator)
