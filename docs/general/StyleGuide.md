@@ -19,3 +19,5 @@ Style Guide for better code consistency, readability, and maintainability
 | Procedures      | snake_case(but may contain Types with unmodified casing) |
 | Local Variables | snake_case                                               |
 | Constants       | SCREAMING_SNAKE_CASE                                     |
+
+Usual names order should be from abstract to concrete (animal_cat_jump), OOP example: bullet.explode -> bullet_explode, not explode_bullet (exceptions from rule still possible)
