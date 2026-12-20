@@ -558,12 +558,34 @@ _draw_miller_columns :: proc() {
 	left := make([dynamic]int, context.temp_allocator)
 	center := make([dynamic]int, context.temp_allocator)
 	right := make([dynamic]int, context.temp_allocator)
+	in_left := make([]bool, len(g.nodes), context.temp_allocator)
+	in_right := make([]bool, len(g.nodes), context.temp_allocator)
 	for n, i in g.nodes {
 		if n.hidden do continue
 		switch {
-		case n.layer < 0: append(&left, i)
-		case n.layer == 0: append(&center, i)
-		case: append(&right, i)
+		case n.layer < 0:
+			append(&left, i)
+			in_left[i] = true
+		case n.layer == 0:
+			append(&center, i)
+		case:
+			append(&right, i)
+			in_right[i] = true
+		}
+	}
+	// Mutually-referencing nodes (e.g. level_a <-> level_b) get a single graph
+	// node placed in Uses; include them in Used by as well (and vice versa).
+	if g.center_idx >= 0 {
+		for e in g.edges {
+			if !_st.show_tests && e.kind == .Tests do continue
+			if e.to == g.center_idx && e.from != g.center_idx && !g.nodes[e.from].hidden && !in_left[e.from] {
+				append(&left, e.from)
+				in_left[e.from] = true
+			}
+			if e.from == g.center_idx && e.to != g.center_idx && !g.nodes[e.to].hidden && !in_right[e.to] {
+				append(&right, e.to)
+				in_right[e.to] = true
+			}
 		}
 	}
 

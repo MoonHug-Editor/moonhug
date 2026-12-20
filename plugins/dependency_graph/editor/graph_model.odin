@@ -260,7 +260,8 @@ graph_visible_bounds :: proc(g: ^Dep_Graph) -> (lo, hi: im.Vec2, ok: bool) {
 // Non-destructive transitive reduction: marks redundant shortcut edges
 // (`e.redundant = true`) and recomputes visual `layer` by longest path so
 // non-redundant wires flow strictly left-to-right. Test edges never cause
-// non-test edges to be marked redundant.
+// non-test edges to be marked redundant, and cyclic edges (e.g. mutual scene
+// references A <-> B) are never reduced or relaxed so layers never blow up.
 graph_mark_redundant_edges :: proc(g: ^Dep_Graph) {
 	n := len(g.nodes)
 	if n == 0 || len(g.edges) <= 1 do return
@@ -272,6 +273,40 @@ graph_mark_redundant_edges :: proc(g: ^Dep_Graph) {
 			append(&adj_all[e.from], e.to)
 			if e.kind != .Tests do append(&adj_prod[e.from], e.to)
 		}
+	}
+
+	can_reach :: proc(adj: [][dynamic]int, start, target: int) -> bool {
+		if start == target do return true
+		visited := make([]bool, len(adj), context.temp_allocator)
+		queue := make([dynamic]int, context.temp_allocator)
+		visited[start] = true
+		append(&queue, start)
+		for qi := 0; qi < len(queue); qi += 1 {
+			cur := queue[qi]
+			for nb in adj[cur] {
+				if nb == target do return true
+				if !visited[nb] {
+					visited[nb] = true
+					append(&queue, nb)
+				}
+			}
+		}
+		return false
+	}
+
+	// Identify edges belonging to a directed cycle (to can reach from) so we
+	// build an acyclic adjacency for transitive reduction and layer relaxation.
+	in_cycle := make([]bool, len(g.edges), context.temp_allocator)
+	dag_prod := make([][dynamic]int, n, context.temp_allocator)
+	dag_all := make([][dynamic]int, n, context.temp_allocator)
+	for e, ei in g.edges {
+		if e.from < 0 || e.from >= n || e.to < 0 || e.to >= n do continue
+		if can_reach(adj_all, e.to, e.from) {
+			in_cycle[ei] = true
+			continue
+		}
+		append(&dag_all[e.from], e.to)
+		if e.kind != .Tests do append(&dag_prod[e.from], e.to)
 	}
 
 	reachable_indirect :: proc(adj: [][dynamic]int, start, target: int) -> bool {
@@ -297,18 +332,22 @@ graph_mark_redundant_edges :: proc(g: ^Dep_Graph) {
 		return false
 	}
 
-	for &e in g.edges {
-		adj := adj_all if e.kind == .Tests else adj_prod
+	for &e, ei in g.edges {
+		if in_cycle[ei] {
+			e.redundant = false
+			continue
+		}
+		adj := dag_all if e.kind == .Tests else dag_prod
 		e.redundant = reachable_indirect(adj, e.from, e.to)
 	}
 
-	// Recompute visual layers by longest path over non-redundant edges so
-	// Minimal wires flow strictly left-to-right (no same-column vertical wires).
+	// Recompute visual layers by longest path over acyclic non-redundant edges
+	// so Minimal wires flow strictly left-to-right without cycle blow-up.
 	max_passes := min(n, 16)
 	for _ in 0 ..< max_passes {
 		changed := false
-		for e in g.edges {
-			if e.redundant do continue
+		for e, ei in g.edges {
+			if e.redundant || in_cycle[ei] do continue
 			lf := g.nodes[e.from].layer
 			lt := g.nodes[e.to].layer
 			if lf >= 0 && lt > 0 && lt <= lf {

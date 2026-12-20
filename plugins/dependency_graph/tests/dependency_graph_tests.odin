@@ -173,3 +173,31 @@ test_graph_apply_filters_preserves_positions :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+@(test)
+test_graph_cycle_does_not_blow_up_layers :: proc(t: ^testing.T) {
+	g: dg.Dep_Graph
+	defer dg.graph_destroy(&g)
+
+	enemy := dg.graph_add_node(&g, "enemy.scene", "enemy.scene", "", "asset", 0, dg.COL_CENTER)
+	level_a := dg.graph_add_node(&g, "level_a.scene", "level_a.scene", "", "asset", -1, dg.COL_USED_BY)
+	level_b := dg.graph_add_node(&g, "level_b.scene", "level_b.scene", "", "asset", -1, dg.COL_USED_BY)
+	g.center_idx = enemy
+
+	// Mutual cycle level_a <-> level_b, both referencing enemy.
+	dg.graph_add_edge(&g, level_a, enemy, .Asset)
+	dg.graph_add_edge(&g, level_b, enemy, .Asset)
+	dg.graph_add_edge(&g, level_a, level_b, .Asset)
+	dg.graph_add_edge(&g, level_b, level_a, .Asset)
+
+	dg.graph_mark_redundant_edges(&g)
+
+	testing.expect_value(t, g.nodes[level_a].layer, -1)
+	testing.expect_value(t, g.nodes[level_b].layer, -1)
+	// Neither direct edge to enemy should be falsely dropped by the cycle.
+	for e in g.edges {
+		if e.to == enemy {
+			testing.expect(t, !e.redundant, "direct edge from cyclic pair to center must stay non-redundant")
+		}
+	}
+}
