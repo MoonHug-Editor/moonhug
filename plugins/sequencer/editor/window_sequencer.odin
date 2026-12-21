@@ -22,6 +22,7 @@ package sequencer_editor
 
 import "core:fmt"
 import "core:math"
+import "core:slice"
 import "core:strings"
 import im "moonhug:external/odin-imgui"
 import gfx "moonhug:libs/gfx"
@@ -641,39 +642,182 @@ sequencer_window_draw :: proc(w: ^wnd.Window) {
 			}
 			im.PopID()
 
+			// Pass 1: exact curve-driven envelope fill across the whole track.
+			// For every interval between clip/ease boundaries, sort active clip
+			// weights to get `top_w` (highest) and `mix_w` (2nd highest, 0 if 1 clip):
+			//   - [oy0 .. y(top_w)] : dark recessed backdrop (above all curves)
+			//   - [y(top_w) .. y(mix_w)] : exact opaque clip color
+			//   - [y(mix_w) .. oy1] : subtly brighter mixed color (where 2+ clips overlap)
+			if len(tv.clips) > 0 {
+				oy0 := row_y + 3
+				oy1 := row_y + _SQ_ROW_H - 3
+				row_h := oy1 - oy0
+
+				base := _sq_track_color(tv.kind)
+				base.w = 0.35 if tv.muted else 1.0
+				dark_col := im.GetColorU32ImVec4({0.07, 0.09, 0.13, 0.85 if !tv.muted else 0.35})
+				self_col := im.GetColorU32ImVec4(base)
+				mixed_col := im.GetColorU32ImVec4({
+					min(base.x * 1.14 + 0.04, 1),
+					min(base.y * 1.14 + 0.04, 1),
+					min(base.z * 1.14 + 0.04, 1),
+					base.w,
+				})
+
+				knots := make([dynamic]f32, 0, len(tv.clips) * 4, context.temp_allocator)
+				for c in tv.clips {
+					if c.duration <= 0 do continue
+					c0 := c.start
+					c1 := c.start + c.duration
+					append(&knots, c0, c1)
+					if c.ease_in > 0 && c0 + c.ease_in < c1 do append(&knots, c0 + c.ease_in)
+					if c.ease_out > 0 && c1 - c.ease_out > c0 do append(&knots, c1 - c.ease_out)
+				}
+				slice.sort(knots[:])
+
+				top_two_weights :: proc(clips: []seq.Clip_View, t: f32) -> (w1, w2: f32, active: bool) {
+					for &c, ci in clips {
+						if c.duration <= 0 do continue
+						if t < c.start || t >= c.start + c.duration do continue
+						active = true
+						w := seq.track_clip_weight(clips, ci, t)
+						if w >= w1 {
+							w2 = w1
+							w1 = w
+						} else if w > w2 {
+							w2 = w
+						}
+					}
+					return
+				}
+
+				// Disable fill AA fringe across adjacent vertical strips so ImGui never
+				// bleeds the light row background through shared quad edges.
+				prev_dl_flags := dl.Flags
+				dl.Flags -= {.AntiAliasedFill}
+				for ki in 0 ..< len(knots) - 1 {
+					t0 := knots[ki]
+					t1 := knots[ki + 1]
+					if t1 - t0 < 1e-4 do continue
+					// Skip gaps between clips.
+					if _, _, act := top_two_weights(tv.clips, (t0 + t1) * 0.5); !act do continue
+
+					eps0 := min((t1 - t0) * 0.01, f32(1e-4))
+					w0a, w0b, _ := top_two_weights(tv.clips, t0 + eps0)
+					w1a, w1b, _ := top_two_weights(tv.clips, t1 - eps0)
+					is_flat := abs(w0a - w1a) < 1e-4 && abs(w0b - w1b) < 1e-4
+					subs := 1 if is_flat else 6
+					for si in 0 ..< subs {
+						ta := t0 + (t1 - t0) * f32(si) / f32(subs)
+						tb := t0 + (t1 - t0) * f32(si + 1) / f32(subs)
+						seps := min((tb - ta) * 0.01, f32(1e-4))
+						wa1, wa2, _ := top_two_weights(tv.clips, ta + seps)
+						wb1, wb2, _ := top_two_weights(tv.clips, tb - seps)
+
+						xa := to_x(origin, ta)
+						xb := to_x(origin, tb)
+						ya1 := oy1 - row_h * wa1
+						yb1 := oy1 - row_h * wb1
+						ya2 := oy1 - row_h * wa2
+						yb2 := oy1 - row_h * wb2
+
+						if wa1 < 0.999 || wb1 < 0.999 {
+							im.DrawList_AddQuadFilled(dl, {xa, oy0}, {xb, oy0}, {xb, yb1}, {xa, ya1}, dark_col)
+						}
+						if wa1 > wa2 + 1e-4 || wb1 > wb2 + 1e-4 {
+							im.DrawList_AddQuadFilled(dl, {xa, ya1}, {xb, yb1}, {xb, yb2}, {xa, ya2}, self_col)
+						}
+						if wa2 > 1e-4 || wb2 > 1e-4 {
+							im.DrawList_AddQuadFilled(dl, {xa, ya2}, {xb, yb2}, {xb, oy1}, {xa, oy1}, mixed_col)
+						}
+					}
+				}
+				dl.Flags = prev_dl_flags
+			}
+
+			// Pass 2: crisp weight curve strokes, clip outlines, labels, and interaction.
 			for &c, ci in tv.clips {
 				x0 := to_x(origin, c.start)
 				x1 := to_x(origin, c.start + max(c.duration, 0.05))
 				r0 := im.Vec2{x0, row_y + 3}
 				r1 := im.Vec2{x1, row_y + _SQ_ROW_H - 3}
 				selected := _sq.sel_track == ti && _sq.sel_clip == ci
-				col := _sq_track_color(tv.kind)
-				if tv.muted do col.w *= 0.35
-				im.DrawList_AddRectFilled(dl, r0, r1, im.GetColorU32ImVec4(col), 3)
+
+				if c.duration > 0 {
+					c0 := c.start
+					c1 := c.start + c.duration
+					pts := make([dynamic]f32, 0, 16, context.temp_allocator)
+					append(&pts, c0, c1)
+					if c.ease_in > 0 && c0 + c.ease_in < c1 do append(&pts, c0 + c.ease_in)
+					if c.ease_out > 0 && c1 - c.ease_out > c0 do append(&pts, c1 - c.ease_out)
+					for &other, oi in tv.clips {
+						if oi == ci || other.duration <= 0 do continue
+						if other.start > c0 && other.start < c1 do append(&pts, other.start)
+						o1 := other.start + other.duration
+						if o1 > c0 && o1 < c1 do append(&pts, o1)
+					}
+					slice.sort(pts[:])
+
+					ramp_col := im.GetColorU32ImVec4({1, 1, 1, 0.90})
+					for pi in 0 ..< len(pts) - 1 {
+						pa := pts[pi]
+						pb := pts[pi + 1]
+						span := pb - pa
+						if span < 1e-4 do continue
+						eps := min(span * 0.01, f32(1e-4))
+						wa := seq.track_clip_weight(tv.clips, ci, pa + eps)
+						wb := seq.track_clip_weight(tv.clips, ci, pb - eps)
+						// Only stroke sloped / ramped segments (skip flat top at w=1 or flat bottom at w=0).
+						if (wa > 0.999 && wb > 0.999) || (wa < 0.001 && wb < 0.001) do continue
+						SUBS :: 6
+						prev: im.Vec2
+						for si in 0 ..= SUBS {
+							u := f32(si) / f32(SUBS)
+							t := pa + span * u
+							// Sample strictly inside (pa, pb) so discontinuities at knot
+							// boundaries never draw vertical spikes.
+							ts := clamp(t, pa + eps, pb - eps)
+							w := seq.track_clip_weight(tv.clips, ci, ts)
+							pt := im.Vec2{to_x(origin, t), r1.y - (r1.y - r0.y) * w}
+							if si > 0 do im.DrawList_AddLine(dl, prev, pt, ramp_col, 1.5)
+							prev = pt
+						}
+					}
+				}
+
 				if selected {
 					// Binding order is (rounding, thickness, flags) — unlike native imgui.
-					im.DrawList_AddRect(dl, r0, r1, im.GetColorU32ImVec4({1, 0.85, 0.2, 1}), 3, 2)
+					im.DrawList_AddRect(dl, r0, r1, im.GetColorU32ImVec4({1, 0.85, 0.2, 1}), 2, 2)
+				} else {
+					// Draw outer clip border, omitting left/right vertical edges that sit
+					// inside an overlap with a neighbor so blends flow cleanly.
+					bcol := im.GetColorU32ImVec4({0, 0, 0, 0.30})
+					left_in_ov, right_in_ov: bool
+					c_end := c.start + c.duration
+					for &other, oi in tv.clips {
+						if oi == ci || other.duration <= 0 do continue
+						o_end := other.start + other.duration
+						if other.start < c.start && o_end > c.start do left_in_ov = true
+						if other.start < c_end && o_end > c_end do right_in_ov = true
+					}
+					im.DrawList_AddLine(dl, {r0.x, r0.y}, {r1.x, r0.y}, bcol, 1)
+					im.DrawList_AddLine(dl, {r0.x, r1.y}, {r1.x, r1.y}, bcol, 1)
+					if !left_in_ov do im.DrawList_AddLine(dl, {r0.x, r0.y}, {r0.x, r1.y}, bcol, 1)
+					if !right_in_ov do im.DrawList_AddLine(dl, {r1.x, r0.y}, {r1.x, r1.y}, bcol, 1)
 				}
-				// Blend ramps: the weight curve drawn as a line
-				// across the clip. Where clips OVERLAP this reads as an X —
-				// one ramping down while its neighbour ramps up — because
-				// both are drawing the same derived weights
-				// (seq.track_clip_weight).
-				if c.duration > 0 {
-					ramp_col := im.GetColorU32ImVec4({1, 1, 1, 0.5})
-					STEPS :: 12
-					prev: im.Vec2
-					for si in 0 ..= STEPS {
-						ct := c.start + c.duration * f32(si) / f32(STEPS)
-						cw := seq.track_clip_weight(tv.clips, ci, min(ct, c.start + c.duration - 0.0001))
-						pt := im.Vec2{to_x(origin, ct), r1.y - (r1.y - r0.y) * cw}
-						if si > 0 do im.DrawList_AddLine(dl, prev, pt, ramp_col)
-						prev = pt
+
+				// Offset label past any left-side overlap so it stays legible.
+				label_x := r0.x + 5
+				for &other, oi in tv.clips {
+					if oi == ci do continue
+					o_end := other.start + other.duration
+					if other.start < c.start && o_end > c.start {
+						label_x = max(label_x, to_x(origin, o_end) + 5)
 					}
 				}
 				label := c.name
 				im.DrawList_PushClipRect(dl, r0, r1, true)
-				im.DrawList_AddText(dl, {r0.x + 4, r0.y + 2}, im.GetColorU32(.Text), fmt.ctprintf("%s", label))
+				im.DrawList_AddText(dl, {label_x, r0.y + 3}, im.GetColorU32(.Text), fmt.ctprintf("%s", label))
 				im.DrawList_PopClipRect(dl)
 
 				// Interaction: edges resize, body moves.
