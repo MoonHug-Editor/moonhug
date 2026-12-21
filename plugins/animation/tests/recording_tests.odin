@@ -248,7 +248,7 @@ test_record_keys_a_string_edit :: proc(t: ^testing.T) {
 	eye := engine.transform_new("Eye", root)
 	_, cp := engine.transform_add_comp(eye, .Camera)
 	cam := cast(^engine.Camera)cp
-	own := strings.clone(cam.slot, context.temp_allocator)
+	own := strings.clone(cam.render_lane, context.temp_allocator)
 	animation_editor.animation_record_arm(root, doc.ref, 0.5)
 
 	before := s.top
@@ -256,22 +256,22 @@ test_record_keys_a_string_edit :: proc(t: ^testing.T) {
 		undo.push_component_owner(_rec_comp(eye, .Camera))
 		defer undo.pop_owner()
 		h := common.Row_Harness{
-			field_ptr = &cam.slot,
+			field_ptr = &cam.render_lane,
 			field_tid = typeid_of(string),
-			offset    = offset_of(engine.Camera, slot),
-			label     = "slot",
+			offset    = offset_of(engine.Camera, render_lane),
+			label     = "render_lane",
 		}
 		common.row_replay(&h, []common.Frame{common.frame_press(_write_slot), common.frame_release()})
 	}
 
-	testing.expect_value(t, cam.slot, own)
+	testing.expect_value(t, cam.render_lane, own)
 	testing.expect_value(t, s.top, before + 1)
 	testing.expect(t, !_has_scene_value(s.items[s.top - 1].cmd), "no scene value step")
 	clip := _rec_clip(doc)
 	testing.expect_value(t, len(clip.channels), 1)
 	if len(clip.channels) != 1 do return
 	ch := &clip.channels[0]
-	testing.expect_value(t, ch.field, "slot")
+	testing.expect_value(t, ch.field, "render_lane")
 	strs, is_str := ch.values.([dynamic]string)
 	testing.expect(t, is_str, "a string row")
 	if !is_str do return

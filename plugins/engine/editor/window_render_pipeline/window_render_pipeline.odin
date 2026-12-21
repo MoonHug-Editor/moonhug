@@ -258,8 +258,8 @@ render_pipeline_window_draw :: proc(w: ^wnd.Window) {
 		return
 	}
 	if engine.pipeline_find_step(_rp.doc, _rp.sel) == nil do _rp.sel = 0
-	if _rp.slot == "" || !engine.pipeline_find_slot(_rp.doc, _rp.slot) {
-		first := len(_rp.doc.slots) > 0 ? _rp.doc.slots[0].name : engine.MAIN_SLOT
+	if _rp.slot == "" || !engine.pipeline_find_lane(_rp.doc, _rp.slot) {
+		first := len(_rp.doc.lanes) > 0 ? _rp.doc.lanes[0].name : engine.MAIN_LANE
 		_rp_set_string(&_rp.slot, first)
 	}
 	// Thumbnails come from the frames rendered while the window shows.
@@ -410,7 +410,7 @@ _RP_MIN_PANE :: f32(160)
 _rp_tabs :: proc() {
 	if !im.BeginTabBar("##rp_slots") do return
 	defer im.EndTabBar()
-	for s in _rp.doc.slots {
+	for s in _rp.doc.lanes {
 		flags: im.TabItemFlags
 		if _rp.slot == s.name do flags += {.SetSelected}
 		if im.BeginTabItem(fmt.ctprintf("%s###slot_%s", s.name, s.name), nil, flags) {
@@ -430,12 +430,12 @@ _rp_tabs :: proc() {
 		}
 	}
 	if im.TabItemButton("+", {.Trailing, .NoTooltip}) do _rp.open_add = true
-	widgets.tooltip("Add a slot: a lane of steps that cameras naming it render through")
+	widgets.tooltip("Add a render lane: a sequence of steps that cameras naming it render through")
 }
 
 _rp_select_slot :: proc(name: string) {
 	_rp_set_string(&_rp.slot, name)
-	if e := engine.pipeline_find_step(_rp.doc, _rp.sel); e != nil && e.slot != "" && e.slot != name do _rp.sel = 0
+	if e := engine.pipeline_find_step(_rp.doc, _rp.sel); e != nil && e.lane != "" && e.lane != name do _rp.sel = 0
 }
 
 // A save reimports the pipeline.
@@ -471,16 +471,16 @@ _rp_popups :: proc() {
 		im.OpenPopup("##rp_add_slot")
 	}
 	if im.BeginPopup("##rp_add_slot") {
-		im.TextUnformatted("New slot")
+		im.TextUnformatted("New render lane")
 		if im.IsWindowAppearing() do im.SetKeyboardFocusHere()
 		im.SetNextItemWidth(180)
 		entered := im.InputText("##new_slot", cstring(&_rp.new_slot[0]), len(_rp.new_slot), {.EnterReturnsTrue})
 		im.SameLine()
 		if im.Button("Add") || entered {
 			name := strings.trim_space(string(cstring(&_rp.new_slot[0])))
-			if engine.pipeline_add_slot(_rp.doc, name) {
+			if engine.pipeline_add_lane(_rp.doc, name) {
 				_rp_select_slot(name)
-				_rp_touch("Add Slot")
+				_rp_touch("Add Render Lane")
 				im.CloseCurrentPopup()
 			}
 		}
@@ -491,7 +491,7 @@ _rp_popups :: proc() {
 		im.OpenPopup("##rp_rename_slot")
 	}
 	if im.BeginPopup("##rp_rename_slot") {
-		im.TextUnformatted("Rename slot")
+		im.TextUnformatted("Rename render lane")
 		if im.IsWindowAppearing() do im.SetKeyboardFocusHere()
 		im.SetNextItemWidth(180)
 		entered := im.InputText("##rename", cstring(&_rp.name_buf[0]), len(_rp.name_buf), {.EnterReturnsTrue, .AutoSelectAll})
@@ -516,7 +516,7 @@ _rp_open_palette :: proc(slot: string, index: int) {
 // per-view steps in a slot, the others show disabled.
 _rp_add_step_menu :: proc() {
 	frame := _rp.menu_slot == ""
-	im.TextDisabled("%s", frame ? cstring("Add to the frame lane") : fmt.ctprintf("Add to slot %s", _rp.menu_slot))
+	im.TextDisabled("%s", frame ? cstring("Add to the frame lane") : fmt.ctprintf("Add to lane %s", _rp.menu_slot))
 	im.Separator()
 	steps := engine.render_steps()
 	pkgs := make([dynamic]string, context.temp_allocator)
@@ -547,8 +547,8 @@ _rp_step_context_menu :: proc() {
 	im.TextDisabled("%s", fmt.ctprintf("%s", e.step))
 	im.Separator()
 	pos := _rp_lane_position(e)
-	if im.MenuItem("Insert step before") do _rp_open_palette(e.slot, pos)
-	if im.MenuItem("Insert step after") do _rp_open_palette(e.slot, pos + 1)
+	if im.MenuItem("Insert step before") do _rp_open_palette(e.lane, pos)
+	if im.MenuItem("Insert step after") do _rp_open_palette(e.lane, pos + 1)
 	if im.MenuItem(e.muted ? "Unmute" : "Mute") do _rp_set_muted(e, !e.muted)
 	n := engine.render_step_find(e.step)
 	if im.MenuItem("Open code", nil, false, n != nil && n.file != "") do _rp_open_code(n)
@@ -559,7 +559,7 @@ _rp_step_context_menu :: proc() {
 // --- Edits --------------------------------------------------------------------------
 
 _rp_lane_position :: proc(e: ^engine.Pipeline_Entry) -> int {
-	for other, i in engine.pipeline_lane(_rp.doc, e.slot) do if other.id == e.id do return i
+	for other, i in engine.pipeline_lane(_rp.doc, e.lane) do if other.id == e.id do return i
 	return -1
 }
 
@@ -586,7 +586,7 @@ _rp_move_check :: proc(id: i32, slot: string) -> string {
 	n := engine.render_step_find(e.step)
 	if n == nil do return ""
 	if n.frame && slot != "" do return "a per-frame step runs in the frame lane only"
-	if !n.frame && slot == "" do return "a per-view step runs in a slot only"
+	if !n.frame && slot == "" do return "a per-view step runs in a render lane only"
 	return ""
 }
 
@@ -594,7 +594,7 @@ _rp_move :: proc(id: i32, slot: string, index: int) {
 	e := engine.pipeline_find_step(_rp.doc, id)
 	if e == nil do return
 	at := index
-	if at >= 0 && e.slot == slot {
+	if at >= 0 && e.lane == slot {
 		// The entry leaves its place first, so a later target shifts down.
 		from := _rp_lane_position(e)
 		if from == at || from + 1 == at do return // dropped next to itself
@@ -608,20 +608,20 @@ _rp_move :: proc(id: i32, slot: string, index: int) {
 // names are ignored.
 _rp_rename_slot :: proc(old, name: string) {
 	trimmed := strings.trim_space(name)
-	if trimmed == "" || trimmed == old || engine.pipeline_find_slot(_rp.doc, trimmed) do return
-	for &s in _rp.doc.slots {
+	if trimmed == "" || trimmed == old || engine.pipeline_find_lane(_rp.doc, trimmed) do return
+	for &s in _rp.doc.lanes {
 		if s.name != old do continue
 		for &e in _rp.doc.steps {
-			if e.slot == old {
-				delete(e.slot)
-				e.slot = strings.clone(trimmed)
+			if e.lane == old {
+				delete(e.lane)
+				e.lane = strings.clone(trimmed)
 			}
 		}
 		was_shown := _rp.slot == old
 		delete(s.name)
 		s.name = strings.clone(trimmed)
 		if was_shown do _rp_set_string(&_rp.slot, trimmed)
-		_rp_touch("Rename Slot")
+		_rp_touch("Rename Render Lane")
 		return
 	}
 }
@@ -629,7 +629,7 @@ _rp_rename_slot :: proc(old, name: string) {
 // Removes an empty slot at once, asks first when steps sit in its lane.
 _rp_ask_remove_slot :: proc(name: string) {
 	count := 0
-	for e in _rp.doc.steps do if e.slot == name do count += 1
+	for e in _rp.doc.steps do if e.lane == name do count += 1
 	_rp_set_string(&_rp.remove_slot, name)
 	delete(_rp_remove_key, runtime.default_allocator())
 	_rp_remove_key = strings.clone(_rp.key, runtime.default_allocator())
@@ -638,8 +638,8 @@ _rp_ask_remove_slot :: proc(name: string) {
 		return
 	}
 	widgets.dialog_open(widgets.Dialog{
-		title       = "Remove Slot",
-		description = fmt.tprintf("Remove slot %q and the %d step(s) in its lane?", name, count),
+		title       = "Remove Render Lane",
+		description = fmt.tprintf("Remove render lane %q and its %d step(s)?", name, count),
 		buttons     = {
 			{label = "Remove", action = _rp_remove_pending_slot, is_default = true},
 			{label = "Cancel", is_cancel = true},
@@ -655,10 +655,10 @@ _rp_remove_pending_slot :: proc() {
 	_rp = (^_RP_State)(w.data)
 	if _rp.remove_slot == "" || !_rp_fetch() do return
 	context.allocator = inspector.doc_alloc()
-	engine.pipeline_remove_slot(_rp.doc, _rp.remove_slot)
+	engine.pipeline_remove_lane(_rp.doc, _rp.remove_slot)
 	_rp_set_string(&_rp.remove_slot, "")
 	if engine.pipeline_find_step(_rp.doc, _rp.sel) == nil do _rp.sel = 0
-	_rp_touch("Remove Slot")
+	_rp_touch("Remove Render Lane")
 }
 
 // Who renders through a slot: the open scene's cameras that name it (an
@@ -666,13 +666,13 @@ _rp_remove_pending_slot :: proc() {
 // Scene window (Editor when the pipeline declares it, Main otherwise).
 _rp_users :: proc(slot: string) -> string {
 	users := make([dynamic]string, context.temp_allocator)
-	scene_slot := engine.pipeline_find_slot(_rp.doc, engine.EDITOR_SLOT) ? engine.EDITOR_SLOT : engine.MAIN_SLOT
+	scene_slot := engine.pipeline_find_lane(_rp.doc, engine.EDITOR_LANE) ? engine.EDITOR_LANE : engine.MAIN_LANE
 	if slot == scene_slot do append(&users, "the Scene window")
 	if w := engine.ctx_world(); w != nil {
 		it := engine.pool_iterator(engine.pool_get_Camera(w))
 		for cam in engine.pool_next(&it) {
-			name := cam.slot != "" ? cam.slot : engine.MAIN_SLOT
-			if !engine.pipeline_find_slot(_rp.doc, name) do name = engine.MAIN_SLOT
+			name := cam.render_lane != "" ? cam.render_lane : engine.MAIN_LANE
+			if !engine.pipeline_find_lane(_rp.doc, name) do name = engine.MAIN_LANE
 			if name != slot do continue
 			label := "a camera"
 			if t := engine.pool_get(&w.transforms, engine.Handle(cam.owner)); t != nil do label = t.name

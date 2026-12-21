@@ -72,7 +72,7 @@ _toggle_cam :: proc(ref: engine.Ref_Local, blend: f32) -> bool {
 @(comp_update={component=VcamDemo})
 comp_update_VcamDemo :: proc(dt: f32, d: ^VcamDemo) {
 	if !d._shake_ready {
-		vcam.camera_shake_init(&d._shake, engine.MAIN_SLOT, 100)
+		vcam.camera_shake_init(&d._shake, engine.MAIN_LANE, 100)
 		d._shake_ready = true
 		log.info("[VCam Sample] 1:Follow  2:Orbit(Q/E)  3:Closeup  4:Override  T:Timeline  Space:Shake  0:Cut")
 	}

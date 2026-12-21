@@ -637,7 +637,7 @@ debug_draw_enabled: bool
 // With no resolved view, `target` is cleared black and `overlay` still runs.
 // Returns false when the window is minimized and nothing could draw.
 render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() = nil) -> bool {
-	defer render_clear_channel_views()
+	defer render_clear_viewport_views()
 	world := ctx_world()
 
 	width, height: f32
@@ -664,7 +664,7 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 
 	// 1. Render offscreen RenderTexture viewports first so UI / materials can sample them.
 	for vp in rt_vps {
-		cv, ok := render_resolve_channel_view(vp.channel, vp.camera)
+		cv, ok := render_resolve_viewport_view(vp.viewport_id, vp.camera)
 		if !ok do continue
 		rt := _render_viewport_ensure_rt(vp)
 		if rt == nil do continue
@@ -678,14 +678,14 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 			commands = commands[:],
 		}
 		if vp.clear do ctx.clear = cv.clear_color
-		slot := vp.slot if vp.slot != "" else (cv.slot if cv.slot != "" else MAIN_SLOT)
-		render_pipeline_run(slot, &ctx)
+		lane := vp.render_lane if vp.render_lane != "" else (cv.render_lane if cv.render_lane != "" else MAIN_LANE)
+		render_pipeline_run(lane, &ctx)
 	}
 
 	// 2. Collect Screen passes (explicit Screen RenderViewports, or 1 implicit Main pass).
 	Screen_Pass :: struct {
 		cv:    Camera_View,
-		slot:  string,
+		lane:  string,
 		clear: bool,
 	}
 	passes := make([dynamic]Screen_Pass, 0, 4, context.temp_allocator)
@@ -694,15 +694,15 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 			return a.order < b.order
 		})
 		for vp in screen_vps {
-			cv, ok := render_resolve_channel_view(vp.channel, vp.camera)
+			cv, ok := render_resolve_viewport_view(vp.viewport_id, vp.camera)
 			if !ok do continue
-			slot := vp.slot if vp.slot != "" else (cv.slot if cv.slot != "" else MAIN_SLOT)
-			append(&passes, Screen_Pass{cv = cv, slot = slot, clear = vp.clear})
+			lane := vp.render_lane if vp.render_lane != "" else (cv.render_lane if cv.render_lane != "" else MAIN_LANE)
+			append(&passes, Screen_Pass{cv = cv, lane = lane, clear = vp.clear})
 		}
 	} else {
-		if cv, ok := render_resolve_channel_view(MAIN_SLOT); ok {
-			slot := cv.slot if cv.slot != "" else MAIN_SLOT
-			append(&passes, Screen_Pass{cv = cv, slot = slot, clear = true})
+		if cv, ok := render_resolve_viewport_view(MAIN_LANE); ok {
+			lane := cv.render_lane if cv.render_lane != "" else MAIN_LANE
+			append(&passes, Screen_Pass{cv = cv, lane = lane, clear = true})
 		}
 	}
 
@@ -730,7 +730,7 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 		}
 		if p.clear do ctx.clear = p.cv.clear_color
 		if i == len(passes) - 1 do ctx.overlay_over = overlay
-		render_pipeline_run(p.slot, &ctx)
+		render_pipeline_run(p.lane, &ctx)
 	}
 	return true
 }
@@ -753,5 +753,5 @@ render_scene_view :: proc(target: ^gfx.Render_Target, view: Render_View, slot: s
 		overlay_over  = overlay_over,
 		scene_view    = true,
 	}
-	render_pipeline_run(render_pipeline_has_slot(slot) ? slot : MAIN_SLOT, &ctx)
+	render_pipeline_run(render_pipeline_has_lane(slot) ? slot : MAIN_LANE, &ctx)
 }

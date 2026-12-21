@@ -23,7 +23,7 @@ import "core:math"
 import "core:math/linalg"
 import gfx "moonhug:libs/gfx"
 
-PROBE_SLOT :: "Probe"
+PROBE_LANE :: "Probe"
 
 @(private = "file")
 _Probe_Key :: struct {
@@ -181,13 +181,13 @@ _probe_capture :: proc(p: ^Reflection_Probe, st: ^_Probe_State, key: _Probe_Key)
 	if st.source == nil || st.specular == nil || (p.diffuse && st.irradiance == nil) do return false
 	if !_probes.lane_built {
 		src: Render_Pipeline
-		pipeline_add_slot(&src, PROBE_SLOT)
-		for name in ([]string{"shadow_cascades", "scene_opaque", "scene_sky", "scene_transparent"}) do pipeline_add_step(&src, name, PROBE_SLOT)
+		pipeline_add_lane(&src, PROBE_LANE)
+		for name in ([]string{"shadow_cascades", "scene_opaque", "scene_sky", "scene_transparent"}) do pipeline_add_step(&src, name, PROBE_LANE)
 		_probes.lane = _pipeline_runtime_build(src, {})
 		_probes.lane_built = true
 	}
 	if _probes.pool == nil do _probes.pool = new(gfx.Target_Pool)
-	lane := _probes.lane.slots[PROBE_SLOT]
+	lane := _probes.lane.lanes[PROBE_LANE]
 
 	_probes.capturing = true
 	defer _probes.capturing = false
@@ -200,7 +200,7 @@ _probe_capture :: proc(p: ^Reflection_Probe, st: ^_Probe_State, key: _Probe_Key)
 		commands := make([dynamic]Render_Command, 0, 64, context.temp_allocator)
 		render_collect_commands(rv, &commands)
 		ctx := Render_Ctx{view = rv, pool = _probes.pool, commands = commands[:], clear = {0, 0, 0, 1}}
-		_lane_run(PROBE_SLOT, lane[:], &ctx, inspect = false)
+		_lane_run(PROBE_LANE, lane[:], &ctx, inspect = false)
 		if hdr := gfx.pool_find(_probes.pool, HDR_TARGET); hdr != nil do gfx.cubemap_blit_face(st.source, i32(face), hdr)
 	}
 	gfx.cubemap_generate_mips(st.source)

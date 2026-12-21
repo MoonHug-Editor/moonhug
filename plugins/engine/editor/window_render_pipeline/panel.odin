@@ -80,7 +80,7 @@ _rp_step_details :: proc(m: ^_Model) {
 		im.TextUnformatted(fmt.ctprintf("%s", n.summary))
 		im.PopTextWrapPos()
 	}
-	im.TextDisabled("%s", fmt.ctprintf("%s, %s, %s", n.pkg, n.frame ? "per frame" : "per view", c.frame ? "frame lane" : fmt.tprintf("slot %s", _rp.slot)))
+	im.TextDisabled("%s", fmt.ctprintf("%s, %s, %s", n.pkg, n.frame ? "per frame" : "per view", c.frame ? "frame lane" : fmt.tprintf("lane %s", _rp.slot)))
 
 	muted := e.muted
 	if im.Checkbox("Mute", &muted) do _rp_set_muted(e, muted)
@@ -116,7 +116,7 @@ _rp_images :: proc(m: ^_Model, ci: int) {
 		im.TextDisabled("Muted: it did not run.")
 	} else if !ran {
 		im.PushTextWrapPos(0)
-		im.TextDisabled("Not seen running yet: open a window that renders slot %s.", fmt.ctprintf("%s", _rp.slot))
+		im.TextDisabled("Not seen running yet: open a window that renders lane %s.", fmt.ctprintf("%s", _rp.slot))
 		im.PopTextWrapPos()
 	}
 

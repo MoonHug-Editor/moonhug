@@ -14,20 +14,20 @@ import gfx "moonhug:libs/gfx"
 RenderViewport :: struct {
 	using base:         CompData `inspect:"-"`,
 	// Draw order when stacking multiple Screen viewports (lower draws first).
-	order:              i32,
-	// Render pipeline slot override. Empty uses the resolved camera's slot (or Main).
-	slot:               string,
-	// Camera channel to resolve when `camera` is empty. Empty is Main.
-	channel:            string,
+	order:              i32 `decor:tooltip(desc="Draw order when stacking multiple Screen viewports (lower draws first).")`,
+	// Render pipeline lane override. Empty uses the resolved camera's lane (or Main).
+	render_lane:        string `decor:tooltip(desc="Render pipeline lane override (defined in the active .renderpipeline asset). Empty uses the camera's lane or Main.")`,
+	// Viewport group to resolve when `camera` is empty. Empty is Main.
+	viewport_id:        string `decor:tooltip(desc="Viewport group to resolve when Camera is unset (matched against Camera.viewport_id). Empty uses Main.")`,
 	// Optional explicit camera. When set, renders this camera directly
 	// (ignoring channel selection — ideal for UI 3D portraits or overlays).
-	camera:             Ref_Local `ref:"Camera"`,
+	camera:             Ref_Local `ref:"Camera" decor:tooltip(desc="Optional explicit Camera to render directly, bypassing viewport_id selection (ideal for 3D-in-UI or overlays).")`,
 	// Clear color buffer before drawing. Turn off for stacked overlay viewports.
-	clear:              bool,
+	clear:              bool `decor:tooltip(desc="Clear the target before drawing. Disable on stacked overlay viewports.")`,
 	// Render into an offscreen RenderTexture instead of the Screen.
-	use_render_texture: bool,
-	rt_width:           i32 `show_if:"use_render_texture=true" decor:min(1)`,
-	rt_height:          i32 `show_if:"use_render_texture=true" decor:min(1)`,
+	use_render_texture: bool `decor:tooltip(desc="Render into an offscreen RenderTexture instead of the Screen (for 3D-in-UI, minimaps, portals).")`,
+	rt_width:           i32 `show_if:"use_render_texture=true" decor:min(1) decor:tooltip(desc="Offscreen RenderTexture width in pixels.")`,
+	rt_height:          i32 `show_if:"use_render_texture=true" decor:min(1) decor:tooltip(desc="Offscreen RenderTexture height in pixels.")`,
 	rt:                 ^gfx.Render_Target `json:"-" inspect:"-"`,
 }
 
@@ -40,8 +40,8 @@ type_reset_RenderViewport :: proc(vp: ^RenderViewport) {
 }
 
 type_cleanup_RenderViewport :: proc(vp: ^RenderViewport) {
-	delete(vp.slot)
-	delete(vp.channel)
+	delete(vp.render_lane)
+	delete(vp.viewport_id)
 	if vp.rt != nil {
 		render_view_pool_destroy(vp.rt)
 		gfx.rt_destroy(vp.rt)

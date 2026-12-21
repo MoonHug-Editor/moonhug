@@ -222,7 +222,7 @@ test_asset_array_add_and_remove_undo :: proc(t: ^testing.T) {
 	defer engine.asset_db_shutdown()
 	defer inspector.asset_docs_shutdown()
 
-	pipeline := `{"__type_guid": "6b1f3c2e-7d4a-4e85-9c0b-2a5f8d1e4c73", "slots": [], "steps": [], "next_id": 1}`
+	pipeline := `{"__type_guid": "6b1f3c2e-7d4a-4e85-9c0b-2a5f8d1e4c73", "lanes": [], "steps": [], "next_id": 1}`
 	testing.expect(t, os.write_entire_file(path, transmute([]u8)string(pipeline)) == nil)
 	asset_pipeline.asset_pipeline_init()
 	engine.asset_db_init(_DIR)
@@ -233,13 +233,13 @@ test_asset_array_add_and_remove_undo :: proc(t: ^testing.T) {
 
 	undo.push_asset_owner(doc.ref, doc.data.data, doc.data.id)
 	defer undo.pop_owner()
-	elem := type_info_of(engine.Pipeline_Slot)
+	elem := type_info_of(engine.Pipeline_Lane)
 	// The document's live array, fetched fresh for every step as the
 	// inspector does each frame.
 	slots :: proc(doc: ^inspector.Asset_Doc) -> ^runtime.Raw_Dynamic_Array {
-		return (^runtime.Raw_Dynamic_Array)(&(^engine.Render_Pipeline)(doc.data.data).slots)
+		return (^runtime.Raw_Dynamic_Array)(&(^engine.Render_Pipeline)(doc.data.data).lanes)
 	}
-	offset := offset_of(engine.Render_Pipeline, slots)
+	offset := offset_of(engine.Render_Pipeline, lanes)
 
 	inspector.array_add_element(slots(doc), offset, elem, nil)
 	testing.expect_value(t, slots(doc).len, 1)

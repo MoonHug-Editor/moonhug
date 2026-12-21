@@ -27,7 +27,7 @@ Camera_View :: struct {
 	far_clip:          f32,
 	clear_color:       [4]f32,
 	render_layer_mask: u32,
-	slot:              string,
+	render_lane:       string,
 	camera:            Transform_Handle,
 }
 
@@ -44,7 +44,7 @@ camera_to_view :: proc(cam: ^Camera) -> Camera_View {
 		far_clip          = cam.far_clip,
 		clear_color       = cam.clear_color,
 		render_layer_mask = cam.render_layer_mask,
-		slot              = cam.slot,
+		render_lane       = cam.render_lane,
 		camera            = Transform_Handle(cam.owner),
 	}
 }
@@ -71,14 +71,14 @@ camera_view_to_render_view :: proc(cv: Camera_View, width, height: f32) -> Rende
 	return rv
 }
 
-// Normalized channel name: empty maps to `MAIN_SLOT` ("Main").
-camera_channel_name :: proc(channel: string) -> string {
-	return channel if channel != "" else MAIN_SLOT
+// Normalized viewport id: empty maps to `MAIN_LANE` ("Main").
+camera_viewport_id :: proc(viewport_id: string) -> string {
+	return viewport_id if viewport_id != "" else MAIN_LANE
 }
 
-// Highest-order enabled `Camera` belonging to `channel` (empty = "Main").
-camera_active_in_channel :: proc(channel := MAIN_SLOT) -> ^Camera {
-	want := camera_channel_name(channel)
+// Highest-order enabled `Camera` belonging to `viewport_id` (empty = "Main").
+camera_active_in_viewport :: proc(viewport_id := MAIN_LANE) -> ^Camera {
+	want := camera_viewport_id(viewport_id)
 	world := ctx_world()
 	best: ^Camera
 	best_order: i32 = min(i32)
@@ -86,7 +86,7 @@ camera_active_in_channel :: proc(channel := MAIN_SLOT) -> ^Camera {
 	for cam, _ in pool_next(&it) {
 		if !cam.enabled do continue
 		if !transform_active_in_hierarchy(cam.owner) do continue
-		if camera_channel_name(cam.channel) != want do continue
+		if camera_viewport_id(cam.viewport_id) != want do continue
 		if cam.order > best_order {
 			best_order = cam.order
 			best = cam
@@ -95,58 +95,58 @@ camera_active_in_channel :: proc(channel := MAIN_SLOT) -> ^Camera {
 	return best
 }
 
-// --- Per-frame channel view overrides (phase-ordered data, no hooks) ---
+// --- Per-frame viewport view overrides (phase-ordered data, no hooks) ---
 
 @(private = "file")
-_Channel_View_Entry :: struct {
+_Viewport_View_Entry :: struct {
 	view: Camera_View,
 }
 
 @(private = "file")
-_channel_views: map[string]_Channel_View_Entry
+_viewport_views: map[string]_Viewport_View_Entry
 
-// Writes the resolved `Camera_View` for `channel` for the current frame.
+// Writes the resolved `Camera_View` for `viewport_id` for the current frame.
 // Called by `plugins/vcam` (or any game system) in `LateUpdate`; consumed and
 // cleared by `render_world_cameras`.
-render_set_channel_view :: proc(channel: string, view: Camera_View) {
+render_set_viewport_view :: proc(viewport_id: string, view: Camera_View) {
 	alloc := runtime.default_allocator()
-	if _channel_views == nil {
-		_channel_views = make(map[string]_Channel_View_Entry, 4, alloc)
+	if _viewport_views == nil {
+		_viewport_views = make(map[string]_Viewport_View_Entry, 4, alloc)
 	}
-	key := camera_channel_name(channel)
+	key := camera_viewport_id(viewport_id)
 	v := view
-	if v.slot != "" do v.slot = strings.clone(v.slot, alloc)
-	if old, has := _channel_views[key]; has {
-		delete(old.view.slot, alloc)
-		_channel_views[key] = _Channel_View_Entry{view = v}
+	if v.render_lane != "" do v.render_lane = strings.clone(v.render_lane, alloc)
+	if old, has := _viewport_views[key]; has {
+		delete(old.view.render_lane, alloc)
+		_viewport_views[key] = _Viewport_View_Entry{view = v}
 	} else {
-		_channel_views[strings.clone(key, alloc)] = _Channel_View_Entry{view = v}
+		_viewport_views[strings.clone(key, alloc)] = _Viewport_View_Entry{view = v}
 	}
 }
 
-// Reads the per-frame `Camera_View` written for `channel`, if any.
-render_get_channel_view :: proc(channel: string) -> (Camera_View, bool) {
-	if _channel_views == nil do return {}, false
-	entry, ok := _channel_views[camera_channel_name(channel)]
+// Reads the per-frame `Camera_View` written for `viewport_id`, if any.
+render_get_viewport_view :: proc(viewport_id: string) -> (Camera_View, bool) {
+	if _viewport_views == nil do return {}, false
+	entry, ok := _viewport_views[camera_viewport_id(viewport_id)]
 	return entry.view, ok
 }
 
-// Clears all per-frame channel view overrides.
-render_clear_channel_views :: proc() {
-	if _channel_views == nil do return
+// Clears all per-frame viewport view overrides.
+render_clear_viewport_views :: proc() {
+	if _viewport_views == nil do return
 	alloc := runtime.default_allocator()
-	for k, e in _channel_views {
+	for k, e in _viewport_views {
 		delete(k, alloc)
-		delete(e.view.slot, alloc)
+		delete(e.view.render_lane, alloc)
 	}
-	clear(&_channel_views)
+	clear(&_viewport_views)
 }
 
-// Resolves the `Camera_View` for a `RenderViewport` (or an implicit channel):
+// Resolves the `Camera_View` for a `RenderViewport` (or an implicit viewport id):
 // 1. Explicit `explicit_cam` (`Ref_Local` to a `Camera` or `Transform`) if set
-// 2. Per-frame channel view written via `render_set_channel_view`
-// 3. Highest-order active `Camera` on that channel
-render_resolve_channel_view :: proc(channel := MAIN_SLOT, explicit_cam: Ref_Local = {}) -> (Camera_View, bool) {
+// 2. Per-frame viewport view written via `render_set_viewport_view`
+// 3. Highest-order active `Camera` on that `viewport_id`
+render_resolve_viewport_view :: proc(viewport_id := MAIN_LANE, explicit_cam: Ref_Local = {}) -> (Camera_View, bool) {
 	if explicit_cam.handle != {} {
 		w := ctx_world()
 		if explicit_cam.handle.type_key == .Camera {
@@ -164,14 +164,14 @@ render_resolve_channel_view :: proc(channel := MAIN_SLOT, explicit_cam: Ref_Loca
 		}
 		return {}, false
 	}
-	if cv, ok := render_get_channel_view(channel); ok do return cv, true
-	if cam := camera_active_in_channel(channel); cam != nil do return camera_to_view(cam), true
+	if cv, ok := render_get_viewport_view(viewport_id); ok do return cv, true
+	if cam := camera_active_in_viewport(viewport_id); cam != nil do return camera_to_view(cam), true
 	return {}, false
 }
 
 @(phase={key=EngineShutdown, order=25})
-_engine_shutdown_channel_views :: proc() {
-	render_clear_channel_views()
-	delete(_channel_views)
-	_channel_views = nil
+_engine_shutdown_viewport_views :: proc() {
+	render_clear_viewport_views()
+	delete(_viewport_views)
+	_viewport_views = nil
 }

@@ -39,7 +39,7 @@ vcam_add_modifier :: proc(channel: string, order: i32, cb: Camera_View_Modifier,
 	}
 	id := _next_mod_id
 	_next_mod_id += 1
-	ch := strings.clone(engine.camera_channel_name(channel), alloc) if channel != "" else ""
+	ch := strings.clone(engine.camera_viewport_id(channel), alloc) if channel != "" else ""
 	append(&_modifiers, _Modifier_Entry{
 		id        = id,
 		channel   = ch,
@@ -70,7 +70,7 @@ vcam_remove_modifier :: proc(id: u64) {
 @(private = "package")
 _apply_channel_modifiers :: proc(channel: string, view: ^engine.Camera_View, dt: f32) {
 	if len(_modifiers) == 0 do return
-	want := engine.camera_channel_name(channel)
+	want := engine.camera_viewport_id(channel)
 	for m in _modifiers {
 		if m.channel != "" && m.channel != want do continue
 		m.cb(view, dt, m.user_data)
@@ -100,7 +100,7 @@ Camera_Shake :: struct {
 	modifier_id:   u64,
 }
 
-camera_shake_init :: proc(s: ^Camera_Shake, channel := engine.MAIN_SLOT, order: i32 = 100) {
+camera_shake_init :: proc(s: ^Camera_Shake, channel := engine.MAIN_LANE, order: i32 = 100) {
 	s.decay = 1.5
 	s.frequency = 20.0
 	s.max_offset_2d = {0.35, 0.35}

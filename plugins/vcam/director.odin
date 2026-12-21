@@ -118,7 +118,7 @@ _get_or_create_channel :: proc(channel: string) -> ^_Channel_State {
 	if _channels == nil {
 		_channels = make(map[string]^_Channel_State, 4, alloc)
 	}
-	key := engine.camera_channel_name(channel)
+	key := engine.camera_viewport_id(channel)
 	if st, ok := _channels[key]; ok do return st
 	st := new(_Channel_State, alloc)
 	st.default_blend_time = 0.5
@@ -162,7 +162,7 @@ vcam_switch :: proc(cam_owner: engine.Transform_Handle, duration: f32 = -1, ease
 		cl.activated_seq = _activation_counter
 		cl._was_active = true
 	}
-	st := _get_or_create_channel(cam.channel)
+	st := _get_or_create_channel(cam.viewport_id)
 	st.has_pending_blend = true
 	st.pending_duration = duration
 	st.pending_ease = ease
@@ -182,16 +182,16 @@ vcam_set_timeline_view :: proc(channel: string, order: i8, view: engine.Camera_V
 // ending Sequencer preview).
 vcam_clear_timeline_view :: proc(channel: string) {
 	if _channels == nil do return
-	st, ok := _channels[engine.camera_channel_name(channel)]
+	st, ok := _channels[engine.camera_viewport_id(channel)]
 	if !ok do return
 	st.has_timeline_view = false
 }
 
 // Returns the sorted candidate stack and tie-warning flag for `channel`
 // (for editor debugging / inspector).
-vcam_channel_candidates :: proc(channel := engine.MAIN_SLOT) -> (candidates: []Channel_Candidate, tie_warning: bool) {
+vcam_channel_candidates :: proc(channel := engine.MAIN_LANE) -> (candidates: []Channel_Candidate, tie_warning: bool) {
 	if _channels == nil do return nil, false
-	st, ok := _channels[engine.camera_channel_name(channel)]
+	st, ok := _channels[engine.camera_viewport_id(channel)]
 	if !ok do return nil, false
 	return st.candidates[:], st.has_tie_warning
 }
@@ -226,7 +226,7 @@ vcam_step :: proc(dt: f32) {
 	for cam, _ in engine.pool_next(&cam_it) {
 		if !cam.enabled do continue
 		if !engine.transform_active_in_hierarchy(cam.owner) do continue
-		ch := engine.camera_channel_name(cam.channel)
+		ch := engine.camera_viewport_id(cam.viewport_id)
 		st := _get_or_create_channel(ch)
 		seen_channels[ch] = true
 
@@ -342,7 +342,7 @@ vcam_step :: proc(dt: f32) {
 		// Run generic post-view modifiers on the final Camera_View.
 		_apply_channel_modifiers(ch, &resolved, dt)
 
-		engine.render_set_channel_view(ch, resolved)
+		engine.render_set_viewport_view(ch, resolved)
 	}
 }
 

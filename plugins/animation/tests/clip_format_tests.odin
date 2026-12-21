@@ -539,7 +539,7 @@ test_clip_format_typed_rows_drive_fields :: proc(t: ^testing.T) {
 	cam := cast(^engine.Camera)cp
 	_, mp := engine.transform_add_comp(owner, .MeshFilter)
 	mf := cast(^engine.MeshFilter)mp
-	cam.slot = strings.clone("Own")
+	cam.render_lane = strings.clone("Own")
 	mesh := engine.PPtr{guid = _clip_guid(0x93), local_id = 7}
 
 	cam_guid := uuid.to_string(engine.get_guid_by_typeid(engine.Camera), context.temp_allocator)
@@ -554,7 +554,7 @@ test_clip_format_typed_rows_drive_fields :: proc(t: ^testing.T) {
 		return ch
 	}
 	append(&clip.channels, mk(cam_guid, "order", big))
-	append(&clip.channels, mk(cam_guid, "slot", "Driven"))
+	append(&clip.channels, mk(cam_guid, "render_lane", "Driven"))
 	append(&clip.channels, mk(mf_guid, "mesh", mesh))
 	guid := _clip_guid(0x94)
 	anim.animation_clip_cache[engine.PPtr{guid = guid}] = clip
@@ -570,17 +570,17 @@ test_clip_format_typed_rows_drive_fields :: proc(t: ^testing.T) {
 	pose := anim.playable_graph_evaluate(&g, root, &b)
 	anim.animation_pose_apply(&b, pose)
 	testing.expect_value(t, i64(cam.order), big)
-	testing.expect_value(t, cam.slot, "Driven")
+	testing.expect_value(t, cam.render_lane, "Driven")
 	testing.expect_value(t, mf.mesh, mesh)
 
 	// Held: a second apply of the same value writes nothing new.
 	pose = anim.playable_graph_evaluate(&g, root, &b)
 	anim.animation_pose_apply(&b, pose)
-	testing.expect_value(t, cam.slot, "Driven")
+	testing.expect_value(t, cam.render_lane, "Driven")
 
 	anim.animation_binding_write_defaults(&b)
 	testing.expect_value(t, cam.order, 0)
-	testing.expect_value(t, cam.slot, "Own")
+	testing.expect_value(t, cam.render_lane, "Own")
 	testing.expect_value(t, mf.mesh, engine.PPtr{})
 }
 

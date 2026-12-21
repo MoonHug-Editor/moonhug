@@ -9,13 +9,13 @@ import common "moonhug:tests/common"
 _setup :: proc(tc: ^common.TestCtx) {
 	common.setup(tc, "")
 	vcam.vcam_reset()
-	engine.render_clear_channel_views()
+	engine.render_clear_viewport_views()
 }
 
 @(private = "file")
 _teardown :: proc(tc: ^common.TestCtx) {
 	vcam.vcam_reset()
-	engine.render_clear_channel_views()
+	engine.render_clear_viewport_views()
 	common.teardown(tc)
 }
 
@@ -30,7 +30,7 @@ _make_cam :: proc(name: string, pos: [3]f32, order: i32 = 0, channel := "") -> (
 	engine.type_reset_Camera(cam)
 	cam.enabled = true
 	cam.order = order
-	if channel != "" do cam.channel = channel
+	if channel != "" do cam.viewport_id = channel
 	return tH, cam
 }
 
@@ -49,21 +49,21 @@ test_engine_channel_resolution_and_explicit_viewport :: proc(t: ^testing.T) {
 	cam_b, _ := _make_cam("CamB", {2, 0, 0}, order = 5)
 	cam_ui, _ := _make_cam("PortraitCam", {9, 0, 0}, order = 0)
 
-	cv, ok := engine.render_resolve_channel_view(engine.MAIN_SLOT)
+	cv, ok := engine.render_resolve_viewport_view(engine.MAIN_LANE)
 	testing.expect(t, ok, "Main channel should resolve a camera")
 	testing.expect_value(t, cv.position.x, f32(2))
 	testing.expect_value(t, cv.camera, cam_b)
 
 	// Explicit camera on a RenderViewport (e.g. 3D-in-UI RenderTexture) ignores channel winner.
-	ui_cv, ui_ok := engine.render_resolve_channel_view(engine.MAIN_SLOT, vcam.transform_to_ref(cam_ui))
+	ui_cv, ui_ok := engine.render_resolve_viewport_view(engine.MAIN_LANE, vcam.transform_to_ref(cam_ui))
 	testing.expect(t, ui_ok, "Explicit camera viewport should resolve")
 	testing.expect_value(t, ui_cv.position.x, f32(9))
 
 	// Per-frame channel view override takes precedence over active camera.
 	override_cv := cv
 	override_cv.position = {42, 0, 0}
-	engine.render_set_channel_view(engine.MAIN_SLOT, override_cv)
-	got, got_ok := engine.render_resolve_channel_view(engine.MAIN_SLOT)
+	engine.render_set_viewport_view(engine.MAIN_LANE, override_cv)
+	got, got_ok := engine.render_resolve_viewport_view(engine.MAIN_LANE)
 	testing.expect(t, got_ok)
 	testing.expect_value(t, got.position.x, f32(42))
 }
@@ -102,9 +102,9 @@ test_vcam_layers_order_and_override_above_timeline :: proc(t: ^testing.T) {
 	cl_ov := add_layer(ov_tH, .Override, 0)
 
 	// Override beats Timeline.
-	vcam.vcam_set_channel_default_blend(engine.MAIN_SLOT, 0)
+	vcam.vcam_set_channel_default_blend(engine.MAIN_LANE, 0)
 	vcam.vcam_step(0.016)
-	cv, ok := engine.render_get_channel_view(engine.MAIN_SLOT)
+	cv, ok := engine.render_get_viewport_view(engine.MAIN_LANE)
 	testing.expect(t, ok)
 	testing.expect_value(t, cv.position.x, f32(40))
 
@@ -112,28 +112,28 @@ test_vcam_layers_order_and_override_above_timeline :: proc(t: ^testing.T) {
 	cl_ov.enabled = false
 	if _, c := engine.transform_get_comp(ov_tH, engine.Camera); c != nil do c.enabled = false
 	vcam.vcam_step(0.016)
-	cv, _ = engine.render_get_channel_view(engine.MAIN_SLOT)
+	cv, _ = engine.render_get_viewport_view(engine.MAIN_LANE)
 	testing.expect_value(t, cv.position.x, f32(30))
 
 	// Disable Timeline -> nested Zone (order=1) beats Zone (order=0).
 	cl_tl.enabled = false
 	if _, c := engine.transform_get_comp(tl_tH, engine.Camera); c != nil do c.enabled = false
 	vcam.vcam_step(0.016)
-	cv, _ = engine.render_get_channel_view(engine.MAIN_SLOT)
+	cv, _ = engine.render_get_viewport_view(engine.MAIN_LANE)
 	testing.expect_value(t, cv.position.x, f32(20))
 
 	// Disable Alcove -> Room wins.
 	cl_zone_hi.enabled = false
 	if _, c := engine.transform_get_comp(zone_hi, engine.Camera); c != nil do c.enabled = false
 	vcam.vcam_step(0.016)
-	cv, _ = engine.render_get_channel_view(engine.MAIN_SLOT)
+	cv, _ = engine.render_get_viewport_view(engine.MAIN_LANE)
 	testing.expect_value(t, cv.position.x, f32(10))
 
 	// Disable Room -> plain BaseCam wins out of the box.
 	cl_zone_lo.enabled = false
 	if _, c := engine.transform_get_comp(zone_lo, engine.Camera); c != nil do c.enabled = false
 	vcam.vcam_step(0.016)
-	cv, _ = engine.render_get_channel_view(engine.MAIN_SLOT)
+	cv, _ = engine.render_get_viewport_view(engine.MAIN_LANE)
 	testing.expect_value(t, cv.position.x, f32(0))
 }
 
@@ -159,25 +159,25 @@ test_vcam_blend_and_instant_cut :: proc(t: ^testing.T) {
 
 	// Initial frame locks onto CamA without blending.
 	vcam.vcam_step(0.016)
-	cv, _ := engine.render_get_channel_view(engine.MAIN_SLOT)
+	cv, _ := engine.render_get_viewport_view(engine.MAIN_LANE)
 	testing.expect_value(t, cv.position.x, f32(0))
 
 	// Linear 1.0s blend to CamB: halfway at dt=0.5 should be x=5.
 	vcam.vcam_switch(cam_b, 1.0, .Linear)
 	vcam.vcam_step(0.5)
-	cv, _ = engine.render_get_channel_view(engine.MAIN_SLOT)
+	cv, _ = engine.render_get_viewport_view(engine.MAIN_LANE)
 	testing.expect(t, abs(cv.position.x - 5.0) < 1e-3, "halfway through 1s linear blend should be at x=5")
 
 	// Finish blend.
 	vcam.vcam_step(0.5)
-	cv, _ = engine.render_get_channel_view(engine.MAIN_SLOT)
+	cv, _ = engine.render_get_viewport_view(engine.MAIN_LANE)
 	testing.expect(t, abs(cv.position.x - 10.0) < 1e-3, "completed blend should reach x=10")
 
 	// Instant cut back to CamA via duration=0.
 	c_b.enabled = false
 	vcam.vcam_switch(cam_a, 0)
 	vcam.vcam_step(0.016)
-	cv, _ = engine.render_get_channel_view(engine.MAIN_SLOT)
+	cv, _ = engine.render_get_viewport_view(engine.MAIN_LANE)
 	testing.expect_value(t, cv.position.x, f32(0))
 }
 
@@ -199,16 +199,16 @@ test_vcam_generic_modifier_and_shake_non_destructive :: proc(t: ^testing.T) {
 	extra_fov :: proc(view: ^engine.Camera_View, dt: f32, user_data: rawptr) {
 		view.orthographic_size += 2.0
 	}
-	mod_id := vcam.vcam_add_modifier(engine.MAIN_SLOT, 10, extra_fov)
+	mod_id := vcam.vcam_add_modifier(engine.MAIN_LANE, 10, extra_fov)
 	defer vcam.vcam_remove_modifier(mod_id)
 
 	shake: vcam.Camera_Shake
-	vcam.camera_shake_init(&shake, engine.MAIN_SLOT, 20)
+	vcam.camera_shake_init(&shake, engine.MAIN_LANE, 20)
 	defer vcam.camera_shake_destroy(&shake)
 	vcam.camera_shake_add_trauma(&shake, 1.0)
 
 	vcam.vcam_step(0.05)
-	cv, ok := engine.render_get_channel_view(engine.MAIN_SLOT)
+	cv, ok := engine.render_get_viewport_view(engine.MAIN_LANE)
 	testing.expect(t, ok)
 	testing.expect_value(t, cv.orthographic_size, f32(7.0))
 	testing.expect(t, cv.position.x != 0 || cv.position.y != 0, "shake modifier should offset resolved view")

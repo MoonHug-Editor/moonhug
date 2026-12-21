@@ -12,30 +12,30 @@ Camera_Projection :: enum u8 {
 @(typ_guid={guid = "7a3b9c1d-2e4f-5a6b-8c7d-9e0f1a2b3c4d"})
 Camera :: struct {
     using base: CompData `inspect:"-"`,
-    order:             i32,
-    projection:        Camera_Projection,
+    order:             i32 `decor:tooltip(desc="Priority within the same viewport_id when no vcam plugin overrides it (higher wins).")`,
+    projection:        Camera_Projection `decor:tooltip(desc="Perspective for 3D depth foreshortening; Orthographic for 2D / isometric views with uniform size.")`,
     // Perspective: the vertical view angle, in degrees.
-    fov:               f32 `show_if:"projection=Perspective" decor:range(1, 179)`,
+    fov:               f32 `show_if:"projection=Perspective" decor:range(1, 179) decor:tooltip(desc="Vertical field of view in degrees.")`,
     // Orthographic: half the visible height, in world units. The width
     // follows from the view's aspect.
-    orthographic_size: f32 `show_if:"projection=Orthographic" decor:min(0.001)`,
-    near_clip:         f32,
-    far_clip:          f32,
-    clear_color:       [4]f32 `decor:color()`,
+    orthographic_size: f32 `show_if:"projection=Orthographic" decor:min(0.001) decor:tooltip(desc="Half of the visible vertical height in world units (width scales with viewport aspect ratio).")`,
+    near_clip:         f32 `decor:tooltip(desc="Closest distance from the camera that is rendered.")`,
+    far_clip:          f32 `decor:tooltip(desc="Farthest distance from the camera that is rendered.")`,
+    clear_color:       [4]f32 `decor:color() decor:tooltip(desc="Background color used when the viewport clears before drawing this camera.")`,
     // The render layers this camera draws (Transform.render_layer bits).
-    render_layer_mask: u32 `decor:layers(domain="render")`,
-    // The render pipeline slot this camera renders through
-    // (render_pipeline.odin). Empty is Main. A slot the pipeline does not
+    render_layer_mask: u32 `decor:layers(domain="render") decor:tooltip(desc="Which object render layers this camera draws.")`,
+    // The render pipeline lane this camera renders through
+    // (render_pipeline.odin). Empty is Main. A lane the pipeline does not
     // declare falls back to Main with one warning.
-    slot:              string,
-    // Camera channel this camera belongs to (e.g. "Main"). Empty is Main.
-    // RenderViewport resolves its view from a channel (or an explicit camera).
-    channel:           string,
+    render_lane:       string `decor:tooltip(desc="Render pipeline lane to execute (defined in the active .renderpipeline asset). Empty uses Main.")`,
+    // Viewport group this camera feeds (matched by RenderViewport.viewport_id).
+    // Empty is Main.
+    viewport_id:       string `decor:tooltip(desc="RenderViewport group this camera feeds (matched by RenderViewport.viewport_id). Empty uses Main.")`,
 }
 
 type_cleanup_Camera :: proc(cam: ^Camera) {
-    delete(cam.slot)
-    delete(cam.channel)
+    delete(cam.render_lane)
+    delete(cam.viewport_id)
     comp_zero(cam)
 }
 

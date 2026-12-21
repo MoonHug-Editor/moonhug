@@ -367,8 +367,8 @@ test_unmarshal_over_reset_frees_replaced_defaults :: proc(t: ^testing.T) {
 	testing.expect(t, err == nil, "unmarshal should succeed")
 	testing.expect_value(t, len(p.steps), 0)
 	testing.expect_value(t, p.next_id, i32(5))
-	testing.expect_value(t, len(p.slots), 1)
-	if len(p.slots) == 1 do testing.expect_value(t, p.slots[0].name, engine.MAIN_SLOT)
+	testing.expect_value(t, len(p.lanes), 1)
+	if len(p.lanes) == 1 do testing.expect_value(t, p.lanes[0].name, engine.MAIN_LANE)
 }
 
 // Undo, revert and paste write a whole field back through its pointer type:

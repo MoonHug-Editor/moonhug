@@ -80,14 +80,14 @@ test_render_pipeline_runs_lanes_in_order :: proc(t: ^testing.T) {
 	defer delete(_calls)
 
 	p: engine.Render_Pipeline
-	engine.pipeline_add_slot(&p, engine.MAIN_SLOT)
-	engine.pipeline_add_slot(&p, "Second")
+	engine.pipeline_add_lane(&p, engine.MAIN_LANE)
+	engine.pipeline_add_lane(&p, "Second")
 	engine.pipeline_add_step(&p, "t_frame", "")
-	tint := engine.pipeline_add_step(&p, "t_tint", engine.MAIN_SLOT)
-	engine.pipeline_add_step(&p, "t_a", engine.MAIN_SLOT, 0) // inserted before the tint
+	tint := engine.pipeline_add_step(&p, "t_tint", engine.MAIN_LANE)
+	engine.pipeline_add_step(&p, "t_a", engine.MAIN_LANE, 0) // inserted before the tint
 	engine.pipeline_add_step(&p, "t_a", "Second")
 	engine.pipeline_find_step(&p, tint).settings = _settings_json("amount", 2)
-	lane := engine.pipeline_lane(&p, engine.MAIN_SLOT)
+	lane := engine.pipeline_lane(&p, engine.MAIN_LANE)
 	testing.expect(t, len(lane) == 2 && lane[0].step == "t_a" && lane[1].step == "t_tint")
 
 	// The built-in frame is the active pipeline in a test (no asset db):
@@ -97,7 +97,7 @@ test_render_pipeline_runs_lanes_in_order :: proc(t: ^testing.T) {
 	defer engine.render_pipeline_preview({}, {}) // leaves an empty pipeline behind, not the test steps
 
 	ctx: engine.Render_Ctx
-	testing.expect(t, engine.render_pipeline_run(engine.MAIN_SLOT, &ctx))
+	testing.expect(t, engine.render_pipeline_run(engine.MAIN_LANE, &ctx))
 	testing.expect(t, engine.render_pipeline_run("Second", &ctx))
 	testing.expect_value(t, len(_calls), 4)
 	if len(_calls) != 4 do return
@@ -126,10 +126,10 @@ _check_mute_and_absent_inputs :: proc(t: ^testing.T) {
 	clear(&_calls)
 	p: engine.Render_Pipeline
 	defer engine.type_cleanup_Render_Pipeline(&p)
-	engine.pipeline_add_slot(&p, engine.MAIN_SLOT)
+	engine.pipeline_add_lane(&p, engine.MAIN_LANE)
 	f := engine.pipeline_add_step(&p, "t_frame", "")
-	a := engine.pipeline_add_step(&p, "t_a", engine.MAIN_SLOT)
-	engine.pipeline_add_step(&p, "t_reader", engine.MAIN_SLOT)
+	a := engine.pipeline_add_step(&p, "t_a", engine.MAIN_LANE)
+	engine.pipeline_add_step(&p, "t_reader", engine.MAIN_LANE)
 	engine.pipeline_find_step(&p, f).muted = true
 	engine.pipeline_find_step(&p, a).muted = true
 
@@ -140,7 +140,7 @@ _check_mute_and_absent_inputs :: proc(t: ^testing.T) {
 	engine.render_pipeline_preview({}, p)
 	gfx.frame_index += 1
 	ctx: engine.Render_Ctx
-	testing.expect(t, engine.render_pipeline_run(engine.MAIN_SLOT, &ctx))
+	testing.expect(t, engine.render_pipeline_run(engine.MAIN_LANE, &ctx))
 	testing.expect_value(t, len(_calls), 1)
 	if len(_calls) == 1 do testing.expect_value(t, _calls[0], "reader:nil")
 
@@ -150,7 +150,7 @@ _check_mute_and_absent_inputs :: proc(t: ^testing.T) {
 	gfx.frame_index += 1
 	clear(&_calls)
 	ctx = {}
-	testing.expect(t, engine.render_pipeline_run(engine.MAIN_SLOT, &ctx))
+	testing.expect(t, engine.render_pipeline_run(engine.MAIN_LANE, &ctx))
 	testing.expect_value(t, len(_calls), 3)
 	if len(_calls) == 3 {
 		testing.expect_value(t, _calls[0], "frame")
@@ -166,15 +166,15 @@ test_render_pipeline_move_and_bind :: proc(t: ^testing.T) {
 	_register_test_steps()
 	p: engine.Render_Pipeline
 	defer engine.type_cleanup_Render_Pipeline(&p)
-	engine.pipeline_add_slot(&p, engine.MAIN_SLOT)
-	a := engine.pipeline_add_step(&p, "t_a", engine.MAIN_SLOT)
-	b := engine.pipeline_add_step(&p, "t_tint", engine.MAIN_SLOT)
-	testing.expect(t, engine.pipeline_move_step(&p, b, engine.MAIN_SLOT, 0))
-	lane := engine.pipeline_lane(&p, engine.MAIN_SLOT)
+	engine.pipeline_add_lane(&p, engine.MAIN_LANE)
+	a := engine.pipeline_add_step(&p, "t_a", engine.MAIN_LANE)
+	b := engine.pipeline_add_step(&p, "t_tint", engine.MAIN_LANE)
+	testing.expect(t, engine.pipeline_move_step(&p, b, engine.MAIN_LANE, 0))
+	lane := engine.pipeline_lane(&p, engine.MAIN_LANE)
 	testing.expect(t, lane[0].id == b && lane[1].id == a, "the tint moved first")
 	testing.expect(t, engine.pipeline_move_step(&p, a, "Other"))
-	testing.expect_value(t, len(engine.pipeline_lane(&p, engine.MAIN_SLOT)), 1)
-	testing.expect_value(t, engine.pipeline_lane(&p, "Other")[0].slot, "Other")
+	testing.expect_value(t, len(engine.pipeline_lane(&p, engine.MAIN_LANE)), 1)
+	testing.expect_value(t, engine.pipeline_lane(&p, "Other")[0].lane, "Other")
 
 	e := engine.pipeline_find_step(&p, b)
 	engine.pipeline_entry_bind(e, "hdr", "hdr_wide")
@@ -202,17 +202,17 @@ test_render_pipeline_reset_and_roundtrip :: proc(t: ^testing.T) {
 	p: engine.Render_Pipeline
 	engine.type_reset_Render_Pipeline(&p)
 	defer engine.type_cleanup_Render_Pipeline(&p)
-	testing.expect_value(t, len(p.slots), 1)
-	testing.expect_value(t, p.slots[0].name, engine.MAIN_SLOT)
+	testing.expect_value(t, len(p.lanes), 1)
+	testing.expect_value(t, p.lanes[0].name, engine.MAIN_LANE)
 	// The frame lane (environment, spot and point shadows), then Main from
 	// the directional cascades and scene_opaque through the sky to the
 	// final blit.
 	testing.expect_value(t, len(p.steps), 9)
 	testing.expect_value(t, p.steps[0].step, "environment_pass")
 	testing.expect_value(t, p.steps[1].step, "shadow_atlas")
-	testing.expect_value(t, p.steps[1].slot, "")
+	testing.expect_value(t, p.steps[1].lane, "")
 	testing.expect_value(t, p.steps[2].step, "shadow_cascades")
-	testing.expect_value(t, p.steps[2].slot, engine.MAIN_SLOT)
+	testing.expect_value(t, p.steps[2].lane, engine.MAIN_LANE)
 	testing.expect_value(t, p.steps[4].step, "scene_sky")
 	testing.expect_value(t, p.steps[8].step, "final_blit")
 	p.steps[1].settings = _settings_json("bias", 0.01)
@@ -230,9 +230,9 @@ test_render_pipeline_reset_and_roundtrip :: proc(t: ^testing.T) {
 	clone := engine.pipeline_clone(back)
 	defer engine.type_cleanup_Render_Pipeline(&clone)
 	testing.expect_value(t, len(clone.steps), 9)
-	engine.pipeline_remove_slot(&clone, engine.MAIN_SLOT)
+	engine.pipeline_remove_lane(&clone, engine.MAIN_LANE)
 	testing.expect_value(t, len(clone.steps), 2) // only the frame lane remains
-	testing.expect_value(t, len(clone.slots), 0)
+	testing.expect_value(t, len(clone.lanes), 0)
 }
 
 // The generated registrations keep their reads and writes after the
@@ -330,11 +330,11 @@ test_render_pipeline_window_optional_reads :: proc(t: ^testing.T) {
 
 	with: engine.Render_Pipeline
 	defer engine.type_cleanup_Render_Pipeline(&with)
-	engine.pipeline_add_slot(&with, engine.MAIN_SLOT)
-	engine.pipeline_add_step(&with, "scene_ssao", engine.MAIN_SLOT)
-	engine.pipeline_add_step(&with, "scene_opaque", engine.MAIN_SLOT)
+	engine.pipeline_add_lane(&with, engine.MAIN_LANE)
+	engine.pipeline_add_step(&with, "scene_ssao", engine.MAIN_LANE)
+	engine.pipeline_add_step(&with, "scene_opaque", engine.MAIN_LANE)
 	rpv._rp.doc = &with
-	m := rpv._rp_model(engine.MAIN_SLOT)
+	m := rpv._rp_model(engine.MAIN_LANE)
 	ssao := find(m, engine.SSAO_TARGET)
 	testing.expect(t, ssao != nil, "scene_ssao writes ssao")
 	if ssao != nil {
@@ -344,11 +344,11 @@ test_render_pipeline_window_optional_reads :: proc(t: ^testing.T) {
 
 	without: engine.Render_Pipeline
 	defer engine.type_cleanup_Render_Pipeline(&without)
-	engine.pipeline_add_slot(&without, engine.MAIN_SLOT)
-	engine.pipeline_add_step(&without, "scene_opaque", engine.MAIN_SLOT)
+	engine.pipeline_add_lane(&without, engine.MAIN_LANE)
+	engine.pipeline_add_step(&without, "scene_opaque", engine.MAIN_LANE)
 	rpv._rp.doc = &without
 	defer rpv._rp.doc = nil // the window's state must not keep this proc's local
-	m = rpv._rp_model(engine.MAIN_SLOT)
+	m = rpv._rp_model(engine.MAIN_LANE)
 	testing.expect(t, find(m, engine.SSAO_TARGET) == nil, "no ssao row without its writer")
 	testing.expect(t, find(m, engine.SHADOW_TARGET) == nil, "no shadow row without its writer")
 	for r in m.res do testing.expectf(t, !r.missing, "%s reported missing", r.name)
@@ -362,14 +362,14 @@ test_render_inspect_looks_at :: proc(t: ^testing.T) {
 	defer engine.render_inspect_request("", 0)
 	defer engine.render_inspect_show(0, "")
 	before := []engine.Pipeline_Instance{{id = 5}, {id = 6}}
-	engine.render_inspect_request(engine.MAIN_SLOT, 6)
+	engine.render_inspect_request(engine.MAIN_LANE, 6)
 	testing.expect(t, engine._inspect_looks_at(before), "the selected step is before the resolve")
-	engine.render_inspect_request(engine.MAIN_SLOT, 7)
+	engine.render_inspect_request(engine.MAIN_LANE, 7)
 	testing.expect(t, !engine._inspect_looks_at(before), "a step after the resolve is not")
-	engine.render_inspect_request(engine.MAIN_SLOT, 0)
+	engine.render_inspect_request(engine.MAIN_LANE, 0)
 	testing.expect(t, !engine._inspect_looks_at(before), "nothing selected")
 	engine.render_inspect_show(5, engine.HDR_TARGET)
-	engine.render_inspect_request(engine.MAIN_SLOT, 7)
+	engine.render_inspect_request(engine.MAIN_LANE, 7)
 	testing.expect(t, engine._inspect_looks_at(before), "the step shown in the Scene window counts over the selection")
 }
 
@@ -440,8 +440,8 @@ test_render_pipeline_volume_overrides_settings :: proc(t: ^testing.T) {
 	defer delete(_calls)
 
 	p: engine.Render_Pipeline
-	engine.pipeline_add_slot(&p, engine.MAIN_SLOT)
-	tint := engine.pipeline_add_step(&p, "t_tint", engine.MAIN_SLOT)
+	engine.pipeline_add_lane(&p, engine.MAIN_LANE)
+	tint := engine.pipeline_add_step(&p, "t_tint", engine.MAIN_LANE)
 	engine.pipeline_find_step(&p, tint).settings = _settings_json("amount", 2)
 	engine.render_pipeline_preview({}, p)
 	engine.type_cleanup_Render_Pipeline(&p)
@@ -457,9 +457,9 @@ test_render_pipeline_volume_overrides_settings :: proc(t: ^testing.T) {
 
 	ctx: engine.Render_Ctx
 	ctx.view.cam_pos = {0, 0, 0} // inside
-	testing.expect(t, engine.render_pipeline_run(engine.MAIN_SLOT, &ctx))
+	testing.expect(t, engine.render_pipeline_run(engine.MAIN_LANE, &ctx))
 	ctx.view.cam_pos = {50, 0, 0} // outside
-	testing.expect(t, engine.render_pipeline_run(engine.MAIN_SLOT, &ctx))
+	testing.expect(t, engine.render_pipeline_run(engine.MAIN_LANE, &ctx))
 	testing.expect_value(t, len(_calls), 2)
 	if len(_calls) == 2 {
 		testing.expect_value(t, _calls[0], "tint:default") // the volume's 0.5
@@ -487,8 +487,8 @@ test_render_pipeline_window_mute_previews :: proc(t: ^testing.T) {
 	}
 	p: engine.Render_Pipeline
 	defer engine.type_cleanup_Render_Pipeline(&p)
-	engine.pipeline_add_slot(&p, engine.MAIN_SLOT)
-	engine.pipeline_add_step(&p, "scene_opaque", engine.MAIN_SLOT)
+	engine.pipeline_add_lane(&p, engine.MAIN_LANE)
+	engine.pipeline_add_step(&p, "scene_opaque", engine.MAIN_LANE)
 	testing.expect(t, engine.pipeline_save_file(&p, path), "the pipeline file is written")
 	asset_pipeline.asset_pipeline_init()
 	engine.asset_db_init(dir)

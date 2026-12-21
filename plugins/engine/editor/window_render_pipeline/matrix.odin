@@ -180,7 +180,7 @@ _rp_header :: proc(m: ^_Model, slots: []_Slot, divider: int, origin: im.Vec2, gr
 	n_lane := 0
 	for c in m.cols do if !c.frame do n_lane += 1
 	im.DrawList_AddText(dl, origin + im.Vec2{4, _HH - lh * 3 - 8}, dim_col, fmt.ctprintf("frame lane: %d", len(m.cols) - n_lane))
-	im.DrawList_AddText(dl, origin + im.Vec2{4, _HH - lh * 2 - 6}, dim_col, fmt.ctprintf("slot %s: %d", _rp.slot, n_lane))
+	im.DrawList_AddText(dl, origin + im.Vec2{4, _HH - lh * 2 - 6}, dim_col, fmt.ctprintf("lane %s: %d", _rp.slot, n_lane))
 	im.DrawList_AddText(dl, origin + im.Vec2{4, _HH - lh - 4}, text_col, "Resources")
 
 	// The rotated names may reach past the child's clip rect, which would
@@ -224,7 +224,7 @@ _rp_header :: proc(m: ^_Model, slots: []_Slot, divider: int, origin: im.Vec2, gr
 			im.TextUnformatted(fmt.ctprintf("%s", e.step))
 			im.EndDragDropSource()
 		}
-		if _rp_drop_target(e.slot, c.pos) {
+		if _rp_drop_target(e.lane, c.pos) {
 			im.DrawList_AddLine(dl, im.Vec2{x, origin.y + 20}, im.Vec2{x, origin.y + _HH}, im.GetColorU32ImVec4(accent), 3)
 		}
 	}
@@ -238,7 +238,7 @@ _rp_plus_column :: proc(s: _Slot, x: f32, origin: im.Vec2) {
 	im.SetCursorScreenPos(at)
 	if im.InvisibleButton(fmt.ctprintf("##plus_%s", s.frame ? "frame" : "slot"), im.Vec2{_CW, _CW}) do _rp_open_palette(slot, -1)
 	hovered := im.IsItemHovered()
-	widgets.tooltip(s.frame ? "Add a step to the frame lane: it runs once per frame, before every slot" : "Add a step at the end of this slot")
+	widgets.tooltip(s.frame ? "Add a step to the frame lane: it runs once per frame, before every render lane" : "Add a step at the end of this render lane")
 	c := at + im.Vec2{_CW, _CW} * 0.5
 	im.DrawList_AddCircleFilled(dl, c, 10, im.GetColorU32(hovered ? im.Col.ButtonHovered : im.Col.Button))
 	_rp_plus(dl, c, 5, im.GetColorU32(.Text))

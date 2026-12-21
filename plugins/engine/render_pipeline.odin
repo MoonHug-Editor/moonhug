@@ -39,9 +39,9 @@ import "moonhug:libs/prof"
 import "moonhug:libs/serialization"
 
 // The slot a camera renders through when it names none, and the slot the
-// editor's Scene window prefers (falling back to MAIN_SLOT).
-MAIN_SLOT   :: "Main"
-EDITOR_SLOT :: "Editor"
+// editor's Scene window prefers (falling back to MAIN_LANE).
+MAIN_LANE   :: "Main"
+EDITOR_LANE :: "Editor"
 
 // One placed step: `step` names the registered @(render_step) proc, `slot`
 // the lane ("" = the per-frame lane), `binds` the ports whose target differs
@@ -50,7 +50,7 @@ EDITOR_SLOT :: "Editor"
 Pipeline_Entry :: struct {
 	id:       i32,
 	step:     string,
-	slot:     string,
+	lane:     string,
 	muted:    bool, // placed but skipped: the frame runs as if it were not there
 	binds:    [dynamic]Pipeline_Bind,
 	settings: json.Value,
@@ -64,14 +64,14 @@ Pipeline_Bind :: struct {
 	target: string,
 }
 
-Pipeline_Slot :: struct {
+Pipeline_Lane :: struct {
 	name: string,
 }
 
 @(typ_guid={guid = "6b1f3c2e-7d4a-4e85-9c0b-2a5f8d1e4c73"})
 @(asset={menu = "Render Pipeline", file = "New Render Pipeline.renderpipeline", order = -4})
 Render_Pipeline :: struct {
-	slots:   [dynamic]Pipeline_Slot,
+	lanes:   [dynamic]Pipeline_Lane,
 	steps:   [dynamic]Pipeline_Entry,
 	next_id: i32,
 }
@@ -81,17 +81,17 @@ Render_Pipeline :: struct {
 type_reset_Render_Pipeline :: proc(p: ^Render_Pipeline) {
 	type_cleanup_Render_Pipeline(p)
 	p.next_id = 1
-	pipeline_add_slot(p, MAIN_SLOT)
+	pipeline_add_lane(p, MAIN_LANE)
 	pipeline_add_step(p, "environment_pass", "")
 	pipeline_add_step(p, "shadow_atlas", "")
 	for name in ([]string{"shadow_cascades", "scene_opaque", "scene_sky", "scene_under", "scene_transparent", "scene_over", "final_blit"}) {
-		pipeline_add_step(p, name, MAIN_SLOT)
+		pipeline_add_step(p, name, MAIN_LANE)
 	}
 }
 
 type_cleanup_Render_Pipeline :: proc(p: ^Render_Pipeline) {
-	for s in p.slots do delete(s.name)
-	delete(p.slots)
+	for s in p.lanes do delete(s.name)
+	delete(p.lanes)
 	for &e in p.steps do pipeline_entry_destroy(&e)
 	delete(p.steps)
 	p^ = {}
@@ -99,7 +99,7 @@ type_cleanup_Render_Pipeline :: proc(p: ^Render_Pipeline) {
 
 pipeline_entry_destroy :: proc(e: ^Pipeline_Entry) {
 	delete(e.step)
-	delete(e.slot)
+	delete(e.lane)
 	for b in e.binds {
 		delete(b.port)
 		delete(b.target)
@@ -133,29 +133,29 @@ pipeline_entry_bind :: proc(e: ^Pipeline_Entry, port: string, target: string) {
 	append(&e.binds, Pipeline_Bind{port = strings.clone(port), target = strings.clone(target)})
 }
 
-pipeline_add_slot :: proc(p: ^Render_Pipeline, name: string) -> bool {
-	if name == "" || pipeline_find_slot(p, name) do return false
-	append(&p.slots, Pipeline_Slot{name = strings.clone(name)})
+pipeline_add_lane :: proc(p: ^Render_Pipeline, name: string) -> bool {
+	if name == "" || pipeline_find_lane(p, name) do return false
+	append(&p.lanes, Pipeline_Lane{name = strings.clone(name)})
 	return true
 }
 
-pipeline_find_slot :: proc(p: ^Render_Pipeline, name: string) -> bool {
-	for s in p.slots do if s.name == name do return true
+pipeline_find_lane :: proc(p: ^Render_Pipeline, name: string) -> bool {
+	for s in p.lanes do if s.name == name do return true
 	return false
 }
 
 // Removes a slot and every step placed in it.
-pipeline_remove_slot :: proc(p: ^Render_Pipeline, name: string) {
+pipeline_remove_lane :: proc(p: ^Render_Pipeline, name: string) {
 	for i := len(p.steps) - 1; i >= 0; i -= 1 {
-		if p.steps[i].slot == name {
+		if p.steps[i].lane == name {
 			pipeline_entry_destroy(&p.steps[i])
 			ordered_remove(&p.steps, i)
 		}
 	}
-	for s, i in p.slots {
+	for s, i in p.lanes {
 		if s.name == name {
 			delete(s.name)
-			ordered_remove(&p.slots, i)
+			ordered_remove(&p.lanes, i)
 			return
 		}
 	}
@@ -166,7 +166,7 @@ pipeline_remove_slot :: proc(p: ^Render_Pipeline, name: string) {
 // position falls, so array order and lane order agree.
 pipeline_add_step :: proc(p: ^Render_Pipeline, step: string, slot: string, index := -1) -> i32 {
 	if p.next_id < 1 do p.next_id = 1
-	e := Pipeline_Entry{id = p.next_id, step = strings.clone(step), slot = strings.clone(slot)}
+	e := Pipeline_Entry{id = p.next_id, step = strings.clone(step), lane = strings.clone(slot)}
 	p.next_id += 1
 	at := _lane_insert_at(p, slot, index)
 	inject_at(&p.steps, at, e)
@@ -180,9 +180,9 @@ pipeline_move_step :: proc(p: ^Render_Pipeline, id: i32, slot: string, index := 
 	if from < 0 do return false
 	e := p.steps[from]
 	ordered_remove(&p.steps, from)
-	if e.slot != slot {
-		delete(e.slot)
-		e.slot = strings.clone(slot)
+	if e.lane != slot {
+		delete(e.lane)
+		e.lane = strings.clone(slot)
 	}
 	at := _lane_insert_at(p, slot, index)
 	inject_at(&p.steps, at, e)
@@ -192,7 +192,7 @@ pipeline_move_step :: proc(p: ^Render_Pipeline, id: i32, slot: string, index := 
 // The steps of one lane, in order (temp-allocated pointers into `steps`).
 pipeline_lane :: proc(p: ^Render_Pipeline, slot: string) -> []^Pipeline_Entry {
 	out := make([dynamic]^Pipeline_Entry, context.temp_allocator)
-	for &e in p.steps do if e.slot == slot do append(&out, &e)
+	for &e in p.steps do if e.lane == slot do append(&out, &e)
 	return out[:]
 }
 
@@ -203,7 +203,7 @@ pipeline_lane :: proc(p: ^Render_Pipeline, slot: string) -> []^Pipeline_Entry {
 _lane_insert_at :: proc(p: ^Render_Pipeline, slot: string, index: int) -> int {
 	seen, last := 0, -1
 	for e, i in p.steps {
-		if e.slot != slot do continue
+		if e.lane != slot do continue
 		if index >= 0 && seen == index do return i
 		seen += 1
 		last = i
@@ -249,11 +249,11 @@ pipeline_save_file :: proc(p: ^Render_Pipeline, path: string) -> bool {
 // to Pipeline_Entry is carried without touching this proc.
 pipeline_clone :: proc(src: Render_Pipeline) -> (p: Render_Pipeline) {
 	p.next_id = src.next_id
-	for s in src.slots do append(&p.slots, Pipeline_Slot{name = strings.clone(s.name)})
+	for s in src.lanes do append(&p.lanes, Pipeline_Lane{name = strings.clone(s.name)})
 	for e in src.steps {
 		c := e
 		c.step = strings.clone(e.step)
-		c.slot = strings.clone(e.slot)
+		c.lane = strings.clone(e.lane)
 		c.settings = _json_clone(e.settings)
 		c.binds = nil
 		for b in e.binds do append(&c.binds, Pipeline_Bind{port = strings.clone(b.port), target = strings.clone(b.target)})
@@ -320,13 +320,13 @@ Pipeline_Runtime :: struct {
 	guid:  Asset_GUID, // {} = the built-in frame
 	src:   Render_Pipeline,
 	frame: [dynamic]Pipeline_Instance,
-	slots: map[string][dynamic]Pipeline_Instance,
+	lanes: map[string][dynamic]Pipeline_Instance,
 }
 
 @(private = "file") _active: Pipeline_Runtime
 @(private = "file") _active_built: bool
 @(private = "file") _settings_loaded: bool
-@(private = "file") _warned_slots: map[string]bool
+@(private = "file") _warned_lanes: map[string]bool
 // A frame step's last run, per placed instance and world: a frame that
 // renders two worlds (the scene and an asset preview's) runs the frame lane
 // for each, right before that world's first lane, so one world's sky light
@@ -383,7 +383,7 @@ _pipeline_register :: proc "contextless" () {
 	// A `ref:"Render_Pipeline"` field's picker lists the pipeline assets.
 	asset_db_add_indexer(".renderpipeline", asset_db_index_typed_asset)
 	_frame_ran = make(map[_Frame_Run_Key]u64, runtime.default_allocator())
-	_warned_slots = make(map[string]bool, runtime.default_allocator())
+	_warned_lanes = make(map[string]bool, runtime.default_allocator())
 }
 
 // The asset file changed on disk or went away: rebuild from it next frame.
@@ -403,9 +403,9 @@ _render_pipeline_shutdown :: proc() {
 	_groups_shutdown()
 	delete(_frame_ran)
 	_frame_ran = nil
-	for k in _warned_slots do delete(k)
-	delete(_warned_slots)
-	_warned_slots = nil
+	for k in _warned_lanes do delete(k)
+	delete(_warned_lanes)
+	_warned_lanes = nil
 }
 
 @(private = "file")
@@ -428,11 +428,11 @@ _pipeline_runtime_destroy :: proc(r: ^Pipeline_Runtime) {
 		delete(lane^)
 	}
 	destroy_lane(&r.frame)
-	for name, &lane in r.slots {
+	for name, &lane in r.lanes {
 		destroy_lane(&lane)
 		delete(name)
 	}
-	delete(r.slots)
+	delete(r.lanes)
 	type_cleanup_Render_Pipeline(&r.src)
 	r^ = {}
 }
@@ -443,8 +443,8 @@ _pipeline_runtime_destroy :: proc(r: ^Pipeline_Runtime) {
 _pipeline_runtime_build :: proc(src: Render_Pipeline, guid: Asset_GUID) -> (r: Pipeline_Runtime) {
 	r.guid = guid
 	r.src = src
-	r.slots = make(map[string][dynamic]Pipeline_Instance)
-	for s in src.slots do r.slots[strings.clone(s.name)] = make([dynamic]Pipeline_Instance)
+	r.lanes = make(map[string][dynamic]Pipeline_Instance)
+	for s in src.lanes do r.lanes[strings.clone(s.name)] = make([dynamic]Pipeline_Instance)
 
 	for e in src.steps {
 		step := render_step_find(e.step)
@@ -452,12 +452,12 @@ _pipeline_runtime_build :: proc(src: Render_Pipeline, guid: Asset_GUID) -> (r: P
 			log.warningf("[Render] pipeline step %q is not installed, skipped (a plugin's step whose link is gone?)", e.step)
 			continue
 		}
-		if e.slot != "" && e.slot not_in r.slots {
-			log.warningf("[Render] pipeline step %q sits in slot %q, which the pipeline does not declare, skipped", e.step, e.slot)
+		if e.lane != "" && e.lane not_in r.lanes {
+			log.warningf("[Render] pipeline step %q sits in slot %q, which the pipeline does not declare, skipped", e.step, e.lane)
 			continue
 		}
-		if step.frame != (e.slot == "") {
-			log.warningf("[Render] pipeline step %q is %s and cannot sit in %s, skipped", e.step, step.frame ? "per frame" : "per view", e.slot == "" ? "the frame lane" : "a slot")
+		if step.frame != (e.lane == "") {
+			log.warningf("[Render] pipeline step %q is %s and cannot sit in %s, skipped", e.step, step.frame ? "per frame" : "per view", e.lane == "" ? "the frame lane" : "a slot")
 			continue
 		}
 		inst := Pipeline_Instance{id = e.id, step = step, muted = e.muted, settings = _instance_settings(step, e.settings)}
@@ -468,8 +468,8 @@ _pipeline_runtime_build :: proc(src: Render_Pipeline, guid: Asset_GUID) -> (r: P
 			inst.writes[i] = d
 			inst.writes[i].name = strings.clone(pipeline_entry_port(e, d.name))
 		}
-		if e.slot == "" do append(&r.frame, inst)
-		else do append(&r.slots[e.slot], inst)
+		if e.lane == "" do append(&r.frame, inst)
+		else do append(&r.lanes[e.lane], inst)
 	}
 	_pipeline_check_reads(&r)
 	return r
@@ -518,7 +518,7 @@ _pipeline_check_reads :: proc(r: ^Pipeline_Runtime) {
 		}
 	}
 	check_lane(r.frame[:], nil, "")
-	for name, lane in r.slots do check_lane(lane[:], r.frame[:], name)
+	for name, lane in r.lanes do check_lane(lane[:], r.frame[:], name)
 }
 
 @(private = "file")
@@ -533,11 +533,11 @@ _writes_name :: proc(inst: Pipeline_Instance, name: string) -> bool {
 // exists.
 render_pipeline_run :: proc(slot: string, ctx: ^Render_Ctx) -> bool {
 	r := render_pipeline_active()
-	lane, ok := r.slots[slot]
+	lane, ok := r.lanes[slot]
 	if !ok {
-		if slot != MAIN_SLOT {
-			_warn_missing_slot(slot)
-			lane, ok = r.slots[MAIN_SLOT]
+		if slot != MAIN_LANE {
+			_warn_missing_lane(slot)
+			lane, ok = r.lanes[MAIN_LANE]
 		}
 		if !ok do return false
 	}
@@ -613,14 +613,14 @@ _lane_run :: proc(slot: string, lane: []Pipeline_Instance, ctx: ^Render_Ctx, ins
 
 // Whether the active pipeline declares the slot (the Scene window asks for
 // Editor and takes Main otherwise, without a warning).
-render_pipeline_has_slot :: proc(slot: string) -> bool {
-	return slot in render_pipeline_active().slots
+render_pipeline_has_lane :: proc(slot: string) -> bool {
+	return slot in render_pipeline_active().lanes
 }
 
 @(private = "file")
-_warn_missing_slot :: proc(slot: string) {
-	if slot in _warned_slots do return
+_warn_missing_lane :: proc(slot: string) {
+	if slot in _warned_lanes do return
 	context.allocator = runtime.default_allocator()
-	_warned_slots[strings.clone(slot)] = true
-	log.warningf("[Render] no slot %q in the render pipeline, rendering through %q", slot, MAIN_SLOT)
+	_warned_lanes[strings.clone(slot)] = true
+	log.warningf("[Render] no slot %q in the render pipeline, rendering through %q", slot, MAIN_LANE)
 }
