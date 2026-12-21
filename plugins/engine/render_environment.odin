@@ -56,7 +56,6 @@ _env: struct {
 	key:        _Env_Key,
 	built:      bool,
 	active:     bool, // an Environment drives this frame
-	draw_sky:   bool,
 	diffuse:    f32,
 	reflection: f32,
 	fog:        gfx.Fog,
@@ -79,7 +78,6 @@ environment_pass :: proc(ctx: ^Render_Ctx) {
 		environment_version += 1
 	}
 	_env.active = true
-	_env.draw_sky = env.draw_sky
 	_env.diffuse = env.ambient_intensity
 	_env.reflection = env.reflection_intensity
 	fog_color := gfx.srgb_to_linear(env.fog.color)
@@ -99,7 +97,7 @@ environment_bind :: proc() {
 
 @(render_step={summary="draws the Environment's sky behind the opaque meshes", reads="hdr", writes="hdr:HDR"})
 scene_sky :: proc(ctx: ^Render_Ctx) {
-	if !_env.active || !_env.draw_sky do return
+	if !_env.active || !ctx.draw_sky do return
 	scene_target_begin(ctx)
 	params := gfx.Sky_Params{inv_view_proj = linalg.inverse(ctx.view.view_proj)}
 	params.fog_color, params.fog_params, params.fog_more = gfx.draw_uniform_fog(_env.fog, ctx.view.cam_pos)

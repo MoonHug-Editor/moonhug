@@ -74,7 +74,7 @@ scene_target_begin :: proc(ctx: ^Render_Ctx, clear: Maybe([4]f32) = nil, keep_de
 // camera (with this run's jitter), and marks it primed so scene_opaque keeps
 // it: depth_prepass, and scene_ssao when no prepass ran before it.
 render_depth_prime :: proc(ctx: ^Render_Ctx, hdr: ^gfx.Render_Target) {
-	gfx.pass_begin_target(hdr, nil, color = false)
+	gfx.pass_begin_target(hdr, nil, keep_depth = ctx.keep_depth, color = false)
 	sv := render_draw_view(ctx)
 	gfx.set_view_proj(sv.view_proj, sv.cam_pos)
 	render_execute_depth(ctx.commands)
@@ -100,7 +100,7 @@ depth_prepass :: proc(ctx: ^Render_Ctx) {
 // Its "hdr" is the view's final image until a post step renders a later one.
 @(render_step={summary="clears the view, draws the opaque meshes", reads="scene shadow? shadow_atlas? ssao? ssr?", writes="hdr:HDR*"})
 scene_opaque :: proc(ctx: ^Render_Ctx) {
-	scene_target_begin(ctx, ctx.clear, keep_depth = ctx.depth_primed)
+	scene_target_begin(ctx, ctx.clear, keep_depth = ctx.depth_primed || ctx.keep_depth)
 	render_execute(render_draw_view(ctx), ctx.commands, {.Opaque})
 	gfx.pass_end()
 }

@@ -400,3 +400,39 @@ test_vcam_orbit_and_target_group :: proc(t: ^testing.T) {
 	pos := engine.pool_get(&w.transforms, engine.Handle(cam_tH)).position
 	testing.expect(t, abs(pos.z - 10.0) < 1e-3 && abs(pos.x) < 1e-3, "orbit at yaw=0,pitch=0,dist=10 should sit at (0,0,10)")
 }
+
+@(test)
+test_vcam_perspective_ortho_smooth_blend :: proc(t: ^testing.T) {
+	tc := new(common.TestCtx)
+	defer free(tc)
+	_setup(tc)
+	context.user_ptr = &tc.uc
+	defer _teardown(tc)
+
+	_, persp_cam := _make_cam("PerspCam", {0, 0, 10})
+	persp_cam.projection = .Perspective
+	persp_cam.fov = 60
+
+	_, ortho_cam := _make_cam("OrthoCam", {0, 10, 0})
+	ortho_cam.projection = .Orthographic
+	ortho_cam.orthographic_size = 8
+
+	a := engine.camera_snapshot(persp_cam)
+	b := engine.camera_snapshot(ortho_cam)
+	testing.expect_value(t, a.ortho_blend, f32(0))
+	testing.expect_value(t, b.ortho_blend, f32(1))
+
+	mid := vcam.camera_snapshot_lerp(a, b, 0.5)
+	testing.expect(t, abs(mid.ortho_blend - 0.5) < 1e-5, "ortho_blend should lerp smoothly")
+	testing.expect_value(t, mid.fov, f32(60))
+	testing.expect_value(t, mid.orthographic_size, f32(8))
+
+	rv_a := engine.camera_snapshot_to_render_view(a, 1280, 720)
+	rv_m := engine.camera_snapshot_to_render_view(mid, 1280, 720)
+	rv_b := engine.camera_snapshot_to_render_view(b, 1280, 720)
+	// Pure perspective has proj[3, 3] == 0, pure ortho has proj[3, 3] == 1;
+	// mid-blend must sit strictly between 0 and 1.
+	testing.expect(t, abs(rv_a.proj[3, 3]) < 1e-5)
+	testing.expect(t, abs(rv_b.proj[3, 3] - 1.0) < 1e-5)
+	testing.expect(t, rv_m.proj[3, 3] > 0.05 && rv_m.proj[3, 3] < 0.95, "mid-blend projection matrix should interpolate smoothly between Perspective and Orthographic")
+}

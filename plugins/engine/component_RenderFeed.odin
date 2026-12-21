@@ -4,6 +4,13 @@ import gfx "moonhug:libs/gfx"
 
 DEFAULT_CLEAR_COLOR :: [4]f32{0.19, 0.30, 0.47, 1.0}
 
+Render_Feed_Clear :: enum u8 {
+	Skybox, // Clear color + depth and draw the active Environment skybox (falls back to clear_color)
+	Color,  // Clear color (using clear_color) and depth, no skybox
+	Depth,  // Keep color from previous stacked feed, clear depth (FPS weapon / 3D HUD overlays)
+	None,   // Keep both color and depth from previous stacked feed
+}
+
 Render_Feed_Output :: enum u8 {
 	Screen,
 	Render_Texture,
@@ -29,10 +36,10 @@ RenderFeed :: struct {
 	render_lane:       string `decor:tooltip(desc="Render pipeline lane to execute (defined in the active .renderpipeline asset). Empty uses Main.")`,
 	// Render layers this feed draws (Transform.render_layer bits).
 	render_layer_mask: u32 `decor:layers(domain="render") decor:tooltip(desc="Which object render layers this feed draws.")`,
-	// Clear color buffer before drawing. Turn off for stacked overlay feeds.
-	clear:             bool `decor:tooltip(desc="Clear the target before drawing. Disable on stacked overlay feeds.")`,
-	// Background color used when `clear` is enabled.
-	clear_color:       [4]f32 `show_if:"clear=true" decor:color() decor:tooltip(desc="Background color used when Clear is enabled.")`,
+	// What to clear before drawing: Skybox, Color, Depth (keep color), or None.
+	clear:             Render_Feed_Clear `decor:tooltip(desc="Skybox draws the Environment sky (falling back to clear_color); Color clears solid color + depth; Depth keeps color and clears depth; None keeps both.")`,
+	// Background color used when `clear` is Color (or fallback for Skybox with no Environment).
+	clear_color:       [4]f32 `show_if:"clear=Skybox,Color" decor:color() decor:tooltip(desc="Background color used when Clear is Color, or fallback when Skybox has no Environment.")`,
 	// Where this feed outputs: Screen (stacked by order) or an offscreen RenderTexture.
 	output:            Render_Feed_Output `decor:tooltip(desc="Where this feed renders: Screen (stacked by order) or an offscreen RenderTexture.")`,
 	// Draw order when stacking multiple Screen feeds (lower draws first).
@@ -44,7 +51,7 @@ RenderFeed :: struct {
 
 type_reset_RenderFeed :: proc(rf: ^RenderFeed) {
 	rf.render_layer_mask = 0xFFFFFFFF
-	rf.clear = true
+	rf.clear = .Skybox
 	rf.clear_color = DEFAULT_CLEAR_COLOR
 	rf.output = .Screen
 	rf.order = 0

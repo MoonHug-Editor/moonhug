@@ -675,12 +675,14 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 		commands := make([dynamic]Render_Command, 0, 64, context.temp_allocator)
 		render_collect_commands(view, &commands)
 		ctx := Render_Ctx{
-			view     = view,
-			target   = rt,
-			pool     = render_view_pool(rt),
-			commands = commands[:],
+			view       = view,
+			target     = rt,
+			pool       = render_view_pool(rt),
+			commands   = commands[:],
+			keep_depth = rf.clear == .None,
+			draw_sky   = rf.clear == .Skybox,
 		}
-		if rf.clear do ctx.clear = rf.clear_color
+		if rf.clear == .Skybox || rf.clear == .Color do ctx.clear = rf.clear_color
 		lane := rf.render_lane if rf.render_lane != "" else MAIN_LANE
 		render_pipeline_run(lane, &ctx)
 	}
@@ -690,7 +692,7 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 		snap:        Camera_Snapshot,
 		lane:        string,
 		mask:        u32,
-		clear:       bool,
+		clear:       Render_Feed_Clear,
 		clear_color: [4]f32,
 	}
 	passes := make([dynamic]Screen_Pass, 0, 4, context.temp_allocator)
@@ -708,7 +710,7 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 	} else {
 		if snap, ok := render_resolve_feed_snapshot(MAIN_LANE); ok {
 			_render_record_feed_camera(MAIN_LANE, snap.camera)
-			append(&passes, Screen_Pass{snap = snap, lane = MAIN_LANE, mask = 0xFFFFFFFF, clear = true, clear_color = DEFAULT_CLEAR_COLOR})
+			append(&passes, Screen_Pass{snap = snap, lane = MAIN_LANE, mask = 0xFFFFFFFF, clear = .Skybox, clear_color = DEFAULT_CLEAR_COLOR})
 		}
 	}
 
@@ -729,12 +731,14 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 		commands := make([dynamic]Render_Command, 0, 64, context.temp_allocator)
 		render_collect_commands(view, &commands)
 		ctx := Render_Ctx{
-			view     = view,
-			target   = target,
-			pool     = pool,
-			commands = commands[:],
+			view       = view,
+			target     = target,
+			pool       = pool,
+			commands   = commands[:],
+			keep_depth = p.clear == .None,
+			draw_sky   = p.clear == .Skybox,
 		}
-		if p.clear do ctx.clear = p.clear_color
+		if p.clear == .Skybox || p.clear == .Color do ctx.clear = p.clear_color
 		if i == len(passes) - 1 do ctx.overlay_over = overlay
 		render_pipeline_run(p.lane, &ctx)
 	}
@@ -758,6 +762,7 @@ render_scene_view :: proc(target: ^gfx.Render_Target, view: Render_View, slot: s
 		overlay_under = overlay_under,
 		overlay_over  = overlay_over,
 		scene_view    = true,
+		draw_sky      = true,
 	}
 	render_pipeline_run(render_pipeline_has_lane(slot) ? slot : MAIN_LANE, &ctx)
 }

@@ -21,6 +21,9 @@ Camera_Snapshot :: struct {
 	position:          [3]f32,
 	rotation:          [4]f32, // quaternion (x, y, z, w) matching Transform.rotation
 	projection:        Camera_Projection,
+	// Continuous projection blend factor: 0 = pure Perspective, 1 = pure Orthographic.
+	// Enables smooth Perspective <-> Orthographic matrix transitions during blends.
+	ortho_blend:       f32,
 	fov:               f32,
 	orthographic_size: f32,
 	near_clip:         f32,
@@ -35,6 +38,7 @@ camera_snapshot :: proc(cam: ^Camera) -> Camera_Snapshot {
 		position          = tw.position,
 		rotation          = tw.rotation,
 		projection        = cam.projection,
+		ortho_blend       = 1.0 if cam.projection == .Orthographic else 0.0,
 		fov               = cam.fov,
 		orthographic_size = cam.orthographic_size,
 		near_clip         = cam.near_clip,
@@ -50,14 +54,36 @@ camera_snapshot_to_render_view :: proc(snap: Camera_Snapshot, width, height: f32
 	up := [3]f32{rot[0, 1], rot[1, 1], rot[2, 1]}
 	view := linalg.matrix4_look_at_f32(snap.position, snap.position + forward, up)
 	aspect := width / max(height, 1)
+
+	ob := clamp(snap.ortho_blend, 0, 1)
+	if ob == 0 && snap.projection == .Orthographic {
+		ob = 1
+	}
+
 	proj: matrix[4, 4]f32
-	switch snap.projection {
-	case .Perspective:
+	if ob <= 1e-5 {
 		proj = gfx.matrix4_perspective_z01(math.to_radians(snap.fov), aspect, snap.near_clip, snap.far_clip)
-	case .Orthographic:
+	} else if ob >= 1.0 - 1e-5 {
 		hh := snap.orthographic_size
 		hw := hh * aspect
 		proj = gfx.matrix4_ortho_z01(-hw, hw, -hh, hh, snap.near_clip, snap.far_clip)
+	} else {
+		// Smooth Perspective <-> Orthographic matrix blend.
+		// Perceptual reparameterization: compensate for perspective divide (1/z)
+		// at the matching focal distance d = ortho_size / tan(fov/2) so depth
+		// foreshortening dissolves at a uniform visual rate across [0, 1].
+		fov_rad := math.to_radians(clamp(snap.fov, 1, 179))
+		hh := max(snap.orthographic_size, 0.001)
+		hw := hh * aspect
+		p_persp := gfx.matrix4_perspective_z01(fov_rad, aspect, snap.near_clip, snap.far_clip)
+		p_ortho := gfx.matrix4_ortho_z01(-hw, hw, -hh, hh, snap.near_clip, snap.far_clip)
+		d := clamp(hh / max(math.tan(fov_rad * 0.5), 1e-3), f32(2.0), f32(50.0))
+		u := (ob * d) / (ob * d + (1.0 - ob))
+		for r in 0 ..< 4 {
+			for c in 0 ..< 4 {
+				proj[r, c] = math.lerp(p_persp[r, c], p_ortho[r, c], u)
+			}
+		}
 	}
 	rv := render_view_make(view, proj, width, height, render_layer_mask)
 	rv.camera = snap.camera

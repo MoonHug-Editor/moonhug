@@ -199,7 +199,7 @@ _probe_capture :: proc(p: ^Reflection_Probe, st: ^_Probe_State, key: _Probe_Key)
 		rv.cull = true
 		commands := make([dynamic]Render_Command, 0, 64, context.temp_allocator)
 		render_collect_commands(rv, &commands)
-		ctx := Render_Ctx{view = rv, pool = _probes.pool, commands = commands[:], clear = {0, 0, 0, 1}}
+		ctx := Render_Ctx{view = rv, pool = _probes.pool, commands = commands[:], clear = {0, 0, 0, 1}, draw_sky = true}
 		_lane_run(PROBE_LANE, lane[:], &ctx, inspect = false)
 		if hdr := gfx.pool_find(_probes.pool, HDR_TARGET); hdr != nil do gfx.cubemap_blit_face(st.source, i32(face), hdr)
 	}

@@ -57,6 +57,10 @@ Render_Ctx :: struct {
 	// The view's scene depth holds the opaque meshes already (depth_prepass
 	// ran in this run): scene_opaque keeps it instead of clearing it.
 	depth_primed: bool,
+	// Preserve existing depth from a previous stacked RenderFeed (Render_Feed_Clear.None).
+	keep_depth:   bool,
+	// Whether `scene_sky` should draw the active Environment's skybox for this pass.
+	draw_sky:     bool,
 	// This view's directional shadow cascades (shadow_cascades), bound by
 	// scene_target_begin. count 0 = none this run.
 	shadow_cascades: gfx.Shadow_Cascades,

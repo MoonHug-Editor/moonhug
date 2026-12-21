@@ -31,7 +31,6 @@ Environment :: struct {
 	exposure:             f32 `decor:min(0)`, // the sky's brightness
 	ambient_intensity:    f32 `decor:min(0)`, // how much the sky lights surfaces (diffuse)
 	reflection_intensity: f32 `decor:min(0)`, // how much surfaces reflect it (specular)
-	draw_sky:             bool, // shown behind the cameras (else their clear color stays)
 	fog:                  Environment_Fog,
 }
 
@@ -66,5 +65,4 @@ type_reset_Environment :: proc(e: ^Environment) {
 	e.exposure = 1
 	e.ambient_intensity = 1
 	e.reflection_intensity = 1
-	e.draw_sky = true
 }

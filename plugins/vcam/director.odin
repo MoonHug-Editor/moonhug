@@ -63,15 +63,41 @@ quat_slerp_v4 :: proc(a, b: [4]f32, t: f32) -> [4]f32 {
 	return qa * s0 + qb * s1
 }
 
-// Smoothly interpolates two `Camera_Snapshot` values.
+// Smoothly interpolates two `Camera_Snapshot` values (including Perspective <-> Orthographic).
 camera_snapshot_lerp :: proc(a, b: engine.Camera_Snapshot, t: f32) -> engine.Camera_Snapshot {
 	out := b
 	out.position = linalg.lerp(a.position, b.position, t)
 	out.rotation = quat_slerp_v4(a.rotation, b.rotation, t)
-	out.fov = math.lerp(a.fov, b.fov, t)
-	out.orthographic_size = math.lerp(a.orthographic_size, b.orthographic_size, t)
 	out.near_clip = math.lerp(a.near_clip, b.near_clip, t)
 	out.far_clip = math.lerp(a.far_clip, b.far_clip, t)
+
+	a_ob := a.ortho_blend if (a.ortho_blend > 0 || a.projection == .Perspective) else 1.0
+	b_ob := b.ortho_blend if (b.ortho_blend > 0 || b.projection == .Perspective) else 1.0
+	out.ortho_blend = math.lerp(a_ob, b_ob, t)
+	out.projection = .Orthographic if out.ortho_blend >= 0.5 else .Perspective
+
+	// When blending Perspective <-> Orthographic, preserve each side's active
+	// lens parameter instead of lerping toward the other camera's unused field.
+	a_pure_ortho := a_ob >= 1.0 - 1e-5
+	b_pure_ortho := b_ob >= 1.0 - 1e-5
+	a_pure_persp := a_ob <= 1e-5
+	b_pure_persp := b_ob <= 1e-5
+
+	if a_pure_ortho && !b_pure_ortho {
+		out.fov = b.fov
+	} else if b_pure_ortho && !a_pure_ortho {
+		out.fov = a.fov
+	} else {
+		out.fov = math.lerp(a.fov, b.fov, t)
+	}
+
+	if a_pure_persp && !b_pure_persp {
+		out.orthographic_size = b.orthographic_size
+	} else if b_pure_persp && !a_pure_persp {
+		out.orthographic_size = a.orthographic_size
+	} else {
+		out.orthographic_size = math.lerp(a.orthographic_size, b.orthographic_size, t)
+	}
 	return out
 }
 

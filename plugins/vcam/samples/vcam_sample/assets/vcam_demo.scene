@@ -636,8 +636,8 @@
       "far_clip": 500.0,
       "fov": 50.0,
       "near_clip": 0.1,
-      "orthographic_size": 5.0,
-      "projection": 0
+      "orthographic_size": 8.0,
+      "projection": 1
     },
     {
       "__type": "b7aaabb5-aaee-4aa9-af14-fdc8e2254d6c",
@@ -755,7 +755,7 @@
       "camera": {
         "local_id": 17
       },
-      "clear": true,
+      "clear": 0,
       "clear_color": [
         0.12,
         0.14,
