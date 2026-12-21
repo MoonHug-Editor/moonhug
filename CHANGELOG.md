@@ -1,3 +1,11 @@
+## [0.200.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.199.0...v0.200.0) (2026-12-21)
+
+### Features
+
+* **engine,vcam:** decouple Camera and RenderViewport, add vcam plugin with layers, blending, motion, and modifiers ([5d38776](https://github.com/MoonHug-Editor/moonhug/commit/5d3877621c50b5b22d5224bf0508067f6be899b0))
+* **sequencer:** draw exact curve-driven clip blend envelopes and seamless crossfades ([0d57bed](https://github.com/MoonHug-Editor/moonhug/commit/0d57bed9f94220f0bb50aa98243e7909c852d548))
+* **vcam:** add TrackCamera sequencer track, vcam_sample demo, Ref_Local targets, and sphere_cast SpringArm ([18d7a36](https://github.com/MoonHug-Editor/moonhug/commit/18d7a3608c18196a09b0167fff4eeb2abec6df18))
+
 ## [0.199.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.198.0...v0.199.0) (2026-12-20)
 
 ### Features
