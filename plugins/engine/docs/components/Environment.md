@@ -28,7 +28,6 @@ The scene's sky is an HDR panorama that also lights and reflects in every surfac
 | `exposure` | 1 | The sky's brightness. |
 | `ambient_intensity` | 1 | How much the sky lights surfaces, diffuse. |
 | `reflection_intensity` | 1 | How much surfaces reflect it, specular. |
-| `draw_sky` | on | Draws the sky behind the cameras. Off, their clear colour stays. |
 | `fog` | Off | The fog below. |
 
 ## Fog
@@ -45,3 +44,4 @@ The scene's sky is an HDR panorama that also lights and reflects in every surfac
 ## Behavior
 
 - The sky's diffuse and specular light are computed from it on the GPU when it changes, and a [Reflection Probe](ReflectionProbe.md) replaces them inside its box.
+- Whether the sky draws behind a view is controlled per pass by [RenderFeed](RenderFeed.md)'s `clear` mode (`Skybox` draws the sky; `Color`, `Depth`, and `None` skip it).

@@ -79,27 +79,27 @@ vcam_snap_handlers :: proc(owner: engine.Transform_Handle) {
 	run_ext(owner, 130, max(i32))
 }
 
-@(inspector_button={label="Snap Pose", row=-1})
+@(inspector_button={label="Snap Pose", row=-1, tooltip="Evaluate all enabled camera handlers on this object and snap to steady-state pose."})
 camera_follow_snap_pose :: proc(f: ^CameraFollow) {
 	if f != nil do vcam_snap_handlers(engine.Transform_Handle(f.owner))
 }
 
-@(inspector_button={label="Snap Pose", row=-1})
+@(inspector_button={label="Snap Pose", row=-1, tooltip="Evaluate all enabled camera handlers on this object and snap to steady-state pose."})
 camera_orbit_snap_pose :: proc(o: ^CameraOrbit) {
 	if o != nil do vcam_snap_handlers(engine.Transform_Handle(o.owner))
 }
 
-@(inspector_button={label="Snap Pose", row=-1})
+@(inspector_button={label="Snap Pose", row=-1, tooltip="Evaluate all enabled camera handlers on this object and snap to steady-state pose."})
 camera_look_at_snap_pose :: proc(la: ^CameraLookAt) {
 	if la != nil do vcam_snap_handlers(engine.Transform_Handle(la.owner))
 }
 
-@(inspector_button={label="Snap Pose", row=-1})
+@(inspector_button={label="Snap Pose", row=-1, tooltip="Evaluate all enabled camera handlers on this object and snap to steady-state pose."})
 camera_confiner_snap_pose :: proc(c: ^CameraConfiner) {
 	if c != nil do vcam_snap_handlers(engine.Transform_Handle(c.owner))
 }
 
-@(inspector_button={label="Snap Pose", row=-1})
+@(inspector_button={label="Snap Pose", row=-1, tooltip="Evaluate all enabled camera handlers on this object and snap to steady-state pose."})
 camera_target_group_snap_pose :: proc(g: ^CameraTargetGroup) {
 	if g != nil do vcam_snap_handlers(engine.Transform_Handle(g.owner))
 }

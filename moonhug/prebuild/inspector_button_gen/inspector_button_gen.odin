@@ -27,6 +27,7 @@ ButtonEntry :: struct {
 	comp_type:   string, // e.g. "Tank"
 	proc_name:   string,
 	label:       string,
+	tooltip:     string,
 	row:         int,
 	weight:      f64,
 	show_in_array: bool,
@@ -97,6 +98,7 @@ provide :: proc(w: ^db.World) -> bool {
 				comp_type   = comp_type,
 				proc_name   = decl.name,
 				label       = label,
+				tooltip     = args.fields["tooltip"],
 				row         = gen_facts.attr_int(args, "row"),
 				weight      = weight,
 				show_in_array = show_in_array,
@@ -183,8 +185,8 @@ generate :: proc(w: ^db.World) -> bool {
 		for k in i ..< j {
 			be := entries[k]
 			fmt.sbprintf(&b,
-				"\t\tbtns[%d] = {{label = \"%s\", row = %d, weight = %v, show_in_array = %v, origin = %q, invoke = proc(comp: rawptr) {{ %s.%s(cast(^%s)comp) }}}}\n",
-				k - i, be.label, be.row, f32(be.weight), be.show_in_array, be.origin, be.comp_pkg, be.proc_name, qual)
+				"\t\tbtns[%d] = {{label = %q, tooltip = %q, row = %d, weight = %v, show_in_array = %v, origin = %q, invoke = proc(comp: rawptr) {{ %s.%s(cast(^%s)comp) }}}}\n",
+				k - i, be.label, be.tooltip, be.row, f32(be.weight), be.show_in_array, be.origin, be.comp_pkg, be.proc_name, qual)
 		}
 		fmt.sbprintf(&b, "\t\tinspector_buttons[typeid_of(%s)] = btns\n", qual)
 		strings.write_string(&b, "\t}\n")

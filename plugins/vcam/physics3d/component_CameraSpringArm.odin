@@ -49,7 +49,7 @@ type_cleanup_CameraSpringArm :: proc(s: ^CameraSpringArm) {
 	engine.comp_zero(s)
 }
 
-@(inspector_button={label="Snap Pose", row=-1})
+@(inspector_button={label="Snap Pose", row=-1, tooltip="Evaluate all enabled camera handlers on this object and snap to steady-state pose."})
 camera_spring_arm_snap_pose :: proc(s: ^CameraSpringArm) {
 	if s != nil do vcam.vcam_snap_handlers(engine.Transform_Handle(s.owner))
 }

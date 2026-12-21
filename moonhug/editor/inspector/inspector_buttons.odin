@@ -15,6 +15,7 @@ import "moonhug:editor/widgets"
 
 Inspector_Button :: struct {
 	label:    cstring,
+	tooltip:  cstring,
 	row:      int,
 	weight:   f32,
 	show_in_array: bool, // also frame array ELEMENTS of this type (default true)
@@ -27,12 +28,13 @@ Inspector_Button :: struct {
 // Adds a button to a component's inspector that calls the proc.
 //
 // The proc's first parameter selects the component type. `label` is the button
-// text. Rows of 0 and above stack above the fields, negative rows below them.
-// `weight` sizes it against the other buttons in its row, and
-// `show_in_array = false` hides it where the type is drawn as an array element.
+// text, `tooltip` is optional hover text. Rows of 0 and above stack above the
+// fields, negative rows below them. `weight` sizes it against the other buttons
+// in its row, and `show_in_array = false` hides it where the type is drawn as
+// an array element.
 //
 // typeid -> buttons sorted by (row, label) at generation time.
-@(extension_point={attribute="inspector_button", target="proc", fields="label row weight show_in_array"})
+@(extension_point={attribute="inspector_button", target="proc", fields="label row weight show_in_array tooltip"})
 inspector_buttons: map[typeid][]Inspector_Button
 
 // True while the inspector draws inside an ARRAY ELEMENT (set by
@@ -96,13 +98,12 @@ draw_inspector_buttons :: proc(tid: typeid, comp_ptr: rawptr, above: bool, eleme
 			drawn += 1
 			width := row_w * max(b.weight, 0.01) / total_w
 			id := fmt.ctprintf("%s##ibtn_%d", b.label, k)
-			// A button has no tooltip of its own, so the empty text below
-			// draws nothing outside debug tooltips.
+			// Empty tooltip draws nothing outside debug tooltips (which show origin).
 			prev := widgets.ui_origin_push(b.origin)
 			if im.Button(id, im.Vec2{width, 0}) {
 				inspector_button_invoke(b, comp_ptr)
 			}
-			widgets.tooltip("")
+			widgets.tooltip(b.tooltip)
 			widgets.ui_origin_pop(prev)
 		}
 		i = j

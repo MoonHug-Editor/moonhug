@@ -1,6 +1,6 @@
 ---
 title: "Render Pipeline"
-description: "The frame as an asset: a .renderpipeline places render steps in a frame lane and per-slot lanes, cameras name a slot, the window edits it live"
+description: "The frame as an asset: a .renderpipeline places render steps in a frame lane and per-view lanes, RenderFeeds name a lane, the window edits it live"
 weight: 110
 tags: ["rendering", "engine"]
 path: engine/concepts/rendering
@@ -8,7 +8,7 @@ path: engine/concepts/rendering
 
 ## What it is
 
-A render pipeline is an asset that describes one frame: which render steps run, in which order, with which settings. The project renders through one pipeline (Project Settings > Rendering, the essentials plugin's `Default.renderpipeline` when unset). A camera names a slot of it (`Camera.slot`, `Main` by default) and renders through that slot's lane. The editor's Scene window renders through the `Editor` slot when the pipeline declares one, `Main` otherwise.
+A render pipeline is an asset that describes one frame: which render steps run, in which order, with which settings. The project renders through one pipeline (Project Settings > Rendering, the essentials plugin's `Default.renderpipeline` when unset). A [RenderFeed](components/RenderFeed.md) names a lane of it (`RenderFeed.render_lane`, `Main` by default) and renders through that lane. The editor's Scene window renders through the `Editor` lane when the pipeline declares one, `Main` otherwise.
 
 ## A pipeline per export
 
@@ -16,7 +16,7 @@ A build profile can name the pipeline its build draws through: it overrides the 
 
 ## The asset
 
-`.renderpipeline` is JSON: `slots` (names), `steps` (placed instances), `next_id`. A placed step is `{id, step, slot, binds, settings}`: `step` names a registered `@(render_step)` proc, `slot` the lane (`""` is the frame lane), `binds` the ports bound to another target name than the step declares, `settings` the values of the step's settings struct (absent keys keep the step's defaults).
+`.renderpipeline` is JSON: `lanes` (names), `steps` (placed instances), `next_id`. A placed step is `{id, step, lane, binds, settings}`: `step` names a registered `@(render_step)` proc, `lane` the lane (`""` is the frame lane), `binds` the ports bound to another target name than the step declares, `settings` the values of the step's settings struct (absent keys keep the step's defaults).
 
 Order is list order: within a lane the steps run in the order they appear in `steps`. What the window shows is what runs.
 
@@ -24,13 +24,13 @@ A placed step may be muted (`muted`): it stays in the asset and the frame runs a
 
 ## The window
 
-Window > Rendering > Render Pipeline shows one slot at a time, picked by the tabs, as a matrix:
+Window > Rendering > Render Pipeline shows one lane at a time, picked by the tabs, as a matrix:
 
-- **Columns** are the slot's passes in run order, the frame lane's left of a divider. Each lane ends with a `+` column that adds a pass from the palette (every installed step, grouped by package).
+- **Columns** are the lane's passes in run order, the frame lane's left of a divider. Each lane ends with a `+` column that adds a pass from the palette (every installed step, grouped by package).
 - **Rows** are the resources the passes touch: `scene` (the view's objects), then every target in the order it first appears, with its format and size.
 - **Cells** mark what a pass does to a resource: writes it (square), reads it (circle, with a dot when it reads it as `final`), or reads and writes it in place (square in a third color). A red ring is a read with no writer before it. A bar spans each resource's lifetime, from its first pass to its last.
 - **Selecting a pass** (its header or a cell) tints the rows it reads, the rows it writes and the rows it changes in place in three colors. **Selecting a row** outlines it, and its tooltip names its writers and readers.
-- **Editing:** drag a header onto another to reorder or move a pass between the frame lane and the slot, right-click a header to insert before or after it, mute it, open its code or remove it. The tabs add, rename and remove slots.
+- **Editing:** drag a header onto another to reorder or move a pass between the frame lane and the view lane, right-click a header to insert before or after it, mute it, open its code or remove it. The tabs add, rename and remove lanes.
 
 The pane on the right holds three sections, each shown or hidden by its toolbar button (Selected Pass, Resource List, Pass List). Its width and the split between the selected pass and the lists drag like the Project window's panes, and both are saved per developer:
 
@@ -41,7 +41,7 @@ Each pipeline opens its own instance of the window, from the pipeline's Open Ren
 
 ## Inspecting a frame
 
-While the window draws, the engine captures the slot it shows (`render_inspect_request`): the Scene window's run of that slot, or the first camera's when the Scene window renders another slot, and the frame lane whenever it runs. After each step it copies every target the step took into a thumbnail, so an in-place target like `hdr` has one image per pass that drew into it, each as that pass left it. It also records what each step drew. A `Depth` target, and a color target a step drew only the depth of (the depth prepass), show their depth as grey, near white (`gfx.draw_depth_view`). "Show in Scene window" copies one pass's target at full size and draws it over the Scene window's image at the end of the view's run. A closed window costs nothing. While the window looks at a step before `scene_taa` (the selected one, or the one shown in the Scene window), the captured run draws with the steady camera: images drawn before the resolve go through the jittered camera and would move up to half a pixel each frame. Selecting `scene_taa` or a later step brings the jitter back.
+While the window draws, the engine captures the lane it shows (`render_inspect_request`): the Scene window's run of that lane, or the first feed's when the Scene window renders another lane, and the frame lane whenever it runs. After each step it copies every target the step took into a thumbnail, so an in-place target like `hdr` has one image per pass that drew into it, each as that pass left it. It also records what each step drew. A `Depth` target, and a color target a step drew only the depth of (the depth prepass), show their depth as grey, near white (`gfx.draw_depth_view`). "Show in Scene window" copies one pass's target at full size and draws it over the Scene window's image at the end of the view's run. A closed window costs nothing. While the window looks at a step before `scene_taa` (the selected one, or the one shown in the Scene window), the captured run draws with the steady camera: images drawn before the resolve go through the jittered camera and would move up to half a pixel each frame. Selecting `scene_taa` or a later step brings the jitter back.
 
 ## Ports
 
@@ -52,7 +52,7 @@ A sequence with named ports carries the same information as a wired node graph: 
 ## Lanes
 
 - The **frame lane** holds per-frame steps (`frame=true`): the spot and point lights' shadow atlas, a probe. Each runs once per frame and world, right before that world's first lane, with the frame's target pool. A frame that renders two worlds (the scene, and an asset preview's) runs them for each, so a preview's lights never serve the scene's views.
-- A **slot lane** holds per-view steps. A slot runs once per view that names it: every camera with that slot, the Scene window for `Editor`. Each run has its own `Render_Ctx` and the view's target pool.
+- A **view lane** holds per-view steps. A lane runs once per view that names it: every `RenderFeed` with that `render_lane`, the Scene window for `Editor`. Each run has its own `Render_Ctx` and the view's target pool.
 
 The default pipeline: frame lane `environment_pass`, `shadow_atlas`, `reflection_probes_pass`, `Main` lane `shadow_cascades`, `scene_ssao` (muted), `scene_ssr` (muted), `scene_opaque`, `scene_sky`, `scene_copy`, `scene_under`, `scene_transparent`, `motion_vectors`, `scene_taa`, `postfx_motion_blur` (muted), `postfx_dof` (muted), `postfx_exposure` (muted), `postfx_bloom`, `postfx_tonemap`, `scene_over`, `final_blit`. `scene_over` draws the gizmos and the app's debug draw onto the finished image after the post chain, so exposure, bloom and tonemapping leave their colours alone, and depth-tests them against the scene's depth. A pipeline that puts it earlier gets post effects on the gizmos too.
 
@@ -147,10 +147,10 @@ A `Volume` component (Rendering > Volume) is a place where steps run with other 
 A pipeline is user data, not an engine invariant, so a problem warns once and the frame still renders:
 
 - a placed step that is not installed (a plugin's step whose link is gone) is skipped
-- a step in a slot the pipeline does not declare, or a per-frame step in a slot lane, is skipped
-- a read nothing before it in the lane writes (the frame lane counts as before every slot lane) is reported, the step runs and its `render_input` returns nil. An optional read (`name?`) is not reported
+- a step in a lane the pipeline does not declare, or a per-frame step in a view lane, is skipped
+- a read nothing before it in the lane writes (the frame lane counts as before every view lane) is reported, the step runs and its `render_input` returns nil. An optional read (`name?`) is not reported
 
-A camera naming a slot the pipeline lacks renders through `Main` with one warning.
+A `RenderFeed` naming a lane the pipeline lacks renders through `Main` with one warning.
 
 ## Files
 
