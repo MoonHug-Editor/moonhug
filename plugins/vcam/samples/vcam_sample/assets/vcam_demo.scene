@@ -1,0 +1,1005 @@
+{
+  "root": 1,
+  "transforms": [
+    {
+      "local_id": 1,
+      "name": "VcamDemo",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 3, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 5, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 7, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 10, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 13, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 16, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 20, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 24, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 28, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 31, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 45, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 2}
+      ]
+    },
+    {
+      "local_id": 3,
+      "name": "Sun",
+      "is_active": true,
+      "position": [3.0, 10.0, 6.0],
+      "rotation": [-0.40821788, 0.23456971, 0.10938165, 0.8754261],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 4}
+      ]
+    },
+    {
+      "local_id": 5,
+      "name": "Environment",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 6}
+      ]
+    },
+    {
+      "local_id": 7,
+      "name": "Floor",
+      "is_active": true,
+      "position": [0.0, -0.1, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [24.0, 0.2, 24.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 8},
+        {"local_id": 9}
+      ]
+    },
+    {
+      "local_id": 10,
+      "name": "Hero",
+      "is_active": true,
+      "position": [0.0, 0.5, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 11},
+        {"local_id": 12}
+      ]
+    },
+    {
+      "local_id": 13,
+      "name": "Pillar",
+      "is_active": true,
+      "position": [-4.857519, 3.5, -4.200678],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.8, 7.0, 1.8],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 14},
+        {"local_id": 15},
+        {"local_id": 55}
+      ]
+    },
+    {
+      "local_id": 16,
+      "name": "FollowCam",
+      "is_active": true,
+      "position": [0.0, 4.5, 9.0],
+      "rotation": [-0.21, 0.0, 0.0, 0.9777],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 17},
+        {"local_id": 18},
+        {"local_id": 19}
+      ]
+    },
+    {
+      "local_id": 20,
+      "name": "OrbitCam",
+      "is_active": true,
+      "position": [5.0, 4.0, 7.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 21},
+        {"local_id": 22},
+        {"local_id": 23},
+        {"local_id": 56}
+      ]
+    },
+    {
+      "local_id": 24,
+      "name": "CloseupCam",
+      "is_active": true,
+      "position": [2.0, 1.8, 3.2],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 25},
+        {"local_id": 26},
+        {"local_id": 27}
+      ]
+    },
+    {
+      "local_id": 28,
+      "name": "OverviewCam",
+      "is_active": true,
+      "position": [0.0, 15.0, 3.0],
+      "rotation": [-0.63, 0.0, 0.0, 0.7766],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 29},
+        {"local_id": 30}
+      ]
+    },
+    {
+      "local_id": 31,
+      "name": "CutsceneTimeline",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 33, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 32}
+      ]
+    },
+    {
+      "local_id": 33,
+      "name": "CameraTrack",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 31, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 36, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 39, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 42, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 34},
+        {"local_id": 35}
+      ]
+    },
+    {
+      "local_id": 36,
+      "name": "Shot_1_Overview",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 33, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 37},
+        {"local_id": 38}
+      ]
+    },
+    {
+      "local_id": 39,
+      "name": "Shot_2_Closeup",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 33, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 40},
+        {"local_id": 41}
+      ]
+    },
+    {
+      "local_id": 42,
+      "name": "Shot_3_Orbit",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 33, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 43},
+        {"local_id": 44}
+      ]
+    },
+    {
+      "local_id": 45,
+      "name": "HUD_Canvas",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 47, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 46}
+      ]
+    },
+    {
+      "local_id": 47,
+      "name": "KeysPanel",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 45, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 51, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 48},
+        {"local_id": 49},
+        {"local_id": 50}
+      ]
+    },
+    {
+      "local_id": 51,
+      "name": "KeysText",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 47, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 52},
+        {"local_id": 53},
+        {"local_id": 54}
+      ]
+    }
+  ],
+  "nested_scenes": [],
+  "breadcrumbs": [],
+  "components": [
+    {
+      "__type": "6e81a4d2-9c35-4b70-8f12-3a9d5c1e7b44",
+      "base": {
+        "enabled": true,
+        "local_id": 2
+      },
+      "closeup_cam": {
+        "local_id": 24
+      },
+      "director": {
+        "local_id": 31
+      },
+      "follow_cam": {
+        "local_id": 16
+      },
+      "hero": {
+        "local_id": 10
+      },
+      "orbit_cam": {
+        "local_id": 20
+      },
+      "overview_cam": {
+        "local_id": 28
+      }
+    },
+    {
+      "__type": "9f36ee91-34b6-4636-a360-ee872af0436b",
+      "ambient": 0.25,
+      "base": {
+        "enabled": true,
+        "local_id": 4
+      },
+      "color": [
+        1.0,
+        0.97,
+        0.9,
+        1.0
+      ],
+      "culling_mask": 4294967295,
+      "inner_spot_angle": 21.8,
+      "intensity": 1.4,
+      "range": 10.0,
+      "shadow_caster_mask": 4294967295,
+      "shadows": 0,
+      "spot_angle": 30.0,
+      "type": 0
+    },
+    {
+      "__type": "9d79f55a-e5ac-4e37-a2bf-12c807ec781e",
+      "ambient_intensity": 1.0,
+      "base": {
+        "enabled": true,
+        "local_id": 6
+      },
+      "draw_sky": true,
+      "exposure": 1.0,
+      "fog": {
+        "color": [
+          0.7,
+          0.75,
+          0.8,
+          1.0
+        ],
+        "density": 0.02,
+        "end": 100.0,
+        "height": 0.0,
+        "height_falloff": 0.0,
+        "mode": 0,
+        "sky": 0.5,
+        "start": 10.0
+      },
+      "ground": [
+        0.35,
+        0.32,
+        0.3,
+        1.0
+      ],
+      "panorama": {
+        "guid": "00000000-0000-0000-0000-000000000000",
+        "local_id": 0
+      },
+      "panorama_rotation": 0.0,
+      "reflection_intensity": 1.0,
+      "sky": 0,
+      "sky_horizon": [
+        0.75,
+        0.82,
+        0.9,
+        1.0
+      ],
+      "sky_top": [
+        0.35,
+        0.55,
+        0.85,
+        1.0
+      ],
+      "sun_size": 1.0
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 8
+      },
+      "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 9
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "86518465-b823-4eb9-b3f5-c0deef450fc6"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 11
+      },
+      "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 12
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "f4c12a80-3e59-4b71-9a26-7d8e1c4b5f20"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 14
+      },
+      "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 15
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "a9d35e17-8c42-4f60-b139-2e7a4c6d8b51"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "13101cd5-e0a6-49d4-a310-953001ebae6b",
+      "base": {
+        "enabled": true,
+        "local_id": 55
+      },
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "density": 1.0,
+      "is_trigger": false,
+      "layer_overrides": {
+        "exclude": 0,
+        "include": 0
+      },
+      "layers": 1,
+      "material": "00000000-0000-0000-0000-000000000000",
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "__type": "7a3b9c1d-2e4f-5a6b-8c7d-9e0f1a2b3c4d",
+      "base": {
+        "enabled": true,
+        "local_id": 17
+      },
+      "channel": "",
+      "clear_color": [
+        0.12,
+        0.14,
+        0.18,
+        1.0
+      ],
+      "far_clip": 500.0,
+      "fov": 60.0,
+      "near_clip": 0.1,
+      "order": 0,
+      "orthographic_size": 5.0,
+      "projection": 0,
+      "render_layer_mask": 4294967295,
+      "slot": ""
+    },
+    {
+      "__type": "8f3c2a10-4e7b-4d92-9c51-6a8e1b3d0f24",
+      "base": {
+        "enabled": true,
+        "local_id": 18
+      },
+      "damping": [
+        6.0,
+        6.0,
+        6.0
+      ],
+      "deadzone_size": [
+        0.6,
+        0.3
+      ],
+      "look_ahead_damping": 5.0,
+      "look_ahead_max": 2.5,
+      "look_ahead_time": 0.35,
+      "offset": [
+        0.0,
+        4.5,
+        9.0
+      ],
+      "target": {
+        "local_id": 10
+      }
+    },
+    {
+      "__type": "3d8e6f14-2a95-4c08-b731-4e9a2c5f8d06",
+      "base": {
+        "enabled": true,
+        "local_id": 19
+      },
+      "damping": 10.0,
+      "offset": [
+        0.0,
+        0.5,
+        0.0
+      ],
+      "target": {
+        "local_id": 10
+      },
+      "up": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    {
+      "__type": "7a3b9c1d-2e4f-5a6b-8c7d-9e0f1a2b3c4d",
+      "base": {
+        "enabled": false,
+        "local_id": 21
+      },
+      "channel": "",
+      "clear_color": [
+        0.12,
+        0.14,
+        0.18,
+        1.0
+      ],
+      "far_clip": 500.0,
+      "fov": 55.0,
+      "near_clip": 0.1,
+      "order": 0,
+      "orthographic_size": 5.0,
+      "projection": 0,
+      "render_layer_mask": 4294967295,
+      "slot": ""
+    },
+    {
+      "__type": "b2c84e19-7d3a-4f05-a612-8e4c1d9b3f52",
+      "base": {
+        "enabled": true,
+        "local_id": 22
+      },
+      "layer": 1,
+      "order": 0
+    },
+    {
+      "__type": "c1a9f402-6e83-4b17-8d24-9f5c2e7a1b38",
+      "base": {
+        "enabled": true,
+        "local_id": 23
+      },
+      "damping": 10.0,
+      "distance": 7.5,
+      "pitch_deg": 24.0,
+      "pitch_max_deg": 75.0,
+      "pitch_min_deg": -45.0,
+      "target": {
+        "local_id": 10
+      },
+      "target_offset": [
+        0.0,
+        0.5,
+        0.0
+      ],
+      "yaw_deg": 35.0
+    },
+    {
+      "__type": "9c2f5b84-1d63-4e0a-8a74-5f1e9c2b6d03",
+      "base": {
+        "enabled": true,
+        "local_id": 56
+      },
+      "layers": 4294967295,
+      "min_distance": 1.0,
+      "probe_padding": 0.35,
+      "probe_radius": 0.3,
+      "pull_in_damping": 0.0,
+      "push_out_damping": 6.0,
+      "target": {
+        "local_id": 0
+      },
+      "target_offset": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "__type": "7a3b9c1d-2e4f-5a6b-8c7d-9e0f1a2b3c4d",
+      "base": {
+        "enabled": false,
+        "local_id": 25
+      },
+      "channel": "",
+      "clear_color": [
+        0.12,
+        0.14,
+        0.18,
+        1.0
+      ],
+      "far_clip": 500.0,
+      "fov": 42.0,
+      "near_clip": 0.1,
+      "order": 0,
+      "orthographic_size": 5.0,
+      "projection": 0,
+      "render_layer_mask": 4294967295,
+      "slot": ""
+    },
+    {
+      "__type": "b2c84e19-7d3a-4f05-a612-8e4c1d9b3f52",
+      "base": {
+        "enabled": true,
+        "local_id": 26
+      },
+      "layer": 2,
+      "order": 0
+    },
+    {
+      "__type": "3d8e6f14-2a95-4c08-b731-4e9a2c5f8d06",
+      "base": {
+        "enabled": true,
+        "local_id": 27
+      },
+      "damping": 14.0,
+      "offset": [
+        0.0,
+        0.5,
+        0.0
+      ],
+      "target": {
+        "local_id": 10
+      },
+      "up": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    {
+      "__type": "7a3b9c1d-2e4f-5a6b-8c7d-9e0f1a2b3c4d",
+      "base": {
+        "enabled": false,
+        "local_id": 29
+      },
+      "channel": "",
+      "clear_color": [
+        0.12,
+        0.14,
+        0.18,
+        1.0
+      ],
+      "far_clip": 500.0,
+      "fov": 50.0,
+      "near_clip": 0.1,
+      "order": 0,
+      "orthographic_size": 5.0,
+      "projection": 0,
+      "render_layer_mask": 4294967295,
+      "slot": ""
+    },
+    {
+      "__type": "b2c84e19-7d3a-4f05-a612-8e4c1d9b3f52",
+      "base": {
+        "enabled": true,
+        "local_id": 30
+      },
+      "layer": 4,
+      "order": 0
+    },
+    {
+      "__type": "b7aaabb5-aaee-4aa9-af14-fdc8e2254d6c",
+      "base": {
+        "enabled": true,
+        "local_id": 32
+      },
+      "duration": 6.0,
+      "manual_start": true,
+      "speed": 1.0,
+      "wrap": 0
+    },
+    {
+      "__type": "9666aed8-e855-4a36-90fa-4adbbd5db3c0",
+      "base": {
+        "enabled": true,
+        "local_id": 34
+      },
+      "muted": false
+    },
+    {
+      "__type": "4a9e3c12-8b50-4f71-9d26-1e7c3a8b5f40",
+      "base": {
+        "enabled": true,
+        "local_id": 35
+      },
+      "channel": "",
+      "order": 0
+    },
+    {
+      "__type": "2f5aa77a-01a4-4265-80cd-1c5f136b9efd",
+      "base": {
+        "enabled": true,
+        "local_id": 37
+      },
+      "duration": 2.2,
+      "ease_in": 0.3,
+      "ease_out": 0.8,
+      "speed": 1.0,
+      "start": 0.0
+    },
+    {
+      "__type": "7b2f6d48-1c93-4e05-a831-5d9b2f4c6e18",
+      "base": {
+        "enabled": true,
+        "local_id": 38
+      },
+      "camera": {
+        "local_id": 29
+      }
+    },
+    {
+      "__type": "2f5aa77a-01a4-4265-80cd-1c5f136b9efd",
+      "base": {
+        "enabled": true,
+        "local_id": 40
+      },
+      "duration": 2.6,
+      "ease_in": 0.8,
+      "ease_out": 0.8,
+      "speed": 1.0,
+      "start": 1.4
+    },
+    {
+      "__type": "7b2f6d48-1c93-4e05-a831-5d9b2f4c6e18",
+      "base": {
+        "enabled": true,
+        "local_id": 41
+      },
+      "camera": {
+        "local_id": 25
+      }
+    },
+    {
+      "__type": "2f5aa77a-01a4-4265-80cd-1c5f136b9efd",
+      "base": {
+        "enabled": true,
+        "local_id": 43
+      },
+      "duration": 2.8,
+      "ease_in": 0.8,
+      "ease_out": 0.3,
+      "speed": 1.0,
+      "start": 3.2
+    },
+    {
+      "__type": "7b2f6d48-1c93-4e05-a831-5d9b2f4c6e18",
+      "base": {
+        "enabled": true,
+        "local_id": 44
+      },
+      "camera": {
+        "local_id": 21
+      }
+    },
+    {
+      "__type": "ba2db3cd-79be-4d26-9cab-be3fc317d685",
+      "base": {
+        "enabled": true,
+        "local_id": 46
+      },
+      "plane_distance": 100.0,
+      "render_camera": {
+        "local_id": 0
+      },
+      "render_mode": 0,
+      "sort_order": 0
+    },
+    {
+      "__type": "36e133bb-7979-48ba-8b1b-57385558f37d",
+      "anchor_max": [
+        0.0,
+        1.0
+      ],
+      "anchor_min": [
+        0.0,
+        1.0
+      ],
+      "anchored_position": [
+        16.0,
+        -16.0,
+        0.0
+      ],
+      "base": {
+        "enabled": true,
+        "local_id": 48
+      },
+      "pivot": [
+        0.0,
+        1.0
+      ],
+      "size_delta": [
+        380.0,
+        132.0
+      ],
+      "z_index": 0
+    },
+    {
+      "__type": "56334c3e-5a5d-4a74-981f-3682e7c9dc9a",
+      "base": {
+        "enabled": true,
+        "local_id": 49
+      }
+    },
+    {
+      "__type": "4405f377-8e06-4b47-804a-f6ed73d030fd",
+      "base": {
+        "enabled": true,
+        "local_id": 50
+      },
+      "border_color": [
+        1.0,
+        1.0,
+        1.0,
+        0.18
+      ],
+      "border_width": 1.0,
+      "corner_radius": [
+        10.0,
+        10.0,
+        10.0,
+        10.0
+      ],
+      "gradient": false,
+      "gradient_angle": 0.0,
+      "gradient_color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "graphic": {
+        "color": [
+          0.06,
+          0.08,
+          0.12,
+          0.72
+        ],
+        "material": {
+          "guid": "00000000-0000-0000-0000-000000000000",
+          "local_id": 0
+        },
+        "raycast_target": false
+      },
+      "inner_shadow": {
+        "blur": 4.0,
+        "color": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "offset": [
+          0.0,
+          -2.0
+        ],
+        "spread": 0.0
+      },
+      "kind": 0,
+      "point_rounding": 0.0,
+      "shadow": {
+        "blur": 8.0,
+        "color": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "offset": [
+          0.0,
+          -4.0
+        ],
+        "spread": 0.0
+      },
+      "sides": 6,
+      "star_inner": 0.5
+    },
+    {
+      "__type": "36e133bb-7979-48ba-8b1b-57385558f37d",
+      "anchor_max": [
+        1.0,
+        1.0
+      ],
+      "anchor_min": [
+        0.0,
+        0.0
+      ],
+      "anchored_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "base": {
+        "enabled": true,
+        "local_id": 52
+      },
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "size_delta": [
+        0.0,
+        0.0
+      ],
+      "z_index": 0
+    },
+    {
+      "__type": "56334c3e-5a5d-4a74-981f-3682e7c9dc9a",
+      "base": {
+        "enabled": true,
+        "local_id": 53
+      }
+    },
+    {
+      "__type": "32d4e528-8898-4fd3-9fc4-2ac0cc34609e",
+      "auto_size": false,
+      "auto_size_max": 72.0,
+      "auto_size_min": 12.0,
+      "base": {
+        "enabled": true,
+        "local_id": 54
+      },
+      "character_spacing": 0.0,
+      "font": "22073e17-4d3a-44ab-a230-03bea296e8b7",
+      "font_size": 17.0,
+      "font_style": 0,
+      "graphic": {
+        "color": [
+          0.95,
+          0.96,
+          0.98,
+          1.0
+        ],
+        "material": "57209af0-8443-465e-ab7b-cd1deec09ec6",
+        "raycast_target": false
+      },
+      "horizontal_alignment": 0,
+      "kerning": true,
+      "line_spacing": 6.0,
+      "margins": [
+        16.0,
+        14.0,
+        16.0,
+        14.0
+      ],
+      "overflow": 0,
+      "paragraph_spacing": 0.0,
+      "parse_escape_characters": false,
+      "rich_text": false,
+      "text": "1  FollowCam (Base)  |  0  Instant Cut\n2  OrbitCam (Zone)  |  Q / E  Rotate (SpringArm)\n3  CloseupCam (Action)\n4  OverviewCam (Override)\nT  Play Timeline (Overview -> Closeup -> Orbit)\nSpace  Shake",
+      "vertical_alignment": 0,
+      "word_spacing": 0.0,
+      "wrap": true
+    }
+  ]
+}

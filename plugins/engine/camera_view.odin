@@ -143,12 +143,23 @@ render_clear_channel_views :: proc() {
 }
 
 // Resolves the `Camera_View` for a `RenderViewport` (or an implicit channel):
-// 1. Explicit `vp.camera` if set and has an enabled `Camera`
+// 1. Explicit `explicit_cam` (`Ref_Local` to a `Camera` or `Transform`) if set
 // 2. Per-frame channel view written via `render_set_channel_view`
 // 3. Highest-order active `Camera` on that channel
-render_resolve_channel_view :: proc(channel := MAIN_SLOT, explicit_cam: Transform_Handle = {}) -> (Camera_View, bool) {
-	if explicit_cam != {} {
-		if _, cam := transform_get_comp(explicit_cam, Camera); cam != nil && cam.enabled && transform_active_in_hierarchy(cam.owner) {
+render_resolve_channel_view :: proc(channel := MAIN_SLOT, explicit_cam: Ref_Local = {}) -> (Camera_View, bool) {
+	if explicit_cam.handle != {} {
+		w := ctx_world()
+		if explicit_cam.handle.type_key == .Camera {
+			if world_pool_valid(w, explicit_cam.handle) {
+				cam := cast(^Camera)world_pool_get(w, explicit_cam.handle)
+				if cam != nil && cam.enabled && transform_active_in_hierarchy(cam.owner) {
+					return camera_to_view(cam), true
+				}
+			}
+			return {}, false
+		}
+		tH := Transform_Handle(explicit_cam.handle)
+		if _, cam := transform_get_comp(tH, Camera); cam != nil && cam.enabled && transform_active_in_hierarchy(cam.owner) {
 			return camera_to_view(cam), true
 		}
 		return {}, false

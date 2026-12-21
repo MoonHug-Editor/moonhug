@@ -97,6 +97,11 @@ _Channel_State :: struct {
 	pending_duration:   f32,
 	pending_ease:       Ease_Kind,
 
+	// Optional timeline-provided view on `.Timeline` layer (from vcam/sequencer).
+	has_timeline_view:  bool,
+	timeline_order:     i8,
+	timeline_view:      engine.Camera_View,
+
 	has_tie_warning:    bool,
 	candidates:         [dynamic]Channel_Candidate,
 }
@@ -121,6 +126,19 @@ _get_or_create_channel :: proc(channel: string) -> ^_Channel_State {
 	st.candidates = make([dynamic]Channel_Candidate, 0, 8, alloc)
 	_channels[strings.clone(key, alloc)] = st
 	return st
+}
+
+// Resolves a serialized `Ref_Local` (`ref:"Transform"`) to a live `Transform_Handle`.
+ref_to_transform :: proc(r: engine.Ref_Local) -> (engine.Transform_Handle, bool) {
+	if r.handle == {} do return {}, false
+	w := engine.ctx_world()
+	if w == nil || !engine.pool_valid(&w.transforms, engine.Handle(r.handle)) do return {}, false
+	return engine.Transform_Handle(r.handle), true
+}
+
+// Builds a `Ref_Local` pointing to a live `Transform_Handle` (for code/tests).
+transform_to_ref :: proc(tH: engine.Transform_Handle) -> engine.Ref_Local {
+	return engine.Ref_Local{handle = engine.Handle(tH)}
 }
 
 // Configures the fallback blend duration & ease for automatic/data-driven
@@ -148,6 +166,25 @@ vcam_switch :: proc(cam_owner: engine.Transform_Handle, duration: f32 = -1, ease
 	st.has_pending_blend = true
 	st.pending_duration = duration
 	st.pending_ease = ease
+}
+
+// Submits a resolved `Camera_View` on the `.Timeline` layer for `channel`
+// (used by `plugins/vcam/sequencer`'s `TrackCamera`). Competes normally with
+// other layers so `.Override` can still take over above `.Timeline`.
+vcam_set_timeline_view :: proc(channel: string, order: i8, view: engine.Camera_View) {
+	st := _get_or_create_channel(channel)
+	st.has_timeline_view = true
+	st.timeline_order = order
+	st.timeline_view = view
+}
+
+// Clears any active timeline view on `channel` (when leaving all clips or
+// ending Sequencer preview).
+vcam_clear_timeline_view :: proc(channel: string) {
+	if _channels == nil do return
+	st, ok := _channels[engine.camera_channel_name(channel)]
+	if !ok do return
+	st.has_timeline_view = false
 }
 
 // Returns the sorted candidate stack and tie-warning flag for `channel`
@@ -210,7 +247,7 @@ vcam_step :: proc(dt: f32) {
 	// 3. Pick winner per channel, advance blend, apply modifiers, publish view.
 	for ch, _ in seen_channels {
 		st, ok := _channels[ch]
-		if !ok || len(st.candidates) == 0 {
+		if !ok || (len(st.candidates) == 0 && !st.has_timeline_view) {
 			if ok {
 				st.active_owner = {}
 				st.blending = false
@@ -232,10 +269,32 @@ vcam_step :: proc(dt: f32) {
 			st.has_tie_warning = (a.layer == b.layer && a.order == b.order && a.cam_order == b.cam_order)
 		}
 
-		winner := st.candidates[0].owner
-		_, cam := engine.transform_get_comp(winner, engine.Camera)
-		if cam == nil do continue
-		target_view := engine.camera_to_view(cam)
+		// Decide whether a Timeline track view beats the top Camera candidate
+		// (only `.Override` or a higher-order `.Timeline` camera beats it).
+		use_timeline := false
+		if st.has_timeline_view {
+			if len(st.candidates) == 0 {
+				use_timeline = true
+			} else {
+				top := st.candidates[0]
+				if top.layer < .Timeline || (top.layer == .Timeline && top.order <= st.timeline_order) {
+					use_timeline = true
+				}
+			}
+		}
+
+		target_view: engine.Camera_View
+		winner: engine.Transform_Handle
+		if use_timeline {
+			target_view = st.timeline_view
+			// Sentinel handle so transitioning into/out of timeline triggers blend.
+			winner = target_view.camera if target_view.camera != {} else engine.Transform_Handle{index = max(u32) - 1}
+		} else {
+			winner = st.candidates[0].owner
+			_, cam := engine.transform_get_comp(winner, engine.Camera)
+			if cam == nil do continue
+			target_view = engine.camera_to_view(cam)
+		}
 
 		// Detect active camera change and start blend (snapshotting last_view
 		// so mid-blend interruptions never pop).
@@ -301,6 +360,11 @@ vcam_reset :: proc() {
 	}
 	_modifiers_reset()
 	_activation_counter = 1
+}
+
+@(phase={key=ExitingPlayMode, order=20})
+_vcam_exiting_play_mode :: proc() {
+	vcam_reset()
 }
 
 @(phase={key=EngineShutdown, order=24})

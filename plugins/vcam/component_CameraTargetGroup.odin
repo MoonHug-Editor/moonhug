@@ -4,7 +4,7 @@ import "core:math/linalg"
 import engine "moonhug:packages/engine"
 
 Camera_Group_Target :: struct {
-	target: engine.Transform_Handle,
+	target: engine.Ref_Local `ref:"Transform"`,
 	weight: f32,
 	radius: f32,
 }
@@ -50,10 +50,10 @@ comp_late_update_CameraTargetGroup :: proc(dt: f32, g: ^CameraTargetGroup) {
 	count := 0
 
 	for item in g.targets {
-		if item.target == {} do continue
-		if !engine.transform_active_in_hierarchy(item.target) do continue
+		tH, ok := ref_to_transform(item.target)
+		if !ok || !engine.transform_active_in_hierarchy(tH) do continue
 		w := max(item.weight, 0.0001)
-		p := engine.transform_world(item.target).position
+		p := engine.transform_world(tH).position
 		r := max(item.radius, 0)
 		sum_pos += p * w
 		sum_w += w

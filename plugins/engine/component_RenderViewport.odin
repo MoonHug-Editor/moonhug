@@ -19,9 +19,9 @@ RenderViewport :: struct {
 	slot:               string,
 	// Camera channel to resolve when `camera` is empty. Empty is Main.
 	channel:            string,
-	// Optional explicit camera object. When set, renders this camera directly
+	// Optional explicit camera. When set, renders this camera directly
 	// (ignoring channel selection — ideal for UI 3D portraits or overlays).
-	camera:             Transform_Handle,
+	camera:             Ref_Local `ref:"Camera"`,
 	// Clear color buffer before drawing. Turn off for stacked overlay viewports.
 	clear:              bool,
 	// Render into an offscreen RenderTexture instead of the Screen.

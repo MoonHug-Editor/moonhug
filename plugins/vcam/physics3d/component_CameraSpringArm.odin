@@ -16,11 +16,13 @@ CameraSpringArm :: struct {
 	using base:       engine.CompData `inspect:"-"`,
 	// Focus target to cast from. If empty, uses sibling `CameraOrbit.target`
 	// or `CameraFollow.target` automatically.
-	target:           engine.Transform_Handle,
+	target:           engine.Ref_Local `ref:"Transform"`,
 	target_offset:    [3]f32,
 	// Physics3D layers that block the camera.
 	layers:           u32 `decor:layers(domain="physics3d")`,
-	// Pull-back padding in front of the hit surface so near_clip never clips.
+	// Sphere-cast radius in world units (keeps near-plane corners out of walls; 0 = raycast).
+	probe_radius:     f32 `decor:min(0)`,
+	// Extra padding in front of the hit surface.
 	probe_padding:    f32 `decor:min(0)`,
 	min_distance:     f32 `decor:min(0.05)`,
 	// Pull-in speed when hitting a wall (0 = instant snap).
@@ -34,7 +36,8 @@ CameraSpringArm :: struct {
 
 type_reset_CameraSpringArm :: proc(s: ^CameraSpringArm) {
 	s.layers = ~u32(0)
-	s.probe_padding = 0.25
+	s.probe_radius = 0.3
+	s.probe_padding = 0.05
 	s.min_distance = 0.5
 	s.pull_in_damping = 0 // instant snap in to avoid wall clipping
 	s.push_out_damping = 8.0
@@ -51,17 +54,17 @@ comp_late_update_CameraSpringArm :: proc(dt: f32, s: ^CameraSpringArm) {
 	tr := engine.pool_get(&engine.ctx_world().transforms, engine.Handle(s.owner))
 	if tr == nil do return
 
-	focus_tH := s.target
+	focus_tH, has_focus := vcam.ref_to_transform(s.target)
 	offset := s.target_offset
-	if focus_tH == {} {
+	if !has_focus {
 		if _, orb := engine.transform_get_comp(engine.Transform_Handle(s.owner), vcam.CameraOrbit); orb != nil {
-			focus_tH = orb.target
+			focus_tH, has_focus = vcam.ref_to_transform(orb.target)
 			offset = orb.target_offset
 		} else if _, fol := engine.transform_get_comp(engine.Transform_Handle(s.owner), vcam.CameraFollow); fol != nil {
-			focus_tH = fol.target
+			focus_tH, has_focus = vcam.ref_to_transform(fol.target)
 		}
 	}
-	if focus_tH == {} do return
+	if !has_focus do return
 
 	origin := engine.transform_world(focus_tH).position + offset
 	to_cam := tr.position - origin
@@ -70,7 +73,14 @@ comp_late_update_CameraSpringArm :: proc(dt: f32, s: ^CameraSpringArm) {
 	dir := to_cam / full_dist
 
 	want_dist := full_dist
-	if hit, ok := physics3d.raycast(origin, dir, full_dist, s.layers, ignore = focus_tH); ok {
+	hit: physics3d.Raycast_Hit
+	hit_ok: bool
+	if s.probe_radius > 0 {
+		hit, hit_ok = physics3d.sphere_cast(origin, s.probe_radius, dir, full_dist, s.layers, ignore = focus_tH)
+	} else {
+		hit, hit_ok = physics3d.raycast(origin, dir, full_dist, s.layers, ignore = focus_tH)
+	}
+	if hit_ok {
 		if hit.object != engine.Transform_Handle(s.owner) && !engine.transform_is_under(hit.object, focus_tH) {
 			want_dist = max(hit.distance - s.probe_padding, s.min_distance)
 		}

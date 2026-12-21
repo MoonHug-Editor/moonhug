@@ -39,8 +39,8 @@ comp_on_draw_gizmos_CameraFollow :: proc(f: ^vcam.CameraFollow, ctx: handles.Giz
 
 	pos := engine.transform_world(engine.Transform_Handle(f.owner)).position
 	z := pos.z
-	if f.target != {} {
-		z = engine.transform_world(f.target).position.z
+	if target_tH, ok := vcam.ref_to_transform(f.target); ok {
+		z = engine.transform_world(target_tH).position.z
 	}
 	gizmos.in_world_space()
 	gizmos.with_color(DEADZONE_GIZMO_COLOR)

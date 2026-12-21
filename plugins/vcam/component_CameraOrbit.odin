@@ -10,7 +10,7 @@ import engine "moonhug:packages/engine"
 @(typ_guid={guid = "c1a9f402-6e83-4b17-8d24-9f5c2e7a1b38"})
 CameraOrbit :: struct {
 	using base:    engine.CompData `inspect:"-"`,
-	target:        engine.Transform_Handle,
+	target:        engine.Ref_Local `ref:"Transform"`,
 	target_offset: [3]f32,
 	distance:      f32 `decor:min(0.1)`,
 	yaw_deg:       f32,
@@ -50,13 +50,14 @@ camera_orbit_rotate :: proc(o: ^CameraOrbit, dyaw_deg, dpitch_deg: f32) {
 
 @(comp_late_update={component=CameraOrbit, order=110})
 comp_late_update_CameraOrbit :: proc(dt: f32, o: ^CameraOrbit) {
-	if o.target == {} do return
+	target_tH, ok := ref_to_transform(o.target)
+	if !ok do return
 	tr := engine.pool_get(&engine.ctx_world().transforms, engine.Handle(o.owner))
 	if tr == nil do return
 
 	o.pitch_deg = clamp(o.pitch_deg, o.pitch_min_deg, o.pitch_max_deg)
 	o.distance = max(o.distance, 0.1)
-	want_focus := engine.transform_world(o.target).position + o.target_offset
+	want_focus := engine.transform_world(target_tH).position + o.target_offset
 
 	if !o._initialized || o.damping <= 0 || dt <= 0 {
 		o._cur_focus = want_focus

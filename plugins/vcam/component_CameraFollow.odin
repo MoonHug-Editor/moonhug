@@ -10,7 +10,7 @@ import engine "moonhug:packages/engine"
 @(typ_guid={guid = "8f3c2a10-4e7b-4d92-9c51-6a8e1b3d0f24"})
 CameraFollow :: struct {
 	using base:          engine.CompData `inspect:"-"`,
-	target:              engine.Transform_Handle,
+	target:              engine.Ref_Local `ref:"Transform"`,
 	offset:              [3]f32,
 	// Per-axis exponential damping speed (0 = instant snap, higher = tighter).
 	damping:             [3]f32,
@@ -43,11 +43,12 @@ type_cleanup_CameraFollow :: proc(f: ^CameraFollow) {
 
 @(comp_late_update={component=CameraFollow, order=110})
 comp_late_update_CameraFollow :: proc(dt: f32, f: ^CameraFollow) {
-	if f.target == {} do return
+	target_tH, ok := ref_to_transform(f.target)
+	if !ok do return
 	tr := engine.pool_get(&engine.ctx_world().transforms, engine.Handle(f.owner))
 	if tr == nil do return
 
-	target_pos := engine.transform_world(f.target).position
+	target_pos := engine.transform_world(target_tH).position
 
 	// Velocity-based look-ahead (computed from target delta; no physics dependency).
 	if f.look_ahead_time > 0 && f._has_prev_target && dt > 1e-5 {

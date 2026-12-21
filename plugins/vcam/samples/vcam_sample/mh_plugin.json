@@ -1,0 +1,7 @@
+{
+  "name": "vcam_sample",
+  "guid": "3f9a71c4-5d28-4e6b-9104-8b2e5a7c3d19",
+  "description": "Interactive sample for plugins/vcam: Follow, Orbit, LookAt, layered camera switching, generic Shake modifier, and Sequencer TrackCamera crossfade",
+  "dependencies": ["engine", "essentials", "mhgui", "physics3d", "sequencer", "text", "vcam"],
+  "dependencies_custom": []
+}

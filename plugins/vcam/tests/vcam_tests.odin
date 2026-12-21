@@ -55,7 +55,7 @@ test_engine_channel_resolution_and_explicit_viewport :: proc(t: ^testing.T) {
 	testing.expect_value(t, cv.camera, cam_b)
 
 	// Explicit camera on a RenderViewport (e.g. 3D-in-UI RenderTexture) ignores channel winner.
-	ui_cv, ui_ok := engine.render_resolve_channel_view(engine.MAIN_SLOT, cam_ui)
+	ui_cv, ui_ok := engine.render_resolve_channel_view(engine.MAIN_SLOT, vcam.transform_to_ref(cam_ui))
 	testing.expect(t, ui_ok, "Explicit camera viewport should resolve")
 	testing.expect_value(t, ui_cv.position.x, f32(9))
 
@@ -242,7 +242,7 @@ test_vcam_follow_deadzone_and_confiner_2d :: proc(t: ^testing.T) {
 	f := cast(^vcam.CameraFollow)f_ptr
 	vcam.type_reset_CameraFollow(f)
 	f.enabled = true
-	f.target = player
+	f.target = vcam.transform_to_ref(player)
 	f.offset = {0, 0, 10}
 	f.damping = {0, 0, 0}
 	f.deadzone_size = {1.0, 1.0}
@@ -290,8 +290,8 @@ test_vcam_orbit_and_target_group :: proc(t: ^testing.T) {
 	g := cast(^vcam.CameraTargetGroup)gp
 	vcam.type_reset_CameraTargetGroup(g)
 	g.enabled = true
-	append(&g.targets, vcam.Camera_Group_Target{target = a, weight = 1, radius = 0})
-	append(&g.targets, vcam.Camera_Group_Target{target = b, weight = 1, radius = 0})
+	append(&g.targets, vcam.Camera_Group_Target{target = vcam.transform_to_ref(a), weight = 1, radius = 0})
+	append(&g.targets, vcam.Camera_Group_Target{target = vcam.transform_to_ref(b), weight = 1, radius = 0})
 
 	vcam.comp_late_update_CameraTargetGroup(0.016, g)
 	grp_pos := engine.pool_get(&w.transforms, engine.Handle(grp_tH)).position
@@ -302,7 +302,7 @@ test_vcam_orbit_and_target_group :: proc(t: ^testing.T) {
 	orb := cast(^vcam.CameraOrbit)op
 	vcam.type_reset_CameraOrbit(orb)
 	orb.enabled = true
-	orb.target = grp_tH
+	orb.target = vcam.transform_to_ref(grp_tH)
 	orb.target_offset = {0, 0, 0}
 	orb.distance = 10
 	orb.yaw_deg = 0
