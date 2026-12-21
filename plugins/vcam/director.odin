@@ -173,6 +173,34 @@ vcam_set_channel_default_blend :: proc(render_feed: string, duration: f32, ease 
 	st.default_blend_ease = ease
 }
 
+// Resolves the currently active engine Camera for `render_feed` when `vcam` has
+// not yet taken over the feed (so the first `vcam_set` blends from the camera
+// that was actually rendering instead of popping).
+@(private = "file")
+_resolve_engine_feed_camera :: proc(world: ^engine.World, render_feed: string) -> ^engine.Camera {
+	if world == nil do return nil
+	key := engine.camera_render_feed(render_feed)
+	if last_h, ok := engine.render_feed_last_camera(key); ok {
+		if engine.pool_valid(&world.transforms, engine.Handle(last_h)) {
+			if _, cam := engine.transform_get_comp(last_h, engine.Camera); cam != nil && cam.enabled && engine.transform_active_in_hierarchy(last_h) {
+				return cam
+			}
+		}
+	}
+	rf_it := engine.pool_iterator(engine.pool_get_RenderFeed(world))
+	for rf, _ in engine.pool_next(&rf_it) {
+		if !rf.enabled || !engine.transform_active_in_hierarchy(rf.owner) do continue
+		if engine.camera_render_feed(rf.render_feed) != key do continue
+		if cam := engine.render_ref_to_camera(rf.camera); cam != nil {
+			return cam
+		}
+	}
+	if key == engine.MAIN_LANE {
+		return engine.camera_active_in_feed(engine.MAIN_LANE)
+	}
+	return nil
+}
+
 // Switches to `cam_owner`'s `Camera` on `render_feed` (default "Main") with an
 // explicit transition duration (`0` = instant cut, `< 0` = feed fallback default).
 // Never mutates `Camera.enabled` — all cameras can remain enabled in the scene.
@@ -180,6 +208,16 @@ vcam_set :: proc(cam_owner: engine.Transform_Handle, duration: f32 = -1, ease :=
 	_, cam := engine.transform_get_comp(cam_owner, engine.Camera)
 	if cam == nil do return
 	st := _get_or_create_channel(render_feed)
+	if !st.has_last_view {
+		if cur := _resolve_engine_feed_camera(engine.ctx_world(), render_feed); cur != nil {
+			cur_owner := engine.Transform_Handle(cur.owner)
+			if cur_owner != cam_owner {
+				st.last_view = engine.camera_snapshot(cur)
+				st.has_last_view = true
+				st.active_owner = cur_owner
+			}
+		}
+	}
 	st.switched_owner = cam_owner
 	st.has_pending_blend = true
 	st.pending_duration = duration
@@ -248,27 +286,69 @@ vcam_step :: proc(dt: f32) {
 
 	seen := make(map[string]bool, context.temp_allocator)
 	for ch, _ in _channels do seen[ch] = true
+	_collect_modifier_channels(&seen)
+	has_global_mod := _has_global_modifiers()
 
 	// Collect default cameras authored on enabled RenderFeeds (read-only; never overwritten).
+	// Do NOT force-register feeds into `seen` unless a global modifier targets all feeds —
+	// scenes without vcam features (e.g. demo_menu or plain engine cameras) must stay untouched.
 	feed_default_cam := make(map[string]engine.Transform_Handle, context.temp_allocator)
 	rf_it := engine.pool_iterator(engine.pool_get_RenderFeed(world))
 	for rf, _ in engine.pool_next(&rf_it) {
 		if !rf.enabled || !engine.transform_active_in_hierarchy(rf.owner) do continue
 		ch := engine.camera_render_feed(rf.render_feed)
-		seen[ch] = true
+		if has_global_mod do seen[ch] = true
 		if cam := engine.render_ref_to_camera(rf.camera); cam != nil {
 			feed_default_cam[ch] = engine.Transform_Handle(cam.owner)
 		}
 	}
 
-	// Ensure implicit "Main" feed is evaluated whenever any active Camera exists.
-	if fallback := engine.camera_active_in_feed(engine.MAIN_LANE); fallback != nil {
-		_ = _get_or_create_channel(engine.MAIN_LANE)
-		seen[engine.MAIN_LANE] = true
+	if has_global_mod {
+		if fallback := engine.camera_active_in_feed(engine.MAIN_LANE); fallback != nil {
+			seen[engine.MAIN_LANE] = true
+		}
+	}
+
+	// Track which feeds have any `CameraLayer` component in the world (even if all are
+	// currently disabled) so disabling the last zone layer can still blend back to
+	// `RenderFeed.camera`, while unloading a scene releases the feed cleanly.
+	feed_has_layer_comp := make(map[string]bool, context.temp_allocator)
+	cl_it := engine.pool_iterator(pool_get_CameraLayer(world))
+	for cl, _ in engine.pool_next(&cl_it) {
+		feed_has_layer_comp[engine.camera_render_feed(cl.render_feed)] = true
 	}
 
 	for ch, _ in seen {
 		st := _get_or_create_channel(ch)
+
+		// Prune destroyed `switched_owner` (e.g. when an additive scene unloads).
+		switched_valid := false
+		if st.switched_owner != {} {
+			if !engine.pool_valid(&world.transforms, engine.Handle(st.switched_owner)) {
+				st.switched_owner = {}
+			} else if _, c := engine.transform_get_comp(st.switched_owner, engine.Camera); c != nil && c.enabled && engine.transform_active_in_hierarchy(st.switched_owner) {
+				switched_valid = true
+			}
+		}
+
+		has_mod := _has_channel_modifiers(ch)
+		active_owner_valid := st.active_owner != {} && engine.pool_valid(&world.transforms, engine.Handle(st.active_owner))
+
+		// If the scene that owned an in-progress blend was unloaded and nothing else
+		// uses vcam on this feed, drop the stale blend instead of blending into the next scene.
+		if st.blending && !active_owner_valid && !st.has_layer_winner && !st.has_timeline_snap && !switched_valid && !has_mod && !st.has_pending_blend {
+			st.blending = false
+		}
+
+		// Hands-off when no vcam feature is active on this feed.
+		vcam_active := st.has_layer_winner || st.has_timeline_snap || switched_valid || has_mod || st.blending || st.has_pending_blend || (feed_has_layer_comp[ch] && st.has_last_view && active_owner_valid)
+		if !vcam_active {
+			st.active_owner = {}
+			st.blending = false
+			st.has_last_view = false
+			st.has_pending_blend = false
+			continue
+		}
 
 		// Resolve target for this feed:
 		// 1. CameraLayerManager winner (if any CameraLayer / vcam_layer_set active)
@@ -284,10 +364,8 @@ vcam_step :: proc(dt: f32) {
 			cam_owner = st.layer_winner
 			cam_layer = st.layer_tier
 			cam_prio = st.layer_priority
-		} else if st.switched_owner != {} && engine.pool_valid(&world.transforms, engine.Handle(st.switched_owner)) {
-			if _, c := engine.transform_get_comp(st.switched_owner, engine.Camera); c != nil && c.enabled && engine.transform_active_in_hierarchy(st.switched_owner) {
-				cam_owner = st.switched_owner
-			}
+		} else if switched_valid {
+			cam_owner = st.switched_owner
 		}
 		if cam_owner == {} {
 			if def, has_def := feed_default_cam[ch]; has_def {

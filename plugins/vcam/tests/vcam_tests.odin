@@ -436,3 +436,53 @@ test_vcam_perspective_ortho_smooth_blend :: proc(t: ^testing.T) {
 	testing.expect(t, abs(rv_b.proj[3, 3] - 1.0) < 1e-5)
 	testing.expect(t, rv_m.proj[3, 3] > 0.05 && rv_m.proj[3, 3] < 0.95, "mid-blend projection matrix should interpolate smoothly between Perspective and Orthographic")
 }
+
+@(test)
+test_vcam_hands_off_without_vcam_features :: proc(t: ^testing.T) {
+	tc := new(common.TestCtx)
+	defer free(tc)
+	_setup(tc)
+	context.user_ptr = &tc.uc
+	defer _teardown(tc)
+
+	// Two plain engine cameras (e.g. demo_menu + a non-vcam demo scene):
+	// toggling cameras must NOT be intercepted or blended by vcam.
+	menu_tH, menu_cam := _make_cam("MenuCam", {0, 0, 0})
+	demo_tH, demo_cam := _make_cam("DemoCam", {50, 0, 0})
+	demo_cam.enabled = false
+
+	vcam.vcam_layer_manager_step(0.016)
+	vcam.vcam_step(0.016)
+	_, has_snap := engine.render_get_feed_snapshot(engine.MAIN_LANE)
+	testing.expect(t, !has_snap, "vcam must not write feed snapshot when no vcam features are active")
+
+	// Hide menu camera, enable demo camera -> still untouched by vcam (instant cut).
+	menu_cam.enabled = false
+	demo_cam.enabled = true
+	vcam.vcam_layer_manager_step(0.016)
+	vcam.vcam_step(0.016)
+	_, has_snap = engine.render_get_feed_snapshot(engine.MAIN_LANE)
+	testing.expect(t, !has_snap, "toggling plain cameras must not trigger a vcam blend")
+	cv, ok := engine.render_resolve_feed_snapshot(engine.MAIN_LANE)
+	testing.expect(t, ok)
+	testing.expect_value(t, cv.position.x, f32(50))
+
+	// Now drive Main via vcam_set, then destroy the vcam target (simulating scene unload
+	// back to demo_menu): vcam must release Main immediately without blending.
+	vcam.vcam_set(demo_tH, 0)
+	vcam.vcam_step(0.016)
+	_, has_snap = engine.render_get_feed_snapshot(engine.MAIN_LANE)
+	testing.expect(t, has_snap, "vcam_set should drive Main")
+
+	engine.render_clear_feed_snapshots()
+	engine.transform_destroy(demo_tH)
+	menu_cam.enabled = true
+	vcam.vcam_layer_manager_step(0.016)
+	vcam.vcam_step(0.016)
+	_, has_snap = engine.render_get_feed_snapshot(engine.MAIN_LANE)
+	testing.expect(t, !has_snap, "unloading vcam scene must release Main cleanly without blending")
+	cv, ok = engine.render_resolve_feed_snapshot(engine.MAIN_LANE)
+	testing.expect(t, ok)
+	testing.expect_value(t, cv.camera, menu_tH)
+	testing.expect_value(t, cv.position.x, f32(0))
+}

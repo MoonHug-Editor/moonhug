@@ -67,6 +67,33 @@ vcam_remove_modifier :: proc(id: u64) {
 	}
 }
 
+@(private)
+_has_channel_modifiers :: proc(channel: string) -> bool {
+	if len(_modifiers) == 0 do return false
+	want := engine.camera_render_feed(channel)
+	for m in _modifiers {
+		if m.channel == "" || m.channel == want do return true
+	}
+	return false
+}
+
+@(private)
+_has_global_modifiers :: proc() -> bool {
+	for m in _modifiers {
+		if m.channel == "" do return true
+	}
+	return false
+}
+
+@(private)
+_collect_modifier_channels :: proc(seen: ^map[string]bool) {
+	for m in _modifiers {
+		if m.channel != "" {
+			seen[m.channel] = true
+		}
+	}
+}
+
 @(private = "package")
 _apply_channel_modifiers :: proc(channel: string, snap: ^engine.Camera_Snapshot, dt: f32) {
 	if len(_modifiers) == 0 do return
