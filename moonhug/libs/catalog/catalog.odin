@@ -829,8 +829,10 @@ _remove_tree :: proc(path: string) -> bool {
 
 @(private = "file")
 _copy_file :: proc(src, dst: string) -> bool {
-	data, read_err := os.read_entire_file(src, context.temp_allocator)
-	if read_err != nil do return false
 	ensure_parent_dirs(dst)
-	return os.write_entire_file(dst, data) == nil
+	if os.exists(dst) {
+		_ = os.remove(dst)
+	}
+	if _file_clone(src, dst) do return true
+	return os.copy_file(dst, src) == nil
 }

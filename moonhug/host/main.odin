@@ -103,10 +103,12 @@ main :: proc() {
 	code: c.int
 	for session := 1; ; session += 1 {
 		copy := fmt.aprintf("%s/%s%d_%d%s", copies, COPY_PREFIX, os.get_pid(), session, LIBRARY_EXT)
-		if cerr := os.copy_file(copy, library); cerr != nil {
-			fmt.eprintfln("[loader] cannot copy %s: %v", library, cerr)
-			code = 1
-			break
+		if !_file_clone(library, copy) {
+			if cerr := os.copy_file(copy, library); cerr != nil {
+				fmt.eprintfln("[loader] cannot copy %s: %v", library, cerr)
+				code = 1
+				break
+			}
 		}
 		append(&made, copy)
 		// The debug symbols of a macOS build are a folder beside the library:
