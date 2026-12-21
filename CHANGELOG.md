@@ -1,3 +1,9 @@
+## [0.201.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.200.0...v0.201.0) (2026-12-21)
+
+### Features
+
+* **vcam,editor:** add CameraLayerManager, Camera Solo preview, Snap Pose, i8 drawer, and CameraLayer demo ([604092f](https://github.com/MoonHug-Editor/moonhug/commit/604092f88c7ee803cd5b14a2bbb71c62400a5893))
+
 ## [0.200.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.199.0...v0.200.0) (2026-12-21)
 
 ### Features
