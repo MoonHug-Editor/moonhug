@@ -15,8 +15,8 @@ import vcam "moonhug:packages/vcam"
 @(typ_guid={guid = "4a9e3c12-8b50-4f71-9d26-1e7c3a8b5f40"})
 TrackCamera :: struct {
 	using base:  engine.CompData `inspect:"-"`,
-	// RenderViewport group to drive (matched by RenderViewport.viewport_id; empty = Main).
-	viewport_id: string `decor:tooltip(desc="RenderViewport group to drive (matched by RenderViewport.viewport_id). Empty uses Main.")`,
+	// RenderFeed to drive (matched by RenderFeed.render_feed; empty = Main).
+	render_feed: string `decor:tooltip(desc="RenderFeed to drive (matched by RenderFeed.render_feed). Empty uses Main.")`,
 	// Order within the `.Timeline` layer when multiple camera tracks overlap.
 	order:       i8,
 }
@@ -26,7 +26,7 @@ type_reset_TrackCamera :: proc(t: ^TrackCamera) {
 }
 
 type_cleanup_TrackCamera :: proc(t: ^TrackCamera) {
-	delete(t.viewport_id)
+	delete(t.render_feed)
 	engine.comp_zero(t)
 }
 
@@ -75,7 +75,7 @@ _camera_track_tick :: proc(ctx: ^seq.Track_Ctx) {
 	if tc == nil do return
 
 	Active_Shot :: struct {
-		view:   engine.Camera_View,
+		snap:   engine.Camera_Snapshot,
 		weight: f32,
 		start:  f32,
 	}
@@ -86,36 +86,36 @@ _camera_track_tick :: proc(ctx: ^seq.Track_Ctx) {
 		if cam == nil do continue
 		w := seq.track_clip_weight(ctx.track.clips, ci, ctx.time)
 		append(&shots, Active_Shot{
-			view   = engine.camera_to_view(cam),
+			snap   = engine.camera_snapshot(cam),
 			weight = max(w, 0.0001),
 			start  = c.start,
 		})
 	}
 
 	if len(shots) == 0 {
-		vcam.vcam_clear_timeline_view(tc.viewport_id)
+		vcam.vcam_clear_timeline_snapshot(tc.render_feed)
 		return
 	}
 
-	resolved := shots[0].view
+	resolved := shots[0].snap
 	if len(shots) >= 2 {
 		// Blend earlier-starting clip -> later-starting clip by relative clip weight.
 		a, b := shots[0], shots[1]
 		if b.start < a.start do a, b = b, a
 		alpha := clamp(b.weight / (a.weight + b.weight), 0, 1)
-		resolved = vcam.camera_view_lerp(a.view, b.view, alpha)
+		resolved = vcam.camera_snapshot_lerp(a.snap, b.snap, alpha)
 	}
 
-	vcam.vcam_set_timeline_view(tc.viewport_id, tc.order, resolved)
+	vcam.vcam_set_timeline_snapshot(tc.render_feed, tc.order, resolved)
 	// In editor scrub/preview mode (when LateUpdate isn't ticking play mode),
 	// also publish directly so the Game window reflects the scrubbed shot.
 	if ctx.mode != .Play {
-		engine.render_set_viewport_view(tc.viewport_id, resolved)
+		engine.render_set_feed_snapshot(tc.render_feed, resolved)
 	}
 }
 
 _camera_track_preview_end :: proc(ctx: ^seq.Track_Ctx) {
 	_, tc := get_comp(ctx.track.node, TrackCamera)
 	if tc == nil do return
-	vcam.vcam_clear_timeline_view(tc.viewport_id)
+	vcam.vcam_clear_timeline_snapshot(tc.render_feed)
 }

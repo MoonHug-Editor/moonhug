@@ -661,22 +661,32 @@ _rp_remove_pending_slot :: proc() {
 	_rp_touch("Remove Render Lane")
 }
 
-// Who renders through a slot: the open scene's cameras that name it (an
-// empty name is Main, an undeclared one falls back to Main) and the editor's
-// Scene window (Editor when the pipeline declares it, Main otherwise).
+// Who renders through a lane: the open scene's RenderFeeds that name it
+// (an empty name is Main, an undeclared one falls back to Main; when no
+// RenderFeed exists, active cameras use an implicit Main feed) and the
+// editor's Scene window (Editor when the pipeline declares it, Main otherwise).
 _rp_users :: proc(slot: string) -> string {
 	users := make([dynamic]string, context.temp_allocator)
 	scene_slot := engine.pipeline_find_lane(_rp.doc, engine.EDITOR_LANE) ? engine.EDITOR_LANE : engine.MAIN_LANE
 	if slot == scene_slot do append(&users, "the Scene window")
 	if w := engine.ctx_world(); w != nil {
-		it := engine.pool_iterator(engine.pool_get_Camera(w))
-		for cam in engine.pool_next(&it) {
-			name := cam.render_lane != "" ? cam.render_lane : engine.MAIN_LANE
+		rf_pool := engine.pool_get_RenderFeed(w)
+		rf_count := 0
+		it := engine.pool_iterator(rf_pool)
+		for rf in engine.pool_next(&it) {
+			rf_count += 1
+			name := rf.render_lane != "" ? rf.render_lane : engine.MAIN_LANE
 			if !engine.pipeline_find_lane(_rp.doc, name) do name = engine.MAIN_LANE
 			if name != slot do continue
-			label := "a camera"
-			if t := engine.pool_get(&w.transforms, engine.Handle(cam.owner)); t != nil do label = t.name
-			append(&users, fmt.tprintf("camera %s", label))
+			label := "a feed"
+			if t := engine.pool_get(&w.transforms, engine.Handle(rf.owner)); t != nil do label = t.name
+			append(&users, fmt.tprintf("feed %s", label))
+		}
+		if rf_count == 0 && slot == engine.MAIN_LANE {
+			cam_it := engine.pool_iterator(engine.pool_get_Camera(w))
+			if _, _, ok := engine.pool_next(&cam_it); ok {
+				append(&users, "implicit Main feed")
+			}
 		}
 	}
 	if len(users) == 0 do return "nothing in the open scene"

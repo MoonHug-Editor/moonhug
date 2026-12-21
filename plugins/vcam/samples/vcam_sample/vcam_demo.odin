@@ -48,25 +48,10 @@ type_cleanup_VcamDemo :: proc(d: ^VcamDemo) {
 }
 
 @(private = "file")
-_set_cam_enabled :: proc(ref: engine.Ref_Local, on: bool) {
-	tH, ok := vcam.ref_to_transform(ref)
-	if !ok do return
-	if _, cam := engine.transform_get_comp(tH, engine.Camera); cam != nil {
-		cam.enabled = on
-	}
-}
-
-@(private = "file")
-_toggle_cam :: proc(ref: engine.Ref_Local, blend: f32) -> bool {
-	tH, ok := vcam.ref_to_transform(ref)
-	if !ok do return false
-	_, cam := engine.transform_get_comp(tH, engine.Camera)
-	if cam == nil do return false
-	cam.enabled = !cam.enabled
-	if cam.enabled {
+_switch_cam :: proc(ref: engine.Ref_Local, blend: f32) {
+	if tH, ok := vcam.ref_to_transform(ref); ok {
 		vcam.vcam_switch(tH, blend, .SmoothStep)
 	}
-	return cam.enabled
 }
 
 @(comp_update={component=VcamDemo})
@@ -74,7 +59,7 @@ comp_update_VcamDemo :: proc(dt: f32, d: ^VcamDemo) {
 	if !d._shake_ready {
 		vcam.camera_shake_init(&d._shake, engine.MAIN_LANE, 100)
 		d._shake_ready = true
-		log.info("[VCam Sample] 1:Follow  2:Orbit(Q/E)  3:Closeup  4:Override  T:Timeline  Space:Shake  0:Cut")
+		log.info("[VCam Sample] 1:Follow  2:Orbit(Q/E)  3:Closeup  4:Overview  T:Timeline  Space:Shake  0:Cut")
 	}
 
 	d._elapsed += dt
@@ -96,31 +81,11 @@ comp_update_VcamDemo :: proc(dt: f32, d: ^VcamDemo) {
 		}
 	}
 
-	if input.key_pressed(._1) {
-		_set_cam_enabled(d.orbit_cam, false)
-		_set_cam_enabled(d.closeup_cam, false)
-		_set_cam_enabled(d.overview_cam, false)
-		if tH, ok := vcam.ref_to_transform(d.follow_cam); ok {
-			vcam.vcam_switch(tH, 0.6, .SmoothStep)
-		}
-	}
-	if input.key_pressed(._2) {
-		_toggle_cam(d.orbit_cam, 0.6)
-	}
-	if input.key_pressed(._3) {
-		_toggle_cam(d.closeup_cam, 0.4)
-	}
-	if input.key_pressed(._4) {
-		_toggle_cam(d.overview_cam, 0.35)
-	}
-	if input.key_pressed(._0) {
-		_set_cam_enabled(d.orbit_cam, false)
-		_set_cam_enabled(d.closeup_cam, false)
-		_set_cam_enabled(d.overview_cam, false)
-		if tH, ok := vcam.ref_to_transform(d.follow_cam); ok {
-			vcam.vcam_switch(tH, 0)
-		}
-	}
+	if input.key_pressed(._1) do _switch_cam(d.follow_cam, 0.6)
+	if input.key_pressed(._2) do _switch_cam(d.orbit_cam, 0.6)
+	if input.key_pressed(._3) do _switch_cam(d.closeup_cam, 0.4)
+	if input.key_pressed(._4) do _switch_cam(d.overview_cam, 0.35)
+	if input.key_pressed(._0) do _switch_cam(d.follow_cam, 0)
 	if input.key_pressed(.SPACE) {
 		vcam.camera_shake_add_trauma(&d._shake, 0.75)
 	}
@@ -129,15 +94,7 @@ comp_update_VcamDemo :: proc(dt: f32, d: ^VcamDemo) {
 			if _, dir := engine.transform_get_comp(dir_tH, seq.PlayableDirector); dir != nil {
 				seq.director_stop(dir)
 				seq.director_play(dir)
-				ov_on := false
-				if ov_tH, has_ov := vcam.ref_to_transform(d.overview_cam); has_ov {
-					if _, ov_cam := engine.transform_get_comp(ov_tH, engine.Camera); ov_cam != nil do ov_on = ov_cam.enabled
-				}
-				if ov_on {
-					log.info("[VCam Sample] CutsceneTimeline playing on Timeline layer (OverviewCam on Override layer is overriding it — press 4 to disable Override)")
-				} else {
-					log.info("[VCam Sample] Playing CutsceneTimeline (6s): Overview -> Closeup -> Orbit")
-				}
+				log.info("[VCam Sample] Playing CutsceneTimeline (6s): Overview -> Closeup -> Orbit")
 			}
 		}
 	}

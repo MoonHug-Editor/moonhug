@@ -258,7 +258,8 @@
         {"pptr": {"local_id": 47, "guid": "00000000-0000-0000-0000-000000000000"}}
       ],
       "components": [
-        {"local_id": 46}
+        {"local_id": 46},
+        {"local_id": 874804202195572}
       ]
     },
     {
@@ -488,21 +489,11 @@
         "enabled": true,
         "local_id": 17
       },
-      "channel": "",
-      "clear_color": [
-        0.12,
-        0.14,
-        0.18,
-        1.0
-      ],
       "far_clip": 500.0,
       "fov": 60.0,
       "near_clip": 0.1,
-      "order": 0,
       "orthographic_size": 5.0,
-      "projection": 0,
-      "render_layer_mask": 4294967295,
-      "slot": ""
+      "projection": 0
     },
     {
       "__type": "8f3c2a10-4e7b-4d92-9c51-6a8e1b3d0f24",
@@ -555,29 +546,19 @@
     {
       "__type": "7a3b9c1d-2e4f-5a6b-8c7d-9e0f1a2b3c4d",
       "base": {
-        "enabled": false,
+        "enabled": true,
         "local_id": 21
       },
-      "channel": "",
-      "clear_color": [
-        0.12,
-        0.14,
-        0.18,
-        1.0
-      ],
       "far_clip": 500.0,
       "fov": 55.0,
       "near_clip": 0.1,
-      "order": 0,
       "orthographic_size": 5.0,
-      "projection": 0,
-      "render_layer_mask": 4294967295,
-      "slot": ""
+      "projection": 0
     },
     {
       "__type": "b2c84e19-7d3a-4f05-a612-8e4c1d9b3f52",
       "base": {
-        "enabled": true,
+        "enabled": false,
         "local_id": 22
       },
       "layer": 1,
@@ -628,29 +609,19 @@
     {
       "__type": "7a3b9c1d-2e4f-5a6b-8c7d-9e0f1a2b3c4d",
       "base": {
-        "enabled": false,
+        "enabled": true,
         "local_id": 25
       },
-      "channel": "",
-      "clear_color": [
-        0.12,
-        0.14,
-        0.18,
-        1.0
-      ],
       "far_clip": 500.0,
       "fov": 42.0,
       "near_clip": 0.1,
-      "order": 0,
       "orthographic_size": 5.0,
-      "projection": 0,
-      "render_layer_mask": 4294967295,
-      "slot": ""
+      "projection": 0
     },
     {
       "__type": "b2c84e19-7d3a-4f05-a612-8e4c1d9b3f52",
       "base": {
-        "enabled": true,
+        "enabled": false,
         "local_id": 26
       },
       "layer": 2,
@@ -680,29 +651,19 @@
     {
       "__type": "7a3b9c1d-2e4f-5a6b-8c7d-9e0f1a2b3c4d",
       "base": {
-        "enabled": false,
+        "enabled": true,
         "local_id": 29
       },
-      "channel": "",
-      "clear_color": [
-        0.12,
-        0.14,
-        0.18,
-        1.0
-      ],
       "far_clip": 500.0,
       "fov": 50.0,
       "near_clip": 0.1,
-      "order": 0,
       "orthographic_size": 5.0,
-      "projection": 0,
-      "render_layer_mask": 4294967295,
-      "slot": ""
+      "projection": 0
     },
     {
       "__type": "b2c84e19-7d3a-4f05-a612-8e4c1d9b3f52",
       "base": {
-        "enabled": true,
+        "enabled": false,
         "local_id": 30
       },
       "layer": 4,
@@ -733,8 +694,8 @@
         "enabled": true,
         "local_id": 35
       },
-      "channel": "",
-      "order": 0
+      "order": 0,
+      "render_feed": ""
     },
     {
       "__type": "2f5aa77a-01a4-4265-80cd-1c5f136b9efd",
@@ -746,7 +707,7 @@
       "ease_in": 0.3,
       "ease_out": 0.8,
       "speed": 1.0,
-      "start": 0.0
+      "start": 0.2
     },
     {
       "__type": "7b2f6d48-1c93-4e05-a831-5d9b2f4c6e18",
@@ -768,7 +729,7 @@
       "ease_in": 0.8,
       "ease_out": 0.8,
       "speed": 1.0,
-      "start": 1.4
+      "start": 2.2
     },
     {
       "__type": "7b2f6d48-1c93-4e05-a831-5d9b2f4c6e18",
@@ -814,6 +775,30 @@
       },
       "render_mode": 0,
       "sort_order": 0
+    },
+    {
+      "__type": "d4e81f2a-6b3c-4a91-9e5d-1c7f8a2b4e60",
+      "base": {
+        "enabled": true,
+        "local_id": 874804202195572
+      },
+      "camera": {
+        "local_id": 17
+      },
+      "clear": true,
+      "clear_color": [
+        0.12,
+        0.14,
+        0.18,
+        1.0
+      ],
+      "order": 0,
+      "output": 0,
+      "render_feed": "",
+      "render_lane": "",
+      "render_layer_mask": 4294967295,
+      "rt_height": 512,
+      "rt_width": 512
     },
     {
       "__type": "36e133bb-7979-48ba-8b1b-57385558f37d",

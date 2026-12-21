@@ -27,8 +27,8 @@ test_track_camera_single_clip_crossfade_and_override :: proc(t: ^testing.T) {
 	defer common.teardown(tc)
 	vcam.vcam_reset()
 	defer vcam.vcam_reset()
-	engine.render_clear_viewport_views()
-	defer engine.render_clear_viewport_views()
+	engine.render_clear_feed_snapshots()
+	defer engine.render_clear_feed_snapshots()
 
 	vseq.vcam_track_init()
 
@@ -76,7 +76,7 @@ test_track_camera_single_clip_crossfade_and_override :: proc(t: ^testing.T) {
 	tctx.time = 0.5
 	vseq._camera_track_tick(&tctx)
 	vcam.vcam_step(0.016)
-	cv, ok := engine.render_get_viewport_view(engine.MAIN_LANE)
+	cv, ok := engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect(t, ok)
 	testing.expect(t, abs(cv.position.x - 10.0) < 1e-3, "t=0.5 should show Shot1 at x=10")
 
@@ -84,7 +84,7 @@ test_track_camera_single_clip_crossfade_and_override :: proc(t: ^testing.T) {
 	tctx.time = 1.5
 	vseq._camera_track_tick(&tctx)
 	vcam.vcam_step(0.016)
-	cv, _ = engine.render_get_viewport_view(engine.MAIN_LANE)
+	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect(t, abs(cv.position.x - 15.0) < 1e-3, "t=1.5 overlap should crossfade to x=15")
 
 	// Enabling Override camera must beat Timeline even while Shot2 is active.
@@ -92,7 +92,7 @@ test_track_camera_single_clip_crossfade_and_override :: proc(t: ^testing.T) {
 	tctx.time = 2.5
 	vseq._camera_track_tick(&tctx)
 	vcam.vcam_step(0.016)
-	cv, _ = engine.render_get_viewport_view(engine.MAIN_LANE)
+	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect(t, abs(cv.position.x - 99.0) < 1e-3, "Override layer must beat Timeline track")
 
 	// Disabling Override and leaving all clips returns to BaseCam (x=0).
@@ -100,6 +100,6 @@ test_track_camera_single_clip_crossfade_and_override :: proc(t: ^testing.T) {
 	tctx.time = 5.0
 	vseq._camera_track_tick(&tctx)
 	vcam.vcam_step(0.016)
-	cv, _ = engine.render_get_viewport_view(engine.MAIN_LANE)
+	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect(t, abs(cv.position.x - 0.0) < 1e-3, "after clips end, BaseCam should resume")
 }

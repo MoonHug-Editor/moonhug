@@ -121,29 +121,31 @@ Render_Command :: struct {
 	},
 }
 
-// Highest-order enabled camera — for game logic queries (mouse rays).
-// Rendering iterates ALL enabled cameras (render_world_cameras).
+// Active camera for game logic queries (mouse rays): prefers the Main
+// RenderFeed's assigned camera if present, otherwise the first enabled camera.
 camera_active :: proc() -> ^Camera {
 	world := ctx_world()
-	best: ^Camera
-	best_order: i32 = min(i32)
+	if world == nil do return nil
+	rf_it := pool_iterator(pool_get_RenderFeed(world))
+	for rf, _ in pool_next(&rf_it) {
+		if !rf.enabled || !transform_active_in_hierarchy(rf.owner) do continue
+		if camera_render_feed(rf.render_feed) != MAIN_LANE do continue
+		if cam := render_ref_to_camera(rf.camera); cam != nil do return cam
+	}
 	it := pool_iterator(pool_get_Camera(world))
 	for cam, _ in pool_next(&it) {
 		if !cam.enabled do continue
 		if !transform_active_in_hierarchy(cam.owner) do continue
-		if cam.order > best_order {
-			best_order = cam.order
-			best = cam
-		}
+		return cam
 	}
-	return best
+	return nil
 }
 
 // View from the camera transform's world rotation (forward = -Z column,
 // up = +Y column). The projection is the component's: perspective from fov,
 // or orthographic from orthographic_size, both between near_clip and far_clip.
 camera_render_view :: proc(cam: ^Camera, width, height: f32) -> Render_View {
-	return camera_view_to_render_view(camera_to_view(cam), width, height)
+	return camera_snapshot_to_render_view(camera_snapshot(cam), width, height)
 }
 
 camera_screen_ray :: proc(cam: ^Camera, screen_pos: [2]f32, viewport: [2]f32) -> Ray {
@@ -627,17 +629,17 @@ _execute_quads :: proc(view: Render_View, commands: []Render_Command) {
 // the open world pass. Toggled with F3.
 debug_draw_enabled: bool
 
-// Renders active RenderViewports (offscreen RenderTexture viewports first,
-// then Screen viewports ascending by `RenderViewport.order`). When a scene has
-// no enabled RenderViewport, runs one implicit Screen pass on channel "Main"
-// using either the per-frame channel view (`render_set_channel_view`) or the
-// highest-order active `Camera` on "Main" — so simple scenes work out of the
+// Renders active RenderFeeds (offscreen Render_Texture feeds first,
+// then Screen feeds ascending by `RenderFeed.order`). When a scene has
+// no enabled Screen RenderFeed, runs one implicit Screen pass for "Main"
+// using either the per-frame feed snapshot (`render_set_feed_snapshot`) or the
+// highest-priority active `Camera` on "Main" — so simple scenes work out of the
 // box with 1 render pass regardless of how many Cameras exist.
 //
 // With no resolved view, `target` is cleared black and `overlay` still runs.
 // Returns false when the window is minimized and nothing could draw.
 render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() = nil) -> bool {
-	defer render_clear_viewport_views()
+	defer render_clear_feed_snapshots()
 	world := ctx_world()
 
 	width, height: f32
@@ -649,26 +651,26 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 	}
 	canvas_set_game_viewport({width, height}) // the canvas tree measures against the game viewport
 
-	rt_vps := make([dynamic]^RenderViewport, 0, 4, context.temp_allocator)
-	screen_vps := make([dynamic]^RenderViewport, 0, 4, context.temp_allocator)
-	vp_it := pool_iterator(pool_get_RenderViewport(world))
-	for vp, _ in pool_next(&vp_it) {
-		if !vp.enabled do continue
-		if !transform_active_in_hierarchy(vp.owner) do continue
-		if vp.use_render_texture {
-			append(&rt_vps, vp)
+	rt_feeds := make([dynamic]^RenderFeed, 0, 4, context.temp_allocator)
+	screen_feeds := make([dynamic]^RenderFeed, 0, 4, context.temp_allocator)
+	rf_it := pool_iterator(pool_get_RenderFeed(world))
+	for rf, _ in pool_next(&rf_it) {
+		if !rf.enabled do continue
+		if !transform_active_in_hierarchy(rf.owner) do continue
+		if rf.output == .Render_Texture {
+			append(&rt_feeds, rf)
 		} else {
-			append(&screen_vps, vp)
+			append(&screen_feeds, rf)
 		}
 	}
 
-	// 1. Render offscreen RenderTexture viewports first so UI / materials can sample them.
-	for vp in rt_vps {
-		cv, ok := render_resolve_viewport_view(vp.viewport_id, vp.camera)
+	// 1. Render offscreen Render_Texture feeds first so UI / materials can sample them.
+	for rf in rt_feeds {
+		snap, ok := render_resolve_feed_snapshot(rf.render_feed, rf.camera)
 		if !ok do continue
-		rt := _render_viewport_ensure_rt(vp)
+		rt := _render_feed_ensure_rt(rf)
 		if rt == nil do continue
-		view := camera_view_to_render_view(cv, f32(rt.width), f32(rt.height))
+		view := camera_snapshot_to_render_view(snap, f32(rt.width), f32(rt.height), rf.render_layer_mask)
 		commands := make([dynamic]Render_Command, 0, 64, context.temp_allocator)
 		render_collect_commands(view, &commands)
 		ctx := Render_Ctx{
@@ -677,32 +679,33 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 			pool     = render_view_pool(rt),
 			commands = commands[:],
 		}
-		if vp.clear do ctx.clear = cv.clear_color
-		lane := vp.render_lane if vp.render_lane != "" else (cv.render_lane if cv.render_lane != "" else MAIN_LANE)
+		if rf.clear do ctx.clear = rf.clear_color
+		lane := rf.render_lane if rf.render_lane != "" else MAIN_LANE
 		render_pipeline_run(lane, &ctx)
 	}
 
-	// 2. Collect Screen passes (explicit Screen RenderViewports, or 1 implicit Main pass).
+	// 2. Collect Screen passes (explicit Screen RenderFeeds, or 1 implicit Main pass).
 	Screen_Pass :: struct {
-		cv:    Camera_View,
-		lane:  string,
-		clear: bool,
+		snap:        Camera_Snapshot,
+		lane:        string,
+		mask:        u32,
+		clear:       bool,
+		clear_color: [4]f32,
 	}
 	passes := make([dynamic]Screen_Pass, 0, 4, context.temp_allocator)
-	if len(screen_vps) > 0 {
-		slice.cold_sort_by(screen_vps[:], proc(a, b: ^RenderViewport) -> bool {
+	if len(screen_feeds) > 0 {
+		slice.cold_sort_by(screen_feeds[:], proc(a, b: ^RenderFeed) -> bool {
 			return a.order < b.order
 		})
-		for vp in screen_vps {
-			cv, ok := render_resolve_viewport_view(vp.viewport_id, vp.camera)
+		for rf in screen_feeds {
+			snap, ok := render_resolve_feed_snapshot(rf.render_feed, rf.camera)
 			if !ok do continue
-			lane := vp.render_lane if vp.render_lane != "" else (cv.render_lane if cv.render_lane != "" else MAIN_LANE)
-			append(&passes, Screen_Pass{cv = cv, lane = lane, clear = vp.clear})
+			lane := rf.render_lane if rf.render_lane != "" else MAIN_LANE
+			append(&passes, Screen_Pass{snap = snap, lane = lane, mask = rf.render_layer_mask, clear = rf.clear, clear_color = rf.clear_color})
 		}
 	} else {
-		if cv, ok := render_resolve_viewport_view(MAIN_LANE); ok {
-			lane := cv.render_lane if cv.render_lane != "" else MAIN_LANE
-			append(&passes, Screen_Pass{cv = cv, lane = lane, clear = true})
+		if snap, ok := render_resolve_feed_snapshot(MAIN_LANE); ok {
+			append(&passes, Screen_Pass{snap = snap, lane = MAIN_LANE, mask = 0xFFFFFFFF, clear = true, clear_color = DEFAULT_CLEAR_COLOR})
 		}
 	}
 
@@ -719,7 +722,7 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 
 	pool := render_view_pool(target)
 	for p, i in passes {
-		view := camera_view_to_render_view(p.cv, width, height)
+		view := camera_snapshot_to_render_view(p.snap, width, height, p.mask)
 		commands := make([dynamic]Render_Command, 0, 64, context.temp_allocator)
 		render_collect_commands(view, &commands)
 		ctx := Render_Ctx{
@@ -728,7 +731,7 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 			pool     = pool,
 			commands = commands[:],
 		}
-		if p.clear do ctx.clear = p.cv.clear_color
+		if p.clear do ctx.clear = p.clear_color
 		if i == len(passes) - 1 do ctx.overlay_over = overlay
 		render_pipeline_run(p.lane, &ctx)
 	}

@@ -34,10 +34,15 @@ _camera_guid_str :: proc() -> string {
 	return uuid.to_string(engine.get_guid_by_typeid(engine.Camera), context.temp_allocator)
 }
 
+_render_feed_guid_str :: proc() -> string {
+	return uuid.to_string(engine.get_guid_by_typeid(engine.RenderFeed), context.temp_allocator)
+}
+
 _Prop_Test :: struct {
 	tc:     ^common.TestCtx,
 	owner:  engine.Transform_Handle,
 	camera: ^engine.Camera,
+	feed:   ^engine.RenderFeed,
 	g:      anim.Playable_Graph,
 	b:      anim.Animation_Binding,
 }
@@ -50,6 +55,8 @@ _prop_setup :: proc(pt: ^_Prop_Test) {
 	pt.owner = engine.transform_new("Rig")
 	_, raw := engine.transform_add_comp(pt.owner, .Camera)
 	pt.camera = cast(^engine.Camera)raw
+	_, rf_raw := engine.transform_add_comp(pt.owner, .RenderFeed)
+	pt.feed = cast(^engine.RenderFeed)rf_raw
 	anim.playable_graph_init(&pt.g)
 	anim.animation_binding_init(&pt.b, pt.owner)
 }
@@ -92,12 +99,12 @@ test_property_channel_vec4_full :: proc(t: ^testing.T) {
 	defer _prop_teardown(&pt)
 
 	guid := _clip_guid(0x63)
-	anim.animation_clip_cache[engine.PPtr{guid = guid}] = _prop_clip(_camera_guid_str(), "clear_color", {1, 0, 0, 1})
+	anim.animation_clip_cache[engine.PPtr{guid = guid}] = _prop_clip(_render_feed_guid_str(), "clear_color", {1, 0, 0, 1})
 	groot := anim.playable_add(&pt.g, anim.Playable_Clip{clip = engine.PPtr{guid = guid}})
 
 	pose := anim.playable_graph_evaluate(&pt.g, groot, &pt.b)
 	anim.animation_pose_apply(&pt.b, pose)
-	testing.expect(t, pt.camera.clear_color == {1, 0, 0, 1}, "full-weight vec4 channel writes the whole value")
+	testing.expect(t, pt.feed.clear_color == {1, 0, 0, 1}, "full-weight vec4 channel writes the whole value")
 }
 
 @(test)
@@ -107,10 +114,10 @@ test_property_channel_discrete_dominant :: proc(t: ^testing.T) {
 	context.user_ptr = &pt.tc.uc
 	defer _prop_teardown(&pt)
 
-	cam := _camera_guid_str()
+	rf := _render_feed_guid_str()
 	a_guid, b_guid := _clip_guid(0x64), _clip_guid(0x65)
-	anim.animation_clip_cache[engine.PPtr{guid = a_guid}] = _prop_clip(cam, "order", {5, 0, 0, 0})
-	anim.animation_clip_cache[engine.PPtr{guid = b_guid}] = _prop_clip(cam, "order", {9, 0, 0, 0})
+	anim.animation_clip_cache[engine.PPtr{guid = a_guid}] = _prop_clip(rf, "order", {5, 0, 0, 0})
+	anim.animation_clip_cache[engine.PPtr{guid = b_guid}] = _prop_clip(rf, "order", {9, 0, 0, 0})
 
 	mixer := anim.playable_add(&pt.g, anim.Playable_Mixer{})
 	groot := mixer
@@ -120,7 +127,7 @@ test_property_channel_discrete_dominant :: proc(t: ^testing.T) {
 
 	pose := anim.playable_graph_evaluate(&pt.g, groot, &pt.b)
 	anim.animation_pose_apply(&pt.b, pose)
-	testing.expect(t, pt.camera.order == 9, "discrete channels take the dominant contributor, never a lerp")
+	testing.expect(t, pt.feed.order == 9, "discrete channels take the dominant contributor, never a lerp")
 
 	// A lone clip below half weight loses to the default.
 	anim.playable_remove(&pt.g, groot)
@@ -129,7 +136,7 @@ test_property_channel_discrete_dominant :: proc(t: ^testing.T) {
 	anim.playable_connect(&pt.g, mixer2, a_node, 0.3)
 	pose2 := anim.playable_graph_evaluate(&pt.g, groot, &pt.b)
 	anim.animation_pose_apply(&pt.b, pose2)
-	testing.expect(t, pt.camera.order == 0, "a discrete channel below half weight rests at the default")
+	testing.expect(t, pt.feed.order == 0, "a discrete channel below half weight rests at the default")
 }
 
 @(test)
@@ -212,7 +219,7 @@ test_property_channel_json_round_trip :: proc(t: ^testing.T) {
 	context.user_ptr = &pt.tc.uc
 	defer _prop_teardown(&pt)
 
-	clip := _prop_clip(_camera_guid_str(), "clear_color", {0, 1, 0, 1})
+	clip := _prop_clip(_render_feed_guid_str(), "clear_color", {0, 1, 0, 1})
 	defer anim.type_cleanup_AnimationClip(&clip)
 
 	data, merr := json.marshal(clip, {}, context.temp_allocator)

@@ -9,18 +9,18 @@ import common "moonhug:tests/common"
 _setup :: proc(tc: ^common.TestCtx) {
 	common.setup(tc, "")
 	vcam.vcam_reset()
-	engine.render_clear_viewport_views()
+	engine.render_clear_feed_snapshots()
 }
 
 @(private = "file")
 _teardown :: proc(tc: ^common.TestCtx) {
 	vcam.vcam_reset()
-	engine.render_clear_viewport_views()
+	engine.render_clear_feed_snapshots()
 	common.teardown(tc)
 }
 
 @(private = "file")
-_make_cam :: proc(name: string, pos: [3]f32, order: i32 = 0, channel := "") -> (engine.Transform_Handle, ^engine.Camera) {
+_make_cam :: proc(name: string, pos: [3]f32) -> (engine.Transform_Handle, ^engine.Camera) {
 	tH := engine.transform_new(name)
 	if tr := engine.pool_get(&engine.ctx_world().transforms, engine.Handle(tH)); tr != nil {
 		tr.position = pos
@@ -29,13 +29,11 @@ _make_cam :: proc(name: string, pos: [3]f32, order: i32 = 0, channel := "") -> (
 	cam := cast(^engine.Camera)ptr
 	engine.type_reset_Camera(cam)
 	cam.enabled = true
-	cam.order = order
-	if channel != "" do cam.viewport_id = channel
 	return tH, cam
 }
 
 @(test)
-test_engine_channel_resolution_and_explicit_viewport :: proc(t: ^testing.T) {
+test_engine_feed_resolution_and_override :: proc(t: ^testing.T) {
 	tc := new(common.TestCtx)
 	defer free(tc)
 	_setup(tc)
@@ -44,26 +42,36 @@ test_engine_channel_resolution_and_explicit_viewport :: proc(t: ^testing.T) {
 	w := engine.ctx_world()
 	_ = w
 
-	// 3 active cameras on Main: highest order wins with no plugin involved.
-	_, _ = _make_cam("CamA", {1, 0, 0}, order = 0)
-	cam_b, _ := _make_cam("CamB", {2, 0, 0}, order = 5)
-	cam_ui, _ := _make_cam("PortraitCam", {9, 0, 0}, order = 0)
+	// 2 active cameras + 1 portrait camera: RenderFeed.camera selects a specific
+	// default per feed, and per-frame view overrides it.
+	cam_a, _ := _make_cam("CamA", {1, 0, 0})
+	cam_b, _ := _make_cam("CamB", {2, 0, 0})
+	cam_ui, _ := _make_cam("PortraitCam", {9, 0, 0})
 
-	cv, ok := engine.render_resolve_viewport_view(engine.MAIN_LANE)
-	testing.expect(t, ok, "Main channel should resolve a camera")
-	testing.expect_value(t, cv.position.x, f32(2))
-	testing.expect_value(t, cv.camera, cam_b)
+	cv, ok := engine.render_resolve_feed_snapshot(engine.MAIN_LANE)
+	testing.expect(t, ok, "Main feed should resolve a camera")
+	testing.expect(t, cv.camera == cam_a || cv.camera == cam_b || cv.camera == cam_ui, "Main feed resolves an active camera")
 
-	// Explicit camera on a RenderViewport (e.g. 3D-in-UI RenderTexture) ignores channel winner.
-	ui_cv, ui_ok := engine.render_resolve_viewport_view(engine.MAIN_LANE, vcam.transform_to_ref(cam_ui))
-	testing.expect(t, ui_ok, "Explicit camera viewport should resolve")
+	// Passing RenderFeed.camera deterministically chooses that camera as default.
+	cv_a, ok_a := engine.render_resolve_feed_snapshot(engine.MAIN_LANE, vcam.transform_to_ref(cam_a))
+	testing.expect(t, ok_a)
+	testing.expect_value(t, cv_a.position.x, f32(1))
+	testing.expect_value(t, cv_a.camera, cam_a)
+
+	cv_b, ok_b := engine.render_resolve_feed_snapshot(engine.MAIN_LANE, vcam.transform_to_ref(cam_b))
+	testing.expect(t, ok_b)
+	testing.expect_value(t, cv_b.position.x, f32(2))
+	testing.expect_value(t, cv_b.camera, cam_b)
+
+	ui_cv, ui_ok := engine.render_resolve_feed_snapshot("Portrait", vcam.transform_to_ref(cam_ui))
+	testing.expect(t, ui_ok, "Portrait feed should resolve its assigned camera")
 	testing.expect_value(t, ui_cv.position.x, f32(9))
 
-	// Per-frame channel view override takes precedence over active camera.
+	// Per-frame feed view override takes precedence over RenderFeed.camera.
 	override_cv := cv
 	override_cv.position = {42, 0, 0}
-	engine.render_set_viewport_view(engine.MAIN_LANE, override_cv)
-	got, got_ok := engine.render_resolve_viewport_view(engine.MAIN_LANE)
+	engine.render_set_feed_snapshot(engine.MAIN_LANE, override_cv)
+	got, got_ok := engine.render_resolve_feed_snapshot(engine.MAIN_LANE, vcam.transform_to_ref(cam_b))
 	testing.expect(t, got_ok)
 	testing.expect_value(t, got.position.x, f32(42))
 }
@@ -104,7 +112,7 @@ test_vcam_layers_order_and_override_above_timeline :: proc(t: ^testing.T) {
 	// Override beats Timeline.
 	vcam.vcam_set_channel_default_blend(engine.MAIN_LANE, 0)
 	vcam.vcam_step(0.016)
-	cv, ok := engine.render_get_viewport_view(engine.MAIN_LANE)
+	cv, ok := engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect(t, ok)
 	testing.expect_value(t, cv.position.x, f32(40))
 
@@ -112,28 +120,28 @@ test_vcam_layers_order_and_override_above_timeline :: proc(t: ^testing.T) {
 	cl_ov.enabled = false
 	if _, c := engine.transform_get_comp(ov_tH, engine.Camera); c != nil do c.enabled = false
 	vcam.vcam_step(0.016)
-	cv, _ = engine.render_get_viewport_view(engine.MAIN_LANE)
+	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect_value(t, cv.position.x, f32(30))
 
 	// Disable Timeline -> nested Zone (order=1) beats Zone (order=0).
 	cl_tl.enabled = false
 	if _, c := engine.transform_get_comp(tl_tH, engine.Camera); c != nil do c.enabled = false
 	vcam.vcam_step(0.016)
-	cv, _ = engine.render_get_viewport_view(engine.MAIN_LANE)
+	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect_value(t, cv.position.x, f32(20))
 
 	// Disable Alcove -> Room wins.
 	cl_zone_hi.enabled = false
 	if _, c := engine.transform_get_comp(zone_hi, engine.Camera); c != nil do c.enabled = false
 	vcam.vcam_step(0.016)
-	cv, _ = engine.render_get_viewport_view(engine.MAIN_LANE)
+	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect_value(t, cv.position.x, f32(10))
 
 	// Disable Room -> plain BaseCam wins out of the box.
 	cl_zone_lo.enabled = false
 	if _, c := engine.transform_get_comp(zone_lo, engine.Camera); c != nil do c.enabled = false
 	vcam.vcam_step(0.016)
-	cv, _ = engine.render_get_viewport_view(engine.MAIN_LANE)
+	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect_value(t, cv.position.x, f32(0))
 }
 
@@ -147,38 +155,41 @@ test_vcam_blend_and_instant_cut :: proc(t: ^testing.T) {
 	w := engine.ctx_world()
 	_ = w
 
+	// Both cameras stay enabled — RenderFeed.camera selects CamA as default,
+	// and vcam_switch switches to CamB without touching Camera.enabled.
 	cam_a, _ := _make_cam("CamA", {0, 0, 0})
 	cam_b, c_b := _make_cam("CamB", {10, 0, 0})
-	c_b.enabled = false
-
-	_, cl_a := engine.transform_add_comp(cam_a, .CameraLayer)
-	(cast(^vcam.CameraLayer)cl_a).enabled = true
-	_, cl_b := engine.transform_add_comp(cam_b, .CameraLayer)
-	(cast(^vcam.CameraLayer)cl_b).enabled = true
-	(cast(^vcam.CameraLayer)cl_b).layer = .Action
+	rf_tH := engine.transform_new("MainFeed")
+	_, rf_ptr := engine.transform_add_comp(rf_tH, .RenderFeed)
+	rf := cast(^engine.RenderFeed)rf_ptr
+	engine.type_reset_RenderFeed(rf)
+	rf.enabled = true
+	rf.camera = vcam.transform_to_ref(cam_a)
 
 	// Initial frame locks onto CamA without blending.
 	vcam.vcam_step(0.016)
-	cv, _ := engine.render_get_viewport_view(engine.MAIN_LANE)
+	cv, _ := engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect_value(t, cv.position.x, f32(0))
 
-	// Linear 1.0s blend to CamB: halfway at dt=0.5 should be x=5.
+	// Linear 1.0s blend to CamB (still enabled): halfway at dt=0.5 should be x=5.
 	vcam.vcam_switch(cam_b, 1.0, .Linear)
 	vcam.vcam_step(0.5)
-	cv, _ = engine.render_get_viewport_view(engine.MAIN_LANE)
+	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect(t, abs(cv.position.x - 5.0) < 1e-3, "halfway through 1s linear blend should be at x=5")
+	testing.expect(t, c_b.enabled, "vcam_switch should leave Camera.enabled intact")
 
-	// Finish blend.
+	// Finish blend; RenderFeed.camera reflects the live camera CamB.
 	vcam.vcam_step(0.5)
-	cv, _ = engine.render_get_viewport_view(engine.MAIN_LANE)
+	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect(t, abs(cv.position.x - 10.0) < 1e-3, "completed blend should reach x=10")
+	testing.expect(t, engine.render_ref_to_camera(rf.camera) == c_b, "RenderFeed.camera should reflect live active camera")
 
-	// Instant cut back to CamA via duration=0.
-	c_b.enabled = false
+	// Instant cut back to CamA via duration=0 (without disabling CamB).
 	vcam.vcam_switch(cam_a, 0)
 	vcam.vcam_step(0.016)
-	cv, _ = engine.render_get_viewport_view(engine.MAIN_LANE)
+	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect_value(t, cv.position.x, f32(0))
+	testing.expect(t, c_b.enabled, "CamB remains enabled after switching back to CamA")
 }
 
 @(test)
@@ -196,7 +207,7 @@ test_vcam_generic_modifier_and_shake_non_destructive :: proc(t: ^testing.T) {
 	cam.orthographic_size = 5
 
 	// Custom generic modifier that adds +5 to FOV/ortho_size.
-	extra_fov :: proc(view: ^engine.Camera_View, dt: f32, user_data: rawptr) {
+	extra_fov :: proc(view: ^engine.Camera_Snapshot, dt: f32, user_data: rawptr) {
 		view.orthographic_size += 2.0
 	}
 	mod_id := vcam.vcam_add_modifier(engine.MAIN_LANE, 10, extra_fov)
@@ -208,7 +219,7 @@ test_vcam_generic_modifier_and_shake_non_destructive :: proc(t: ^testing.T) {
 	vcam.camera_shake_add_trauma(&shake, 1.0)
 
 	vcam.vcam_step(0.05)
-	cv, ok := engine.render_get_viewport_view(engine.MAIN_LANE)
+	cv, ok := engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect(t, ok)
 	testing.expect_value(t, cv.orthographic_size, f32(7.0))
 	testing.expect(t, cv.position.x != 0 || cv.position.y != 0, "shake modifier should offset resolved view")

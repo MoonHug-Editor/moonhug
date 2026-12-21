@@ -535,14 +535,14 @@ test_clip_format_typed_rows_drive_fields :: proc(t: ^testing.T) {
 	defer anim.animation_clip_cache_shutdown()
 
 	owner := engine.transform_new("Rig")
-	_, cp := engine.transform_add_comp(owner, .Camera)
-	cam := cast(^engine.Camera)cp
+	_, rfp := engine.transform_add_comp(owner, .RenderFeed)
+	rf := cast(^engine.RenderFeed)rfp
 	_, mp := engine.transform_add_comp(owner, .MeshFilter)
 	mf := cast(^engine.MeshFilter)mp
-	cam.render_lane = strings.clone("Own")
+	rf.render_feed = strings.clone("Own")
 	mesh := engine.PPtr{guid = _clip_guid(0x93), local_id = 7}
 
-	cam_guid := uuid.to_string(engine.get_guid_by_typeid(engine.Camera), context.temp_allocator)
+	rf_guid := uuid.to_string(engine.get_guid_by_typeid(engine.RenderFeed), context.temp_allocator)
 	mf_guid := uuid.to_string(engine.get_guid_by_typeid(engine.MeshFilter), context.temp_allocator)
 	big := i64(1) << 24 + 1
 	clip := anim.AnimationClip{length = 1, wrap = .Loop}
@@ -553,8 +553,8 @@ test_clip_format_typed_rows_drive_fields :: proc(t: ^testing.T) {
 		anim.animation_channel_insert_key(&ch, 0, 0, v)
 		return ch
 	}
-	append(&clip.channels, mk(cam_guid, "order", big))
-	append(&clip.channels, mk(cam_guid, "render_lane", "Driven"))
+	append(&clip.channels, mk(rf_guid, "order", big))
+	append(&clip.channels, mk(rf_guid, "render_feed", "Driven"))
 	append(&clip.channels, mk(mf_guid, "mesh", mesh))
 	guid := _clip_guid(0x94)
 	anim.animation_clip_cache[engine.PPtr{guid = guid}] = clip
@@ -569,18 +569,18 @@ test_clip_format_typed_rows_drive_fields :: proc(t: ^testing.T) {
 
 	pose := anim.playable_graph_evaluate(&g, root, &b)
 	anim.animation_pose_apply(&b, pose)
-	testing.expect_value(t, i64(cam.order), big)
-	testing.expect_value(t, cam.render_lane, "Driven")
+	testing.expect_value(t, i64(rf.order), big)
+	testing.expect_value(t, rf.render_feed, "Driven")
 	testing.expect_value(t, mf.mesh, mesh)
 
 	// Held: a second apply of the same value writes nothing new.
 	pose = anim.playable_graph_evaluate(&g, root, &b)
 	anim.animation_pose_apply(&b, pose)
-	testing.expect_value(t, cam.render_lane, "Driven")
+	testing.expect_value(t, rf.render_feed, "Driven")
 
 	anim.animation_binding_write_defaults(&b)
-	testing.expect_value(t, cam.order, 0)
-	testing.expect_value(t, cam.render_lane, "Own")
+	testing.expect_value(t, rf.order, 0)
+	testing.expect_value(t, rf.render_feed, "Own")
 	testing.expect_value(t, mf.mesh, engine.PPtr{})
 }
 

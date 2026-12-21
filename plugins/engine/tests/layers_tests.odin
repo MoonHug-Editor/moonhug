@@ -309,7 +309,6 @@ test_loaded_component_keeps_reset_defaults :: proc(t: ^testing.T) {
 	testing.expect(t, cam != nil, "Camera should load")
 	if cam != nil {
 		testing.expect_value(t, cam.fov, f32(45))
-		testing.expect_value(t, cam.render_layer_mask, u32(0xFFFFFFFF))
 		testing.expect_value(t, cam.far_clip, f32(1000))
 		testing.expect(t, cam.enabled, "the file's own base fields win")
 	}
@@ -344,7 +343,6 @@ test_loaded_component_zero_with_defaults_off :: proc(t: ^testing.T) {
 	testing.expect(t, cam != nil, "Camera should load")
 	if cam != nil {
 		testing.expect_value(t, cam.fov, f32(45))
-		testing.expect_value(t, cam.render_layer_mask, u32(0))
 	}
 
 	_, probe := engine.transform_get_comp(root, engine.Reflection_Probe)

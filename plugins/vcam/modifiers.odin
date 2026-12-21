@@ -10,16 +10,16 @@ import "core:slice"
 import "core:strings"
 import engine "moonhug:packages/engine"
 
-// Any post-view modifier operates non-destructively on the final resolved
-// `Camera_View` (never mutating any `Camera`'s `Transform`).
-Camera_View_Modifier :: proc(view: ^engine.Camera_View, dt: f32, user_data: rawptr)
+// Any post-snapshot modifier operates non-destructively on the final resolved
+// `Camera_Snapshot` (never mutating any `Camera`'s `Transform`).
+Camera_Snapshot_Modifier :: proc(snap: ^engine.Camera_Snapshot, dt: f32, user_data: rawptr)
 
 @(private = "file")
 _Modifier_Entry :: struct {
 	id:        u64,
 	channel:   string, // empty = all channels
 	order:     i32,
-	cb:        Camera_View_Modifier,
+	cb:        Camera_Snapshot_Modifier,
 	user_data: rawptr,
 }
 
@@ -29,9 +29,9 @@ _modifiers: [dynamic]_Modifier_Entry
 @(private = "file")
 _next_mod_id: u64 = 1
 
-// Registers a post-view modifier on `channel` (empty = runs on all channels),
+// Registers a post-snapshot modifier on `channel` (empty = runs on all channels),
 // ordered ascending by `order`. Returns an id for `vcam_remove_modifier`.
-vcam_add_modifier :: proc(channel: string, order: i32, cb: Camera_View_Modifier, user_data: rawptr = nil) -> u64 {
+vcam_add_modifier :: proc(channel: string, order: i32, cb: Camera_Snapshot_Modifier, user_data: rawptr = nil) -> u64 {
 	if cb == nil do return 0
 	alloc := runtime.default_allocator()
 	if _modifiers == nil {
@@ -39,7 +39,7 @@ vcam_add_modifier :: proc(channel: string, order: i32, cb: Camera_View_Modifier,
 	}
 	id := _next_mod_id
 	_next_mod_id += 1
-	ch := strings.clone(engine.camera_viewport_id(channel), alloc) if channel != "" else ""
+	ch := strings.clone(engine.camera_render_feed(channel), alloc) if channel != "" else ""
 	append(&_modifiers, _Modifier_Entry{
 		id        = id,
 		channel   = ch,
@@ -68,12 +68,12 @@ vcam_remove_modifier :: proc(id: u64) {
 }
 
 @(private = "package")
-_apply_channel_modifiers :: proc(channel: string, view: ^engine.Camera_View, dt: f32) {
+_apply_channel_modifiers :: proc(channel: string, snap: ^engine.Camera_Snapshot, dt: f32) {
 	if len(_modifiers) == 0 do return
-	want := engine.camera_viewport_id(channel)
+	want := engine.camera_render_feed(channel)
 	for m in _modifiers {
 		if m.channel != "" && m.channel != want do continue
-		m.cb(view, dt, m.user_data)
+		m.cb(snap, dt, m.user_data)
 	}
 }
 
@@ -162,7 +162,7 @@ _quat_from_euler_deg :: proc(pitch, yaw, roll: f32) -> [4]f32 {
 	}
 }
 
-camera_shake_modifier :: proc(view: ^engine.Camera_View, dt: f32, user_data: rawptr) {
+camera_shake_modifier :: proc(view: ^engine.Camera_Snapshot, dt: f32, user_data: rawptr) {
 	s := cast(^Camera_Shake)user_data
 	if s == nil || s.trauma <= 0 do return
 

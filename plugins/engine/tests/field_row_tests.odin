@@ -423,27 +423,27 @@ test_row_color_popup_drags_are_undo_steps :: proc(t: ^testing.T) {
 
 	a := engine.transform_new("A")
 	b := engine.transform_new("B")
-	_, a_ptr := engine.transform_add_comp(a, .Camera)
-	_, b_ptr := engine.transform_add_comp(b, .Camera)
-	cam_a := cast(^engine.Camera)a_ptr
-	cam_b := cast(^engine.Camera)b_ptr
+	_, a_ptr := engine.transform_add_comp(a, .RenderFeed)
+	_, b_ptr := engine.transform_add_comp(b, .RenderFeed)
+	rf_a := cast(^engine.RenderFeed)a_ptr
+	rf_b := cast(^engine.RenderFeed)b_ptr
 	start := [4]f32{0.19, 0.30, 0.47, 1}
-	cam_a.clear_color = start
-	cam_b.clear_color = start
+	rf_a.clear_color = start
+	rf_b.clear_color = start
 
 	peers := slice.clone([]inspector.Multi_Peer{
-		{base = b_ptr, handle = _comp_handle(b, .Camera), scene = _scene_of(b)},
+		{base = b_ptr, handle = _comp_handle(b, .RenderFeed), scene = _scene_of(b)},
 	}, context.temp_allocator)
 	prev := inspector.multi_set_peers(peers)
 	defer inspector.multi_set_peers(prev)
-	undo.push_component_owner(_comp_handle(a, .Camera))
+	undo.push_component_owner(_comp_handle(a, .RenderFeed))
 	defer undo.pop_owner()
 
 	before_steps := s.top
 	h := Row_Harness{
-		field_ptr = &cam_a.clear_color,
+		field_ptr = &rf_a.clear_color,
 		field_tid = typeid_of([4]f32),
-		offset    = offset_of(engine.Camera, clear_color),
+		offset    = offset_of(engine.RenderFeed, clear_color),
 		label     = "clear_color",
 	}
 	frames := []Frame{
@@ -460,16 +460,16 @@ test_row_color_popup_drags_are_undo_steps :: proc(t: ^testing.T) {
 	row_replay(&h, frames)
 
 	after := [4]f32{0.1, 0.5, 0.47, 1}
-	testing.expect_value(t, cam_a.clear_color, after)
-	testing.expect_value(t, cam_b.clear_color, after) // the peer followed
+	testing.expect_value(t, rf_a.clear_color, after)
+	testing.expect_value(t, rf_b.clear_color, after) // the peer followed
 	testing.expect_value(t, s.top, before_steps + 2)
 
 	undo.apply_undo(s)
-	testing.expect_value(t, cam_a.clear_color, [4]f32{0.1, 0.30, 0.47, 1})
-	testing.expect_value(t, cam_b.clear_color, [4]f32{0.1, 0.30, 0.47, 1})
+	testing.expect_value(t, rf_a.clear_color, [4]f32{0.1, 0.30, 0.47, 1})
+	testing.expect_value(t, rf_b.clear_color, [4]f32{0.1, 0.30, 0.47, 1})
 	undo.apply_undo(s)
-	testing.expect_value(t, cam_a.clear_color, start)
-	testing.expect_value(t, cam_b.clear_color, start)
+	testing.expect_value(t, rf_a.clear_color, start)
+	testing.expect_value(t, rf_b.clear_color, start)
 }
 
 // Opening the popup and closing it without touching anything is not an edit.
@@ -482,24 +482,24 @@ test_row_color_popup_open_close_records_nothing :: proc(t: ^testing.T) {
 	defer teardown_undo(tc_mem, s)
 
 	a := engine.transform_new("A")
-	_, a_ptr := engine.transform_add_comp(a, .Camera)
-	cam_a := cast(^engine.Camera)a_ptr
+	_, a_ptr := engine.transform_add_comp(a, .RenderFeed)
+	rf_a := cast(^engine.RenderFeed)a_ptr
 	start := [4]f32{0.19, 0.30, 0.47, 1}
-	cam_a.clear_color = start
-	undo.push_component_owner(_comp_handle(a, .Camera))
+	rf_a.clear_color = start
+	undo.push_component_owner(_comp_handle(a, .RenderFeed))
 	defer undo.pop_owner()
 
 	before_steps := s.top
 	h := Row_Harness{
-		field_ptr = &cam_a.clear_color,
+		field_ptr = &rf_a.clear_color,
 		field_tid = typeid_of([4]f32),
-		offset    = offset_of(engine.Camera, clear_color),
+		offset    = offset_of(engine.RenderFeed, clear_color),
 		label     = "clear_color",
 	}
 	frames := []Frame{frame_popup_open(), frame_popup_rest(), frame_popup_rest(), frame_idle(), frame_idle()}
 	row_replay(&h, frames)
 
-	testing.expect_value(t, cam_a.clear_color, start)
+	testing.expect_value(t, rf_a.clear_color, start)
 	testing.expect_value(t, s.top, before_steps)
 }
 
