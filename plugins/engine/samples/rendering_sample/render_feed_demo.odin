@@ -1,11 +1,12 @@
-package vcam_sample
+package rendering_sample
 
 // Interactive timed showcase for `engine.RenderFeed`:
 // - Cycles through `Render_Feed_Clear` modes (`Skybox`, `Color`, `Depth`, `None`),
 //   stacking `order`, and `render_layer_mask` every `step_duration` seconds.
 // - Set `manual = true` in the Inspector (or press M) to freeze auto-cycling
 //   and tweak `MainFeed` / `OverlayFeed` freely in the Inspector.
-// - Press N to advance to the next showcase step manually.
+// - Direct hotkeys: 1-4 (Overlay clear), Q/W (Main clear), O (Overlay on/off),
+//   E (swap order), N (next auto step).
 
 import "core:fmt"
 import "core:math"
@@ -14,26 +15,29 @@ import input "moonhug:libs/input"
 import "moonhug:libs/log"
 import engine "moonhug:packages/engine"
 import txt "moonhug:packages/text"
-import vcam "moonhug:packages/vcam"
 
-@(component={menu="VCam Sample/RenderFeedDemo", icon="VIEW_QUILT"})
+@(component={menu="Rendering Sample/RenderFeedDemo", icon="VIEW_QUILT"})
 @(typ_guid={guid = "4c7e1a90-8b2d-4f63-91a5-6e3d2b8f0c41"})
 RenderFeedDemo :: struct {
-	using base:    engine.CompData `inspect:"-"`,
+	using base:      engine.CompData `inspect:"-"`,
 	// Pause automatic cycling so you can tweak MainFeed / OverlayFeed in the Inspector.
-	manual:        bool `decor:tooltip(desc="Stop automatic cycling so you can tweak RenderFeed fields live in the Inspector (shortcut: M).")`,
+	manual:          bool `decor:tooltip(desc="Stop automatic cycling so you can tweak RenderFeed fields live in the Inspector (shortcut: M).")`,
 	// Seconds per showcase step in auto mode.
-	step_duration: f32 `decor:min(0.5) decor:tooltip(desc="Seconds spent on each showcase step before advancing.")`,
-	main_feed:     engine.Ref_Local `ref:"Transform"`,
-	overlay_feed:  engine.Ref_Local `ref:"Transform"`,
-	world_cube:    engine.Ref_Local `ref:"Transform"`,
-	overlay_cube:  engine.Ref_Local `ref:"Transform"`,
-	hud_text:      engine.Ref_Local `ref:"Transform"`,
+	step_duration:   f32 `decor:min(0.5) decor:tooltip(desc="Seconds spent on each showcase step before advancing.")`,
+	// Optional Render_Layers asset activated while this demo runs (so "Overlay" and "HUD" show in the Inspector).
+	render_layers:   engine.Asset_GUID `ref:"Render_Layers"`,
+	main_feed:       engine.Ref_Local `ref:"Transform"`,
+	overlay_feed:    engine.Ref_Local `ref:"Transform"`,
+	world_cube:      engine.Ref_Local `ref:"Transform"`,
+	overlay_cube:    engine.Ref_Local `ref:"Transform"`,
+	hud_text:        engine.Ref_Local `ref:"Transform"`,
 
-	_elapsed:      f32 `json:"-" inspect:"-"`,
-	_step_timer:   f32 `json:"-" inspect:"-"`,
-	_step:         int `json:"-" inspect:"-"`,
-	_started:      bool `json:"-" inspect:"-"`,
+	_elapsed:        f32 `json:"-" inspect:"-"`,
+	_step_timer:     f32 `json:"-" inspect:"-"`,
+	_step:           int `json:"-" inspect:"-"`,
+	_started:        bool `json:"-" inspect:"-"`,
+	_layers_swapped: bool `json:"-" inspect:"-"`,
+	_prev_layers:    engine.Asset_GUID `json:"-" inspect:"-"`,
 }
 
 type_reset_RenderFeedDemo :: proc(d: ^RenderFeedDemo) {
@@ -43,9 +47,16 @@ type_reset_RenderFeedDemo :: proc(d: ^RenderFeedDemo) {
 	d._step_timer = 0
 	d._step = 0
 	d._started = false
+	d._layers_swapped = false
+	d._prev_layers = {}
 }
 
 type_cleanup_RenderFeedDemo :: proc(d: ^RenderFeedDemo) {
+	if d._layers_swapped {
+		engine.layers_settings.render_layers = d._prev_layers
+		engine.layers_sync()
+		d._layers_swapped = false
+	}
 	engine.comp_zero(d)
 }
 
@@ -53,8 +64,16 @@ type_cleanup_RenderFeedDemo :: proc(d: ^RenderFeedDemo) {
 _RF_STEP_COUNT :: 6
 
 @(private = "file")
+_ref_to_transform :: proc(r: engine.Ref_Local) -> (engine.Transform_Handle, bool) {
+	if r.handle == {} do return {}, false
+	w := engine.ctx_world()
+	if w == nil || !engine.pool_valid(&w.transforms, engine.Handle(r.handle)) do return {}, false
+	return engine.Transform_Handle(r.handle), true
+}
+
+@(private = "file")
 _get_feed :: proc(ref: engine.Ref_Local) -> ^engine.RenderFeed {
-	tH, ok := vcam.ref_to_transform(ref)
+	tH, ok := _ref_to_transform(ref)
 	if !ok do return nil
 	_, rf := engine.transform_get_comp(tH, engine.RenderFeed)
 	return rf
@@ -107,7 +126,7 @@ _apply_step :: proc(d: ^RenderFeedDemo, step: int) {
 @(private = "file")
 _step_note :: proc(step: int) -> string {
 	switch step % _RF_STEP_COUNT {
-	case 0: return "Overlay Clear=Depth: orange beacon draws OVER the wall (FPS weapon / 3D HUD)"
+	case 0: return "Overlay Clear=Depth: red beacon draws OVER the wall (FPS weapon / 3D HUD)"
 	case 1: return "Overlay Clear=None: depth kept from Main -> beacon is OCCLUDED behind the wall"
 	case 2: return "Main Clear=Color: solid teal bg (no skybox, IBL still active) + Depth overlay"
 	case 3: return "Overlay Clear=Color: wipes screen to purple, draws only Overlay layer"
@@ -119,7 +138,7 @@ _step_note :: proc(step: int) -> string {
 
 @(private = "file")
 _refresh_rf_hud :: proc(d: ^RenderFeedDemo) {
-	hud_tH, ok := vcam.ref_to_transform(d.hud_text)
+	hud_tH, ok := _ref_to_transform(d.hud_text)
 	if !ok do return
 	_, t := engine.transform_get_comp(hud_tH, txt.Text)
 	if t == nil do return
@@ -165,6 +184,13 @@ _refresh_rf_hud :: proc(d: ^RenderFeedDemo) {
 comp_update_RenderFeedDemo :: proc(dt: f32, d: ^RenderFeedDemo) {
 	if !d._started {
 		d._started = true
+		if d.render_layers != {} {
+			engine.layers_settings_ensure_loaded()
+			d._prev_layers = engine.layers_settings.render_layers
+			engine.layers_settings.render_layers = d.render_layers
+			engine.layers_sync()
+			d._layers_swapped = true
+		}
 		if !d.manual {
 			_apply_step(d, d._step)
 		}
@@ -175,12 +201,12 @@ comp_update_RenderFeedDemo :: proc(dt: f32, d: ^RenderFeedDemo) {
 	w := engine.ctx_world()
 
 	// Gently bob/sway the world cube and overlay beacon so depth occlusion behind the wall is vivid.
-	if wc_tH, ok := vcam.ref_to_transform(d.world_cube); ok {
+	if wc_tH, ok := _ref_to_transform(d.world_cube); ok {
 		if tr := engine.pool_get(&w.transforms, engine.Handle(wc_tH)); tr != nil {
 			tr.position = {-2.2, 1.2 + math.sin(d._elapsed * 1.8) * 0.35, 0.5}
 		}
 	}
-	if oc_tH, ok := vcam.ref_to_transform(d.overlay_cube); ok {
+	if oc_tH, ok := _ref_to_transform(d.overlay_cube); ok {
 		if tr := engine.pool_get(&w.transforms, engine.Handle(oc_tH)); tr != nil {
 			// Moves back and forth BEHIND WorldWall (which sits at z=2.0, x in [-1.6..1.6]).
 			tr.position = {math.sin(d._elapsed * 1.2) * 2.4, 1.4, -0.5}
