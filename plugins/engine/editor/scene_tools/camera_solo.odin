@@ -29,7 +29,7 @@ camera_solo_get :: proc() -> engine.Transform_Handle {
 }
 
 // Resolves the currently soloed Camera (works in both Edit Mode and Play Mode).
-@(private = "package")
+@(private)
 camera_solo_active :: proc() -> ^engine.Camera {
 	if _solo_camera == {} do return nil
 	w := engine.ctx_world()
@@ -75,7 +75,7 @@ property_drawer_Camera_solo :: proc(ctx: ^inspector.Ctx) {
 		im.PushStyleColorImVec4(.ButtonActive, {0.72, 0.38, 0.10, 1.0})
 	}
 	label: cstring = "Stop Solo" if is_solo else "Solo Preview"
-	if im.Button(label) {
+	if im.Button(label, im.Vec2{im.GetContentRegionAvail().x, 0}) {
 		if is_solo {
 			_solo_camera = {}
 		} else {
@@ -86,10 +86,6 @@ property_drawer_Camera_solo :: proc(ctx: ^inspector.Ctx) {
 		im.PopStyleColor(3)
 	}
 	widgets.tooltip("Preview this camera live in the Game window without modifying the scene.")
-	if is_solo {
-		im.SameLine()
-		im.TextDisabledUnformatted("Previewing in Game window")
-	}
 }
 
 @(property_drawer={type=engine.RenderFeed, order="middle"})

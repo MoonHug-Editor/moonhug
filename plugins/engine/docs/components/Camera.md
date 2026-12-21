@@ -1,51 +1,52 @@
 ---
 title: "Camera"
-description: "Renders the scene from its object, through a render pipeline slot, in perspective or orthographic, with clip planes, clear colour and render layers"
+description: "Viewpoint and lens data (perspective or orthographic, FOV/size, clip planes) drawn by a RenderFeed"
 weight: 10
 tags: ["engine", "rendering", "components"]
 path: engine/components
 ---
 
-Renders the scene from its object's position and rotation, looking along its -Z.
+Defines a viewpoint and lens at its object's position and rotation, looking along `-Z`. A `Camera` does not trigger a render pass on its own — [RenderFeed](RenderFeed.md) components own render passes, output targets, clear modes, and render layers.
 
 ## Example
 
 ```
-Main Camera    Camera fov 60, far_clip 500, render_layer_mask all but Hidden
+Main Camera    Camera (fov: 60, far_clip: 500)
 ```
 
-The game renders from this camera through the pipeline's Main slot. It sees everything within 500 metres, except objects on the Hidden render layer.
+In a scene with no `RenderFeed` component, the engine runs one implicit Screen feed (`"Main"`) using the first enabled `Camera`, so simple scenes render out of the box with a single pass.
 
 ```
-Map Camera    Camera projection Orthographic, orthographic_size 20, rotation looking straight down
+Map Camera    Camera (projection: Orthographic, orthographic_size: 20, rotation looking straight down)
 ```
 
-A top-down map: the view is 40 metres high at every distance, and things keep their size however far below the camera they are.
+A top-down map: the view is 40 metres high at every distance, and objects keep their size regardless of distance.
 
 ## Properties
 
 | Field | Default | What it does |
 |---|---|---|
-| `order` | 0 | Cameras render in ascending order. The lowest clears with its `clear_color`, later ones draw over it. Game code's mouse rays use the highest-order enabled camera. |
-| `projection` | Perspective | Perspective draws distant things smaller. Orthographic draws everything at its size at every distance: 2D games, top-down and isometric views. |
-| `fov` | 60 | Perspective: the vertical field of view in degrees, 1 to 179. |
-| `orthographic_size` | 5 | Orthographic: half the visible height in world units. The width follows from the view's aspect. |
-| `near_clip`, `far_clip` | 0.3, 1000 | The nearest and farthest distances drawn. |
-| `clear_color` | dark blue | What the lowest-order camera clears to, where no sky draws. |
-| `render_layer_mask` | all | The render layers this camera draws ([Layers](../Layers.md)). |
-| `slot` | Main | The render pipeline slot this camera renders through. A slot the pipeline does not declare falls back to Main, with one warning ([Render pipeline](../RenderPipeline.md)). |
+| `projection` | `Perspective` | `Perspective` draws distant objects smaller; `Orthographic` keeps uniform size at every distance (2D, top-down, isometric). |
+| `fov` | `60` | Perspective: vertical field of view in degrees (`1` to `179`). |
+| `orthographic_size` | `5` | Orthographic: half the visible height in world units. Width scales with the viewport aspect ratio. |
+| `near_clip`, `far_clip` | `0.3`, `1000` | Nearest and farthest distances drawn. |
 
 ## Behavior
 
-- Every enabled camera renders each frame into the Game window or the game's screen.
-- Cameras cull meshes outside their view.
-- An [Environment](Environment.md)'s sky draws behind the cameras instead of the clear colour when its `draw_sky` is on.
+- Any number of `Camera` components can stay enabled across scenes and prefabs with zero extra render passes.
+- Which camera a feed draws is determined by `RenderFeed.camera`, a per-frame `Camera_Snapshot` written via `engine.render_set_feed_snapshot` (for example by [vcam](/plugins/vcam/docs/_index.md)), or the first enabled `Camera` in the scene.
+- Cameras cull meshes outside their view frustum.
 
 ## In the editor
 
-A selected camera draws its frustum in the Scene window, a box for an orthographic camera.
+- A selected camera draws its frustum in the Scene window (a box for an orthographic camera).
+- The Inspector's **Solo Preview** button temporarily previews that camera live in the Game window (in both Edit and Play mode) without changing `RenderFeed` or `Camera.enabled`.
 
 ## Limits
 
-- No viewport rectangle: every camera fills the whole view.
 - Lit shading takes its view direction from the camera's position in both projections, so an orthographic camera close to a shiny surface places highlights as a perspective one would.
+
+## See also
+
+- [RenderFeed](RenderFeed.md)
+- [vcam plugin](/plugins/vcam/docs/_index.md)

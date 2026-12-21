@@ -49,6 +49,11 @@ type_cleanup_CameraSpringArm :: proc(s: ^CameraSpringArm) {
 	engine.comp_zero(s)
 }
 
+@(inspector_button={label="Snap Pose", row=-1})
+camera_spring_arm_snap_pose :: proc(s: ^CameraSpringArm) {
+	if s != nil do vcam.vcam_snap_handlers(engine.Transform_Handle(s.owner))
+}
+
 @(private = "file")
 _snap_spring_arm :: proc(owner: engine.Transform_Handle) {
 	if _, s := get_comp(owner, CameraSpringArm); s != nil && s.enabled {
