@@ -43,6 +43,16 @@ property_drawer_u16 :: proc(ctx: ^Ctx) {
     }
 }
 
+@(property_drawer={type = i8})
+property_drawer_i8 :: proc(ctx: ^Ctx) {
+    ptr, label := ctx.ptr, ctx.label
+    i8_ptr := cast(^i8)(ptr)
+    value := i32(i8_ptr^)
+    if drag_int(field_row(label), &value, 1, i32(min(i8)), i32(max(i8))) {
+        i8_ptr^ = i8(clamp(value, i32(min(i8)), i32(max(i8))))
+    }
+}
+
 @(property_drawer={type = string})
 property_drawer_string :: proc(ctx: ^Ctx) {
     ptr, label := ctx.ptr, ctx.label

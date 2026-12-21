@@ -121,15 +121,14 @@
       "local_id": 20,
       "name": "OrbitCam",
       "is_active": true,
-      "position": [5.0, 4.0, 7.0],
-      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "position": [3.9299107, 4.0505247, 5.6124945],
+      "rotation": [-0.1982889, 0.29413465, 0.06252025, 0.93287593],
       "scale": [1.0, 1.0, 1.0],
       "render_layer": 1,
       "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
       "children": [],
       "components": [
         {"local_id": 21},
-        {"local_id": 22},
         {"local_id": 23},
         {"local_id": 56}
       ]
@@ -146,7 +145,6 @@
       "children": [],
       "components": [
         {"local_id": 25},
-        {"local_id": 26},
         {"local_id": 27}
       ]
     },
@@ -161,8 +159,7 @@
       "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
       "children": [],
       "components": [
-        {"local_id": 29},
-        {"local_id": 30}
+        {"local_id": 29}
       ]
     },
     {
@@ -556,15 +553,6 @@
       "projection": 0
     },
     {
-      "__type": "b2c84e19-7d3a-4f05-a612-8e4c1d9b3f52",
-      "base": {
-        "enabled": false,
-        "local_id": 22
-      },
-      "layer": 1,
-      "order": 0
-    },
-    {
       "__type": "c1a9f402-6e83-4b17-8d24-9f5c2e7a1b38",
       "base": {
         "enabled": true,
@@ -619,15 +607,6 @@
       "projection": 0
     },
     {
-      "__type": "b2c84e19-7d3a-4f05-a612-8e4c1d9b3f52",
-      "base": {
-        "enabled": false,
-        "local_id": 26
-      },
-      "layer": 2,
-      "order": 0
-    },
-    {
       "__type": "3d8e6f14-2a95-4c08-b731-4e9a2c5f8d06",
       "base": {
         "enabled": true,
@@ -659,15 +638,6 @@
       "near_clip": 0.1,
       "orthographic_size": 5.0,
       "projection": 0
-    },
-    {
-      "__type": "b2c84e19-7d3a-4f05-a612-8e4c1d9b3f52",
-      "base": {
-        "enabled": false,
-        "local_id": 30
-      },
-      "layer": 4,
-      "order": 0
     },
     {
       "__type": "b7aaabb5-aaee-4aa9-af14-fdc8e2254d6c",

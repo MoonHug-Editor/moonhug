@@ -51,7 +51,9 @@ comp_late_update_CameraFollow :: proc(dt: f32, f: ^CameraFollow) {
 	target_pos := engine.transform_world(target_tH).position
 
 	// Velocity-based look-ahead (computed from target delta; no physics dependency).
-	if f.look_ahead_time > 0 && f._has_prev_target && dt > 1e-5 {
+	if dt <= 0 {
+		f._look_ahead_current = {}
+	} else if f.look_ahead_time > 0 && f._has_prev_target && dt > 1e-5 {
 		vel := (target_pos - f._prev_target_pos) / dt
 		want_la := vel * f.look_ahead_time
 		if f.look_ahead_max > 0 {
@@ -72,10 +74,9 @@ comp_late_update_CameraFollow :: proc(dt: f32, f: ^CameraFollow) {
 
 	desired := target_pos + f.offset + f._look_ahead_current
 
-	// Optional deadzone: if target + offset is within deadzone_size around current
-	// position along X/Y, keep current position on that axis.
+	// Optional deadzone (skipped on dt <= 0 instant snap).
 	cur := tr.position
-	if f.deadzone_size.x > 0 {
+	if dt > 0 && f.deadzone_size.x > 0 {
 		dx := desired.x - cur.x
 		if abs(dx) <= f.deadzone_size.x {
 			desired.x = cur.x
@@ -85,7 +86,7 @@ comp_late_update_CameraFollow :: proc(dt: f32, f: ^CameraFollow) {
 			desired.x += f.deadzone_size.x
 		}
 	}
-	if f.deadzone_size.y > 0 {
+	if dt > 0 && f.deadzone_size.y > 0 {
 		dy := desired.y - cur.y
 		if abs(dy) <= f.deadzone_size.y {
 			desired.y = cur.y

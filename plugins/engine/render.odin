@@ -668,6 +668,7 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 	for rf in rt_feeds {
 		snap, ok := render_resolve_feed_snapshot(rf.render_feed, rf.camera)
 		if !ok do continue
+		_render_record_feed_camera(rf.render_feed, snap.camera)
 		rt := _render_feed_ensure_rt(rf)
 		if rt == nil do continue
 		view := camera_snapshot_to_render_view(snap, f32(rt.width), f32(rt.height), rf.render_layer_mask)
@@ -700,11 +701,13 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 		for rf in screen_feeds {
 			snap, ok := render_resolve_feed_snapshot(rf.render_feed, rf.camera)
 			if !ok do continue
+			_render_record_feed_camera(rf.render_feed, snap.camera)
 			lane := rf.render_lane if rf.render_lane != "" else MAIN_LANE
 			append(&passes, Screen_Pass{snap = snap, lane = lane, mask = rf.render_layer_mask, clear = rf.clear, clear_color = rf.clear_color})
 		}
 	} else {
 		if snap, ok := render_resolve_feed_snapshot(MAIN_LANE); ok {
+			_render_record_feed_camera(MAIN_LANE, snap.camera)
 			append(&passes, Screen_Pass{snap = snap, lane = MAIN_LANE, mask = 0xFFFFFFFF, clear = true, clear_color = DEFAULT_CLEAR_COLOR})
 		}
 	}

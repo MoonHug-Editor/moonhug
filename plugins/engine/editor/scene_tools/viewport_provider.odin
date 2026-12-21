@@ -56,7 +56,11 @@ _vp_game_view :: proc(width, height: f32) -> (engine.Render_View, bool) {
 
 @(private = "file")
 _vp_render_game :: proc(target: ^gfx.Render_Target, over: proc()) -> bool {
-	had_camera := engine.camera_active() != nil
+	solo_cam := camera_solo_active()
+	if solo_cam != nil {
+		engine.render_set_feed_snapshot(engine.MAIN_LANE, engine.camera_snapshot(solo_cam))
+	}
+	had_camera := solo_cam != nil || engine.camera_active() != nil
 	engine.render_world_cameras(target, over)
 	return had_camera
 }

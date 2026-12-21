@@ -75,6 +75,7 @@ test_track_camera_single_clip_crossfade_and_override :: proc(t: ^testing.T) {
 	// At t=0.5: only Shot1 active -> x=10.
 	tctx.time = 0.5
 	vseq._camera_track_tick(&tctx)
+	vcam.vcam_layer_manager_step(0.016)
 	vcam.vcam_step(0.016)
 	cv, ok := engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect(t, ok)
@@ -83,6 +84,7 @@ test_track_camera_single_clip_crossfade_and_override :: proc(t: ^testing.T) {
 	// At t=1.5: Shot1 & Shot2 overlap at equal weight -> x=15.
 	tctx.time = 1.5
 	vseq._camera_track_tick(&tctx)
+	vcam.vcam_layer_manager_step(0.016)
 	vcam.vcam_step(0.016)
 	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect(t, abs(cv.position.x - 15.0) < 1e-3, "t=1.5 overlap should crossfade to x=15")
@@ -91,6 +93,7 @@ test_track_camera_single_clip_crossfade_and_override :: proc(t: ^testing.T) {
 	ov_cam.enabled = true
 	tctx.time = 2.5
 	vseq._camera_track_tick(&tctx)
+	vcam.vcam_layer_manager_step(0.016)
 	vcam.vcam_step(0.016)
 	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect(t, abs(cv.position.x - 99.0) < 1e-3, "Override layer must beat Timeline track")
@@ -99,6 +102,7 @@ test_track_camera_single_clip_crossfade_and_override :: proc(t: ^testing.T) {
 	ov_cam.enabled = false
 	tctx.time = 5.0
 	vseq._camera_track_tick(&tctx)
+	vcam.vcam_layer_manager_step(0.016)
 	vcam.vcam_step(0.016)
 	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect(t, abs(cv.position.x - 0.0) < 1e-3, "after clips end, BaseCam should resume")

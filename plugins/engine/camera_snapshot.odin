@@ -90,14 +90,39 @@ render_ref_to_camera :: proc(ref: Ref_Local) -> ^Camera {
 }
 
 // First enabled `Camera` in the active world (fallback when RenderFeed.camera is unset).
+// When resolving the implicit `"Main"` feed, skips cameras explicitly assigned to
+// a non-Main or offscreen `Render_Texture` `RenderFeed` so they cannot hijack `"Main"`.
 camera_active_in_feed :: proc(render_feed := MAIN_LANE) -> ^Camera {
-	_ = render_feed
+	want := camera_render_feed(render_feed)
 	world := ctx_world()
 	if world == nil do return nil
+
+	excluded: [dynamic]^Camera
+	if want == MAIN_LANE {
+		rf_it := pool_iterator(pool_get_RenderFeed(world))
+		for rf, _ in pool_next(&rf_it) {
+			if !rf.enabled || !transform_active_in_hierarchy(rf.owner) do continue
+			if rf.output == .Render_Texture || camera_render_feed(rf.render_feed) != MAIN_LANE {
+				if c := render_ref_to_camera(rf.camera); c != nil {
+					if excluded == nil do excluded = make([dynamic]^Camera, 0, 4, context.temp_allocator)
+					append(&excluded, c)
+				}
+			}
+		}
+	}
+
 	it := pool_iterator(pool_get_Camera(world))
 	for cam, _ in pool_next(&it) {
 		if !cam.enabled do continue
 		if !transform_active_in_hierarchy(cam.owner) do continue
+		skip := false
+		for ex in excluded {
+			if ex == cam {
+				skip = true
+				break
+			}
+		}
+		if skip do continue
 		return cam
 	}
 	return nil
@@ -112,6 +137,32 @@ _Feed_Snapshot_Entry :: struct {
 
 @(private = "file")
 _feed_snapshots: map[string]_Feed_Snapshot_Entry
+
+@(private = "file")
+_feed_last_cameras: map[string]Transform_Handle
+
+// Records the camera that actually rendered on `render_feed` this frame (for editor UI).
+@(private = "package")
+_render_record_feed_camera :: proc(render_feed: string, cam: Transform_Handle) {
+	if cam == {} do return
+	alloc := runtime.default_allocator()
+	if _feed_last_cameras == nil {
+		_feed_last_cameras = make(map[string]Transform_Handle, 4, alloc)
+	}
+	key := camera_render_feed(render_feed)
+	if _, has := _feed_last_cameras[key]; has {
+		_feed_last_cameras[key] = cam
+	} else {
+		_feed_last_cameras[strings.clone(key, alloc)] = cam
+	}
+}
+
+// Returns the last camera rendered on `render_feed` (for Inspector status display).
+render_feed_last_camera :: proc(render_feed := MAIN_LANE) -> (Transform_Handle, bool) {
+	if _feed_last_cameras == nil do return {}, false
+	h, ok := _feed_last_cameras[camera_render_feed(render_feed)]
+	return h, ok && h != {}
+}
 
 // Writes the resolved `Camera_Snapshot` for `render_feed` for the current frame.
 // Called by `plugins/vcam` (or any game system) in `LateUpdate`; consumed and
@@ -162,4 +213,10 @@ _engine_shutdown_feed_snapshots :: proc() {
 	render_clear_feed_snapshots()
 	delete(_feed_snapshots)
 	_feed_snapshots = nil
+	if _feed_last_cameras != nil {
+		alloc := runtime.default_allocator()
+		for k, _ in _feed_last_cameras do delete(k, alloc)
+		delete(_feed_last_cameras)
+		_feed_last_cameras = nil
+	}
 }

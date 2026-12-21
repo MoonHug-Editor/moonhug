@@ -49,6 +49,18 @@ type_cleanup_CameraSpringArm :: proc(s: ^CameraSpringArm) {
 	engine.comp_zero(s)
 }
 
+@(private = "file")
+_snap_spring_arm :: proc(owner: engine.Transform_Handle) {
+	if _, s := get_comp(owner, CameraSpringArm); s != nil && s.enabled {
+		comp_late_update_CameraSpringArm(0, s)
+	}
+}
+
+@(phase={key=ImportersInit, order=5})
+_vcam_spring_arm_init :: proc() {
+	vcam.vcam_register_handler_snap(130, _snap_spring_arm)
+}
+
 @(comp_late_update={component=CameraSpringArm, order=130})
 comp_late_update_CameraSpringArm :: proc(dt: f32, s: ^CameraSpringArm) {
 	tr := engine.pool_get(&engine.ctx_world().transforms, engine.Handle(s.owner))

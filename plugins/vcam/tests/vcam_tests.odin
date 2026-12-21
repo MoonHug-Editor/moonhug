@@ -92,17 +92,17 @@ test_vcam_layers_order_and_override_above_timeline :: proc(t: ^testing.T) {
 	tl_tH, _ := _make_cam("TimelineCam", {30, 0, 0})
 	ov_tH, _ := _make_cam("OverrideCam", {40, 0, 0})
 
-	add_layer :: proc(tH: engine.Transform_Handle, layer: vcam.Camera_Layer, order: i8 = 0) -> ^vcam.CameraLayer {
+	add_layer :: proc(tH: engine.Transform_Handle, layer: vcam.Camera_Layer, priority: i8 = 0) -> ^vcam.CameraLayer {
 		_, p := engine.transform_add_comp(tH, .CameraLayer)
 		cl := cast(^vcam.CameraLayer)p
 		vcam.type_reset_CameraLayer(cl)
 		cl.enabled = true
 		cl.layer = layer
-		cl.order = order
+		cl.priority = priority
 		return cl
 	}
 
-	// Plain Base camera works without CameraLayer.
+	// Plain Base camera works without CameraLayer (as default fallback when all layers disable).
 	_ = base_tH
 	cl_zone_lo := add_layer(zone_lo, .Zone, 0)
 	cl_zone_hi := add_layer(zone_hi, .Zone, 1)
@@ -111,6 +111,7 @@ test_vcam_layers_order_and_override_above_timeline :: proc(t: ^testing.T) {
 
 	// Override beats Timeline.
 	vcam.vcam_set_channel_default_blend(engine.MAIN_LANE, 0)
+	vcam.vcam_layer_manager_step(0.016)
 	vcam.vcam_step(0.016)
 	cv, ok := engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect(t, ok)
@@ -118,28 +119,29 @@ test_vcam_layers_order_and_override_above_timeline :: proc(t: ^testing.T) {
 
 	// Disable Override -> Timeline wins.
 	cl_ov.enabled = false
-	if _, c := engine.transform_get_comp(ov_tH, engine.Camera); c != nil do c.enabled = false
+	vcam.vcam_layer_manager_step(0.016)
 	vcam.vcam_step(0.016)
 	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect_value(t, cv.position.x, f32(30))
 
-	// Disable Timeline -> nested Zone (order=1) beats Zone (order=0).
+	// Disable Timeline -> nested Zone (priority=1) beats Zone (priority=0).
 	cl_tl.enabled = false
-	if _, c := engine.transform_get_comp(tl_tH, engine.Camera); c != nil do c.enabled = false
+	vcam.vcam_layer_manager_step(0.016)
 	vcam.vcam_step(0.016)
 	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect_value(t, cv.position.x, f32(20))
 
 	// Disable Alcove -> Room wins.
 	cl_zone_hi.enabled = false
-	if _, c := engine.transform_get_comp(zone_hi, engine.Camera); c != nil do c.enabled = false
+	vcam.vcam_layer_manager_step(0.016)
 	vcam.vcam_step(0.016)
 	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect_value(t, cv.position.x, f32(10))
 
-	// Disable Room -> plain BaseCam wins out of the box.
+	// Disable Room -> RenderFeed.camera / plain BaseCam wins out of the box.
 	cl_zone_lo.enabled = false
-	if _, c := engine.transform_get_comp(zone_lo, engine.Camera); c != nil do c.enabled = false
+	vcam.vcam_set(base_tH, 0)
+	vcam.vcam_layer_manager_step(0.016)
 	vcam.vcam_step(0.016)
 	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect_value(t, cv.position.x, f32(0))
@@ -156,8 +158,8 @@ test_vcam_blend_and_instant_cut :: proc(t: ^testing.T) {
 	_ = w
 
 	// Both cameras stay enabled — RenderFeed.camera selects CamA as default,
-	// and vcam_switch switches to CamB without touching Camera.enabled.
-	cam_a, _ := _make_cam("CamA", {0, 0, 0})
+	// and vcam_set switches to CamB without mutating Camera.enabled or RenderFeed.camera.
+	cam_a, c_a := _make_cam("CamA", {0, 0, 0})
 	cam_b, c_b := _make_cam("CamB", {10, 0, 0})
 	rf_tH := engine.transform_new("MainFeed")
 	_, rf_ptr := engine.transform_add_comp(rf_tH, .RenderFeed)
@@ -172,24 +174,98 @@ test_vcam_blend_and_instant_cut :: proc(t: ^testing.T) {
 	testing.expect_value(t, cv.position.x, f32(0))
 
 	// Linear 1.0s blend to CamB (still enabled): halfway at dt=0.5 should be x=5.
-	vcam.vcam_switch(cam_b, 1.0, .Linear)
+	vcam.vcam_set(cam_b, 1.0, .Linear)
 	vcam.vcam_step(0.5)
 	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect(t, abs(cv.position.x - 5.0) < 1e-3, "halfway through 1s linear blend should be at x=5")
-	testing.expect(t, c_b.enabled, "vcam_switch should leave Camera.enabled intact")
+	testing.expect(t, c_b.enabled, "vcam_set should leave Camera.enabled intact")
 
-	// Finish blend; RenderFeed.camera reflects the live camera CamB.
+	// Finish blend; authored RenderFeed.camera remains untouched (no Inspector snap-back).
 	vcam.vcam_step(0.5)
 	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect(t, abs(cv.position.x - 10.0) < 1e-3, "completed blend should reach x=10")
-	testing.expect(t, engine.render_ref_to_camera(rf.camera) == c_b, "RenderFeed.camera should reflect live active camera")
+	testing.expect(t, engine.render_ref_to_camera(rf.camera) == c_a, "RenderFeed.camera default must not be overwritten at runtime")
 
 	// Instant cut back to CamA via duration=0 (without disabling CamB).
-	vcam.vcam_switch(cam_a, 0)
+	vcam.vcam_set(cam_a, 0)
 	vcam.vcam_step(0.016)
 	cv, _ = engine.render_get_feed_snapshot(engine.MAIN_LANE)
 	testing.expect_value(t, cv.position.x, f32(0))
 	testing.expect(t, c_b.enabled, "CamB remains enabled after switching back to CamA")
+}
+
+@(test)
+test_vcam_split_screen_shared_room_camera_and_snap_handlers :: proc(t: ^testing.T) {
+	tc := new(common.TestCtx)
+	defer free(tc)
+	_setup(tc)
+	context.user_ptr = &tc.uc
+	defer _teardown(tc)
+	w := engine.ctx_world()
+
+	// Two player cameras + one shared BossRoomCam + one offscreen PortraitCam.
+	p1_cam, _ := _make_cam("P1Cam", {1, 0, 0})
+	p2_cam, _ := _make_cam("P2Cam", {2, 0, 0})
+	boss_cam, _ := _make_cam("BossRoomCam", {50, 0, 0})
+	portrait_cam, _ := _make_cam("PortraitCam", {99, 0, 0})
+
+	// Offscreen RenderFeed claims PortraitCam; implicit "Main" fallback must skip PortraitCam.
+	rt_tH := engine.transform_new("PortraitFeed")
+	_, rt_ptr := engine.transform_add_comp(rt_tH, .RenderFeed)
+	rt_rf := cast(^engine.RenderFeed)rt_ptr
+	engine.type_reset_RenderFeed(rt_rf)
+	rt_rf.enabled = true
+	rt_rf.output = .Render_Texture
+	rt_rf.camera = vcam.transform_to_ref(portrait_cam)
+	testing.expect(t, engine.camera_active_in_feed(engine.MAIN_LANE) != nil)
+	testing.expect(t, engine.Transform_Handle(engine.camera_active_in_feed(engine.MAIN_LANE).owner) != portrait_cam, "offscreen RenderFeed camera must not hijack implicit Main")
+
+	// P1 enters BossRoom while P2 stays on P2Cam — shared boss_cam without duplicating it!
+	vcam.vcam_set_channel_default_blend("P1", 0)
+	vcam.vcam_set_channel_default_blend("P2", 0)
+	vcam.vcam_set(p1_cam, 0, render_feed = "P1")
+	vcam.vcam_set(p2_cam, 0, render_feed = "P2")
+	vcam.vcam_layer_set(boss_cam, .Zone, 0, render_feed = "P1")
+	vcam.vcam_layer_manager_step(0.016)
+	vcam.vcam_step(0.016)
+
+	s1, ok1 := engine.render_get_feed_snapshot("P1")
+	s2, ok2 := engine.render_get_feed_snapshot("P2")
+	testing.expect(t, ok1 && ok2)
+	testing.expect_value(t, s1.position.x, f32(50))
+	testing.expect_value(t, s2.position.x, f32(2))
+
+	// P1 exits BossRoom -> returns to P1Cam.
+	vcam.vcam_layer_clear(boss_cam, render_feed = "P1")
+	vcam.vcam_layer_manager_step(0.016)
+	vcam.vcam_step(0.016)
+	s1, _ = engine.render_get_feed_snapshot("P1")
+	testing.expect_value(t, s1.position.x, f32(1))
+
+	// Snap Pose evaluates ALL enabled handlers on a camera in order (Follow + LookAt + Confiner).
+	target := engine.transform_new("Hero")
+	engine.pool_get(&w.transforms, engine.Handle(target)).position = {10, 0, 0}
+	cam_tH, _ := _make_cam("HandlerCam", {0, 0, 0})
+	_, fol_ptr := engine.transform_add_comp(cam_tH, .CameraFollow)
+	fol := cast(^vcam.CameraFollow)fol_ptr
+	vcam.type_reset_CameraFollow(fol)
+	fol.enabled = true
+	fol.target = vcam.transform_to_ref(target)
+	fol.offset = {0, 2, 5}
+	fol.damping = {8, 8, 8}
+
+	_, conf_ptr := engine.transform_add_comp(cam_tH, .CameraConfiner)
+	conf := cast(^vcam.CameraConfiner)conf_ptr
+	vcam.type_reset_CameraConfiner(conf)
+	conf.enabled = true
+	conf.mode = .Box_3D
+	conf.bounds_min = {-5, -5, -5}
+	conf.bounds_max = {6, 5, 10}
+
+	vcam.vcam_snap_handlers(cam_tH)
+	cam_tr := engine.pool_get(&w.transforms, engine.Handle(cam_tH))
+	// Follow wants (10, 2, 5), Confiner clamps x to 6 -> (6, 2, 5).
+	testing.expect_value(t, cam_tr.position, [3]f32{6, 2, 5})
 }
 
 @(test)

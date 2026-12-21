@@ -1,12 +1,20 @@
 package vcam
 
-// Channel-based camera selection, smooth view blending, and phase-ordered
-// output into `engine.render_set_channel_view`.
+// Per-feed camera blending, post-snapshot modifiers, and phase-ordered output
+// into `engine.render_set_feed_snapshot`.
+//
+// Core `vcam` stays simple and imperative:
+// - `vcam_set` (alias `vcam_switch`) switches the active camera on a feed.
+// - `vcam_set_timeline_snapshot` accepts a blended snapshot from `TrackCamera`.
+// - `CameraLayerManager` (`layer_manager.odin`, LateUpdate order 145) is a
+//   separate data-driven layer that submits its winning `(owner, layer, priority)`
+//   only when enabled `CameraLayer` components or `vcam_layer_set` entries exist.
+// - `RenderFeed.camera` is used as the initial/default camera and is NEVER
+//   overwritten at runtime.
 
 import "base:runtime"
 import "core:math"
 import "core:math/linalg"
-import "core:slice"
 import "core:strings"
 import engine "moonhug:packages/engine"
 
@@ -67,14 +75,6 @@ camera_snapshot_lerp :: proc(a, b: engine.Camera_Snapshot, t: f32) -> engine.Cam
 	return out
 }
 
-// Debug entry for inspecting active candidate cameras on a render_feed.
-Channel_Candidate :: struct {
-	owner:         engine.Transform_Handle,
-	layer:         Camera_Layer,
-	order:         i8,
-	activated_seq: u64,
-}
-
 @(private = "package")
 _Channel_State :: struct {
 	default_blend_time: f32,
@@ -82,7 +82,6 @@ _Channel_State :: struct {
 
 	active_owner:       engine.Transform_Handle,
 	switched_owner:     engine.Transform_Handle,
-	last_feed_camera:   engine.Transform_Handle,
 	has_last_view:      bool,
 	last_view:          engine.Camera_Snapshot,
 
@@ -97,33 +96,32 @@ _Channel_State :: struct {
 	pending_duration:   f32,
 	pending_ease:       Ease_Kind,
 
+	// Optional winner submitted by CameraLayerManager for this frame.
+	has_layer_winner:   bool,
+	layer_winner:       engine.Transform_Handle,
+	layer_tier:         Camera_Layer,
+	layer_priority:     i8,
+
 	// Optional timeline-provided snapshot on `.Timeline` layer (from vcam/sequencer).
 	has_timeline_snap:  bool,
 	timeline_order:     i8,
 	timeline_snap:      engine.Camera_Snapshot,
-
-	has_tie_warning:    bool,
-	candidates:         [dynamic]Channel_Candidate,
 }
 
 @(private = "file")
 _channels: map[string]^_Channel_State
 
 @(private = "file")
-_activation_counter: u64 = 1
-
-@(private = "file")
-_get_or_create_channel :: proc(channel: string) -> ^_Channel_State {
+_get_or_create_channel :: proc(render_feed: string) -> ^_Channel_State {
 	alloc := runtime.default_allocator()
 	if _channels == nil {
 		_channels = make(map[string]^_Channel_State, 4, alloc)
 	}
-	key := engine.camera_render_feed(channel)
+	key := engine.camera_render_feed(render_feed)
 	if st, ok := _channels[key]; ok do return st
 	st := new(_Channel_State, alloc)
 	st.default_blend_time = 0.5
 	st.default_blend_ease = .SmoothStep
-	st.candidates = make([dynamic]Channel_Candidate, 0, 8, alloc)
 	_channels[strings.clone(key, alloc)] = st
 	return st
 }
@@ -142,9 +140,9 @@ transform_to_ref :: proc(tH: engine.Transform_Handle) -> engine.Ref_Local {
 }
 
 // Configures the fallback blend duration & ease for automatic/data-driven
-// switches on `channel` (default: 0.5s SmoothStep).
-vcam_set_channel_default_blend :: proc(channel: string, duration: f32, ease := Ease_Kind.SmoothStep) {
-	st := _get_or_create_channel(channel)
+// switches on `render_feed` (default: 0.5s SmoothStep).
+vcam_set_channel_default_blend :: proc(render_feed: string, duration: f32, ease := Ease_Kind.SmoothStep) {
+	st := _get_or_create_channel(render_feed)
 	st.default_blend_time = max(duration, 0)
 	st.default_blend_ease = ease
 }
@@ -152,14 +150,9 @@ vcam_set_channel_default_blend :: proc(channel: string, duration: f32, ease := E
 // Switches to `cam_owner`'s `Camera` on `render_feed` (default "Main") with an
 // explicit transition duration (`0` = instant cut, `< 0` = feed fallback default).
 // Never mutates `Camera.enabled` — all cameras can remain enabled in the scene.
-vcam_switch :: proc(cam_owner: engine.Transform_Handle, duration: f32 = -1, ease := Ease_Kind.SmoothStep, render_feed := engine.MAIN_LANE) {
+vcam_set :: proc(cam_owner: engine.Transform_Handle, duration: f32 = -1, ease := Ease_Kind.SmoothStep, render_feed := engine.MAIN_LANE) {
 	_, cam := engine.transform_get_comp(cam_owner, engine.Camera)
 	if cam == nil do return
-	_activation_counter += 1
-	if _, cl := engine.transform_get_comp(cam_owner, CameraLayer); cl != nil && cl.enabled {
-		cl.activated_seq = _activation_counter
-		cl._was_active = true
-	}
 	st := _get_or_create_channel(render_feed)
 	st.switched_owner = cam_owner
 	st.has_pending_blend = true
@@ -167,9 +160,11 @@ vcam_switch :: proc(cam_owner: engine.Transform_Handle, duration: f32 = -1, ease
 	st.pending_ease = ease
 }
 
-// Clears any explicit `vcam_switch` target on `render_feed`, returning to
-// automatic layer/priority resolution.
-vcam_clear_switch :: proc(render_feed := engine.MAIN_LANE, duration: f32 = -1, ease := Ease_Kind.SmoothStep) {
+vcam_switch :: vcam_set
+
+// Clears any explicit `vcam_set` / `vcam_switch` target on `render_feed`,
+// returning to `RenderFeed.camera` (or `CameraLayerManager` if active).
+vcam_clear :: proc(render_feed := engine.MAIN_LANE, duration: f32 = -1, ease := Ease_Kind.SmoothStep) {
 	if _channels == nil do return
 	st, ok := _channels[engine.camera_render_feed(render_feed)]
 	if !ok do return
@@ -179,181 +174,131 @@ vcam_clear_switch :: proc(render_feed := engine.MAIN_LANE, duration: f32 = -1, e
 	st.pending_ease = ease
 }
 
-// Submits a resolved `Camera_Snapshot` on the `.Timeline` layer for `channel`
-// (used by `plugins/vcam/sequencer`'s `TrackCamera`). Competes normally with
-// other layers so `.Override` can still take over above `.Timeline`.
-vcam_set_timeline_snapshot :: proc(channel: string, order: i8, snap: engine.Camera_Snapshot) {
-	st := _get_or_create_channel(channel)
+vcam_clear_switch :: vcam_clear
+
+// Internal bridge from `CameraLayerManager` (`layer_manager.odin`).
+@(private = "package")
+_vcam_clear_layer_winners :: proc() {
+	for _, st in _channels {
+		st.has_layer_winner = false
+		st.layer_winner = {}
+	}
+}
+
+@(private = "package")
+_vcam_set_layer_winner :: proc(render_feed: string, owner: engine.Transform_Handle, layer: Camera_Layer, priority: i8) {
+	st := _get_or_create_channel(render_feed)
+	st.has_layer_winner = true
+	st.layer_winner = owner
+	st.layer_tier = layer
+	st.layer_priority = priority
+}
+
+// Submits a resolved `Camera_Snapshot` on the `.Timeline` layer for `render_feed`
+// (used by `plugins/vcam/sequencer`'s `TrackCamera`). Competes with `CameraLayer`
+// so `.Override` can still take over above `.Timeline`.
+vcam_set_timeline_snapshot :: proc(render_feed: string, order: i8, snap: engine.Camera_Snapshot) {
+	st := _get_or_create_channel(render_feed)
 	st.has_timeline_snap = true
 	st.timeline_order = order
 	st.timeline_snap = snap
 }
 
-// Clears any active timeline snapshot on `channel` (when leaving all clips or
-// ending Sequencer preview).
-vcam_clear_timeline_snapshot :: proc(channel: string) {
+// Clears any active timeline snapshot on `render_feed` (when leaving all clips
+// or ending Sequencer preview).
+vcam_clear_timeline_snapshot :: proc(render_feed: string) {
 	if _channels == nil do return
-	st, ok := _channels[engine.camera_render_feed(channel)]
+	st, ok := _channels[engine.camera_render_feed(render_feed)]
 	if !ok do return
 	st.has_timeline_snap = false
 }
 
-// Returns the sorted candidate stack and tie-warning flag for `channel`
-// (for editor debugging / inspector).
-vcam_channel_candidates :: proc(channel := engine.MAIN_LANE) -> (candidates: []Channel_Candidate, tie_warning: bool) {
-	if _channels == nil do return nil, false
-	st, ok := _channels[engine.camera_render_feed(channel)]
-	if !ok do return nil, false
-	return st.candidates[:], st.has_tie_warning
-}
-
-// Evaluates all camera channels, runs smooth blends and generic post-view
-// modifiers, and writes each channel's final `Camera_View` into `engine`.
+// Evaluates all active feeds, runs smooth blends and generic post-snapshot
+// modifiers, and writes each feed's final `Camera_Snapshot` into `engine`.
 @(late_update={order=150})
 vcam_step :: proc(dt: f32) {
 	world := engine.ctx_world()
 	if world == nil do return
 
-	// 1. Update activation timestamps on CameraLayer transitions.
-	cl_it := engine.pool_iterator(pool_get_CameraLayer(world))
-	for cl, _ in engine.pool_next(&cl_it) {
-		now_active := cl.enabled && engine.transform_active_in_hierarchy(cl.owner)
-		if now_active && !cl._was_active {
-			_activation_counter += 1
-			cl.activated_seq = _activation_counter
-		}
-		cl._was_active = now_active
-	}
+	seen := make(map[string]bool, context.temp_allocator)
+	for ch, _ in _channels do seen[ch] = true
 
-	// 2. Group enabled Cameras by render_feed and sync RenderFeed.camera (default/Inspector-editable).
-	seen_channels := make(map[string]bool, context.temp_allocator)
-	for ch, st in _channels {
-		clear(&st.candidates)
-		st.has_tie_warning = false
-		seen_channels[ch] = true
-	}
-
+	// Collect default cameras authored on enabled RenderFeeds (read-only; never overwritten).
 	feed_default_cam := make(map[string]engine.Transform_Handle, context.temp_allocator)
 	rf_it := engine.pool_iterator(engine.pool_get_RenderFeed(world))
 	for rf, _ in engine.pool_next(&rf_it) {
 		if !rf.enabled || !engine.transform_active_in_hierarchy(rf.owner) do continue
 		ch := engine.camera_render_feed(rf.render_feed)
+		seen[ch] = true
 		if cam := engine.render_ref_to_camera(rf.camera); cam != nil {
-			cam_owner := engine.Transform_Handle(cam.owner)
-			feed_default_cam[ch] = cam_owner
-			st := _get_or_create_channel(ch)
-			seen_channels[ch] = true
-			// If RenderFeed.camera was changed in the Inspector (or code), switch to it.
-			if st.last_feed_camera != {} && cam_owner != st.last_feed_camera {
-				st.switched_owner = cam_owner
-			}
-			st.last_feed_camera = cam_owner
+			feed_default_cam[ch] = engine.Transform_Handle(cam.owner)
 		}
 	}
 
-	cam_it := engine.pool_iterator(engine.pool_get_Camera(world))
-	for cam, _ in engine.pool_next(&cam_it) {
-		if !cam.enabled do continue
-		if !engine.transform_active_in_hierarchy(cam.owner) do continue
-		ch := engine.MAIN_LANE
+	// Ensure implicit "Main" feed is evaluated whenever any active Camera exists.
+	if fallback := engine.camera_active_in_feed(engine.MAIN_LANE); fallback != nil {
+		_ = _get_or_create_channel(engine.MAIN_LANE)
+		seen[engine.MAIN_LANE] = true
+	}
+
+	for ch, _ in seen {
 		st := _get_or_create_channel(ch)
-		seen_channels[ch] = true
 
-		cand := Channel_Candidate{
-			owner = engine.Transform_Handle(cam.owner),
-			layer = .Base,
-			order = 0,
-		}
-		if _, cl := engine.transform_get_comp(cand.owner, CameraLayer); cl != nil && cl.enabled {
-			cand.layer = cl.layer
-			cand.order = cl.order
-			cand.activated_seq = cl.activated_seq
-		}
-		append(&st.candidates, cand)
-	}
+		// Resolve target for this feed:
+		// 1. CameraLayerManager winner (if any CameraLayer / vcam_layer_set active)
+		// 2. TrackCamera (.Timeline) — beats anything below .Timeline
+		// 3. vcam_set / vcam_switch target (if still valid & enabled)
+		// 4. RenderFeed.camera default
+		// 5. Fallback first active Camera (for implicit "Main")
+		cam_owner: engine.Transform_Handle
+		cam_layer := Camera_Layer.Base
+		cam_prio: i8 = 0
 
-	// For non-Main feeds driven via vcam_switch or RenderFeed.camera, ensure their
-	// target camera is available as a candidate on that feed too.
-	for ch, st in _channels {
-		if ch == engine.MAIN_LANE do continue
-		target := st.switched_owner
-		if target == {} do target = feed_default_cam[ch]
-		if target == {} do continue
-		if _, cam := engine.transform_get_comp(target, engine.Camera); cam != nil && cam.enabled && engine.transform_active_in_hierarchy(cam.owner) {
-			append(&st.candidates, Channel_Candidate{owner = target, layer = .Base})
-		}
-	}
-
-	// 3. Pick winner per render_feed, advance blend, apply modifiers, publish view.
-	for ch, _ in seen_channels {
-		st, ok := _channels[ch]
-		if !ok || (len(st.candidates) == 0 && !st.has_timeline_snap) {
-			if ok {
-				st.active_owner = {}
-				st.blending = false
-				st.has_last_view = false
+		if st.has_layer_winner {
+			cam_owner = st.layer_winner
+			cam_layer = st.layer_tier
+			cam_prio = st.layer_priority
+		} else if st.switched_owner != {} && engine.pool_valid(&world.transforms, engine.Handle(st.switched_owner)) {
+			if _, c := engine.transform_get_comp(st.switched_owner, engine.Camera); c != nil && c.enabled && engine.transform_active_in_hierarchy(st.switched_owner) {
+				cam_owner = st.switched_owner
 			}
-			continue
 		}
-
-		// Highest (layer, order, activated_seq) first.
-		slice.cold_sort_by(st.candidates[:], proc(a, b: Channel_Candidate) -> bool {
-			if a.layer != b.layer do return a.layer > b.layer
-			if a.order != b.order do return a.order > b.order
-			return a.activated_seq > b.activated_seq
-		})
-
-		if len(st.candidates) >= 2 {
-			a, b := st.candidates[0], st.candidates[1]
-			st.has_tie_warning = (a.layer == b.layer && a.order == b.order && a.activated_seq == b.activated_seq)
-		}
-
-		// Pick winning camera candidate:
-		// 1. Explicit `vcam_switch` target (unless a strictly higher CameraLayer is active)
-		// 2. Otherwise `RenderFeed.camera` default (unless a strictly higher CameraLayer is active)
-		// 3. Otherwise top candidate by (layer, order, activated_seq)
-		best_cand: Channel_Candidate
-		has_best_cand := len(st.candidates) > 0
-		if has_best_cand {
-			best_cand = st.candidates[0]
-			preferred := st.switched_owner
-			if preferred == {} {
-				preferred = feed_default_cam[ch]
-			}
-			if preferred != {} {
-				for c in st.candidates {
-					if c.owner == preferred {
-						if best_cand.layer <= c.layer {
-							best_cand = c
-						}
-						break
-					}
+		if cam_owner == {} {
+			if def, has_def := feed_default_cam[ch]; has_def {
+				cam_owner = def
+			} else if ch == engine.MAIN_LANE {
+				if fb := engine.camera_active_in_feed(engine.MAIN_LANE); fb != nil {
+					cam_owner = engine.Transform_Handle(fb.owner)
 				}
 			}
 		}
 
-		// Decide whether a Timeline track view beats the top Camera candidate
-		// (only `.Override` or a higher-order `.Timeline` camera beats it).
 		use_timeline := false
 		if st.has_timeline_snap {
-			if !has_best_cand {
+			if cam_owner == {} {
 				use_timeline = true
-			} else if best_cand.layer < .Timeline || (best_cand.layer == .Timeline && best_cand.order <= st.timeline_order) {
+			} else if cam_layer < .Timeline || (cam_layer == .Timeline && cam_prio <= st.timeline_order) {
 				use_timeline = true
 			}
 		}
 
-		target_view: engine.Camera_Snapshot
+		if !use_timeline && cam_owner == {} {
+			st.active_owner = {}
+			st.blending = false
+			st.has_last_view = false
+			continue
+		}
+
+		target_snap: engine.Camera_Snapshot
 		winner: engine.Transform_Handle
 		if use_timeline {
-			target_view = st.timeline_snap
-			// Sentinel handle so transitioning into/out of timeline triggers blend.
-			winner = target_view.camera if target_view.camera != {} else engine.Transform_Handle{index = max(u32) - 1}
+			target_snap = st.timeline_snap
+			winner = target_snap.camera if target_snap.camera != {} else engine.Transform_Handle{index = max(u32) - 1}
 		} else {
-			winner = best_cand.owner
+			winner = cam_owner
 			_, cam := engine.transform_get_comp(winner, engine.Camera)
 			if cam == nil do continue
-			target_view = engine.camera_snapshot(cam)
+			target_snap = engine.camera_snapshot(cam)
 		}
 
 		// Detect active camera change and start blend (snapshotting last_view
@@ -382,19 +327,19 @@ vcam_step :: proc(dt: f32) {
 		}
 		st.has_pending_blend = false
 
-		resolved := target_view
+		resolved := target_snap
 		if st.blending {
 			st.blend_elapsed += max(dt, 0)
 			if st.blend_elapsed >= st.blend_duration || st.blend_duration <= 0 {
 				st.blending = false
-				resolved = target_view
+				resolved = target_snap
 			} else {
 				alpha := ease_eval(st.blend_ease, st.blend_elapsed / st.blend_duration)
-				resolved = camera_snapshot_lerp(st.from_view, target_view, alpha)
+				resolved = camera_snapshot_lerp(st.from_view, target_snap, alpha)
 			}
 		}
 
-		// Save pre-modifier blended view so post-modifiers (like shake) never
+		// Save pre-modifier blended snapshot so post-modifiers (like shake) never
 		// bake into subsequent blend snapshots.
 		st.last_view = resolved
 		st.has_last_view = true
@@ -403,37 +348,22 @@ vcam_step :: proc(dt: f32) {
 		_apply_channel_modifiers(ch, &resolved, dt)
 
 		engine.render_set_feed_snapshot(ch, resolved)
-
-		// Reflect the live active camera back into any matching RenderFeed.camera
-		// so the Inspector displays the live camera while staying editable.
-		if resolved.camera != {} {
-			if cam_h, _ := engine.transform_get_comp(resolved.camera, engine.Camera); cam_h.handle != {} {
-				sync_it := engine.pool_iterator(engine.pool_get_RenderFeed(world))
-				for rf, _ in engine.pool_next(&sync_it) {
-					if !rf.enabled || !engine.transform_active_in_hierarchy(rf.owner) do continue
-					if engine.camera_render_feed(rf.render_feed) != ch do continue
-					rf.camera = engine.Ref_Local{handle = cam_h.handle}
-				}
-				st.last_feed_camera = resolved.camera
-			}
-		}
 	}
 }
 
-// Clears all runtime channel & modifier state (for tests and shutdown).
+// Clears all runtime feed, layer-manager, and modifier state (for tests and shutdown).
 vcam_reset :: proc() {
 	alloc := runtime.default_allocator()
 	if _channels != nil {
 		for k, st in _channels {
 			delete(k, alloc)
-			delete(st.candidates)
 			free(st, alloc)
 		}
 		delete(_channels)
 		_channels = nil
 	}
+	_layer_manager_reset()
 	_modifiers_reset()
-	_activation_counter = 1
 }
 
 @(phase={key=ExitingPlayMode, order=20})
