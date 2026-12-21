@@ -28,10 +28,14 @@ Camera :: struct {
     // (render_pipeline.odin). Empty is Main. A slot the pipeline does not
     // declare falls back to Main with one warning.
     slot:              string,
+    // Camera channel this camera belongs to (e.g. "Main"). Empty is Main.
+    // RenderViewport resolves its view from a channel (or an explicit camera).
+    channel:           string,
 }
 
 type_cleanup_Camera :: proc(cam: ^Camera) {
     delete(cam.slot)
+    delete(cam.channel)
     comp_zero(cam)
 }
 

@@ -9,7 +9,6 @@ package engine
 import gfx "moonhug:libs/gfx"
 import "moonhug:libs/prof"
 import "base:runtime"
-import "core:math"
 import "core:math/linalg"
 import "core:slice"
 
@@ -144,25 +143,7 @@ camera_active :: proc() -> ^Camera {
 // up = +Y column). The projection is the component's: perspective from fov,
 // or orthographic from orthographic_size, both between near_clip and far_clip.
 camera_render_view :: proc(cam: ^Camera, width, height: f32) -> Render_View {
-	tw := transform_world(Transform_Handle(cam.owner))
-	rot := quat_to_matrix3(tw.rotation)
-	forward := [3]f32{-rot[0, 2], -rot[1, 2], -rot[2, 2]}
-	up := [3]f32{rot[0, 1], rot[1, 1], rot[2, 1]}
-	view := linalg.matrix4_look_at_f32(tw.position, tw.position + forward, up)
-	aspect := width / max(height, 1)
-	proj: matrix[4, 4]f32
-	switch cam.projection {
-	case .Perspective:
-		proj = gfx.matrix4_perspective_z01(math.to_radians(cam.fov), aspect, cam.near_clip, cam.far_clip)
-	case .Orthographic:
-		hh := cam.orthographic_size
-		hw := hh * aspect
-		proj = gfx.matrix4_ortho_z01(-hw, hw, -hh, hh, cam.near_clip, cam.far_clip)
-	}
-	rv := render_view_make(view, proj, width, height, cam.render_layer_mask)
-	rv.camera = Transform_Handle(cam.owner)
-	rv.cull = true
-	return rv
+	return camera_view_to_render_view(camera_to_view(cam), width, height)
 }
 
 camera_screen_ray :: proc(cam: ^Camera, screen_pos: [2]f32, viewport: [2]f32) -> Ray {
@@ -646,26 +627,18 @@ _execute_quads :: proc(view: Render_View, commands: []Render_Command) {
 // the open world pass. Toggled with F3.
 debug_draw_enabled: bool
 
-// Renders ALL enabled cameras ascending by Camera.order into `target` (nil =
-// the swapchain), each through its render pipeline slot (render_pipeline.odin).
-// The lowest-order camera clears with its clear_color, later cameras draw
-// over it. `overlay` draws inside the LAST camera's scene pass, over the
-// scene: the editor's game-view gizmos, the app's DebugDraw phase.
+// Renders active RenderViewports (offscreen RenderTexture viewports first,
+// then Screen viewports ascending by `RenderViewport.order`). When a scene has
+// no enabled RenderViewport, runs one implicit Screen pass on channel "Main"
+// using either the per-frame channel view (`render_set_channel_view`) or the
+// highest-order active `Camera` on "Main" — so simple scenes work out of the
+// box with 1 render pass regardless of how many Cameras exist.
 //
-// With no camera the target is cleared black and the overlay still runs.
+// With no resolved view, `target` is cleared black and `overlay` still runs.
 // Returns false when the window is minimized and nothing could draw.
 render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() = nil) -> bool {
+	defer render_clear_channel_views()
 	world := ctx_world()
-	cams := make([dynamic]^Camera, 0, 8, context.temp_allocator)
-	it := pool_iterator(pool_get_Camera(world))
-	for cam, _ in pool_next(&it) {
-		if !cam.enabled do continue
-		if !transform_active_in_hierarchy(cam.owner) do continue
-		append(&cams, cam)
-	}
-	slice.cold_sort_by(cams[:], proc(a, b: ^Camera) -> bool {
-		return a.order < b.order
-	})
 
 	width, height: f32
 	if target != nil {
@@ -676,7 +649,64 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 	}
 	canvas_set_game_viewport({width, height}) // the canvas tree measures against the game viewport
 
-	if len(cams) == 0 {
+	rt_vps := make([dynamic]^RenderViewport, 0, 4, context.temp_allocator)
+	screen_vps := make([dynamic]^RenderViewport, 0, 4, context.temp_allocator)
+	vp_it := pool_iterator(pool_get_RenderViewport(world))
+	for vp, _ in pool_next(&vp_it) {
+		if !vp.enabled do continue
+		if !transform_active_in_hierarchy(vp.owner) do continue
+		if vp.use_render_texture {
+			append(&rt_vps, vp)
+		} else {
+			append(&screen_vps, vp)
+		}
+	}
+
+	// 1. Render offscreen RenderTexture viewports first so UI / materials can sample them.
+	for vp in rt_vps {
+		cv, ok := render_resolve_channel_view(vp.channel, vp.camera)
+		if !ok do continue
+		rt := _render_viewport_ensure_rt(vp)
+		if rt == nil do continue
+		view := camera_view_to_render_view(cv, f32(rt.width), f32(rt.height))
+		commands := make([dynamic]Render_Command, 0, 64, context.temp_allocator)
+		render_collect_commands(view, &commands)
+		ctx := Render_Ctx{
+			view     = view,
+			target   = rt,
+			pool     = render_view_pool(rt),
+			commands = commands[:],
+		}
+		if vp.clear do ctx.clear = cv.clear_color
+		slot := vp.slot if vp.slot != "" else (cv.slot if cv.slot != "" else MAIN_SLOT)
+		render_pipeline_run(slot, &ctx)
+	}
+
+	// 2. Collect Screen passes (explicit Screen RenderViewports, or 1 implicit Main pass).
+	Screen_Pass :: struct {
+		cv:    Camera_View,
+		slot:  string,
+		clear: bool,
+	}
+	passes := make([dynamic]Screen_Pass, 0, 4, context.temp_allocator)
+	if len(screen_vps) > 0 {
+		slice.cold_sort_by(screen_vps[:], proc(a, b: ^RenderViewport) -> bool {
+			return a.order < b.order
+		})
+		for vp in screen_vps {
+			cv, ok := render_resolve_channel_view(vp.channel, vp.camera)
+			if !ok do continue
+			slot := vp.slot if vp.slot != "" else (cv.slot if cv.slot != "" else MAIN_SLOT)
+			append(&passes, Screen_Pass{cv = cv, slot = slot, clear = vp.clear})
+		}
+	} else {
+		if cv, ok := render_resolve_channel_view(MAIN_SLOT); ok {
+			slot := cv.slot if cv.slot != "" else MAIN_SLOT
+			append(&passes, Screen_Pass{cv = cv, slot = slot, clear = true})
+		}
+	}
+
+	if len(passes) == 0 {
 		if target != nil {
 			gfx.pass_begin_target(target, [4]f32{0, 0, 0, 1})
 		} else if !gfx.pass_begin_swapchain([4]f32{0, 0, 0, 1}) {
@@ -688,8 +718,8 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 	}
 
 	pool := render_view_pool(target)
-	for cam, i in cams {
-		view := camera_render_view(cam, width, height)
+	for p, i in passes {
+		view := camera_view_to_render_view(p.cv, width, height)
 		commands := make([dynamic]Render_Command, 0, 64, context.temp_allocator)
 		render_collect_commands(view, &commands)
 		ctx := Render_Ctx{
@@ -698,9 +728,9 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 			pool     = pool,
 			commands = commands[:],
 		}
-		if i == 0 do ctx.clear = cam.clear_color
-		if i == len(cams) - 1 do ctx.overlay_over = overlay
-		render_pipeline_run(cam.slot != "" ? cam.slot : MAIN_SLOT, &ctx)
+		if p.clear do ctx.clear = p.cv.clear_color
+		if i == len(passes) - 1 do ctx.overlay_over = overlay
+		render_pipeline_run(p.slot, &ctx)
 	}
 	return true
 }

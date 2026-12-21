@@ -1,0 +1,7 @@
+{
+  "name": "vcam",
+  "guid": "7e41c9b2-3a84-4d19-8f62-5c0e9a1b3d47",
+  "description": "Layered camera selection, smooth channel blending, composable 2D/3D camera motion, and generic post-view modifiers",
+  "dependencies": ["engine"],
+  "dependencies_custom": []
+}
