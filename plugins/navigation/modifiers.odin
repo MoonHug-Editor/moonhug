@@ -95,6 +95,30 @@ _grid_line_of_sight :: proc(
 	return true
 }
 
+@(private = "file")
+_find_link_span_at :: proc(spans: []Path_Link_Span, wp_idx: int) -> (Path_Link_Span, bool) {
+	for sp in spans {
+		if sp.waypoint_index == wp_idx do return sp, true
+	}
+	return {}, false
+}
+
+@(private = "file")
+_range_crosses_link :: proc(spans: []Path_Link_Span, lo, hi: int) -> bool {
+	for sp in spans {
+		if sp.waypoint_index >= lo && sp.waypoint_index < hi do return true
+	}
+	return false
+}
+
+@(private = "file")
+_waypoint_touches_link :: proc(spans: []Path_Link_Span, wp_idx: int) -> bool {
+	for sp in spans {
+		if wp_idx == sp.waypoint_index || wp_idx == sp.waypoint_index + 1 do return true
+	}
+	return false
+}
+
 @(nav_path_modifier={order=10})
 nav_modifier_raycast_simplify :: proc(result: ^Path_Result) {
 	if result == nil || !result.do_simplify || result.grid == nil do return
@@ -104,15 +128,25 @@ nav_modifier_raycast_simplify :: proc(result: ^Path_Result) {
 	filter := result.filter
 	step_h := result.step_height
 	pts := result.waypoints[:]
+	old_spans := result.link_spans[:]
 
 	out := make([dynamic][3]f32, 0, len(pts), context.temp_allocator)
+	new_spans := make([dynamic]Path_Link_Span, 0, len(old_spans), context.temp_allocator)
 	append(&out, pts[0])
 
 	anchor := 0
 	for anchor < len(pts) - 1 {
-		// Greedily pick the farthest visible waypoint from `anchor`.
+		// Preserve off-mesh link segments verbatim (never simplify across a jump/drop/teleport).
+		if sp, is_link := _find_link_span_at(old_spans, anchor); is_link {
+			sp.waypoint_index = len(out) - 1
+			append(&new_spans, sp)
+			append(&out, pts[anchor + 1])
+			anchor += 1
+			continue
+		}
+
+		// Greedily pick the farthest visible waypoint from `anchor` without crossing any link.
 		far := anchor + 1
-		// Use max penalty along the original sub-path so we don't shortcut through Mud.
 		max_pen := f32(0)
 		if ax, ay, aok := grid_world_to_cell(g, pts[anchor]); aok {
 			if ac, cok := grid_cell_get(g, ax, ay); cok {
@@ -120,6 +154,7 @@ nav_modifier_raycast_simplify :: proc(result: ^Path_Result) {
 			}
 		}
 		for cand := len(pts) - 1; cand > anchor + 1; cand -= 1 {
+			if _range_crosses_link(old_spans, anchor, cand) do continue
 			cand_pen := max_pen
 			if cx, cy, cok := grid_world_to_cell(g, pts[cand]); cok {
 				if cc, ccok := grid_cell_get(g, cx, cy); ccok {
@@ -137,6 +172,8 @@ nav_modifier_raycast_simplify :: proc(result: ^Path_Result) {
 
 	clear(&result.waypoints)
 	for p in out do append(&result.waypoints, p)
+	clear(&result.link_spans)
+	for sp in new_spans do append(&result.link_spans, sp)
 }
 
 @(nav_path_modifier={order=20})
@@ -150,16 +187,26 @@ nav_modifier_smooth :: proc(result: ^Path_Result) {
 
 	// Two constrained corner-cutting passes: only round a corner `prev -> curr -> next`
 	// when the new chord `q -> r` has full line-of-sight (passable, within step_height,
-	// and without cutting across higher-penalty terrain or obstacles).
+	// and without cutting across higher-penalty terrain, obstacles, or off-mesh links).
 	for _ in 0 ..< 2 {
 		n := len(result.waypoints)
 		if n <= 2 do break
+		old_spans := result.link_spans[:]
 		next := make([dynamic][3]f32, 0, n * 2, context.temp_allocator)
+		old_to_new := make([]int, n, context.temp_allocator)
+
+		old_to_new[0] = 0
 		append(&next, result.waypoints[0])
 		for i in 1 ..< n - 1 {
 			prev_p := result.waypoints[i - 1]
 			curr_p := result.waypoints[i]
 			next_p := result.waypoints[i + 1]
+
+			if _waypoint_touches_link(old_spans, i) {
+				old_to_new[i] = len(next)
+				append(&next, curr_p)
+				continue
+			}
 
 			q := linalg.lerp(curr_p, prev_p, f32(0.25))
 			r := linalg.lerp(curr_p, next_p, f32(0.25))
@@ -195,6 +242,7 @@ nav_modifier_smooth :: proc(result: ^Path_Result) {
 				}
 			}
 
+			old_to_new[i] = len(next)
 			if can_cut {
 				append(&next, q)
 				append(&next, r)
@@ -202,7 +250,14 @@ nav_modifier_smooth :: proc(result: ^Path_Result) {
 				append(&next, curr_p)
 			}
 		}
+		old_to_new[n - 1] = len(next)
 		append(&next, result.waypoints[n - 1])
+
+		for &sp in result.link_spans {
+			if sp.waypoint_index >= 0 && sp.waypoint_index < n {
+				sp.waypoint_index = old_to_new[sp.waypoint_index]
+			}
+		}
 		clear(&result.waypoints)
 		for p in next do append(&result.waypoints, p)
 	}

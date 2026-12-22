@@ -64,10 +64,17 @@ Path_Request :: struct {
 	max_cost:   f32,
 }
 
+Path_Link_Span :: struct {
+	waypoint_index: int, // off-mesh transition from waypoints[waypoint_index] -> waypoints[waypoint_index + 1]
+	kind:           Nav_Link_Kind,
+	arc_height:     f32,
+}
+
 Path_Result :: struct {
 	status:      Path_Status,
 	nodes:       [dynamic]Node_Ref,
 	waypoints:   [dynamic][3]f32,
+	link_spans:  [dynamic]Path_Link_Span,
 	total_cost:  f32,
 	// Context for `@(nav_path_modifier)` procs (non-owning).
 	grid:        ^Grid_Graph,
@@ -80,6 +87,7 @@ Path_Result :: struct {
 path_result_destroy :: proc(r: ^Path_Result) {
 	delete(r.nodes)
 	delete(r.waypoints)
+	delete(r.link_spans)
 	r^ = {}
 }
 

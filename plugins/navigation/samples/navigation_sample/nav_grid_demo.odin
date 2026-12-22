@@ -20,6 +20,7 @@ NavGridDemo :: struct {
 	using base: engine.CompData `inspect:"-"`,
 	surface:    engine.Ref_Local `ref:"Transform"`,
 	agent:      engine.Ref_Local `ref:"Transform"`,
+	agent_b:    engine.Ref_Local `ref:"Transform"`,
 	camera:     engine.Ref_Local `ref:"Transform"`,
 }
 
@@ -41,12 +42,17 @@ _get_surface :: proc(d: ^NavGridDemo) -> ^nav.NavSurface {
 }
 
 @(private = "file")
-_get_agent :: proc(d: ^NavGridDemo) -> ^nav.NavAgent {
-	if d.agent.handle == {} do return nil
+_get_agent_ref :: proc(ref: engine.Ref_Local) -> ^nav.NavAgent {
+	if ref.handle == {} do return nil
 	w := engine.ctx_world()
-	if w == nil || !engine.pool_valid(&w.transforms, engine.Handle(d.agent.handle)) do return nil
-	_, a := nav.get_comp(engine.Transform_Handle(d.agent.handle), nav.NavAgent)
+	if w == nil || !engine.pool_valid(&w.transforms, engine.Handle(ref.handle)) do return nil
+	_, a := nav.get_comp(engine.Transform_Handle(ref.handle), nav.NavAgent)
 	return a
+}
+
+@(private = "file")
+_get_agent :: proc(d: ^NavGridDemo) -> ^nav.NavAgent {
+	return _get_agent_ref(d.agent)
 }
 
 @(private = "file")
@@ -69,6 +75,12 @@ comp_awake_NavGridDemo :: proc(d: ^NavGridDemo) {
 		a.simplify_path = s.test_simplify
 		a.smooth_path = s.test_smooth
 		nav.nav_agent_set_destination(a, s.test_end)
+	}
+	if b := _get_agent_ref(d.agent_b); b != nil && s != nil {
+		nav.nav_agent_set_tag_penalty(b, s.test_penalty_tag, s.test_penalty_cost)
+		b.simplify_path = s.test_simplify
+		b.smooth_path = s.test_smooth
+		nav.nav_agent_set_destination(b, s.test_start)
 	}
 }
 

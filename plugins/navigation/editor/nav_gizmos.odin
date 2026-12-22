@@ -228,3 +228,51 @@ comp_on_draw_gizmos_NavAgent :: proc(a: ^nav.NavAgent, ctx: handles.Gizmo_Contex
 		gizmos.line_cross(a.destination + normal * 0.12, max(a.radius * 0.6, f32(0.25)))
 	}
 }
+
+@(comp_on_draw_gizmos={component=NavLink})
+comp_on_draw_gizmos_NavLink :: proc(l: ^nav.NavLink, ctx: handles.Gizmo_Context) {
+	if .In_Selection not_in ctx.state do return
+
+	s_pos, e_pos := nav.nav_link_world_endpoints(l)
+	LINK_COLOR  :: [4]f32{0.98, 0.55, 0.15, 0.95}
+	START_COLOR :: [4]f32{0.20, 0.90, 1.0, 0.95}
+	END_COLOR   :: [4]f32{1.0, 0.85, 0.20, 0.95}
+
+	gizmos.in_world_space()
+	gizmos.with_color(START_COLOR)
+	gizmos.wire_circle(s_pos + {0, 0.05, 0}, {0, 1, 0}, 0.35)
+	gizmos.with_color(END_COLOR)
+	gizmos.wire_circle(e_pos + {0, 0.05, 0}, {0, 1, 0}, 0.35)
+
+	gizmos.with_color(LINK_COLOR)
+	arc_h := l.arc_height if l.kind == .Jump else f32(0.2)
+	SEGMENTS :: 16
+	prev := s_pos
+	for i in 1 ..= SEGMENTS {
+		t := f32(i) / f32(SEGMENTS)
+		p := s_pos + (e_pos - s_pos) * t
+		p.y += math.sin(t * math.PI) * arc_h
+		gizmos.line(prev, p)
+		prev = p
+	}
+}
+
+@(comp_on_scene_handles={component=NavLink})
+comp_on_scene_handles_NavLink :: proc(l: ^nav.NavLink, ctx: handles.Gizmo_Context) {
+	if .In_Selection not_in ctx.state do return
+
+	s_pos, e_pos := nav.nav_link_world_endpoints(l)
+	START_COLOR :: [4]f32{0.20, 0.90, 1.0, 1.0}
+	END_COLOR   :: [4]f32{1.0, 0.85, 0.20, 1.0}
+	plane_normal := [3]f32{0, 1, 0}
+
+	gizmos.in_world_space()
+	ds := handles.dot(handles.id_of(l, 1), s_pos, plane_normal, 10, START_COLOR)
+	if ds.dragging {
+		l.start_offset = nav.nav_link_world_to_local(l, ds.point)
+	}
+	de := handles.dot(handles.id_of(l, 2), e_pos, plane_normal, 10, END_COLOR)
+	if de.dragging {
+		l.end_offset = nav.nav_link_world_to_local(l, de.point)
+	}
+}

@@ -102,6 +102,7 @@ grid_find_path :: proc(
 	if out == nil do return .Unreachable
 	clear(&out.nodes)
 	clear(&out.waypoints)
+	clear(&out.link_spans)
 	out.status = .Unreachable
 	out.total_cost = 0
 	out.grid = g
@@ -133,10 +134,12 @@ grid_find_path :: proc(
 
 	g_score := make([]f32, total, context.temp_allocator)
 	came_from := make([]i32, total, context.temp_allocator)
+	used_link := make([]i32, total, context.temp_allocator)
 	closed := make([]bool, total, context.temp_allocator)
 	for i in 0 ..< total {
 		g_score[i] = 1e30
 		came_from[i] = -1
+		used_link[i] = -1
 	}
 
 	cs := g.cell_size
@@ -239,7 +242,35 @@ grid_find_path :: proc(
 			if tentative < g_score[ni] {
 				g_score[ni] = tentative
 				came_from[ni] = ci
+				used_link[ni] = -1
 				f := tentative + heuristic(g, nx, ny, ex, ey)
+				_heap_push(&heap, _Heap_Item{idx = ni, f = f})
+			}
+		}
+
+		// Expand off-mesh NavLinks starting (or bidirectionally ending) at `ci`.
+		for link, li in g.off_mesh_links {
+			ni := i32(-1)
+			if link.from_idx == ci {
+				ni = link.to_idx
+			} else if link.bidirectional && link.to_idx == ci {
+				ni = link.from_idx
+			}
+			if ni < 0 || int(ni) >= total || closed[ni] do continue
+			bit := u32(1) << (link.tag & 31)
+			if (filter.tag_mask & bit) == 0 do continue
+			if !grid_cell_passable(g.cells[ni], filter) do continue
+
+			link_dist := max(linalg.length(link.end_pos - link.start_pos), cs)
+			penalty := max(filter.tag_penalties[link.tag & 31], f32(0))
+			tentative := g_score[ci] + link_dist * max(link.cost_multiplier, f32(0.01)) * (1.0 + penalty)
+			if req.max_cost > 0 && tentative > req.max_cost do continue
+
+			if tentative < g_score[ni] {
+				g_score[ni] = tentative
+				came_from[ni] = ci
+				used_link[ni] = i32(li)
+				f := tentative + heuristic(g, ni % g.width, ni / g.width, ex, ey)
 				_heap_push(&heap, _Heap_Item{idx = ni, f = f})
 			}
 		}
@@ -256,8 +287,20 @@ grid_find_path :: proc(
 	}
 	for i := len(rev) - 1; i >= 0; i -= 1 {
 		ni := rev[i]
+		wp_idx := len(out.waypoints)
 		append(&out.nodes, Node_Ref{graph_id = 0, node_index = u32(ni)})
 		append(&out.waypoints, grid_cell_center(g, ni % g.width, ni / g.width))
+		if i > 0 {
+			next_ni := rev[i - 1]
+			if li := used_link[next_ni]; li >= 0 && int(li) < len(g.off_mesh_links) {
+				lk := g.off_mesh_links[li]
+				append(&out.link_spans, Path_Link_Span{
+					waypoint_index = wp_idx,
+					kind           = lk.kind,
+					arc_height     = lk.arc_height,
+				})
+			}
+		}
 	}
 	out.total_cost = g_score[best_idx]
 	out.status = .Complete if reached else .Partial

@@ -21,9 +21,10 @@ Nav_Graph_Asset :: struct {
 	layout:    Grid_Layout,
 	origin:    [3]f32,
 	cell_size: f32,
-	width:     i32,
-	height:    i32,
-	cells:     [dynamic]Grid_Cell,
+	width:          i32,
+	height:         i32,
+	cells:          [dynamic]Grid_Cell,
+	off_mesh_links: [dynamic]Grid_Off_Mesh_Link,
 }
 
 type_reset_Nav_Graph_Asset :: proc(a: ^Nav_Graph_Asset) {
@@ -37,6 +38,7 @@ type_reset_Nav_Graph_Asset :: proc(a: ^Nav_Graph_Asset) {
 
 type_cleanup_Nav_Graph_Asset :: proc(a: ^Nav_Graph_Asset) {
 	delete(a.cells)
+	delete(a.off_mesh_links)
 	a^ = {}
 }
 
@@ -57,6 +59,10 @@ nav_graph_asset_from_grid :: proc(g: ^Grid_Graph) -> (a: Nav_Graph_Asset) {
 			a.cells[i] = Grid_Cell{walkable = c.walkable, tag = c.tag, elevation = c.elevation}
 		}
 	}
+	if len(g.off_mesh_links) > 0 {
+		a.off_mesh_links = make([dynamic]Grid_Off_Mesh_Link, len(g.off_mesh_links), runtime.default_allocator())
+		copy(a.off_mesh_links[:], g.off_mesh_links[:])
+	}
 	return a
 }
 
@@ -72,6 +78,10 @@ nav_graph_asset_to_grid :: proc(a: ^Nav_Graph_Asset, g: ^Grid_Graph) -> bool {
 	g.height = a.height
 	g.cells = make([dynamic]Grid_Cell, len(a.cells), runtime.default_allocator())
 	copy(g.cells[:], a.cells[:])
+	if len(a.off_mesh_links) > 0 {
+		g.off_mesh_links = make([dynamic]Grid_Off_Mesh_Link, len(a.off_mesh_links), runtime.default_allocator())
+		copy(g.off_mesh_links[:], a.off_mesh_links[:])
+	}
 	return true
 }
 

@@ -19,6 +19,8 @@ NavAgent :: struct {
 	angular_speed_deg: f32 `decor:min(0) decor:tooltip(desc="Maximum turn rate in degrees per second when update_rotation is enabled.")`,
 	stopping_distance: f32 `decor:min(0) decor:tooltip(desc="Distance from the destination at which the agent considers itself arrived.")`,
 	radius:            f32 `decor:min(0.05) decor:tooltip(desc="Agent footprint radius used for gizmos and local avoidance.")`,
+	avoidance:         bool `decor:tooltip(desc="Enable ORCA local avoidance against other NavAgents.")`,
+	avoidance_horizon: f32 `show_if:"avoidance=true" decor:min(0.1) decor:tooltip(desc="Look-ahead time horizon (seconds) for ORCA collision avoidance.")`,
 	auto_braking:      bool `decor:tooltip(desc="Smoothly decelerate when approaching the destination.")`,
 	update_position:   bool `decor:tooltip(desc="Move the owner Transform automatically. Disable to feed desired_velocity into a custom mover.")`,
 	update_rotation:   bool `decor:tooltip(desc="Rotate the owner Transform to face the movement direction.")`,
@@ -41,6 +43,12 @@ NavAgent :: struct {
 	remaining_distance:  f32 `json:"-" inspect:"-"`,
 	reached_destination: bool `json:"-" inspect:"-"`,
 	repath_timer:        f32 `json:"-" inspect:"-"`,
+	on_link:             bool `json:"-" inspect:"-"`,
+	link_progress:       f32 `json:"-" inspect:"-"`,
+	link_start:          [3]f32 `json:"-" inspect:"-"`,
+	link_end:            [3]f32 `json:"-" inspect:"-"`,
+	link_kind:           Nav_Link_Kind `json:"-" inspect:"-"`,
+	link_arc_height:     f32 `json:"-" inspect:"-"`,
 }
 
 type_reset_NavAgent :: proc(a: ^NavAgent) {
@@ -50,6 +58,8 @@ type_reset_NavAgent :: proc(a: ^NavAgent) {
 	a.angular_speed_deg = 360.0
 	a.stopping_distance = 0.25
 	a.radius = 0.4
+	a.avoidance = true
+	a.avoidance_horizon = 1.5
 	a.auto_braking = true
 	a.update_position = true
 	a.update_rotation = true
@@ -67,6 +77,10 @@ type_reset_NavAgent :: proc(a: ^NavAgent) {
 	a.remaining_distance = 0
 	a.reached_destination = false
 	a.repath_timer = 0
+	a.on_link = false
+	a.link_progress = 0
+	a.link_start = {}
+	a.link_end = {}
 }
 
 type_cleanup_NavAgent :: proc(a: ^NavAgent) {
@@ -117,8 +131,11 @@ nav_agent_stop :: proc(a: ^NavAgent) {
 	a.desired_velocity = {}
 	a.velocity = {}
 	a.remaining_distance = 0
+	a.on_link = false
+	a.link_progress = 0
 	clear(&a.path.nodes)
 	clear(&a.path.waypoints)
+	clear(&a.path.link_spans)
 	a.path.status = .None
 }
 
@@ -185,10 +202,21 @@ nav_agent_repath :: proc(a: ^NavAgent) -> Path_Status {
 		filter = nav_agent_filter(a),
 	}
 	status := grid_find_path(&s.grid, req, &a.path, s.step_height, a.simplify_path, a.smooth_path, true)
+	a.on_link = false
+	a.link_progress = 0
 	a.waypoint_index = 0
 	if len(a.path.waypoints) > 1 {
-		// Skip waypoint 0 (start cell center) when already close to it so the agent doesn't step backward.
-		a.waypoint_index = 1
+		// Skip waypoint 0 (start cell center) unless waypoint 0 -> 1 is an off-mesh link.
+		is_first_link := false
+		for sp in a.path.link_spans {
+			if sp.waypoint_index == 0 {
+				is_first_link = true
+				break
+			}
+		}
+		if !is_first_link {
+			a.waypoint_index = 1
+		}
 	}
 	if len(a.path.waypoints) > 0 {
 		idx := min(a.waypoint_index, len(a.path.waypoints) - 1)
@@ -254,6 +282,37 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 		return
 	}
 	g := &s.grid
+	tw := engine.transform_world(tH)
+	pos := tw.position
+
+	// Active off-mesh NavLink traversal (Jump arc, Drop, Ladder, Teleport).
+	if a.on_link {
+		chord := a.link_end - a.link_start
+		dist := max(linalg.length(chord), f32(0.05))
+		spd := max(a.speed, f32(0.5))
+		if a.link_kind == .Teleport {
+			a.link_progress = 1.0
+		} else {
+			a.link_progress = min(a.link_progress + (spd / dist) * dt, f32(1.0))
+		}
+		next_pos := linalg.lerp(a.link_start, a.link_end, a.link_progress)
+		if a.link_kind == .Jump && g.plane == .XZ_3D {
+			next_pos.y += math.sin(a.link_progress * math.PI) * a.link_arc_height
+		}
+		a.desired_velocity = (chord / dist) * spd
+		a.velocity = a.desired_velocity
+		if a.update_position {
+			engine.transform_set_world_position(tH, next_pos)
+		}
+		if a.link_progress >= 1.0 {
+			a.on_link = false
+			a.link_progress = 0
+			if a.waypoint_index < len(a.path.waypoints) - 1 {
+				a.waypoint_index += 1
+			}
+		}
+		return
+	}
 
 	// Periodic repath while moving toward a destination.
 	if !a.reached_destination {
@@ -275,16 +334,30 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 		return
 	}
 
-	tw := engine.transform_world(tH)
-	pos := tw.position
 	wps := a.path.waypoints[:]
 	stop_dist := max(a.stopping_distance, f32(0.05))
 	wp_reach := max(stop_dist, g.cell_size * 0.25)
 
-	// Advance past reached intermediate waypoints.
+	// Advance past reached intermediate waypoints; enter off-mesh NavLink when reaching its start.
 	for a.waypoint_index < len(wps) - 1 {
 		d := _planar_delta(g.plane, pos, wps[a.waypoint_index])
 		if linalg.length(d) <= wp_reach {
+			// Check if segment `waypoint_index -> waypoint_index + 1` is an off-mesh link.
+			entered_link := false
+			for sp in a.path.link_spans {
+				if sp.waypoint_index == a.waypoint_index {
+					a.on_link = true
+					a.link_progress = 0
+					a.link_start = pos
+					a.link_end = wps[a.waypoint_index + 1]
+					a.link_kind = sp.kind
+					a.link_arc_height = sp.arc_height
+					a.waypoint_index += 1
+					entered_link = true
+					break
+				}
+			}
+			if entered_link do return
 			a.waypoint_index += 1
 		} else {
 			break
@@ -320,26 +393,94 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 		a.desired_velocity = {}
 	}
 
-	// Accelerate current velocity toward desired_velocity.
-	dv := a.desired_velocity - a.velocity
+	// Optional ORCA local avoidance against nearby NavAgents.
+	steer_vel := a.desired_velocity
+	if a.avoidance && a.speed > 0 {
+		if w := engine.ctx_world(); w != nil {
+			if pool := pool_get_NavAgent(w); pool != nil && pool.count > 1 {
+				to_2d :: proc(plane: Nav_Plane, v: [3]f32) -> [2]f32 {
+					return {v.x, v.z} if plane == .XZ_3D else {v.x, v.y}
+				}
+				neighbors := make([dynamic]ORCA_Agent, 0, 16, context.temp_allocator)
+				self_2d := to_2d(g.plane, pos)
+				search_r := a.radius * 2.0 + a.speed * max(a.avoidance_horizon, f32(0.5)) + 1.0
+				search_r_sq := search_r * search_r
+
+				it := engine.pool_iterator(pool)
+				for other, _ in engine.pool_next(&it) {
+					if other == a || !other.enabled || other.on_link do continue
+					if !engine.transform_active_in_hierarchy(engine.Transform_Handle(other.owner)) do continue
+					opos := engine.transform_world(engine.Transform_Handle(other.owner)).position
+					o2d := to_2d(g.plane, opos)
+					diff := o2d - self_2d
+					if linalg.dot(diff, diff) > search_r_sq do continue
+					append(&neighbors, ORCA_Agent{
+						position      = o2d,
+						velocity      = to_2d(g.plane, other.velocity),
+						pref_velocity = to_2d(g.plane, other.desired_velocity),
+						radius        = other.radius,
+						max_speed     = other.speed,
+						time_horizon  = other.avoidance_horizon,
+					})
+				}
+
+				if len(neighbors) > 0 {
+					self_orca := ORCA_Agent{
+						position      = self_2d,
+						velocity      = to_2d(g.plane, a.velocity),
+						pref_velocity = to_2d(g.plane, a.desired_velocity),
+						radius        = a.radius,
+						max_speed     = a.speed,
+						time_horizon  = a.avoidance_horizon,
+					}
+					v2 := orca_compute_velocity(self_orca, neighbors[:], dt)
+					if g.plane == .XZ_3D {
+						steer_vel = {v2.x, 0, v2.y}
+					} else {
+						steer_vel = {v2.x, v2.y, 0}
+					}
+				}
+			}
+		}
+	}
+
+	// Accelerate current velocity toward steer_vel.
+	dv := steer_vel - a.velocity
 	dv_len := linalg.length(dv)
 	max_dv := a.acceleration * dt
 	if a.acceleration <= 0 || dv_len <= max_dv {
-		a.velocity = a.desired_velocity
+		a.velocity = steer_vel
 	} else {
 		a.velocity += (dv / dv_len) * max_dv
 	}
 
 	if a.update_position {
+		filter := nav_agent_filter(a)
+		can_stand :: proc(g: ^Grid_Graph, p: [3]f32, cur_y: f32, step_h: f32, filter: Path_Filter) -> (elev: f32, ok: bool) {
+			gx, gy, gok := grid_world_to_cell(g, p)
+			if !gok do return cur_y, false
+			c, cok := grid_cell_get(g, gx, gy)
+			if !cok || !grid_cell_passable(c, filter) do return cur_y, false
+			if g.plane == .XZ_3D && step_h > 0 && abs(c.elevation - cur_y) > step_h + 1e-3 do return cur_y, false
+			return c.elevation, true
+		}
+
 		next_pos := pos + a.velocity * dt
-		if g.plane == .XZ_3D {
-			if gx, gz, ok := grid_world_to_cell(g, next_pos); ok {
-				if cell, cok := grid_cell_get(g, gx, gz); cok && cell.walkable {
-					next_pos.y = cell.elevation
-				}
+		if elev, ok := can_stand(g, next_pos, pos.y, s.step_height, filter); ok {
+			if g.plane == .XZ_3D do next_pos.y = elev
+			engine.transform_set_world_position(tH, next_pos)
+		} else {
+			// Border slide: try moving along each axis independently so ORCA never pushes into walls.
+			try_x := [3]f32{next_pos.x, pos.y, pos.z}
+			try_other := [3]f32{pos.x, pos.y, next_pos.z} if g.plane == .XZ_3D else [3]f32{pos.x, next_pos.y, pos.z}
+			if ex, okx := can_stand(g, try_x, pos.y, s.step_height, filter); okx {
+				if g.plane == .XZ_3D do try_x.y = ex
+				engine.transform_set_world_position(tH, try_x)
+			} else if eo, oko := can_stand(g, try_other, pos.y, s.step_height, filter); oko {
+				if g.plane == .XZ_3D do try_other.y = eo
+				engine.transform_set_world_position(tH, try_other)
 			}
 		}
-		engine.transform_set_world_position(tH, next_pos)
 	}
 
 	if a.update_rotation && a.angular_speed_deg > 0 {

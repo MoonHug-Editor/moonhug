@@ -118,6 +118,7 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 	}
 	grid_graph_build_from_triangles(&s.grid, cfg, tris[:])
 	grid_apply_modifier_volumes(&s.grid, w)
+	grid_apply_nav_links(&s.grid, w)
 	s.baked = true
 	if !engine.asset_guid_is_empty(s.graph_asset) {
 		if path, has_path := engine.asset_db_get_path(uuid.Identifier(s.graph_asset)); has_path {

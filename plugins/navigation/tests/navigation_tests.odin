@@ -1,5 +1,6 @@
 package navigation_tests
 
+import "core:math"
 import "core:os"
 import "core:testing"
 import engine "moonhug:packages/engine"
@@ -552,4 +553,155 @@ test_nav_agent_custom_mover_desired_velocity :: proc(t: ^testing.T) {
 	pos := engine.transform_world(agent_tH).position
 	testing.expect_value(t, pos.x, start.x)
 	testing.expect_value(t, pos.z, start.z)
+}
+
+@(test)
+test_nav_link_crosses_impassable_wall :: proc(t: ^testing.T) {
+	tc := new(common.TestCtx)
+	defer free(tc)
+	common.setup(tc, "")
+	context.user_ptr = &tc.uc
+	defer common.teardown(tc)
+
+	surf_tH := engine.transform_new("Surface")
+	_, surf_raw := engine.transform_add_comp(surf_tH, .NavSurface)
+	surf := cast(^nav.NavSurface)surf_raw
+	nav.type_reset_NavSurface(surf)
+	surf.enabled = true
+	surf.grid = _make_open_grid(12, 12)
+	// Solid wall splitting the entire grid into left (x <= 4) and right (x >= 7).
+	for z in i32(0) ..< 12 {
+		for x in i32(5) ..= 6 {
+			idx, _ := nav.grid_cell_index(&surf.grid, x, z)
+			surf.grid.cells[idx].walkable = false
+		}
+	}
+	surf.baked = true
+
+	start := nav.grid_cell_center(&surf.grid, 2, 5)
+	goal := nav.grid_cell_center(&surf.grid, 9, 5)
+
+	// Without a NavLink, goal is unreachable across the full wall.
+	req := nav.Path_Request{kind = .AB, start = start, end = goal, filter = nav.path_filter_default()}
+	res: nav.Path_Result
+	defer nav.path_result_destroy(&res)
+	testing.expect(t, nav.grid_find_path(&surf.grid, req, &res, 0.4, true, true, true) != .Complete)
+
+	// Place a bidirectional Jump NavLink bridging cell (4, 5) <-> (7, 5).
+	link_tH := engine.transform_new("JumpLink")
+	p_from := nav.grid_cell_center(&surf.grid, 4, 5)
+	p_to := nav.grid_cell_center(&surf.grid, 7, 5)
+	mid := (p_from + p_to) * 0.5
+	engine.transform_set_world_position(link_tH, mid)
+	_, lk_raw := engine.transform_add_comp(link_tH, .NavLink)
+	lk := cast(^nav.NavLink)lk_raw
+	nav.type_reset_NavLink(lk)
+	lk.enabled = true
+	lk.kind = .Jump
+	lk.start_offset = p_from - mid
+	lk.end_offset = p_to - mid
+	lk.arc_height = 1.5
+	lk.bidirectional = true
+
+	nav.grid_apply_nav_links(&surf.grid, engine.ctx_world())
+	testing.expect_value(t, len(surf.grid.off_mesh_links), 1)
+
+	// Both simplify and smooth must preserve the off-mesh link span.
+	status := nav.grid_find_path(&surf.grid, req, &res, 0.4, true, true, true)
+	testing.expect_value(t, status, nav.Path_Status.Complete)
+	testing.expect_value(t, len(res.link_spans), 1)
+
+	// Run NavAgent across the jump link and verify it arcs upward and reaches the goal.
+	agent_tH := engine.transform_new("Jumper")
+	engine.transform_set_world_position(agent_tH, start)
+	_, ag_raw := engine.transform_add_comp(agent_tH, .NavAgent)
+	ag := cast(^nav.NavAgent)ag_raw
+	nav.type_reset_NavAgent(ag)
+	ag.enabled = true
+	ag.avoidance = false
+	ag.speed = 6.0
+	ag.acceleration = 30.0
+	ag.repath_interval = 0
+
+	testing.expect(t, nav.nav_agent_set_destination(ag, goal))
+	max_y := f32(0)
+	for _ in 0 ..< 600 {
+		nav.comp_update_NavAgent(1.0 / 60.0, ag)
+		p := engine.transform_world(agent_tH).position
+		if p.y > max_y do max_y = p.y
+		if ag.reached_destination do break
+	}
+	testing.expect(t, ag.reached_destination, "agent should cross NavLink and reach goal")
+	testing.expect(t, max_y > 0.8, "Jump NavLink should lift agent along parabolic arc")
+}
+
+@(test)
+test_orca_circle_crowd_avoidance :: proc(t: ^testing.T) {
+	N :: 8
+	R :: f32(5.0)
+	AGENT_R :: f32(0.45)
+	MAX_SPD :: f32(3.0)
+	DT :: f32(1.0 / 30.0)
+
+	agents: [N]nav.ORCA_Agent
+	goals: [N][2]f32
+	for i in 0 ..< N {
+		ang := f32(i) * (6.2831853 / f32(N)) + f32(i % 3) * 0.08
+		ri := R + f32(i % 3) * 0.65
+		px := ri * math.cos(ang)
+		py := ri * math.sin(ang)
+		agents[i] = nav.ORCA_Agent{
+			position     = {px, py},
+			radius       = AGENT_R,
+			max_speed    = MAX_SPD,
+			time_horizon = 2.0,
+		}
+		goals[i] = {-R * math.cos(ang), -R * math.sin(ang)}
+	}
+
+	min_dist := f32(1e9)
+	new_vels: [N][2]f32
+	neighbors: [N - 1]nav.ORCA_Agent
+
+	for _ in 0 ..< 600 {
+		for i in 0 ..< N {
+			to_goal := goals[i] - agents[i].position
+			d := math.sqrt(to_goal.x * to_goal.x + to_goal.y * to_goal.y)
+			if d > 0.1 {
+				spd := min(MAX_SPD, d * 3.0)
+				agents[i].pref_velocity = (to_goal / d) * spd
+			} else {
+				agents[i].pref_velocity = {}
+			}
+		}
+		for i in 0 ..< N {
+			k := 0
+			for j in 0 ..< N {
+				if j == i do continue
+				neighbors[k] = agents[j]
+				k += 1
+			}
+			new_vels[i] = nav.orca_compute_velocity(agents[i], neighbors[:], DT)
+		}
+		for i in 0 ..< N {
+			agents[i].velocity = new_vels[i]
+			agents[i].position += agents[i].velocity * DT
+		}
+		for i in 0 ..< N {
+			for j in i + 1 ..< N {
+				dx := agents[i].position.x - agents[j].position.x
+				dy := agents[i].position.y - agents[j].position.y
+				d := math.sqrt(dx * dx + dy * dy)
+				if d < min_dist do min_dist = d
+			}
+		}
+	}
+
+	testing.expect(t, min_dist >= AGENT_R * 2.0 - 0.12, "ORCA agents should stay separated while crossing circle")
+	for i in 0 ..< N {
+		dx := agents[i].position.x - goals[i].x
+		dy := agents[i].position.y - goals[i].y
+		dist := math.sqrt(dx * dx + dy * dy)
+		testing.expectf(t, dist < 0.4, "agent %d dist=%.3f pos=%v goal=%v min_dist=%.3f", i, dist, agents[i].position, goals[i], min_dist)
+	}
 }

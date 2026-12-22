@@ -30,14 +30,27 @@ Grid_Cell :: struct {
 	blocked_count: u16 `json:"-"`,
 }
 
+Grid_Off_Mesh_Link :: struct {
+	from_idx:        i32,
+	to_idx:          i32,
+	start_pos:       [3]f32,
+	end_pos:         [3]f32,
+	cost_multiplier: f32,
+	tag:             u8,
+	kind:            Nav_Link_Kind,
+	arc_height:      f32,
+	bidirectional:   bool,
+}
+
 Grid_Graph :: struct {
-	plane:     Nav_Plane,
-	layout:    Grid_Layout,
-	origin:    [3]f32, // minimum corner of cell (0, 0)
-	cell_size: f32,
-	width:     i32,
-	height:    i32,
-	cells:     [dynamic]Grid_Cell,
+	plane:          Nav_Plane,
+	layout:         Grid_Layout,
+	origin:         [3]f32, // minimum corner of cell (0, 0)
+	cell_size:      f32,
+	width:          i32,
+	height:         i32,
+	cells:          [dynamic]Grid_Cell,
+	off_mesh_links: [dynamic]Grid_Off_Mesh_Link,
 }
 
 Grid_Build_Config :: struct {
@@ -57,7 +70,21 @@ HEX_ROW_RATIO :: f32(0.86602540378) // sqrt(3) / 2
 grid_graph_destroy :: proc(g: ^Grid_Graph) {
 	if g == nil do return
 	delete(g.cells)
+	delete(g.off_mesh_links)
 	g^ = {}
+}
+
+grid_add_off_mesh_link :: proc(g: ^Grid_Graph, link: Grid_Off_Mesh_Link) {
+	if g == nil do return
+	if g.off_mesh_links.allocator.procedure == nil {
+		g.off_mesh_links = make([dynamic]Grid_Off_Mesh_Link, 0, 8, runtime.default_allocator())
+	}
+	append(&g.off_mesh_links, link)
+}
+
+grid_clear_off_mesh_links :: proc(g: ^Grid_Graph) {
+	if g == nil do return
+	clear(&g.off_mesh_links)
 }
 
 grid_cell_index :: proc(g: ^Grid_Graph, x, y: i32) -> (int, bool) {
