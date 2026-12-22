@@ -45,7 +45,7 @@ _heap_pop :: proc(h: ^[dynamic]_Heap_Item) -> _Heap_Item {
 }
 
 grid_cell_passable :: proc(c: Grid_Cell, filter: Path_Filter) -> bool {
-	if !c.walkable do return false
+	if !c.walkable || c.blocked_count > 0 do return false
 	bit := u32(1) << (c.tag & 31)
 	return (filter.tag_mask & bit) != 0
 }
@@ -140,24 +140,37 @@ grid_find_path :: proc(
 
 	cs := g.cell_size
 	SQRT2 :: f32(1.41421356)
-	heuristic :: proc(ax, ay, bx, by: i32, cs: f32) -> f32 {
+	heuristic :: proc(g: ^Grid_Graph, ax, ay, bx, by: i32) -> f32 {
+		if g.layout == .Hex {
+			pa := grid_cell_center(g, ax, ay)
+			pb := grid_cell_center(g, bx, by)
+			d := pb - pa
+			return linalg.length([2]f32{d.x, d.z}) if g.plane == .XZ_3D else linalg.length([2]f32{d.x, d.y})
+		}
 		dx := f32(abs(ax - bx))
 		dy := f32(abs(ay - by))
-		return (max(dx, dy) + (SQRT2 - 1.0) * min(dx, dy)) * cs
+		return (max(dx, dy) + (SQRT2 - 1.0) * min(dx, dy)) * g.cell_size
 	}
 
 	heap := make([dynamic]_Heap_Item, 0, 128, context.temp_allocator)
 	g_score[start_idx] = 0
-	start_h := heuristic(sx, sy, ex, ey, cs)
+	start_h := heuristic(g, sx, sy, ex, ey)
 	_heap_push(&heap, _Heap_Item{idx = start_idx, f = start_h})
 
 	best_idx := start_idx
 	best_h := start_h
 	reached := false
 
-	DIRS :: [8][2]i32{
+	SQUARE_DIRS :: [8][2]i32{
 		{ 1,  0}, {-1,  0}, { 0,  1}, { 0, -1},
 		{ 1,  1}, { 1, -1}, {-1,  1}, {-1, -1},
+	}
+	// Pointy-top odd-r hex neighbor offsets (6 neighbors).
+	HEX_EVEN_DIRS :: [6][2]i32{
+		{ 1,  0}, {-1,  0}, { 0, -1}, {-1, -1}, { 0,  1}, {-1,  1},
+	}
+	HEX_ODD_DIRS :: [6][2]i32{
+		{ 1,  0}, {-1,  0}, { 1, -1}, { 0, -1}, { 1,  1}, { 0,  1},
 	}
 
 	for len(heap) > 0 {
@@ -176,13 +189,23 @@ grid_find_path :: proc(
 		cy := ci / g.width
 		cur_cell := g.cells[ci]
 
-		ch := heuristic(cx, cy, ex, ey, cs)
+		ch := heuristic(g, cx, cy, ex, ey)
 		if ch < best_h {
 			best_h = ch
 			best_idx = ci
 		}
 
-		for d in DIRS {
+		sq_dirs := SQUARE_DIRS
+		he_dirs := HEX_EVEN_DIRS
+		ho_dirs := HEX_ODD_DIRS
+		dirs: [][2]i32
+		if g.layout == .Hex {
+			dirs = ho_dirs[:] if (cy & 1) == 1 else he_dirs[:]
+		} else {
+			dirs = sq_dirs[:]
+		}
+
+		for d in dirs {
 			nx := cx + d.x
 			ny := cy + d.y
 			if nx < 0 || ny < 0 || nx >= g.width || ny >= g.height do continue
@@ -193,8 +216,8 @@ grid_find_path :: proc(
 			if !grid_cell_passable(nc, filter) do continue
 			if g.plane == .XZ_3D && step_height > 0 && abs(nc.elevation - cur_cell.elevation) > step_height + 1e-3 do continue
 
-			// Prevent diagonal corner cutting through blocked orthogonal neighbors.
-			is_diag := d.x != 0 && d.y != 0
+			// Prevent diagonal corner cutting on square grids.
+			is_diag := g.layout == .Square && d.x != 0 && d.y != 0
 			if is_diag {
 				c1 := g.cells[cy * g.width + nx]
 				c2 := g.cells[ny * g.width + cx]
@@ -215,7 +238,7 @@ grid_find_path :: proc(
 			if tentative < g_score[ni] {
 				g_score[ni] = tentative
 				came_from[ni] = ci
-				f := tentative + heuristic(nx, ny, ex, ey, cs)
+				f := tentative + heuristic(g, nx, ny, ex, ey)
 				_heap_push(&heap, _Heap_Item{idx = ni, f = f})
 			}
 		}

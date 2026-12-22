@@ -3,6 +3,7 @@ package navigation
 // `NavSurface`: defines a navigation volume and bakes a `Grid_Graph` (and later
 // a tiled 3D Recast NavMesh) from scene geometry collected via `@(nav_geometry_collector)`.
 
+import "core:encoding/uuid"
 import "moonhug:libs/log"
 import engine "moonhug:packages/engine"
 
@@ -12,6 +13,8 @@ NavSurface :: struct {
 	using base:        engine.CompData `inspect:"-"`,
 	graph_kind:        Nav_Graph_Kind `decor:tooltip(desc="Graph type built for this surface (Grid in M1; Recast and Point in later milestones).")`,
 	plane:             Nav_Plane `show_if:"graph_kind=Grid" decor:tooltip(desc="XZ_3D for 3D ground levels; XY_2D for 2D top-down/side levels.")`,
+	layout:            Grid_Layout `show_if:"graph_kind=Grid" decor:tooltip(desc="Square (8-neighbor) or Hex (6-neighbor pointy-top) grid layout.")`,
+	graph_asset:       engine.Asset_GUID `ref:"Nav_Graph_Asset" decor:tooltip(desc="Optional .navgraph asset. Loaded automatically on awake; clicking Bake writes the baked graph to this asset.")`,
 	render_layer_mask: u32 `decor:layers(domain="render") decor:tooltip(desc="Which object render layers contribute geometry to this bake.")`,
 	size:              [3]f32 `decor:tooltip(desc="World-space baking volume size centered on this object's Transform.")`,
 	cell_size:         f32 `decor:min(0.1) decor:tooltip(desc="Width of each grid cell in world units.")`,
@@ -38,6 +41,8 @@ NavSurface :: struct {
 type_reset_NavSurface :: proc(s: ^NavSurface) {
 	s.graph_kind = .Grid
 	s.plane = .XZ_3D
+	s.layout = .Square
+	s.graph_asset = {}
 	s.render_layer_mask = ~u32(0)
 	s.size = {20, 10, 20}
 	s.cell_size = 1.0
@@ -62,6 +67,24 @@ type_cleanup_NavSurface :: proc(s: ^NavSurface) {
 	engine.comp_zero(s)
 }
 
+// Loads baked graph data from `s.graph_asset` if assigned.
+nav_surface_load_asset :: proc(s: ^NavSurface) -> bool {
+	if s == nil || engine.asset_guid_is_empty(s.graph_asset) do return false
+	a, ok := engine.asset_load_as(s.graph_asset, Nav_Graph_Asset)
+	if !ok do return false
+	defer type_cleanup_Nav_Graph_Asset(&a)
+	if !nav_graph_asset_to_grid(&a, &s.grid) do return false
+	s.baked = true
+	return true
+}
+
+@(comp_awake={component=NavSurface})
+comp_awake_NavSurface :: proc(s: ^NavSurface) {
+	if !s.baked && !engine.asset_guid_is_empty(s.graph_asset) {
+		nav_surface_load_asset(s)
+	}
+}
+
 // Collects scene geometry inside `s`'s bounding volume and bakes its graph.
 nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 	if s == nil do return false
@@ -84,6 +107,7 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 
 	cfg := Grid_Build_Config{
 		plane         = s.plane,
+		layout        = s.layout,
 		center        = center,
 		size          = s.size,
 		cell_size     = s.cell_size,
@@ -95,9 +119,14 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 	grid_graph_build_from_triangles(&s.grid, cfg, tris[:])
 	grid_apply_modifier_volumes(&s.grid, w)
 	s.baked = true
+	if !engine.asset_guid_is_empty(s.graph_asset) {
+		if path, has_path := engine.asset_db_get_path(uuid.Identifier(s.graph_asset)); has_path {
+			nav_graph_asset_save_file(path, &s.grid)
+		}
+	}
 	walkable, blocked := grid_walkable_count(&s.grid)
-	log.infof("[Navigation] Baked %dx%d grid (%d tris): %d walkable, %d blocked",
-		s.grid.width, s.grid.height, len(tris), walkable, blocked)
+	log.infof("[Navigation] Baked %dx%d %v grid (%d tris): %d walkable, %d blocked",
+		s.grid.width, s.grid.height, s.layout, len(tris), walkable, blocked)
 	return true
 }
 

@@ -1,5 +1,6 @@
 package navigation_tests
 
+import "core:os"
 import "core:testing"
 import nav "moonhug:packages/navigation"
 
@@ -302,11 +303,28 @@ test_path_modifiers_simplify_and_smooth :: proc(t: ^testing.T) {
 	nav.grid_find_path(&g, req, &res, 0.5, true, false, true)
 	testing.expect_value(t, len(res.waypoints), 2)
 
-	// Now add a wall at x = 5, z = 0..6 and test Smooth keeps every waypoint walkable.
+	// Now add a wall at x = 5, z = 0..6 and test Simplify + Smooth never cut through it.
 	for z in i32(0) ..= 6 {
 		idx, _ := nav.grid_cell_index(&g, 5, z)
 		g.cells[idx].walkable = false
 	}
+	nav.grid_find_path(&g, req, &res, 0.5, true, false, true)
+	testing.expect_value(t, res.status, nav.Path_Status.Complete)
+	testing.expect(t, len(res.waypoints) >= 3, "simplified path must not cut straight through the wall")
+	// Sample densely along every simplified segment to ensure zero obstacle intersections.
+	for i in 0 ..< len(res.waypoints) - 1 {
+		a := res.waypoints[i]
+		b := res.waypoints[i + 1]
+		for s in 0 ..= 20 {
+			t_frac := f32(s) / 20.0
+			p := a + (b - a) * t_frac
+			gx, gz, ok := nav.grid_world_to_cell(&g, p)
+			testing.expect(t, ok)
+			c, _ := nav.grid_cell_get(&g, gx, gz)
+			testing.expect(t, c.walkable, "simplified segment must never cross a blocked cell")
+		}
+	}
+
 	nav.grid_find_path(&g, req, &res, 0.5, true, true, true)
 	testing.expect_value(t, res.status, nav.Path_Status.Complete)
 	testing.expect(t, len(res.waypoints) >= 3, "detour path should bend around the wall")
@@ -316,4 +334,87 @@ test_path_modifiers_simplify_and_smooth :: proc(t: ^testing.T) {
 		c, _ := nav.grid_cell_get(&g, gx, gz)
 		testing.expect(t, c.walkable, "smoothed waypoints must stay on walkable cells")
 	}
+}
+
+@(test)
+test_navgraph_asset_roundtrip :: proc(t: ^testing.T) {
+	g := _make_open_grid(6, 5)
+	defer nav.grid_graph_destroy(&g)
+	g.layout = .Hex
+	idx, _ := nav.grid_cell_index(&g, 2, 2)
+	g.cells[idx].walkable = false
+	idx2, _ := nav.grid_cell_index(&g, 3, 1)
+	g.cells[idx2].tag = 2
+	g.cells[idx2].elevation = 1.5
+
+	path := "builds/_test_roundtrip.navgraph"
+	defer _ = os.remove(path)
+	testing.expect(t, nav.nav_graph_asset_save_file(path, &g))
+
+	loaded: nav.Grid_Graph
+	defer nav.grid_graph_destroy(&loaded)
+	testing.expect(t, nav.nav_graph_asset_load_file(path, &loaded))
+	testing.expect_value(t, loaded.width, i32(6))
+	testing.expect_value(t, loaded.height, i32(5))
+	testing.expect_value(t, loaded.layout, nav.Grid_Layout.Hex)
+
+	c1, _ := nav.grid_cell_get(&loaded, 2, 2)
+	testing.expect(t, !c1.walkable)
+	c2, _ := nav.grid_cell_get(&loaded, 3, 1)
+	testing.expect_value(t, c2.tag, u8(2))
+	testing.expect_value(t, c2.elevation, f32(1.5))
+}
+
+@(test)
+test_hex_grid_astar_and_region_blockers :: proc(t: ^testing.T) {
+	tris := make([dynamic]nav.Nav_Triangle, context.temp_allocator)
+	_append_quad_xz(&tris, -6, 6, -6, 6, 0)
+
+	cfg := nav.Grid_Build_Config{
+		plane         = .XZ_3D,
+		layout        = .Hex,
+		center        = {0, 0, 0},
+		size          = {10, 4, 10},
+		cell_size     = 1.0,
+		agent_radius  = 0.3,
+		agent_height  = 1.8,
+		max_slope_deg = 45.0,
+		step_height   = 0.4,
+	}
+	g: nav.Grid_Graph
+	defer nav.grid_graph_destroy(&g)
+	nav.grid_graph_build_from_triangles(&g, cfg, tris[:])
+
+	// Fast runtime region update: block a vertical strip across x in [-0.5, 0.5], z in [-4, 2].
+	n_updated := nav.grid_update_region_walkable(&g, {-0.5, -1, -4}, {0.5, 1, 2}, false)
+	testing.expect(t, n_updated >= 4, "region update should block cells in the strip")
+
+	req := nav.Path_Request{
+		kind   = .AB,
+		start  = {-3, 0, -1},
+		end    = {3, 0, -1},
+		filter = nav.path_filter_default(),
+	}
+	res: nav.Path_Result
+	defer nav.path_result_destroy(&res)
+	testing.expect_value(t, nav.grid_find_path(&g, req, &res, 0.5, false, false, false), nav.Path_Status.Complete)
+	for n in res.nodes {
+		testing.expect(t, g.cells[n.node_index].walkable, "hex path must avoid region-blocked cells")
+	}
+
+	// Ref-counted turn-based node blockers: adding twice requires removing twice.
+	bx, bz, ok_b := nav.grid_world_to_cell(&g, {-3, 0, -1})
+	testing.expect(t, ok_b)
+	testing.expect(t, nav.grid_blocker_add(&g, bx, bz))
+	testing.expect(t, nav.grid_blocker_add(&g, bx, bz))
+	c, _ := nav.grid_cell_get(&g, bx, bz)
+	testing.expect(t, !nav.grid_cell_passable(c, nav.path_filter_default()), "blocked cell must not be passable")
+
+	testing.expect(t, nav.grid_blocker_remove(&g, bx, bz))
+	c, _ = nav.grid_cell_get(&g, bx, bz)
+	testing.expect(t, !nav.grid_cell_passable(c, nav.path_filter_default()), "refcount 1 must stay blocked")
+
+	testing.expect(t, nav.grid_blocker_remove(&g, bx, bz))
+	c, _ = nav.grid_cell_get(&g, bx, bz)
+	testing.expect(t, nav.grid_cell_passable(c, nav.path_filter_default()), "refcount 0 must become passable again")
 }

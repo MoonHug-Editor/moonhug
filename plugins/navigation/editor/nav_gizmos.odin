@@ -5,6 +5,7 @@ package navigation_editor
 // - Draws baked `Grid_Graph` cells: green (or tag-colored) walkable quads and
 //   optional red blocked quads so the user can visually verify every bake.
 
+import "core:math"
 import "moonhug:editor/handles"
 import "moonhug:libs/gizmos"
 import "moonhug:packages/engine"
@@ -38,48 +39,77 @@ comp_on_draw_gizmos_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_Co
 	gizmos.with_color(SURFACE_BOUNDS_COLOR)
 	gizmos.wire_box(center, s.size)
 
-	if !s.show_overlay || !s.baked do return
+	if !s.show_overlay do return
+	if !s.baked && !engine.asset_guid_is_empty(s.graph_asset) {
+		nav.nav_surface_load_asset(s)
+	}
+	if !s.baked do return
 	g := &s.grid
 	if g.width <= 0 || g.height <= 0 || len(g.cells) == 0 do return
 
 	inset := g.cell_size * 0.46
+	hex_r := g.cell_size * 0.54
 	lift :: f32(0.03)
 
 	for gy in 0 ..< g.height {
 		for gx in 0 ..< g.width {
 			cell, ok := nav.grid_cell_get(g, gx, gy)
 			if !ok do continue
-			if !cell.walkable && !s.show_blocked do continue
+			passable := cell.walkable && cell.blocked_count == 0
+			if !passable && !s.show_blocked do continue
 
 			c := nav.grid_cell_center(g, gx, gy)
-			corners: [4][3]f32
-			switch g.plane {
-			case .XZ_3D:
-				y := c.y + lift
-				corners = {
-					{c.x - inset, y, c.z - inset},
-					{c.x + inset, y, c.z - inset},
-					{c.x + inset, y, c.z + inset},
-					{c.x - inset, y, c.z + inset},
+			if g.layout == .Hex {
+				pts: [6][3]f32
+				for k in 0 ..< 6 {
+					ang := math.to_radians(f32(60 * k - 30))
+					du := math.cos(ang) * hex_r
+					dv := math.sin(ang) * hex_r
+					if g.plane == .XZ_3D {
+						pts[k] = {c.x + du, c.y + lift, c.z + dv}
+					} else {
+						pts[k] = {c.x + du, c.y + dv, c.z + lift}
+					}
 				}
-			case .XY_2D:
-				z := c.z + lift
-				corners = {
-					{c.x - inset, c.y - inset, z},
-					{c.x + inset, c.y - inset, z},
-					{c.x + inset, c.y + inset, z},
-					{c.x - inset, c.y + inset, z},
+				if passable {
+					gizmos.with_color(_tag_color(cell.tag))
+					gizmos.solid_polygon(pts[:])
+					gizmos.with_color(CELL_WIRE_COLOR)
+					gizmos.wire_polygon(pts[:])
+				} else {
+					gizmos.with_color(CELL_BLOCKED_COLOR)
+					gizmos.solid_polygon(pts[:])
 				}
-			}
-
-			if cell.walkable {
-				gizmos.with_color(_tag_color(cell.tag))
-				gizmos.solid_quad(corners)
-				gizmos.with_color(CELL_WIRE_COLOR)
-				gizmos.wire_quad(corners)
 			} else {
-				gizmos.with_color(CELL_BLOCKED_COLOR)
-				gizmos.solid_quad(corners)
+				corners: [4][3]f32
+				switch g.plane {
+				case .XZ_3D:
+					y := c.y + lift
+					corners = {
+						{c.x - inset, y, c.z - inset},
+						{c.x + inset, y, c.z - inset},
+						{c.x + inset, y, c.z + inset},
+						{c.x - inset, y, c.z + inset},
+					}
+				case .XY_2D:
+					z := c.z + lift
+					corners = {
+						{c.x - inset, c.y - inset, z},
+						{c.x + inset, c.y - inset, z},
+						{c.x + inset, c.y + inset, z},
+						{c.x - inset, c.y + inset, z},
+					}
+				}
+
+				if passable {
+					gizmos.with_color(_tag_color(cell.tag))
+					gizmos.solid_quad(corners)
+					gizmos.with_color(CELL_WIRE_COLOR)
+					gizmos.wire_quad(corners)
+				} else {
+					gizmos.with_color(CELL_BLOCKED_COLOR)
+					gizmos.solid_quad(corners)
+				}
 			}
 		}
 	}

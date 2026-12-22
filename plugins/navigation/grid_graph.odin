@@ -17,14 +17,22 @@ import "base:runtime"
 import "core:math"
 import "core:math/linalg"
 
+Grid_Layout :: enum u8 {
+	Square, // Regular 4/8-neighbor grid
+	Hex,    // Pointy-top 6-neighbor hexagonal grid (odd rows offset +0.5 cell)
+}
+
 Grid_Cell :: struct {
-	walkable:  bool,
-	tag:       u8,
-	elevation: f32, // 3D XZ: floor Y; 2D XY: surface Z
+	walkable:      bool,
+	tag:           u8,
+	elevation:     f32, // 3D XZ: floor Y; 2D XY: surface Z
+	// Runtime turn-based / dynamic blocker refcount (0 = unblocked).
+	blocked_count: u16 `json:"-"`,
 }
 
 Grid_Graph :: struct {
 	plane:     Nav_Plane,
+	layout:    Grid_Layout,
 	origin:    [3]f32, // minimum corner of cell (0, 0)
 	cell_size: f32,
 	width:     i32,
@@ -34,6 +42,7 @@ Grid_Graph :: struct {
 
 Grid_Build_Config :: struct {
 	plane:         Nav_Plane,
+	layout:        Grid_Layout,
 	center:        [3]f32,
 	size:          [3]f32,
 	cell_size:     f32,
@@ -42,6 +51,8 @@ Grid_Build_Config :: struct {
 	max_slope_deg: f32,
 	step_height:   f32,
 }
+
+HEX_ROW_RATIO :: f32(0.86602540378) // sqrt(3) / 2
 
 grid_graph_destroy :: proc(g: ^Grid_Graph) {
 	if g == nil do return
@@ -63,31 +74,122 @@ grid_cell_get :: proc(g: ^Grid_Graph, x, y: i32) -> (Grid_Cell, bool) {
 // World-space center of cell `(x, y)` (using its baked elevation).
 grid_cell_center :: proc(g: ^Grid_Graph, x, y: i32) -> [3]f32 {
 	cs := g.cell_size
-	u := g.origin.x + (f32(x) + 0.5) * cs
+	row_step := cs * HEX_ROW_RATIO if g.layout == .Hex else cs
+	x_off := cs * 0.5 if (g.layout == .Hex && (y & 1) == 1) else f32(0)
+	u := g.origin.x + (f32(x) + 0.5) * cs + x_off
+	v_coord := (f32(y) + 0.5) * row_step
 	cell, _ := grid_cell_get(g, x, y)
 	switch g.plane {
 	case .XZ_3D:
-		v := g.origin.z + (f32(y) + 0.5) * cs
-		return {u, cell.elevation, v}
+		return {u, cell.elevation, g.origin.z + v_coord}
 	case .XY_2D:
-		v := g.origin.y + (f32(y) + 0.5) * cs
-		return {u, v, cell.elevation}
+		return {u, g.origin.y + v_coord, cell.elevation}
 	}
 	return {}
 }
 
 grid_world_to_cell :: proc(g: ^Grid_Graph, p: [3]f32) -> (x, y: i32, ok: bool) {
 	if g == nil || g.cell_size <= 0 || g.width <= 0 || g.height <= 0 do return 0, 0, false
-	fx := (p.x - g.origin.x) / g.cell_size
-	fy: f32
-	switch g.plane {
-	case .XZ_3D: fy = (p.z - g.origin.z) / g.cell_size
-	case .XY_2D: fy = (p.y - g.origin.y) / g.cell_size
+	cs := g.cell_size
+	pv := p.z - g.origin.z if g.plane == .XZ_3D else p.y - g.origin.y
+	if g.layout == .Square {
+		cx := i32(math.floor((p.x - g.origin.x) / cs))
+		cy := i32(math.floor(pv / cs))
+		if cx < 0 || cy < 0 || cx >= g.width || cy >= g.height do return 0, 0, false
+		return cx, cy, true
 	}
-	cx := i32(math.floor(fx))
-	cy := i32(math.floor(fy))
-	if cx < 0 || cy < 0 || cx >= g.width || cy >= g.height do return 0, 0, false
-	return cx, cy, true
+	// Pointy-top Hex: find approximate row/col, then pick the closest of the 3x3 neighborhood.
+	row_step := cs * HEX_ROW_RATIO
+	approx_y := i32(math.floor(pv / row_step))
+	x_off := cs * 0.5 if (approx_y & 1) == 1 else f32(0)
+	approx_x := i32(math.floor((p.x - g.origin.x - x_off) / cs))
+
+	best_d2 := f32(1e30)
+	best_x, best_y: i32
+	found := false
+	for dy in i32(-1) ..= 1 {
+		ny := approx_y + dy
+		if ny < 0 || ny >= g.height do continue
+		for dx in i32(-1) ..= 1 {
+			nx := approx_x + dx
+			if nx < 0 || nx >= g.width do continue
+			c := grid_cell_center(g, nx, ny)
+			du := p.x - c.x
+			dv := (p.z - c.z) if g.plane == .XZ_3D else (p.y - c.y)
+			d2 := du * du + dv * dv
+			if d2 < best_d2 {
+				best_d2 = d2
+				best_x, best_y = nx, ny
+				found = true
+			}
+		}
+	}
+	if !found || best_d2 > cs * cs * 0.5 do return 0, 0, false
+	return best_x, best_y, true
+}
+
+// Fast runtime region update: sets walkability on all cells whose center falls in `[bmin, bmax]`.
+grid_update_region_walkable :: proc(g: ^Grid_Graph, bmin, bmax: [3]f32, walkable: bool) -> int {
+	if g == nil || len(g.cells) == 0 do return 0
+	count := 0
+	for gy in 0 ..< g.height {
+		for gx in 0 ..< g.width {
+			p := grid_cell_center(g, gx, gy)
+			if p.x < bmin.x || p.x > bmax.x || p.y < bmin.y || p.y > bmax.y || p.z < bmin.z || p.z > bmax.z do continue
+			idx := int(gy * g.width + gx)
+			g.cells[idx].walkable = walkable
+			count += 1
+		}
+	}
+	return count
+}
+
+// Fast runtime region update: sets `tag` (0..31) on all walkable cells inside `[bmin, bmax]`.
+grid_update_region_tag :: proc(g: ^Grid_Graph, bmin, bmax: [3]f32, tag: u8) -> int {
+	if g == nil || len(g.cells) == 0 do return 0
+	count := 0
+	t := tag & 31
+	for gy in 0 ..< g.height {
+		for gx in 0 ..< g.width {
+			p := grid_cell_center(g, gx, gy)
+			if p.x < bmin.x || p.x > bmax.x || p.y < bmin.y || p.y > bmax.y || p.z < bmin.z || p.z > bmax.z do continue
+			idx := int(gy * g.width + gx)
+			if g.cells[idx].walkable {
+				g.cells[idx].tag = t
+				count += 1
+			}
+		}
+	}
+	return count
+}
+
+// Turn-based / dynamic single-node blocker (ref-counted so overlapping units never clobber).
+grid_blocker_add :: proc(g: ^Grid_Graph, x, y: i32) -> bool {
+	idx, ok := grid_cell_index(g, x, y)
+	if !ok do return false
+	if g.cells[idx].blocked_count < max(u16) {
+		g.cells[idx].blocked_count += 1
+	}
+	return true
+}
+
+grid_blocker_remove :: proc(g: ^Grid_Graph, x, y: i32) -> bool {
+	idx, ok := grid_cell_index(g, x, y)
+	if !ok do return false
+	if g.cells[idx].blocked_count > 0 {
+		g.cells[idx].blocked_count -= 1
+	}
+	return true
+}
+
+grid_blocker_add_world :: proc(g: ^Grid_Graph, world_pos: [3]f32) -> bool {
+	x, y, ok := grid_world_to_cell(g, world_pos)
+	return ok && grid_blocker_add(g, x, y)
+}
+
+grid_blocker_remove_world :: proc(g: ^Grid_Graph, world_pos: [3]f32) -> bool {
+	x, y, ok := grid_world_to_cell(g, world_pos)
+	return ok && grid_blocker_remove(g, x, y)
 }
 
 grid_walkable_count :: proc(g: ^Grid_Graph) -> (walkable, blocked: int) {
@@ -144,23 +246,24 @@ grid_graph_build_from_triangles :: proc(g: ^Grid_Graph, cfg: Grid_Build_Config, 
 	sy := max(cfg.size.y, cs)
 	sz := max(cfg.size.z, cs)
 
+	row_step := cs * HEX_ROW_RATIO if cfg.layout == .Hex else cs
 	w_cells, h_cells: i32
 	origin: [3]f32
 	switch cfg.plane {
 	case .XZ_3D:
 		w_cells = max(i32(math.ceil(sx / cs)), 1)
-		h_cells = max(i32(math.ceil(sz / cs)), 1)
+		h_cells = max(i32(math.ceil(sz / row_step)), 1)
 		origin = {
 			cfg.center.x - f32(w_cells) * cs * 0.5,
 			cfg.center.y - sy * 0.5,
-			cfg.center.z - f32(h_cells) * cs * 0.5,
+			cfg.center.z - f32(h_cells) * row_step * 0.5,
 		}
 	case .XY_2D:
 		w_cells = max(i32(math.ceil(sx / cs)), 1)
-		h_cells = max(i32(math.ceil(sy / cs)), 1)
+		h_cells = max(i32(math.ceil(sy / row_step)), 1)
 		origin = {
 			cfg.center.x - f32(w_cells) * cs * 0.5,
-			cfg.center.y - f32(h_cells) * cs * 0.5,
+			cfg.center.y - f32(h_cells) * row_step * 0.5,
 			cfg.center.z,
 		}
 	}
@@ -172,6 +275,7 @@ grid_graph_build_from_triangles :: proc(g: ^Grid_Graph, cfg: Grid_Build_Config, 
 		resize(&g.cells, total)
 	}
 	g.plane = cfg.plane
+	g.layout = cfg.layout
 	g.origin = origin
 	g.cell_size = cs
 	g.width = w_cells
@@ -212,9 +316,10 @@ grid_graph_build_from_triangles :: proc(g: ^Grid_Graph, cfg: Grid_Build_Config, 
 	switch cfg.plane {
 	case .XZ_3D:
 		for gz in 0 ..< h_cells {
-			cz := origin.z + (f32(gz) + 0.5) * cs
+			cz := origin.z + (f32(gz) + 0.5) * row_step
+			x_off := cs * 0.5 if (cfg.layout == .Hex && (gz & 1) == 1) else f32(0)
 			for gx in 0 ..< w_cells {
-				cx := origin.x + (f32(gx) + 0.5) * cs
+				cx := origin.x + (f32(gx) + 0.5) * cs + x_off
 				idx := int(gz * w_cells + gx)
 
 				// 1. Find highest walkable floor surface at (cx, cz) within [min_y, max_y].
@@ -286,9 +391,10 @@ grid_graph_build_from_triangles :: proc(g: ^Grid_Graph, cfg: Grid_Build_Config, 
 	case .XY_2D:
 		half_foot := cs * 0.5 + pad
 		for gy in 0 ..< h_cells {
-			cy := origin.y + (f32(gy) + 0.5) * cs
+			cy := origin.y + (f32(gy) + 0.5) * row_step
+			x_off := cs * 0.5 if (cfg.layout == .Hex && (gy & 1) == 1) else f32(0)
 			for gx in 0 ..< w_cells {
-				cx := origin.x + (f32(gx) + 0.5) * cs
+				cx := origin.x + (f32(gx) + 0.5) * cs + x_off
 				idx := int(gy * w_cells + gx)
 				obs_min := [3]f32{cx - half_foot, cy - half_foot, min_z}
 				obs_max := [3]f32{cx + half_foot, cy + half_foot, max_z}

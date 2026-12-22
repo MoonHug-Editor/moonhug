@@ -9,23 +9,63 @@ package navigation
 import "core:math"
 import "core:math/linalg"
 
-// Checks whether the straight segment `a -> b` stays strictly on passable cells
-// with penalty <= `max_penalty` (samples at 1/3 cell increments).
+// Checks whether the corridor `a -> b` stays strictly on passable cells with
+// penalty <= `max_penalty`, without corner-cutting or grazing blocked obstacles.
 @(private = "file")
 _grid_line_of_sight :: proc(g: ^Grid_Graph, a, b: [3]f32, filter: Path_Filter, max_penalty: f32) -> bool {
 	if g == nil || g.cell_size <= 0 do return false
 	d := b - a
 	dist := linalg.length(d)
-	step := max(g.cell_size * 0.3, f32(0.05))
+	if dist < 1e-5 do return true
+
+	// Perpendicular vector in the grid plane for corridor thickness check.
+	perp: [3]f32
+	if g.plane == .XZ_3D {
+		len2 := math.sqrt(d.x * d.x + d.z * d.z)
+		if len2 > 1e-5 do perp = {-d.z / len2, 0, d.x / len2}
+	} else {
+		len2 := math.sqrt(d.x * d.x + d.y * d.y)
+		if len2 > 1e-5 do perp = {-d.y / len2, d.x / len2, 0}
+	}
+	margin := g.cell_size * 0.28
+
+	check_pt :: proc(g: ^Grid_Graph, p: [3]f32, filter: Path_Filter, max_penalty: f32) -> (gx, gy: i32, ok: bool) {
+		gx, gy, ok = grid_world_to_cell(g, p)
+		if !ok do return 0, 0, false
+		c, cok := grid_cell_get(g, gx, gy)
+		if !cok || !grid_cell_passable(c, filter) do return 0, 0, false
+		if filter.tag_penalties[c.tag & 31] > max_penalty + 1e-4 do return 0, 0, false
+		return gx, gy, true
+	}
+
+	step := max(g.cell_size * 0.15, f32(0.05))
 	steps := max(int(math.ceil(dist / step)), 1)
+	prev_x, prev_y: i32
+	has_prev := false
+
 	for i in 0 ..= steps {
 		t := f32(i) / f32(steps)
 		p := linalg.lerp(a, b, t)
-		gx, gy, ok := grid_world_to_cell(g, p)
+		gx, gy, ok := check_pt(g, p, filter, max_penalty)
 		if !ok do return false
-		c, cok := grid_cell_get(g, gx, gy)
-		if !cok || !grid_cell_passable(c, filter) do return false
-		if filter.tag_penalties[c.tag & 31] > max_penalty + 1e-4 do return false
+
+		// Check left/right corridor edges so the line never grazes an obstacle wall.
+		if _, _, lok := check_pt(g, p + perp * margin, filter, max_penalty); !lok do return false
+		if _, _, rok := check_pt(g, p - perp * margin, filter, max_penalty); !rok do return false
+
+		// Supercover corner-cut guard on square grids: if both X and Y changed,
+		// both orthogonal bridge cells must also be passable.
+		if has_prev && g.layout == .Square && gx != prev_x && gy != prev_y {
+			c1, ok1 := grid_cell_get(g, gx, prev_y)
+			c2, ok2 := grid_cell_get(g, prev_x, gy)
+			if !ok1 || !ok2 || !grid_cell_passable(c1, filter) || !grid_cell_passable(c2, filter) do return false
+			if filter.tag_penalties[c1.tag & 31] > max_penalty + 1e-4 ||
+			   filter.tag_penalties[c2.tag & 31] > max_penalty + 1e-4 {
+				return false
+			}
+		}
+		prev_x, prev_y = gx, gy
+		has_prev = true
 	}
 	return true
 }
