@@ -134,7 +134,7 @@
       "local_id": 21,
       "name": "Mud_Zone",
       "is_active": true,
-      "position": [0.0, 0.01, -4.5],
+      "position": [-4.0438094, 0.01, 4.5249977],
       "rotation": [0.0, 0.0, 0.0, 1.0],
       "scale": [1.0, 1.0, 1.0],
       "render_layer": 1,
@@ -252,20 +252,41 @@
       ]
     }
   ],
+  "nested_scenes": [],
+  "breadcrumbs": [],
   "components": [
     {
       "__type": "2e7b4c91-6a13-4d58-9f02-7c8e1a5b4d30",
-      "agent": {"local_id": 28},
-      "agent_b": {"local_id": 33},
-      "base": {"enabled": true, "local_id": 2},
-      "camera": {"local_id": 7},
-      "surface": {"local_id": 25}
+      "agent": {
+        "local_id": 28
+      },
+      "agent_b": {
+        "local_id": 33
+      },
+      "base": {
+        "enabled": true,
+        "local_id": 2
+      },
+      "camera": {
+        "local_id": 7
+      },
+      "surface": {
+        "local_id": 25
+      }
     },
     {
       "__type": "9f36ee91-34b6-4636-a360-ee872af0436b",
       "ambient": 0.25,
-      "base": {"enabled": true, "local_id": 4},
-      "color": [1.0, 0.97, 0.9, 1.0],
+      "base": {
+        "enabled": true,
+        "local_id": 4
+      },
+      "color": [
+        1.0,
+        0.97,
+        0.9,
+        1.0
+      ],
       "culling_mask": 4294967295,
       "inner_spot_angle": 21.8,
       "intensity": 1.4,
@@ -278,10 +299,18 @@
     {
       "__type": "9d79f55a-e5ac-4e37-a2bf-12c807ec781e",
       "ambient_intensity": 1.0,
-      "base": {"enabled": true, "local_id": 6},
+      "base": {
+        "enabled": true,
+        "local_id": 6
+      },
       "exposure": 1.0,
       "fog": {
-        "color": [0.7, 0.75, 0.8, 1.0],
+        "color": [
+          0.7,
+          0.75,
+          0.8,
+          1.0
+        ],
         "density": 0.02,
         "end": 100.0,
         "height": 0.0,
@@ -290,18 +319,39 @@
         "sky": 0.5,
         "start": 10.0
       },
-      "ground": [0.35, 0.32, 0.3, 1.0],
-      "panorama": {"guid": "00000000-0000-0000-0000-000000000000", "local_id": 0},
+      "ground": [
+        0.35,
+        0.32,
+        0.3,
+        1.0
+      ],
+      "panorama": {
+        "guid": "00000000-0000-0000-0000-000000000000",
+        "local_id": 0
+      },
       "panorama_rotation": 0.0,
       "reflection_intensity": 1.0,
       "sky": 0,
-      "sky_horizon": [0.75, 0.82, 0.9, 1.0],
-      "sky_top": [0.35, 0.55, 0.85, 1.0],
+      "sky_horizon": [
+        0.75,
+        0.82,
+        0.9,
+        1.0
+      ],
+      "sky_top": [
+        0.35,
+        0.55,
+        0.85,
+        1.0
+      ],
       "sun_size": 1.0
     },
     {
       "__type": "7a3b9c1d-2e4f-5a6b-8c7d-9e0f1a2b3c4d",
-      "base": {"enabled": true, "local_id": 8},
+      "base": {
+        "enabled": true,
+        "local_id": 8
+      },
       "far_clip": 200.0,
       "fov": 50.0,
       "near_clip": 0.3,
@@ -310,76 +360,126 @@
     },
     {
       "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
-      "base": {"enabled": true, "local_id": 10},
+      "base": {
+        "enabled": true,
+        "local_id": 10
+      },
       "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
     },
     {
       "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
-      "base": {"enabled": true, "local_id": 11},
+      "base": {
+        "enabled": true,
+        "local_id": 11
+      },
       "cast_shadows": 0,
-      "materials": ["a1c4e820-3f51-4b92-8e17-2d6a9c4f1b01"],
+      "materials": [
+        "a1c4e820-3f51-4b92-8e17-2d6a9c4f1b01"
+      ],
       "reflections": 0
     },
     {
       "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
-      "base": {"enabled": true, "local_id": 13},
+      "base": {
+        "enabled": true,
+        "local_id": 13
+      },
       "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
     },
     {
       "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
-      "base": {"enabled": true, "local_id": 14},
+      "base": {
+        "enabled": true,
+        "local_id": 14
+      },
       "cast_shadows": 0,
-      "materials": ["b2d5f931-4a62-4c03-9f28-3e7b0d5a2c02"],
+      "materials": [
+        "b2d5f931-4a62-4c03-9f28-3e7b0d5a2c02"
+      ],
       "reflections": 0
     },
     {
       "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
-      "base": {"enabled": true, "local_id": 16},
+      "base": {
+        "enabled": true,
+        "local_id": 16
+      },
       "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
     },
     {
       "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
-      "base": {"enabled": true, "local_id": 17},
+      "base": {
+        "enabled": true,
+        "local_id": 17
+      },
       "cast_shadows": 0,
-      "materials": ["b2d5f931-4a62-4c03-9f28-3e7b0d5a2c02"],
+      "materials": [
+        "b2d5f931-4a62-4c03-9f28-3e7b0d5a2c02"
+      ],
       "reflections": 0
     },
     {
       "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
-      "base": {"enabled": true, "local_id": 19},
+      "base": {
+        "enabled": true,
+        "local_id": 19
+      },
       "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
     },
     {
       "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
-      "base": {"enabled": true, "local_id": 20},
+      "base": {
+        "enabled": true,
+        "local_id": 20
+      },
       "cast_shadows": 0,
-      "materials": ["b2d5f931-4a62-4c03-9f28-3e7b0d5a2c02"],
+      "materials": [
+        "b2d5f931-4a62-4c03-9f28-3e7b0d5a2c02"
+      ],
       "reflections": 0
     },
     {
       "__type": "8d1f3c72-4a90-4e6b-b518-3c9e7a2d6f04",
-      "base": {"enabled": true, "local_id": 22},
+      "base": {
+        "enabled": true,
+        "local_id": 22
+      },
       "mode": 1,
-      "size": [4.5, 2.0, 3.5],
+      "size": [
+        4.5,
+        2.0,
+        3.5
+      ],
       "tag": 2
     },
     {
       "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
-      "base": {"enabled": true, "local_id": 24},
+      "base": {
+        "enabled": true,
+        "local_id": 24
+      },
       "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
     },
     {
       "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
-      "base": {"enabled": true, "local_id": 27},
+      "base": {
+        "enabled": true,
+        "local_id": 27
+      },
       "cast_shadows": 0,
-      "materials": ["c3e60a42-5b73-4d14-a039-4f8c1e6b3d03"],
+      "materials": [
+        "c3e60a42-5b73-4d14-a039-4f8c1e6b3d03"
+      ],
       "reflections": 0
     },
     {
       "__type": "6a4d82f1-9e3c-4b75-8120-5f7c3d9a2e41",
       "agent_height": 1.8,
       "agent_radius": 0.4,
-      "base": {"enabled": true, "local_id": 26},
+      "base": {
+        "enabled": true,
+        "local_id": 26
+      },
       "cell_size": 1.0,
       "graph_asset": "00000000-0000-0000-0000-000000000000",
       "graph_kind": 0,
@@ -389,43 +489,104 @@
       "render_layer_mask": 4294967295,
       "show_blocked": true,
       "show_overlay": true,
-      "size": [20.0, 8.0, 20.0],
+      "size": [
+        20.0,
+        8.0,
+        20.0
+      ],
       "step_height": 0.4,
-      "test_end": [7.0, 0.0, 6.0],
+      "test_end": [
+        0.0,
+        0.0,
+        6.0
+      ],
       "test_path": true,
       "test_penalty_cost": 4.0,
       "test_penalty_tag": 2,
       "test_simplify": true,
       "test_smooth": false,
-      "test_start": [-7.0, 0.0, -6.0]
+      "test_start": [
+        -7.0,
+        0.0,
+        0.0
+      ]
     },
     {
       "__type": "4f8c2a19-7d3e-4b60-9e51-2a8d6c4f1b09",
       "acceleration": 16.0,
       "angular_speed_deg": 360.0,
       "auto_braking": true,
-      "base": {"enabled": true, "local_id": 29},
+      "avoidance": true,
+      "avoidance_horizon": 1.5,
+      "base": {
+        "enabled": true,
+        "local_id": 29
+      },
       "radius": 0.4,
       "repath_interval": 0.5,
       "simplify_path": true,
       "smooth_path": false,
       "speed": 5.0,
       "stopping_distance": 0.25,
-      "surface": {"local_id": 25},
+      "surface": {
+        "local_id": 25
+      },
       "tag_mask": 4294967295,
+      "tag_penalties": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
       "update_position": true,
       "update_rotation": true
     },
     {
       "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
-      "base": {"enabled": true, "local_id": 31},
+      "base": {
+        "enabled": true,
+        "local_id": 31
+      },
       "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
     },
     {
       "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
-      "base": {"enabled": true, "local_id": 32},
+      "base": {
+        "enabled": true,
+        "local_id": 32
+      },
       "cast_shadows": 0,
-      "materials": ["d4f71b53-6c84-4e25-b14a-509d2f7c4e04"],
+      "materials": [
+        "e5a82c64-7d95-4f36-c25b-61ae308d5f05"
+      ],
       "reflections": 0
     },
     {
@@ -435,39 +596,97 @@
       "auto_braking": true,
       "avoidance": true,
       "avoidance_horizon": 1.5,
-      "base": {"enabled": true, "local_id": 34},
+      "base": {
+        "enabled": true,
+        "local_id": 34
+      },
       "radius": 0.4,
       "repath_interval": 0.5,
       "simplify_path": true,
       "smooth_path": false,
       "speed": 4.5,
       "stopping_distance": 0.25,
-      "surface": {"local_id": 25},
+      "surface": {
+        "local_id": 25
+      },
       "tag_mask": 4294967295,
+      "tag_penalties": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
       "update_position": true,
       "update_rotation": true
     },
     {
       "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
-      "base": {"enabled": true, "local_id": 36},
+      "base": {
+        "enabled": true,
+        "local_id": 36
+      },
       "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
     },
     {
       "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
-      "base": {"enabled": true, "local_id": 37},
+      "base": {
+        "enabled": true,
+        "local_id": 37
+      },
       "cast_shadows": 0,
-      "materials": ["d4f71b53-6c84-4e25-b14a-509d2f7c4e04"],
+      "materials": [
+        "e5a82c64-7d95-4f36-c25b-61ae308d5f05"
+      ],
       "reflections": 0
     },
     {
       "__type": "7b3e9d21-5c48-4a70-8f12-9d6a3e4b2c10",
       "arc_height": 3.5,
-      "base": {"enabled": true, "local_id": 39},
+      "base": {
+        "enabled": true,
+        "local_id": 39
+      },
       "bidirectional": true,
       "cost_multiplier": 1.4,
-      "end_offset": [2.0, 0.0, 0.0],
+      "end_offset": [
+        2.0,
+        0.0,
+        0.0
+      ],
       "kind": 0,
-      "start_offset": [-2.0, 0.0, 0.0],
+      "start_offset": [
+        -2.0,
+        0.0,
+        0.0
+      ],
       "tag": 0
     }
   ]

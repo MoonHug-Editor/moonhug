@@ -6,10 +6,15 @@ package navigation_editor
 //   optional red blocked quads so the user can visually verify every bake.
 
 import "core:math"
+import "core:math/linalg"
 import "moonhug:editor/handles"
+import "moonhug:editor/undo"
 import "moonhug:libs/gizmos"
 import "moonhug:packages/engine"
 import nav "moonhug:packages/navigation"
+
+@(private = "file")
+_nav_edit: undo.Edit_Session
 
 SURFACE_BOUNDS_COLOR :: [4]f32{0.35, 0.72, 0.95, 0.65}
 CELL_BLOCKED_COLOR   :: [4]f32{0.90, 0.25, 0.22, 0.26}
@@ -166,8 +171,11 @@ comp_on_draw_gizmos_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_Co
 
 @(comp_on_scene_handles={component=NavSurface})
 comp_on_scene_handles_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_Context) {
+	if ctx.tool != .Handles do return
 	if .In_Selection not_in ctx.state do return
 	if !s.baked || !s.test_path do return
+	h, ok := engine.comp_handle_of(&s.base)
+	if !ok do return
 
 	g := &s.grid
 	plane_normal := [3]f32{0, 1, 0} if g.plane == .XZ_3D else [3]f32{0, 0, 1}
@@ -175,13 +183,24 @@ comp_on_scene_handles_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_
 	END_COLOR   :: [4]f32{1.0, 0.82, 0.15, 1.0}
 
 	gizmos.in_world_space()
-	ds := handles.dot(handles.id_of(s, 1), s.test_start, plane_normal, 10, START_COLOR)
-	if ds.dragging {
+	ds := handles.dot(handles.id_of(h, 1), s.test_start, plane_normal, 10, START_COLOR)
+	de := handles.dot(handles.id_of(h, 2), s.test_end, plane_normal, 10, END_COLOR)
+	if ds.started || de.started {
+		targets := [?]undo.Edit_Target{
+			undo.edit_target_pooled(h, &s.test_start, typeid_of([3]f32)),
+			undo.edit_target_pooled(h, &s.test_end, typeid_of([3]f32)),
+		}
+		_nav_edit = undo.edit_session_begin(targets[:], "Edit NavSurface Path Test")
+		handles.on_drag_lost(proc(_: rawptr) { undo.edit_session_end(&_nav_edit) })
+	}
+	if ds.dragging || ds.released {
 		s.test_start = ds.point
 	}
-	de := handles.dot(handles.id_of(s, 2), s.test_end, plane_normal, 10, END_COLOR)
-	if de.dragging {
+	if de.dragging || de.released {
 		s.test_end = de.point
+	}
+	if ds.released || de.released {
+		undo.edit_session_end(&_nav_edit)
 	}
 }
 
@@ -229,37 +248,98 @@ comp_on_draw_gizmos_NavAgent :: proc(a: ^nav.NavAgent, ctx: handles.Gizmo_Contex
 	}
 }
 
+@(private = "file")
+_link_color :: proc(kind: nav.Nav_Link_Kind) -> [4]f32 {
+	switch kind {
+	case .Jump:     return {0.98, 0.55, 0.15, 0.95} // orange
+	case .Drop:     return {0.98, 0.85, 0.20, 0.95} // yellow
+	case .Ladder:   return {0.25, 0.92, 0.45, 0.95} // green
+	case .Teleport: return {0.78, 0.38, 0.98, 0.95} // purple
+	}
+	return {0.98, 0.55, 0.15, 0.95}
+}
+
 @(comp_on_draw_gizmos={component=NavLink})
 comp_on_draw_gizmos_NavLink :: proc(l: ^nav.NavLink, ctx: handles.Gizmo_Context) {
-	if .In_Selection not_in ctx.state do return
-
+	_ = ctx
+	// Draw all enabled NavLinks faintly even when unselected so links are easy to spot;
+	// draw brighter with endpoint rings when selected.
+	selected := .In_Selection in ctx.state
 	s_pos, e_pos := nav.nav_link_world_endpoints(l)
-	LINK_COLOR  :: [4]f32{0.98, 0.55, 0.15, 0.95}
+	link_col := _link_color(l.kind)
+	if !selected do link_col.a = 0.55
+
 	START_COLOR :: [4]f32{0.20, 0.90, 1.0, 0.95}
 	END_COLOR   :: [4]f32{1.0, 0.85, 0.20, 0.95}
 
 	gizmos.in_world_space()
-	gizmos.with_color(START_COLOR)
-	gizmos.wire_circle(s_pos + {0, 0.05, 0}, {0, 1, 0}, 0.35)
-	gizmos.with_color(END_COLOR)
-	gizmos.wire_circle(e_pos + {0, 0.05, 0}, {0, 1, 0}, 0.35)
+	if selected {
+		gizmos.with_color(START_COLOR)
+		gizmos.wire_circle(s_pos + {0, 0.05, 0}, {0, 1, 0}, 0.35)
+		gizmos.with_color(END_COLOR)
+		gizmos.wire_circle(e_pos + {0, 0.05, 0}, {0, 1, 0}, 0.35)
+	}
 
-	gizmos.with_color(LINK_COLOR)
-	arc_h := l.arc_height if l.kind == .Jump else f32(0.2)
-	SEGMENTS :: 16
-	prev := s_pos
-	for i in 1 ..= SEGMENTS {
-		t := f32(i) / f32(SEGMENTS)
-		p := s_pos + (e_pos - s_pos) * t
-		p.y += math.sin(t * math.PI) * arc_h
-		gizmos.line(prev, p)
-		prev = p
+	gizmos.with_color(link_col)
+	switch l.kind {
+	case .Jump:
+		SEGMENTS :: 16
+		prev := s_pos
+		for i in 1 ..= SEGMENTS {
+			t := f32(i) / f32(SEGMENTS)
+			p := s_pos + (e_pos - s_pos) * t
+			p.y += math.sin(t * math.PI) * l.arc_height
+			gizmos.line(prev, p)
+			prev = p
+		}
+	case .Drop:
+		SEGMENTS :: 12
+		prev := s_pos
+		for i in 1 ..= SEGMENTS {
+			t := f32(i) / f32(SEGMENTS)
+			p := [3]f32{
+				linalg.lerp(s_pos.x, e_pos.x, t),
+				linalg.lerp(s_pos.y, e_pos.y, t * t),
+				linalg.lerp(s_pos.z, e_pos.z, t),
+			}
+			gizmos.line(prev, p)
+			prev = p
+		}
+	case .Ladder:
+		gizmos.line(s_pos, e_pos)
+		// Draw horizontal rungs along the ladder chord.
+		chord := e_pos - s_pos
+		side := linalg.cross(chord, [3]f32{0, 1, 0})
+		if linalg.length(side) < 1e-4 do side = {1, 0, 0}
+		side = linalg.normalize(side) * 0.28
+		gizmos.line(s_pos - side, e_pos - side)
+		gizmos.line(s_pos + side, e_pos + side)
+		RUNGS :: 6
+		for i in 1 ..< RUNGS {
+			t := f32(i) / f32(RUNGS)
+			p := linalg.lerp(s_pos, e_pos, t)
+			gizmos.line(p - side, p + side)
+		}
+	case .Teleport:
+		// Dashed straight line + twin vertical rings.
+		DASHES :: 8
+		for i in 0 ..< DASHES {
+			if (i & 1) == 1 do continue
+			t0 := f32(i) / f32(DASHES)
+			t1 := f32(i + 1) / f32(DASHES)
+			gizmos.line(linalg.lerp(s_pos, e_pos, t0), linalg.lerp(s_pos, e_pos, t1))
+		}
+		gizmos.wire_circle(s_pos + {0, 0.35, 0}, {0, 1, 0}, 0.42)
+		gizmos.wire_circle(e_pos + {0, 0.35, 0}, {0, 1, 0}, 0.42)
 	}
 }
 
 @(comp_on_scene_handles={component=NavLink})
 comp_on_scene_handles_NavLink :: proc(l: ^nav.NavLink, ctx: handles.Gizmo_Context) {
+	if ctx.tool != .Handles do return
 	if .In_Selection not_in ctx.state do return
+	h, ok := engine.comp_handle_of(&l.base)
+	if !ok do return
 
 	s_pos, e_pos := nav.nav_link_world_endpoints(l)
 	START_COLOR :: [4]f32{0.20, 0.90, 1.0, 1.0}
@@ -267,12 +347,23 @@ comp_on_scene_handles_NavLink :: proc(l: ^nav.NavLink, ctx: handles.Gizmo_Contex
 	plane_normal := [3]f32{0, 1, 0}
 
 	gizmos.in_world_space()
-	ds := handles.dot(handles.id_of(l, 1), s_pos, plane_normal, 10, START_COLOR)
-	if ds.dragging {
+	ds := handles.dot(handles.id_of(h, 1), s_pos, plane_normal, 10, START_COLOR)
+	de := handles.dot(handles.id_of(h, 2), e_pos, plane_normal, 10, END_COLOR)
+	if ds.started || de.started {
+		targets := [?]undo.Edit_Target{
+			undo.edit_target_pooled(h, &l.start_offset, typeid_of([3]f32)),
+			undo.edit_target_pooled(h, &l.end_offset, typeid_of([3]f32)),
+		}
+		_nav_edit = undo.edit_session_begin(targets[:], "Edit NavLink")
+		handles.on_drag_lost(proc(_: rawptr) { undo.edit_session_end(&_nav_edit) })
+	}
+	if ds.dragging || ds.released {
 		l.start_offset = nav.nav_link_world_to_local(l, ds.point)
 	}
-	de := handles.dot(handles.id_of(l, 2), e_pos, plane_normal, 10, END_COLOR)
-	if de.dragging {
+	if de.dragging || de.released {
 		l.end_offset = nav.nav_link_world_to_local(l, de.point)
+	}
+	if ds.released || de.released {
+		undo.edit_session_end(&_nav_edit)
 	}
 }

@@ -11,22 +11,22 @@ import engine "moonhug:packages/engine"
 @(typ_guid={guid = "6a4d82f1-9e3c-4b75-8120-5f7c3d9a2e41"})
 NavSurface :: struct {
 	using base:        engine.CompData `inspect:"-"`,
-	graph_kind:        Nav_Graph_Kind `decor:tooltip(desc="Graph type built for this surface (Grid in M1; Recast and Point in later milestones).")`,
+	graph_kind:        Nav_Graph_Kind `decor:header(text="Graph") decor:tooltip(desc="Graph type built for this surface (Grid in M1; Recast and Point in later milestones).")`,
 	plane:             Nav_Plane `show_if:"graph_kind=Grid" decor:tooltip(desc="XZ_3D for 3D ground levels; XY_2D for 2D top-down/side levels.")`,
 	layout:            Grid_Layout `show_if:"graph_kind=Grid" decor:tooltip(desc="Square (8-neighbor) or Hex (6-neighbor pointy-top) grid layout.")`,
 	graph_asset:       engine.Asset_GUID `ref:"Nav_Graph_Asset" decor:tooltip(desc="Optional .navgraph asset. Loaded automatically on awake; clicking Bake writes the baked graph to this asset.")`,
-	render_layer_mask: u32 `decor:layers(domain="render") decor:tooltip(desc="Which object render layers contribute geometry to this bake.")`,
+	render_layer_mask: u32 `decor:header(text="Volume & Baking") decor:layers(domain="render") decor:tooltip(desc="Which object render layers contribute geometry to this bake.")`,
 	size:              [3]f32 `decor:tooltip(desc="World-space baking volume size centered on this object's Transform.")`,
 	cell_size:         f32 `decor:min(0.1) decor:tooltip(desc="Width of each grid cell in world units.")`,
 	agent_radius:      f32 `decor:min(0) decor:tooltip(desc="Clearance radius around obstacles for agents.")`,
 	agent_height:      f32 `show_if:"plane=XZ_3D" decor:min(0.1) decor:tooltip(desc="Minimum vertical headroom required above walkable floors.")`,
 	max_slope_deg:     f32 `show_if:"plane=XZ_3D" decor:range(0, 89) decor:tooltip(desc="Maximum walkable floor slope angle in degrees.")`,
 	step_height:       f32 `show_if:"plane=XZ_3D" decor:min(0) decor:tooltip(desc="Maximum vertical step an agent can climb over without being blocked.")`,
-	show_overlay:      bool `decor:tooltip(desc="Draw the baked navigation overlay in the Scene window when selected.")`,
+	show_overlay:      bool `decor:header(text="Overlay") decor:tooltip(desc="Draw the baked navigation overlay in the Scene window when selected.")`,
 	show_blocked:      bool `show_if:"show_overlay=true" decor:tooltip(desc="Also draw blocked (non-walkable) cells in red.")`,
 
-	// Edit-mode Path Test tool (drag Start/End handles in Scene window).
-	test_path:         bool `decor:tooltip(desc="Show draggable Start/End handles in the Scene window to test live A* pathfinding and modifiers.")`,
+	// Edit-mode Path Test tool (drag Start/End handles in Scene window with the Handles tool).
+	test_path:         bool `decor:header(text="Path Test") decor:tooltip(desc="Show draggable Start/End handles in the Scene window (use the Handles tool) to test live A* pathfinding and modifiers.")`,
 	test_start:        [3]f32 `show_if:"test_path=true" decor:tooltip(desc="Start position for the edit-mode Path Test.")`,
 	test_end:          [3]f32 `show_if:"test_path=true" decor:tooltip(desc="End position for the edit-mode Path Test.")`,
 	test_simplify:     bool `show_if:"test_path=true" decor:tooltip(desc="Run Raycast Simplify modifier on the test path.")`,

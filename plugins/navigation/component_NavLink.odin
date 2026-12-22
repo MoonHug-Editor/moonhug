@@ -18,13 +18,13 @@ Nav_Link_Kind :: enum u8 {
 @(typ_guid={guid = "7b3e9d21-5c48-4a70-8f12-9d6a3e4b2c10"})
 NavLink :: struct {
 	using base:      engine.CompData `inspect:"-"`,
-	kind:            Nav_Link_Kind `decor:tooltip(desc="Traversal style for NavAgent when crossing this link.")`,
-	start_offset:    [3]f32 `decor:tooltip(desc="Local-space start endpoint relative to this object's Transform.")`,
+	kind:            Nav_Link_Kind `decor:header(text="Link Type") decor:tooltip(desc="Traversal style for NavAgent when crossing this link.")`,
+	arc_height:      f32 `show_if:"kind=Jump" decor:min(0) decor:tooltip(desc="Peak arc height above the chord for Jump links and Scene-view preview.")`,
+	start_offset:    [3]f32 `decor:header(text="Endpoints") decor:tooltip(desc="Local-space start endpoint relative to this object's Transform.")`,
 	end_offset:      [3]f32 `decor:tooltip(desc="Local-space end endpoint relative to this object's Transform.")`,
-	bidirectional:   bool `decor:tooltip(desc="Allow agents to traverse this link in both directions.")`,
+	bidirectional:   bool `decor:header(text="Traversal") decor:tooltip(desc="Allow agents to traverse this link in both directions.")`,
 	cost_multiplier: f32 `decor:min(0.01) decor:tooltip(desc="Cost multiplier relative to straight-line distance (>1 discourages using the link unless necessary).")`,
 	tag:             u8 `decor:range(0, 31) decor:tooltip(desc="Area/tag index (0..31) checked against each agent's tag_mask and tag_penalties.")`,
-	arc_height:      f32 `decor:min(0) decor:tooltip(desc="Peak arc height above the chord for Jump links and Scene-view preview.")`,
 }
 
 type_reset_NavLink :: proc(l: ^NavLink) {
