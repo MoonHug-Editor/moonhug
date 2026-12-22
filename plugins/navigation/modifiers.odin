@@ -10,9 +10,16 @@ import "core:math"
 import "core:math/linalg"
 
 // Checks whether the corridor `a -> b` stays strictly on passable cells with
-// penalty <= `max_penalty`, without corner-cutting or grazing blocked obstacles.
+// penalty <= `max_penalty`, without corner-cutting, grazing blocked obstacles,
+// or stepping across elevation cliffs larger than `step_height`.
 @(private = "file")
-_grid_line_of_sight :: proc(g: ^Grid_Graph, a, b: [3]f32, filter: Path_Filter, max_penalty: f32) -> bool {
+_grid_line_of_sight :: proc(
+	g: ^Grid_Graph,
+	a, b: [3]f32,
+	filter: Path_Filter,
+	max_penalty: f32,
+	step_height: f32,
+) -> bool {
 	if g == nil || g.cell_size <= 0 do return false
 	d := b - a
 	dist := linalg.length(d)
@@ -29,32 +36,44 @@ _grid_line_of_sight :: proc(g: ^Grid_Graph, a, b: [3]f32, filter: Path_Filter, m
 	}
 	margin := g.cell_size * 0.28
 
-	check_pt :: proc(g: ^Grid_Graph, p: [3]f32, filter: Path_Filter, max_penalty: f32) -> (gx, gy: i32, ok: bool) {
+	check_pt :: proc(
+		g: ^Grid_Graph,
+		p: [3]f32,
+		filter: Path_Filter,
+		max_penalty: f32,
+		ref_elev: f32,
+		has_ref_elev: bool,
+		step_height: f32,
+	) -> (gx, gy: i32, elev: f32, ok: bool) {
 		gx, gy, ok = grid_world_to_cell(g, p)
-		if !ok do return 0, 0, false
+		if !ok do return 0, 0, 0, false
 		c, cok := grid_cell_get(g, gx, gy)
-		if !cok || !grid_cell_passable(c, filter) do return 0, 0, false
-		if filter.tag_penalties[c.tag & 31] > max_penalty + 1e-4 do return 0, 0, false
-		return gx, gy, true
+		if !cok || !grid_cell_passable(c, filter) do return 0, 0, 0, false
+		if filter.tag_penalties[c.tag & 31] > max_penalty + 1e-4 do return 0, 0, 0, false
+		if g.plane == .XZ_3D && has_ref_elev && abs(c.elevation - ref_elev) > step_height + 1e-4 {
+			return 0, 0, 0, false
+		}
+		return gx, gy, c.elevation, true
 	}
 
 	step := max(g.cell_size * 0.15, f32(0.05))
 	steps := max(int(math.ceil(dist / step)), 1)
 	prev_x, prev_y: i32
+	prev_elev := a.y
 	has_prev := false
 
 	for i in 0 ..= steps {
 		t := f32(i) / f32(steps)
 		p := linalg.lerp(a, b, t)
-		gx, gy, ok := check_pt(g, p, filter, max_penalty)
+		gx, gy, elev, ok := check_pt(g, p, filter, max_penalty, prev_elev, has_prev, step_height)
 		if !ok do return false
 
-		// Check left/right corridor edges so the line never grazes an obstacle wall.
-		if _, _, lok := check_pt(g, p + perp * margin, filter, max_penalty); !lok do return false
-		if _, _, rok := check_pt(g, p - perp * margin, filter, max_penalty); !rok do return false
+		// Check left/right corridor edges so the line never grazes an obstacle wall or cliff.
+		if _, _, _, lok := check_pt(g, p + perp * margin, filter, max_penalty, elev, true, step_height); !lok do return false
+		if _, _, _, rok := check_pt(g, p - perp * margin, filter, max_penalty, elev, true, step_height); !rok do return false
 
 		// Supercover corner-cut guard on square grids: if both X and Y changed,
-		// both orthogonal bridge cells must also be passable.
+		// both orthogonal bridge cells must also be passable and within step_height.
 		if has_prev && g.layout == .Square && gx != prev_x && gy != prev_y {
 			c1, ok1 := grid_cell_get(g, gx, prev_y)
 			c2, ok2 := grid_cell_get(g, prev_x, gy)
@@ -63,8 +82,14 @@ _grid_line_of_sight :: proc(g: ^Grid_Graph, a, b: [3]f32, filter: Path_Filter, m
 			   filter.tag_penalties[c2.tag & 31] > max_penalty + 1e-4 {
 				return false
 			}
+			if g.plane == .XZ_3D &&
+			   (abs(c1.elevation - prev_elev) > step_height + 1e-4 ||
+			    abs(c2.elevation - prev_elev) > step_height + 1e-4) {
+				return false
+			}
 		}
 		prev_x, prev_y = gx, gy
+		prev_elev = elev
 		has_prev = true
 	}
 	return true
@@ -77,6 +102,7 @@ nav_modifier_raycast_simplify :: proc(result: ^Path_Result) {
 
 	g := result.grid
 	filter := result.filter
+	step_h := result.step_height
 	pts := result.waypoints[:]
 
 	out := make([dynamic][3]f32, 0, len(pts), context.temp_allocator)
@@ -100,7 +126,7 @@ nav_modifier_raycast_simplify :: proc(result: ^Path_Result) {
 					cand_pen = max(cand_pen, filter.tag_penalties[cc.tag & 31])
 				}
 			}
-			if _grid_line_of_sight(g, pts[anchor], pts[cand], filter, cand_pen) {
+			if _grid_line_of_sight(g, pts[anchor], pts[cand], filter, cand_pen, step_h) {
 				far = cand
 				break
 			}
@@ -120,29 +146,60 @@ nav_modifier_smooth :: proc(result: ^Path_Result) {
 
 	g := result.grid
 	filter := result.filter
+	step_h := result.step_height
 
-	// Two Chaikin corner-cutting passes, clamping any point that would enter a blocked cell.
+	// Two constrained corner-cutting passes: only round a corner `prev -> curr -> next`
+	// when the new chord `q -> r` has full line-of-sight (passable, within step_height,
+	// and without cutting across higher-penalty terrain or obstacles).
 	for _ in 0 ..< 2 {
 		n := len(result.waypoints)
 		if n <= 2 do break
 		next := make([dynamic][3]f32, 0, n * 2, context.temp_allocator)
 		append(&next, result.waypoints[0])
-		for i in 0 ..< n - 1 {
-			a := result.waypoints[i]
-			b := result.waypoints[i + 1]
-			q := linalg.lerp(a, b, f32(0.25))
-			r := linalg.lerp(a, b, f32(0.75))
-			if qx, qy, qok := grid_world_to_cell(g, q); qok {
-				if qc, cok := grid_cell_get(g, qx, qy); cok && grid_cell_passable(qc, filter) {
-					if g.plane == .XZ_3D do q.y = qc.elevation
-					append(&next, q)
+		for i in 1 ..< n - 1 {
+			prev_p := result.waypoints[i - 1]
+			curr_p := result.waypoints[i]
+			next_p := result.waypoints[i + 1]
+
+			q := linalg.lerp(curr_p, prev_p, f32(0.25))
+			r := linalg.lerp(curr_p, next_p, f32(0.25))
+
+			curr_pen := f32(0)
+			if cx, cy, cok := grid_world_to_cell(g, curr_p); cok {
+				if cc, ccok := grid_cell_get(g, cx, cy); ccok {
+					curr_pen = filter.tag_penalties[cc.tag & 31]
 				}
 			}
-			if rx, ry, rok := grid_world_to_cell(g, r); rok {
-				if rc, cok := grid_cell_get(g, rx, ry); cok && grid_cell_passable(rc, filter) {
-					if g.plane == .XZ_3D do r.y = rc.elevation
-					append(&next, r)
+
+			can_cut := false
+			if qx, qy, qok := grid_world_to_cell(g, q); qok {
+				if rx, ry, rok := grid_world_to_cell(g, r); rok {
+					qc, qcok := grid_cell_get(g, qx, qy)
+					rc, rcok := grid_cell_get(g, rx, ry)
+					if qcok && rcok && grid_cell_passable(qc, filter) && grid_cell_passable(rc, filter) {
+						elev_ok := true
+						if g.plane == .XZ_3D {
+							if abs(qc.elevation - curr_p.y) > step_h + 1e-4 ||
+							   abs(rc.elevation - curr_p.y) > step_h + 1e-4 {
+								elev_ok = false
+							} else {
+								q.y = qc.elevation
+								r.y = rc.elevation
+							}
+						}
+						if elev_ok {
+							pen := max(curr_pen, max(filter.tag_penalties[qc.tag & 31], filter.tag_penalties[rc.tag & 31]))
+							can_cut = _grid_line_of_sight(g, q, r, filter, pen, step_h)
+						}
+					}
 				}
+			}
+
+			if can_cut {
+				append(&next, q)
+				append(&next, r)
+			} else {
+				append(&next, curr_p)
 			}
 		}
 		append(&next, result.waypoints[n - 1])

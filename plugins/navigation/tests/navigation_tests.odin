@@ -418,3 +418,42 @@ test_hex_grid_astar_and_region_blockers :: proc(t: ^testing.T) {
 	c, _ = nav.grid_cell_get(&g, bx, bz)
 	testing.expect(t, nav.grid_cell_passable(c, nav.path_filter_default()), "refcount 0 must become passable again")
 }
+
+@(test)
+test_modifiers_respect_step_height_on_elevated_wall :: proc(t: ^testing.T) {
+	g := _make_open_grid(12, 12)
+	defer nav.grid_graph_destroy(&g)
+
+	// Wall whose top surface is walkable at elevation 3.0 (above step_height 0.4).
+	for z in i32(0) ..< 8 {
+		idx, _ := nav.grid_cell_index(&g, 6, z)
+		g.cells[idx].walkable = true
+		g.cells[idx].elevation = 3.0
+	}
+
+	req := nav.Path_Request{
+		kind   = .AB,
+		start  = nav.grid_cell_center(&g, 2, 2),
+		end    = nav.grid_cell_center(&g, 10, 2),
+		filter = nav.path_filter_default(),
+	}
+	res: nav.Path_Result
+	defer nav.path_result_destroy(&res)
+
+	for smooth in ([2]bool{false, true}) {
+		nav.grid_find_path(&g, req, &res, 0.4, true, smooth, true)
+		testing.expect_value(t, res.status, nav.Path_Status.Complete)
+		testing.expect(t, len(res.waypoints) >= 3, "path must route around elevated wall")
+		for i in 0 ..< len(res.waypoints) - 1 {
+			a := res.waypoints[i]
+			b := res.waypoints[i + 1]
+			for s in 0 ..= 20 {
+				p := a + (b - a) * (f32(s) / 20.0)
+				gx, gz, ok := nav.grid_world_to_cell(&g, p)
+				testing.expect(t, ok)
+				c, _ := nav.grid_cell_get(&g, gx, gz)
+				testing.expect(t, c.elevation < 0.5, "simplified/smoothed segment must never cross elevated wall cells")
+			}
+		}
+	}
+}

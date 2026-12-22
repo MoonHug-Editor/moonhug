@@ -72,6 +72,7 @@ Path_Result :: struct {
 	// Context for `@(nav_path_modifier)` procs (non-owning).
 	grid:        ^Grid_Graph,
 	filter:      Path_Filter,
+	step_height: f32,
 	do_simplify: bool,
 	do_smooth:   bool,
 }

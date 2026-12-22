@@ -106,6 +106,7 @@ grid_find_path :: proc(
 	out.total_cost = 0
 	out.grid = g
 	out.filter = req.filter
+	out.step_height = step_height
 	out.do_simplify = do_simplify
 	out.do_smooth = do_smooth
 
