@@ -23,6 +23,12 @@ Nav_Plane :: enum u8 {
 	XY_2D, // Standard 2D plane (X right, Y up, Z depth)
 }
 
+Nav_Gizmo_Mode :: enum u8 {
+	Always,
+	Selected,
+	None,
+}
+
 // Graph-agnostic node identifier.
 Node_Ref :: struct {
 	graph_id:   u32,

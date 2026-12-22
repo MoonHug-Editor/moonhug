@@ -8,6 +8,7 @@ package navigation
 import "core:math"
 import "core:math/linalg"
 import engine "moonhug:packages/engine"
+import rc "moonhug:packages/navigation/recast"
 
 @(component={max=256, menu="Navigation/NavAgent", icon="DIRECTIONS_RUN"})
 @(typ_guid={guid = "4f8c2a19-7d3e-4b60-9e51-2a8d6c4f1b09"})
@@ -27,6 +28,7 @@ NavAgent :: struct {
 	simplify_path:     bool `decor:header(text="Pathfinding") decor:tooltip(desc="Run Raycast Simplify modifier on computed paths.")`,
 	smooth_path:       bool `decor:tooltip(desc="Run Smooth modifier on computed paths.")`,
 	repath_interval:   f32 `decor:min(0) decor:tooltip(desc="Seconds between automatic repaths while moving (0 disables periodic repathing).")`,
+	show_gizmos:       Nav_Gizmo_Mode `decor:header(text="Debug") decor:tooltip(desc="When to draw this agent's radius ring, active path, and destination in the Scene window.")`,
 
 	// Per-agent traversal filter (accessible via code or helper procs).
 	tag_mask:          u32 `inspect:"-"`,
@@ -66,6 +68,7 @@ type_reset_NavAgent :: proc(a: ^NavAgent) {
 	a.simplify_path = true
 	a.smooth_path = false
 	a.repath_interval = 0.5
+	a.show_gizmos = .Selected
 	a.tag_mask = ~u32(0)
 	a.tag_penalties = {}
 	a.destination = {}
@@ -201,7 +204,7 @@ nav_agent_repath :: proc(a: ^NavAgent) -> Path_Status {
 		end    = a.destination,
 		filter = nav_agent_filter(a),
 	}
-	status := grid_find_path(&s.grid, req, &a.path, s.step_height, a.simplify_path, a.smooth_path, true)
+	status := nav_surface_find_path(s, req, &a.path, a.simplify_path, a.smooth_path, true)
 	a.on_link = false
 	a.link_progress = 0
 	a.waypoint_index = 0
@@ -281,6 +284,9 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 		a.desired_velocity = {}
 		return
 	}
+	is_recast := s.graph_kind == .Recast
+	plane := Nav_Plane.XZ_3D if is_recast else s.grid.plane
+	cell_sz := max(s.voxel_size, f32(0.25)) if is_recast else s.grid.cell_size
 	g := &s.grid
 	tw := engine.transform_world(tH)
 	pos := tw.position
@@ -296,7 +302,7 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 			a.link_progress = min(a.link_progress + (spd / dist) * dt, f32(1.0))
 		}
 		next_pos := linalg.lerp(a.link_start, a.link_end, a.link_progress)
-		if a.link_kind == .Jump && g.plane == .XZ_3D {
+		if a.link_kind == .Jump && plane == .XZ_3D {
 			next_pos.y += math.sin(a.link_progress * math.PI) * a.link_arc_height
 		}
 		a.desired_velocity = (chord / dist) * spd
@@ -336,11 +342,11 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 
 	wps := a.path.waypoints[:]
 	stop_dist := max(a.stopping_distance, f32(0.05))
-	wp_reach := max(stop_dist, g.cell_size * 0.25)
+	wp_reach := max(stop_dist, cell_sz * 0.25)
 
 	// Advance past reached intermediate waypoints; enter off-mesh NavLink when reaching its start.
 	for a.waypoint_index < len(wps) - 1 {
-		d := _planar_delta(g.plane, pos, wps[a.waypoint_index])
+		d := _planar_delta(plane, pos, wps[a.waypoint_index])
 		if linalg.length(d) <= wp_reach {
 			// Check if segment `waypoint_index -> waypoint_index + 1` is an off-mesh link.
 			entered_link := false
@@ -366,7 +372,7 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 
 	a.waypoint_index = clamp(a.waypoint_index, 0, len(wps) - 1)
 	a.next_waypoint = wps[a.waypoint_index]
-	a.remaining_distance = _compute_remaining_distance(g.plane, pos, wps, a.waypoint_index)
+	a.remaining_distance = _compute_remaining_distance(plane, pos, wps, a.waypoint_index)
 
 	if a.waypoint_index == len(wps) - 1 && a.remaining_distance <= stop_dist {
 		a.reached_destination = true
@@ -377,7 +383,7 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 	}
 	a.reached_destination = false
 
-	to_wp := _planar_delta(g.plane, pos, a.next_waypoint)
+	to_wp := _planar_delta(plane, pos, a.next_waypoint)
 	dist_wp := linalg.length(to_wp)
 	if dist_wp > 1e-5 {
 		dir := to_wp / dist_wp
@@ -402,7 +408,7 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 					return {v.x, v.z} if plane == .XZ_3D else {v.x, v.y}
 				}
 				neighbors := make([dynamic]ORCA_Agent, 0, 16, context.temp_allocator)
-				self_2d := to_2d(g.plane, pos)
+				self_2d := to_2d(plane, pos)
 				search_r := a.radius * 2.0 + a.speed * max(a.avoidance_horizon, f32(0.5)) + 1.0
 				search_r_sq := search_r * search_r
 
@@ -411,13 +417,15 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 					if other == a || !other.enabled || other.on_link do continue
 					if !engine.transform_active_in_hierarchy(engine.Transform_Handle(other.owner)) do continue
 					opos := engine.transform_world(engine.Transform_Handle(other.owner)).position
-					o2d := to_2d(g.plane, opos)
+					// On multi-level 3D surfaces, ignore agents on other floors.
+					if plane == .XZ_3D && abs(opos.y - pos.y) > max(s.agent_height, f32(1.5)) do continue
+					o2d := to_2d(plane, opos)
 					diff := o2d - self_2d
 					if linalg.dot(diff, diff) > search_r_sq do continue
 					append(&neighbors, ORCA_Agent{
 						position      = o2d,
-						velocity      = to_2d(g.plane, other.velocity),
-						pref_velocity = to_2d(g.plane, other.desired_velocity),
+						velocity      = to_2d(plane, other.velocity),
+						pref_velocity = to_2d(plane, other.desired_velocity),
 						radius        = other.radius,
 						max_speed     = other.speed,
 						time_horizon  = other.avoidance_horizon,
@@ -427,14 +435,14 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 				if len(neighbors) > 0 {
 					self_orca := ORCA_Agent{
 						position      = self_2d,
-						velocity      = to_2d(g.plane, a.velocity),
-						pref_velocity = to_2d(g.plane, a.desired_velocity),
+						velocity      = to_2d(plane, a.velocity),
+						pref_velocity = to_2d(plane, a.desired_velocity),
 						radius        = a.radius,
 						max_speed     = a.speed,
 						time_horizon  = a.avoidance_horizon,
 					}
 					v2 := orca_compute_velocity(self_orca, neighbors[:], dt)
-					if g.plane == .XZ_3D {
+					if plane == .XZ_3D {
 						steer_vel = {v2.x, 0, v2.y}
 					} else {
 						steer_vel = {v2.x, v2.y, 0}
@@ -456,29 +464,69 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 
 	if a.update_position {
 		filter := nav_agent_filter(a)
-		can_stand :: proc(g: ^Grid_Graph, p: [3]f32, cur_y: f32, step_h: f32, filter: Path_Filter) -> (elev: f32, ok: bool) {
-			gx, gy, gok := grid_world_to_cell(g, p)
-			if !gok do return cur_y, false
-			c, cok := grid_cell_get(g, gx, gy)
-			if !cok || !grid_cell_passable(c, filter) do return cur_y, false
-			if g.plane == .XZ_3D && step_h > 0 && abs(c.elevation - cur_y) > step_h + 1e-3 do return cur_y, false
-			return c.elevation, true
-		}
-
 		next_pos := pos + a.velocity * dt
-		if elev, ok := can_stand(g, next_pos, pos.y, s.step_height, filter); ok {
-			if g.plane == .XZ_3D do next_pos.y = elev
-			engine.transform_set_world_position(tH, next_pos)
+		if is_recast {
+			qf := rc.Query_Filter{tag_mask = filter.tag_mask, tag_penalties = filter.tag_penalties}
+			step_len := linalg.length(_planar_delta(.XZ_3D, pos, next_pos))
+			// Project expected Y smoothly toward the next waypoint so climbing ramps never snaps back to the lower floor.
+			expected_y := pos.y
+			if dist_wp > 1e-4 {
+				frac := clamp(step_len / dist_wp, 0, 1)
+				expected_y = pos.y + (a.next_waypoint.y - pos.y) * frac
+			}
+			query_pos := [3]f32{next_pos.x, expected_y, next_pos.z}
+			ext := [3]f32{max(a.radius * 2.0, f32(0.8)), max(s.step_height * 2.0, f32(0.85)), max(a.radius * 2.0, f32(0.8))}
+			if _, clamped, cok := rc.nav_mesh_find_nearest_poly(&s.navmesh, query_pos, ext, qf); cok {
+				clamped_step := linalg.length(_planar_delta(.XZ_3D, pos, clamped))
+				if step_len > 1e-4 && clamped_step < step_len * 0.25 {
+					// Corner-slide fallback: avoid getting pinned on concave ramp/bridge corners.
+					best_pos := clamped
+					best_step := clamped_step
+					try_x := [3]f32{next_pos.x, expected_y, pos.z}
+					if _, cx, okx := rc.nav_mesh_find_nearest_poly(&s.navmesh, try_x, ext, qf); okx {
+						if sx := linalg.length(_planar_delta(.XZ_3D, pos, cx)); sx > best_step {
+							best_pos = cx
+							best_step = sx
+						}
+					}
+					try_z := [3]f32{pos.x, expected_y, next_pos.z}
+					if _, cz, okz := rc.nav_mesh_find_nearest_poly(&s.navmesh, try_z, ext, qf); okz {
+						if sz := linalg.length(_planar_delta(.XZ_3D, pos, cz)); sz > best_step {
+							best_pos = cz
+							best_step = sz
+						}
+					}
+					engine.transform_set_world_position(tH, best_pos)
+				} else {
+					engine.transform_set_world_position(tH, clamped)
+				}
+			} else {
+				engine.transform_set_world_position(tH, query_pos)
+			}
 		} else {
-			// Border slide: try moving along each axis independently so ORCA never pushes into walls.
-			try_x := [3]f32{next_pos.x, pos.y, pos.z}
-			try_other := [3]f32{pos.x, pos.y, next_pos.z} if g.plane == .XZ_3D else [3]f32{pos.x, next_pos.y, pos.z}
-			if ex, okx := can_stand(g, try_x, pos.y, s.step_height, filter); okx {
-				if g.plane == .XZ_3D do try_x.y = ex
-				engine.transform_set_world_position(tH, try_x)
-			} else if eo, oko := can_stand(g, try_other, pos.y, s.step_height, filter); oko {
-				if g.plane == .XZ_3D do try_other.y = eo
-				engine.transform_set_world_position(tH, try_other)
+			can_stand :: proc(g: ^Grid_Graph, p: [3]f32, cur_y: f32, step_h: f32, filter: Path_Filter) -> (elev: f32, ok: bool) {
+				gx, gy, gok := grid_world_to_cell(g, p)
+				if !gok do return cur_y, false
+				c, cok := grid_cell_get(g, gx, gy)
+				if !cok || !grid_cell_passable(c, filter) do return cur_y, false
+				if g.plane == .XZ_3D && step_h > 0 && abs(c.elevation - cur_y) > step_h + 1e-3 do return cur_y, false
+				return c.elevation, true
+			}
+
+			if elev, ok := can_stand(g, next_pos, pos.y, s.step_height, filter); ok {
+				if g.plane == .XZ_3D do next_pos.y = elev
+				engine.transform_set_world_position(tH, next_pos)
+			} else {
+				// Border slide: try moving along each axis independently so ORCA never pushes into walls.
+				try_x := [3]f32{next_pos.x, pos.y, pos.z}
+				try_other := [3]f32{pos.x, pos.y, next_pos.z} if g.plane == .XZ_3D else [3]f32{pos.x, next_pos.y, pos.z}
+				if ex, okx := can_stand(g, try_x, pos.y, s.step_height, filter); okx {
+					if g.plane == .XZ_3D do try_x.y = ex
+					engine.transform_set_world_position(tH, try_x)
+				} else if eo, oko := can_stand(g, try_other, pos.y, s.step_height, filter); oko {
+					if g.plane == .XZ_3D do try_other.y = eo
+					engine.transform_set_world_position(tH, try_other)
+				}
 			}
 		}
 	}
@@ -487,7 +535,7 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 		spd := linalg.length(a.velocity)
 		if spd > 0.05 {
 			max_turn := math.to_radians(a.angular_speed_deg) * dt
-			if g.plane == .XZ_3D {
+			if plane == .XZ_3D {
 				target_yaw := math.atan2(a.velocity.x, a.velocity.z)
 				// Extract current yaw from world forward vector (+Z).
 				cur_q := engine.quat_to_native(tw.rotation)

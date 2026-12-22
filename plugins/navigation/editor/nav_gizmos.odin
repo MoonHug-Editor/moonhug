@@ -12,6 +12,7 @@ import "moonhug:editor/undo"
 import "moonhug:libs/gizmos"
 import "moonhug:packages/engine"
 import nav "moonhug:packages/navigation"
+import rc "moonhug:packages/navigation/recast"
 
 @(private = "file")
 _nav_edit: undo.Edit_Session
@@ -37,94 +38,141 @@ _tag_color :: proc(tag: u8) -> [4]f32 {
 
 @(comp_on_draw_gizmos={component=NavSurface})
 comp_on_draw_gizmos_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_Context) {
-	if .In_Selection not_in ctx.state do return
+	selected := .In_Selection in ctx.state
+	draw_overlay := s.show_overlay == .Always || (s.show_overlay == .Selected && selected)
+	if !selected && !draw_overlay do return
 
 	center := engine.transform_world(engine.Transform_Handle(s.owner)).position
 	gizmos.in_world_space()
-	gizmos.with_color(SURFACE_BOUNDS_COLOR)
-	gizmos.wire_box(center, s.size)
+	if selected {
+		gizmos.with_color(SURFACE_BOUNDS_COLOR)
+		gizmos.wire_box(center, s.size)
+	}
 
-	if !s.show_overlay do return
 	if !s.baked && !engine.asset_guid_is_empty(s.graph_asset) {
 		nav.nav_surface_load_asset(s)
 	}
 	if !s.baked do return
-	g := &s.grid
-	if g.width <= 0 || g.height <= 0 || len(g.cells) == 0 do return
 
-	inset := g.cell_size * 0.46
-	hex_r := g.cell_size * 0.54
-	lift :: f32(0.03)
-
-	for gy in 0 ..< g.height {
-		for gx in 0 ..< g.width {
-			cell, ok := nav.grid_cell_get(g, gx, gy)
-			if !ok do continue
-			passable := cell.walkable && cell.blocked_count == 0
-			if !passable && !s.show_blocked do continue
-
-			c := nav.grid_cell_center(g, gx, gy)
-			if g.layout == .Hex {
-				pts: [6][3]f32
-				for k in 0 ..< 6 {
-					ang := math.to_radians(f32(60 * k - 30))
-					du := math.cos(ang) * hex_r
-					dv := math.sin(ang) * hex_r
-					if g.plane == .XZ_3D {
-						pts[k] = {c.x + du, c.y + lift, c.z + dv}
-					} else {
-						pts[k] = {c.x + du, c.y + dv, c.z + lift}
+	if draw_overlay {
+		if s.graph_kind == .Recast {
+			TILE_BORDER_COLOR :: [4]f32{0.35, 0.72, 0.95, 0.35}
+			recast_lift :: f32(0.04)
+			for &tile in s.navmesh.tiles {
+				if len(tile.polys) == 0 do continue
+				for &poly in tile.polys {
+					n := int(poly.vert_count)
+					if n < 3 || n > rc.POLY_MAX_VERTS do continue
+					pts: [rc.POLY_MAX_VERTS][3]f32
+					for k in 0 ..< n {
+						v := tile.verts[poly.verts[k]]
+						pts[k] = {v.x, v.y + recast_lift, v.z}
 					}
-				}
-				if passable {
-					gizmos.with_color(_tag_color(cell.tag))
-					gizmos.solid_polygon(pts[:])
+					tag := rc.recast_area_to_tag(poly.area)
+					gizmos.with_color(_tag_color(tag))
+					gizmos.solid_polygon(pts[:n])
 					gizmos.with_color(CELL_WIRE_COLOR)
-					gizmos.wire_polygon(pts[:])
-				} else {
-					gizmos.with_color(CELL_BLOCKED_COLOR)
-					gizmos.solid_polygon(pts[:])
+					gizmos.wire_polygon(pts[:n])
 				}
-			} else {
-				corners: [4][3]f32
-				switch g.plane {
-				case .XZ_3D:
-					y := c.y + lift
-					corners = {
-						{c.x - inset, y, c.z - inset},
-						{c.x + inset, y, c.z - inset},
-						{c.x + inset, y, c.z + inset},
-						{c.x - inset, y, c.z + inset},
+				if s.navmesh.tiles_x > 1 || s.navmesh.tiles_z > 1 {
+					ty := tile.bmin.y + 0.02
+					corners := [4][3]f32{
+						{tile.bmin.x, ty, tile.bmin.z},
+						{tile.bmax.x, ty, tile.bmin.z},
+						{tile.bmax.x, ty, tile.bmax.z},
+						{tile.bmin.x, ty, tile.bmax.z},
 					}
-				case .XY_2D:
-					z := c.z + lift
-					corners = {
-						{c.x - inset, c.y - inset, z},
-						{c.x + inset, c.y - inset, z},
-						{c.x + inset, c.y + inset, z},
-						{c.x - inset, c.y + inset, z},
-					}
-				}
-
-				if passable {
-					gizmos.with_color(_tag_color(cell.tag))
-					gizmos.solid_quad(corners)
-					gizmos.with_color(CELL_WIRE_COLOR)
+					gizmos.with_color(TILE_BORDER_COLOR)
 					gizmos.wire_quad(corners)
-				} else {
-					gizmos.with_color(CELL_BLOCKED_COLOR)
-					gizmos.solid_quad(corners)
+				}
+			}
+		} else {
+			g := &s.grid
+			if g.width > 0 && g.height > 0 && len(g.cells) > 0 {
+				inset := g.cell_size * 0.46
+				hex_r := g.cell_size * 0.54
+				lift :: f32(0.03)
+
+				for gy in 0 ..< g.height {
+					for gx in 0 ..< g.width {
+						cell, ok := nav.grid_cell_get(g, gx, gy)
+						if !ok do continue
+						passable := cell.walkable && cell.blocked_count == 0
+						if !passable && !s.show_blocked do continue
+
+						c := nav.grid_cell_center(g, gx, gy)
+						if g.layout == .Hex {
+							pts: [6][3]f32
+							for k in 0 ..< 6 {
+								ang := math.to_radians(f32(60 * k - 30))
+								du := math.cos(ang) * hex_r
+								dv := math.sin(ang) * hex_r
+								if g.plane == .XZ_3D {
+									pts[k] = {c.x + du, c.y + lift, c.z + dv}
+								} else {
+									pts[k] = {c.x + du, c.y + dv, c.z + lift}
+								}
+							}
+							if passable {
+								gizmos.with_color(_tag_color(cell.tag))
+								gizmos.solid_polygon(pts[:])
+								gizmos.with_color(CELL_WIRE_COLOR)
+								gizmos.wire_polygon(pts[:])
+							} else {
+								gizmos.with_color(CELL_BLOCKED_COLOR)
+								gizmos.solid_polygon(pts[:])
+							}
+						} else {
+							corners: [4][3]f32
+							switch g.plane {
+							case .XZ_3D:
+								y := c.y + lift
+								corners = {
+									{c.x - inset, y, c.z - inset},
+									{c.x + inset, y, c.z - inset},
+									{c.x + inset, y, c.z + inset},
+									{c.x - inset, y, c.z + inset},
+								}
+							case .XY_2D:
+								z := c.z + lift
+								corners = {
+									{c.x - inset, c.y - inset, z},
+									{c.x + inset, c.y - inset, z},
+									{c.x + inset, c.y + inset, z},
+									{c.x - inset, c.y + inset, z},
+								}
+							}
+
+							if passable {
+								gizmos.with_color(_tag_color(cell.tag))
+								gizmos.solid_quad(corners)
+								gizmos.with_color(CELL_WIRE_COLOR)
+								gizmos.wire_quad(corners)
+							} else {
+								gizmos.with_color(CELL_BLOCKED_COLOR)
+								gizmos.solid_quad(corners)
+							}
+						}
+					}
 				}
 			}
 		}
 	}
 
 	// Edit-mode Path Test path visualization (interactive handles live in comp_on_scene_handles_NavSurface).
-	if s.test_path {
-		plane_normal := [3]f32{0, 1, 0} if g.plane == .XZ_3D else [3]f32{0, 0, 1}
+	if selected && s.test_path {
+		is_xz := s.graph_kind == .Recast || s.grid.plane == .XZ_3D
+		plane_normal := [3]f32{0, 1, 0} if is_xz else [3]f32{0, 0, 1}
 		PATH_COLOR  :: [4]f32{1.0, 0.92, 0.20, 1.0}
 		RAW_COLOR   :: [4]f32{1.0, 1.0, 1.0, 0.35}
 		PARTIAL_COL :: [4]f32{1.0, 0.45, 0.20, 1.0}
+		START_COLOR :: [4]f32{0.15, 0.85, 1.0, 1.0}
+		END_COLOR   :: [4]f32{1.0, 0.82, 0.15, 1.0}
+
+		gizmos.with_color(START_COLOR)
+		gizmos.wire_circle(s.test_start + plane_normal * 0.08, plane_normal, 0.35)
+		gizmos.with_color(END_COLOR)
+		gizmos.wire_circle(s.test_end + plane_normal * 0.08, plane_normal, 0.35)
 
 		filter := nav.path_filter_default()
 		if s.test_penalty_cost > 0 {
@@ -137,11 +185,11 @@ comp_on_draw_gizmos_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_Co
 			filter = filter,
 		}
 
-		// Optional faint raw path behind simplified/smoothed path for visual comparison.
-		if s.test_simplify || s.test_smooth {
+		// Optional faint raw path behind simplified/smoothed Grid path for visual comparison.
+		if s.graph_kind == .Grid && (s.test_simplify || s.test_smooth) {
 			raw: nav.Path_Result
 			defer nav.path_result_destroy(&raw)
-			if nav.grid_find_path(g, req, &raw, s.step_height, false, false, false) != .Unreachable && len(raw.waypoints) >= 2 {
+			if nav.grid_find_path(&s.grid, req, &raw, s.step_height, false, false, false) != .Unreachable && len(raw.waypoints) >= 2 {
 				gizmos.with_color(RAW_COLOR)
 				for i in 0 ..< len(raw.waypoints) - 1 {
 					a := raw.waypoints[i] + plane_normal * 0.08
@@ -153,9 +201,10 @@ comp_on_draw_gizmos_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_Co
 
 		res: nav.Path_Result
 		defer nav.path_result_destroy(&res)
-		status := nav.grid_find_path(g, req, &res, s.step_height, s.test_simplify, s.test_smooth, true)
+		status := nav.nav_surface_find_path(s, req, &res, s.test_simplify, s.test_smooth, true)
 		if status != .Unreachable && len(res.waypoints) >= 2 {
 			col := PATH_COLOR if status == .Complete else PARTIAL_COL
+			cross_sz := f32(0.22) if s.graph_kind == .Recast else s.grid.cell_size * 0.22
 			gizmos.with_color(col)
 			for i in 0 ..< len(res.waypoints) - 1 {
 				a := res.waypoints[i] + plane_normal * 0.14
@@ -163,7 +212,7 @@ comp_on_draw_gizmos_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_Co
 				gizmos.line(a, b)
 			}
 			for wp in res.waypoints {
-				gizmos.line_cross(wp + plane_normal * 0.14, g.cell_size * 0.22)
+				gizmos.line_cross(wp + plane_normal * 0.14, cross_sz)
 			}
 		}
 	}
@@ -177,8 +226,8 @@ comp_on_scene_handles_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_
 	h, ok := engine.comp_handle_of(&s.base)
 	if !ok do return
 
-	g := &s.grid
-	plane_normal := [3]f32{0, 1, 0} if g.plane == .XZ_3D else [3]f32{0, 0, 1}
+	is_xz := s.graph_kind == .Recast || s.grid.plane == .XZ_3D
+	plane_normal := [3]f32{0, 1, 0} if is_xz else [3]f32{0, 0, 1}
 	START_COLOR :: [4]f32{0.15, 0.85, 1.0, 1.0}
 	END_COLOR   :: [4]f32{1.0, 0.82, 0.15, 1.0}
 
@@ -194,10 +243,28 @@ comp_on_scene_handles_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_
 		handles.on_drag_lost(proc(_: rawptr) { undo.edit_session_end(&_nav_edit) })
 	}
 	if ds.dragging || ds.released {
-		s.test_start = ds.point
+		if s.graph_kind == .Recast {
+			ray := handles.frame().ray
+			if hit, _, hok := rc.nav_mesh_raycast(&s.navmesh, ray.origin, ray.direction); hok {
+				s.test_start = hit
+			} else {
+				s.test_start = ds.point
+			}
+		} else {
+			s.test_start = ds.point
+		}
 	}
 	if de.dragging || de.released {
-		s.test_end = de.point
+		if s.graph_kind == .Recast {
+			ray := handles.frame().ray
+			if hit, _, hok := rc.nav_mesh_raycast(&s.navmesh, ray.origin, ray.direction); hok {
+				s.test_end = hit
+			} else {
+				s.test_end = de.point
+			}
+		} else {
+			s.test_end = de.point
+		}
 	}
 	if ds.released || de.released {
 		undo.edit_session_end(&_nav_edit)
@@ -219,7 +286,8 @@ comp_on_draw_gizmos_NavModifierVolume :: proc(v: ^nav.NavModifierVolume, ctx: ha
 
 @(comp_on_draw_gizmos={component=NavAgent})
 comp_on_draw_gizmos_NavAgent :: proc(a: ^nav.NavAgent, ctx: handles.Gizmo_Context) {
-	if .In_Selection not_in ctx.state do return
+	selected := .In_Selection in ctx.state
+	if a.show_gizmos == .None || (a.show_gizmos == .Selected && !selected) do return
 
 	tw := engine.transform_world(engine.Transform_Handle(a.owner))
 	AGENT_RING_COLOR :: [4]f32{0.20, 0.88, 1.0, 0.90}

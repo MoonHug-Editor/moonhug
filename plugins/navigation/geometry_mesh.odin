@@ -47,6 +47,7 @@ nav_collect_mesh_renderers :: proc(
 
 		tw := engine.transform_world(tH)
 		rot := engine.quat_to_matrix3(tw.rotation)
+		mirrored := (tw.scale.x * tw.scale.y * tw.scale.z) < 0
 
 		xform :: proc(p: [3]f32, pos, scl: [3]f32, rot: matrix[3, 3]f32) -> [3]f32 {
 			return pos + rot * (p * scl)
@@ -67,6 +68,7 @@ nav_collect_mesh_renderers :: proc(
 				a := xform(geom.positions[ia], tw.position, tw.scale, rot)
 				b := xform(geom.positions[ib], tw.position, tw.scale, rot)
 				c := xform(geom.positions[ic], tw.position, tw.scale, rot)
+				if mirrored do b, c = c, b
 				if tri_overlaps(a, b, c, bounds_min, bounds_max) {
 					append(out_tris, Nav_Triangle{a = a, b = b, c = c})
 				}
@@ -76,6 +78,7 @@ nav_collect_mesh_renderers :: proc(
 				a := xform(geom.positions[i], tw.position, tw.scale, rot)
 				b := xform(geom.positions[i + 1], tw.position, tw.scale, rot)
 				c := xform(geom.positions[i + 2], tw.position, tw.scale, rot)
+				if mirrored do b, c = c, b
 				if tri_overlaps(a, b, c, bounds_min, bounds_max) {
 					append(out_tris, Nav_Triangle{a = a, b = b, c = c})
 				}

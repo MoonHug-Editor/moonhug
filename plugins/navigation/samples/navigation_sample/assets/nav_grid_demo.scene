@@ -538,7 +538,7 @@
       "plane": 0,
       "render_layer_mask": 4294967295,
       "show_blocked": true,
-      "show_overlay": true,
+      "show_overlay": 0,
       "size": [36.0, 8.0, 22.0],
       "step_height": 0.4,
       "test_end": [-8.0, 0.0, 0.0],

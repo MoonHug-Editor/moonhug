@@ -9,6 +9,7 @@ import "core:os"
 import "moonhug:libs/log"
 import ser "moonhug:libs/serialization"
 import engine "moonhug:packages/engine"
+import rc "moonhug:packages/navigation/recast"
 
 NAV_GRAPH_ASSET_VERSION :: u32(1)
 
@@ -25,6 +26,7 @@ Nav_Graph_Asset :: struct {
 	height:         i32,
 	cells:          [dynamic]Grid_Cell,
 	off_mesh_links: [dynamic]Grid_Off_Mesh_Link,
+	recast_mesh:    rc.Nav_Mesh,
 }
 
 type_reset_Nav_Graph_Asset :: proc(a: ^Nav_Graph_Asset) {
@@ -39,6 +41,7 @@ type_reset_Nav_Graph_Asset :: proc(a: ^Nav_Graph_Asset) {
 type_cleanup_Nav_Graph_Asset :: proc(a: ^Nav_Graph_Asset) {
 	delete(a.cells)
 	delete(a.off_mesh_links)
+	rc.nav_mesh_destroy(&a.recast_mesh)
 	a^ = {}
 }
 
@@ -104,4 +107,88 @@ nav_graph_asset_load_file :: proc(path: string, g: ^Grid_Graph) -> bool {
 	if !ok do return false
 	defer type_cleanup_Nav_Graph_Asset(&a)
 	return nav_graph_asset_to_grid(&a, g)
+}
+
+@(private = "file")
+_clone_nav_mesh :: proc(src: ^rc.Nav_Mesh, dst: ^rc.Nav_Mesh) {
+	rc.nav_mesh_destroy(dst)
+	if src == nil do return
+	dst.cfg = src.cfg
+	dst.origin = src.origin
+	dst.tile_width = src.tile_width
+	dst.tile_height = src.tile_height
+	dst.tiles_x = src.tiles_x
+	dst.tiles_z = src.tiles_z
+	if len(src.tiles) > 0 {
+		dst.tiles = make([dynamic]rc.Nav_Tile, len(src.tiles), runtime.default_allocator())
+		for &st, i in src.tiles {
+			dt := &dst.tiles[i]
+			dt.tx = st.tx
+			dt.tz = st.tz
+			dt.bmin = st.bmin
+			dt.bmax = st.bmax
+			dt.input_hash = st.input_hash
+			if len(st.verts) > 0 {
+				dt.verts = make([dynamic][3]f32, len(st.verts), runtime.default_allocator())
+				copy(dt.verts[:], st.verts[:])
+			}
+			if len(st.polys) > 0 {
+				dt.polys = make([dynamic]rc.Nav_Poly, len(st.polys), runtime.default_allocator())
+				copy(dt.polys[:], st.polys[:])
+			}
+			if len(st.portals) > 0 {
+				dt.portals = make([dynamic]rc.Nav_Portal, len(st.portals), runtime.default_allocator())
+				copy(dt.portals[:], st.portals[:])
+			}
+			if len(st.poly_portal_start) > 0 {
+				dt.poly_portal_start = make([dynamic]i32, len(st.poly_portal_start), runtime.default_allocator())
+				copy(dt.poly_portal_start[:], st.poly_portal_start[:])
+			}
+			if len(st.poly_portal_count) > 0 {
+				dt.poly_portal_count = make([dynamic]i32, len(st.poly_portal_count), runtime.default_allocator())
+				copy(dt.poly_portal_count[:], st.poly_portal_count[:])
+			}
+		}
+	}
+	if len(src.off_mesh_links) > 0 {
+		dst.off_mesh_links = make([dynamic]rc.Off_Mesh_Connection, len(src.off_mesh_links), runtime.default_allocator())
+		copy(dst.off_mesh_links[:], src.off_mesh_links[:])
+	}
+}
+
+nav_graph_asset_from_recast :: proc(nm: ^rc.Nav_Mesh) -> (a: Nav_Graph_Asset) {
+	type_reset_Nav_Graph_Asset(&a)
+	if nm == nil do return a
+	a.kind = .Recast
+	a.plane = .XZ_3D
+	_clone_nav_mesh(nm, &a.recast_mesh)
+	return a
+}
+
+nav_graph_asset_to_recast :: proc(a: ^Nav_Graph_Asset, nm: ^rc.Nav_Mesh) -> bool {
+	if a == nil || nm == nil || a.kind != .Recast do return false
+	if len(a.recast_mesh.tiles) == 0 do return false
+	_clone_nav_mesh(&a.recast_mesh, nm)
+	return true
+}
+
+nav_graph_asset_save_recast_file :: proc(path: string, nm: ^rc.Nav_Mesh) -> bool {
+	if path == "" || nm == nil do return false
+	a := nav_graph_asset_from_recast(nm)
+	defer type_cleanup_Nav_Graph_Asset(&a)
+	if !ser.save_to_file(path, a) {
+		log.warningf("[Navigation] Failed to write Recast NavGraph asset to %s", path)
+		return false
+	}
+	return true
+}
+
+nav_graph_asset_load_recast_file :: proc(path: string, nm: ^rc.Nav_Mesh) -> bool {
+	if path == "" || nm == nil do return false
+	data, err := os.read_entire_file(path, context.temp_allocator)
+	if err != nil do return false
+	a, ok := engine.asset_parse_as(data, Nav_Graph_Asset)
+	if !ok do return false
+	defer type_cleanup_Nav_Graph_Asset(&a)
+	return nav_graph_asset_to_recast(&a, nm)
 }
