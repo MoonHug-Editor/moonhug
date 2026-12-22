@@ -19,7 +19,8 @@
         {"pptr": {"local_id": 15, "guid": "00000000-0000-0000-0000-000000000000"}},
         {"pptr": {"local_id": 18, "guid": "00000000-0000-0000-0000-000000000000"}},
         {"pptr": {"local_id": 21, "guid": "00000000-0000-0000-0000-000000000000"}},
-        {"pptr": {"local_id": 25, "guid": "00000000-0000-0000-0000-000000000000"}}
+        {"pptr": {"local_id": 25, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 28, "guid": "00000000-0000-0000-0000-000000000000"}}
       ],
       "components": [
         {"local_id": 2}
@@ -171,12 +172,45 @@
       "components": [
         {"local_id": 26}
       ]
+    },
+    {
+      "local_id": 28,
+      "name": "Agent",
+      "is_active": true,
+      "position": [-7.0, 0.0, -6.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 30, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 29}
+      ]
+    },
+    {
+      "local_id": 30,
+      "name": "Agent_Body",
+      "is_active": true,
+      "position": [0.0, 0.6, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.7, 1.2, 0.7],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 28, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 31},
+        {"local_id": 32}
+      ]
     }
   ],
   "components": [
     {
       "__type": "2e7b4c91-6a13-4d58-9f02-7c8e1a5b4d30",
+      "agent": {"local_id": 28},
       "base": {"enabled": true, "local_id": 2},
+      "camera": {"local_id": 7},
       "surface": {"local_id": 25}
     },
     {
@@ -316,6 +350,35 @@
       "test_simplify": true,
       "test_smooth": false,
       "test_start": [-7.0, 0.0, -6.0]
+    },
+    {
+      "__type": "4f8c2a19-7d3e-4b60-9e51-2a8d6c4f1b09",
+      "acceleration": 16.0,
+      "angular_speed_deg": 360.0,
+      "auto_braking": true,
+      "base": {"enabled": true, "local_id": 29},
+      "radius": 0.4,
+      "repath_interval": 0.5,
+      "simplify_path": true,
+      "smooth_path": false,
+      "speed": 5.0,
+      "stopping_distance": 0.25,
+      "surface": {"local_id": 25},
+      "tag_mask": 4294967295,
+      "update_position": true,
+      "update_rotation": true
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {"enabled": true, "local_id": 31},
+      "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {"enabled": true, "local_id": 32},
+      "cast_shadows": 0,
+      "materials": ["d4f71b53-6c84-4e25-b14a-509d2f7c4e04"],
+      "reflections": 0
     }
   ]
 }

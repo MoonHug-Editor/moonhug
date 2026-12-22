@@ -1,0 +1,371 @@
+package navigation
+
+// `NavAgent`: path-following agent component that queries a `NavSurface`,
+// computes `desired_velocity` and `next_waypoint`, and optionally moves and
+// rotates its own `Transform` (set `update_position = false` to drive a custom
+// physics/character mover from `desired_velocity`).
+
+import "core:math"
+import "core:math/linalg"
+import engine "moonhug:packages/engine"
+
+@(component={max=256, menu="Navigation/NavAgent", icon="DIRECTIONS_RUN"})
+@(typ_guid={guid = "4f8c2a19-7d3e-4b60-9e51-2a8d6c4f1b09"})
+NavAgent :: struct {
+	using base:        engine.CompData `inspect:"-"`,
+	surface:           engine.Ref_Local `ref:"Transform" decor:tooltip(desc="Optional NavSurface transform. If empty, automatically uses the nearest baked NavSurface.")`,
+	speed:             f32 `decor:min(0) decor:tooltip(desc="Maximum movement speed in world units per second.")`,
+	acceleration:      f32 `decor:min(0) decor:tooltip(desc="How quickly velocity approaches desired_velocity (units/s^2).")`,
+	angular_speed_deg: f32 `decor:min(0) decor:tooltip(desc="Maximum turn rate in degrees per second when update_rotation is enabled.")`,
+	stopping_distance: f32 `decor:min(0) decor:tooltip(desc="Distance from the destination at which the agent considers itself arrived.")`,
+	radius:            f32 `decor:min(0.05) decor:tooltip(desc="Agent footprint radius used for gizmos and local avoidance.")`,
+	auto_braking:      bool `decor:tooltip(desc="Smoothly decelerate when approaching the destination.")`,
+	update_position:   bool `decor:tooltip(desc="Move the owner Transform automatically. Disable to feed desired_velocity into a custom mover.")`,
+	update_rotation:   bool `decor:tooltip(desc="Rotate the owner Transform to face the movement direction.")`,
+	simplify_path:     bool `decor:tooltip(desc="Run Raycast Simplify modifier on computed paths.")`,
+	smooth_path:       bool `decor:tooltip(desc="Run Smooth modifier on computed paths.")`,
+	repath_interval:   f32 `decor:min(0) decor:tooltip(desc="Seconds between automatic repaths while moving (0 disables periodic repathing).")`,
+
+	// Per-agent traversal filter (accessible via code or helper procs).
+	tag_mask:          u32 `inspect:"-"`,
+	tag_penalties:     [NAV_MAX_TAGS]f32 `inspect:"-"`,
+
+	// Runtime navigation state.
+	destination:         [3]f32 `json:"-" inspect:"-"`,
+	has_destination:     bool `json:"-" inspect:"-"`,
+	path:                Path_Result `json:"-" inspect:"-"`,
+	waypoint_index:      int `json:"-" inspect:"-"`,
+	next_waypoint:       [3]f32 `json:"-" inspect:"-"`,
+	desired_velocity:    [3]f32 `json:"-" inspect:"-"`,
+	velocity:            [3]f32 `json:"-" inspect:"-"`,
+	remaining_distance:  f32 `json:"-" inspect:"-"`,
+	reached_destination: bool `json:"-" inspect:"-"`,
+	repath_timer:        f32 `json:"-" inspect:"-"`,
+}
+
+type_reset_NavAgent :: proc(a: ^NavAgent) {
+	a.surface = {}
+	a.speed = 4.5
+	a.acceleration = 16.0
+	a.angular_speed_deg = 360.0
+	a.stopping_distance = 0.25
+	a.radius = 0.4
+	a.auto_braking = true
+	a.update_position = true
+	a.update_rotation = true
+	a.simplify_path = true
+	a.smooth_path = false
+	a.repath_interval = 0.5
+	a.tag_mask = ~u32(0)
+	a.tag_penalties = {}
+	a.destination = {}
+	a.has_destination = false
+	a.waypoint_index = 0
+	a.next_waypoint = {}
+	a.desired_velocity = {}
+	a.velocity = {}
+	a.remaining_distance = 0
+	a.reached_destination = false
+	a.repath_timer = 0
+}
+
+type_cleanup_NavAgent :: proc(a: ^NavAgent) {
+	path_result_destroy(&a.path)
+	engine.comp_zero(a)
+}
+
+nav_agent_filter :: proc(a: ^NavAgent) -> Path_Filter {
+	if a == nil do return path_filter_default()
+	mask := a.tag_mask
+	if mask == 0 do mask = ~u32(0)
+	return Path_Filter{
+		tag_mask      = mask,
+		tag_penalties = a.tag_penalties,
+	}
+}
+
+nav_agent_set_tag_penalty :: proc(a: ^NavAgent, tag: u8, penalty: f32) {
+	if a == nil do return
+	a.tag_penalties[tag & 31] = max(penalty, f32(0))
+}
+
+nav_agent_set_tag_walkable :: proc(a: ^NavAgent, tag: u8, walkable: bool) {
+	if a == nil do return
+	bit := u32(1) << (tag & 31)
+	if walkable {
+		a.tag_mask |= bit
+	} else {
+		a.tag_mask &= ~bit
+	}
+}
+
+nav_agent_has_path :: proc(a: ^NavAgent) -> bool {
+	if a == nil do return false
+	return a.path.status != .Unreachable && a.path.status != .None && len(a.path.waypoints) > 0
+}
+
+nav_agent_remaining_distance :: proc(a: ^NavAgent) -> f32 {
+	if a == nil do return 0
+	return a.remaining_distance
+}
+
+nav_agent_stop :: proc(a: ^NavAgent) {
+	if a == nil do return
+	a.has_destination = false
+	a.reached_destination = false
+	a.waypoint_index = 0
+	a.desired_velocity = {}
+	a.velocity = {}
+	a.remaining_distance = 0
+	clear(&a.path.nodes)
+	clear(&a.path.waypoints)
+	a.path.status = .None
+}
+
+// Resolves the `NavSurface` for `a`: uses `a.surface` if assigned, otherwise
+// picks the nearest baked `NavSurface` in the active world.
+nav_agent_resolve_surface :: proc(a: ^NavAgent) -> ^NavSurface {
+	if a == nil do return nil
+	w := engine.ctx_world()
+	if w == nil do return nil
+
+	if a.surface.handle != {} && engine.pool_valid(&w.transforms, engine.Handle(a.surface.handle)) {
+		_, s := get_comp(engine.Transform_Handle(a.surface.handle), NavSurface)
+		if s != nil do return s
+	}
+
+	pos := engine.transform_world(engine.Transform_Handle(a.owner)).position
+	pool := pool_get_NavSurface(w)
+	if pool == nil || pool.count == 0 do return nil
+
+	best: ^NavSurface
+	best_d2 := f32(1e30)
+	it := engine.pool_iterator(pool)
+	for s, _ in engine.pool_next(&it) {
+		if !s.enabled || !s.baked do continue
+		center := engine.transform_world(engine.Transform_Handle(s.owner)).position
+		half := s.size * 0.5
+		// Prefer a surface whose volume contains the agent.
+		if abs(pos.x - center.x) <= half.x && abs(pos.y - center.y) <= half.y && abs(pos.z - center.z) <= half.z {
+			return s
+		}
+		d := pos - center
+		d2 := linalg.dot(d, d)
+		if d2 < best_d2 {
+			best_d2 = d2
+			best = s
+		}
+	}
+	return best
+}
+
+// Sets a new world-space destination and immediately computes a path if a baked
+// `NavSurface` is available.
+nav_agent_set_destination :: proc(a: ^NavAgent, target: [3]f32) -> bool {
+	if a == nil do return false
+	a.destination = target
+	a.has_destination = true
+	a.reached_destination = false
+	a.repath_timer = a.repath_interval
+	status := nav_agent_repath(a)
+	return status == .Complete || status == .Partial
+}
+
+// Recomputes the agent's path from its current world position to `a.destination`.
+nav_agent_repath :: proc(a: ^NavAgent) -> Path_Status {
+	if a == nil || !a.has_destination do return .Unreachable
+	s := nav_agent_resolve_surface(a)
+	if s == nil || !s.baked do return .Unreachable
+
+	pos := engine.transform_world(engine.Transform_Handle(a.owner)).position
+	req := Path_Request{
+		kind   = .AB,
+		start  = pos,
+		end    = a.destination,
+		filter = nav_agent_filter(a),
+	}
+	status := grid_find_path(&s.grid, req, &a.path, s.step_height, a.simplify_path, a.smooth_path, true)
+	a.waypoint_index = 0
+	if len(a.path.waypoints) > 1 {
+		// Skip waypoint 0 (start cell center) when already close to it so the agent doesn't step backward.
+		a.waypoint_index = 1
+	}
+	if len(a.path.waypoints) > 0 {
+		idx := min(a.waypoint_index, len(a.path.waypoints) - 1)
+		a.next_waypoint = a.path.waypoints[idx]
+	}
+	return status
+}
+
+@(private = "file")
+_planar_delta :: proc(plane: Nav_Plane, from, to: [3]f32) -> [3]f32 {
+	d := to - from
+	if plane == .XZ_3D {
+		d.y = 0
+	} else {
+		d.z = 0
+	}
+	return d
+}
+
+@(private = "file")
+_compute_remaining_distance :: proc(plane: Nav_Plane, pos: [3]f32, wps: [][3]f32, idx: int) -> f32 {
+	if idx < 0 || idx >= len(wps) do return 0
+	dist := linalg.length(_planar_delta(plane, pos, wps[idx]))
+	for i := idx; i + 1 < len(wps); i += 1 {
+		dist += linalg.length(_planar_delta(plane, wps[i], wps[i + 1]))
+	}
+	return dist
+}
+
+@(private = "file")
+_wrap_angle_rad :: proc(a: f32) -> f32 {
+	r := a
+	for r > math.PI do r -= 2.0 * math.PI
+	for r < -math.PI do r += 2.0 * math.PI
+	return r
+}
+
+@(comp_update={component=NavAgent})
+comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
+	if a == nil || dt <= 0 do return
+
+	tH := engine.Transform_Handle(a.owner)
+	if !a.has_destination {
+		a.desired_velocity = {}
+		a.remaining_distance = 0
+		if linalg.length(a.velocity) > 1e-4 {
+			decel := max(a.acceleration, f32(1.0)) * dt
+			spd := linalg.length(a.velocity)
+			if spd <= decel {
+				a.velocity = {}
+			} else {
+				a.velocity -= linalg.normalize(a.velocity) * decel
+			}
+		} else {
+			a.velocity = {}
+		}
+		return
+	}
+
+	s := nav_agent_resolve_surface(a)
+	if s == nil || !s.baked {
+		a.desired_velocity = {}
+		return
+	}
+	g := &s.grid
+
+	// Periodic repath while moving toward a destination.
+	if !a.reached_destination {
+		if !nav_agent_has_path(a) {
+			nav_agent_repath(a)
+		} else if a.repath_interval > 0 {
+			a.repath_timer -= dt
+			if a.repath_timer <= 0 {
+				a.repath_timer = a.repath_interval
+				nav_agent_repath(a)
+			}
+		}
+	}
+
+	if !nav_agent_has_path(a) {
+		a.desired_velocity = {}
+		a.velocity = {}
+		a.remaining_distance = 0
+		return
+	}
+
+	tw := engine.transform_world(tH)
+	pos := tw.position
+	wps := a.path.waypoints[:]
+	stop_dist := max(a.stopping_distance, f32(0.05))
+	wp_reach := max(stop_dist, g.cell_size * 0.25)
+
+	// Advance past reached intermediate waypoints.
+	for a.waypoint_index < len(wps) - 1 {
+		d := _planar_delta(g.plane, pos, wps[a.waypoint_index])
+		if linalg.length(d) <= wp_reach {
+			a.waypoint_index += 1
+		} else {
+			break
+		}
+	}
+
+	a.waypoint_index = clamp(a.waypoint_index, 0, len(wps) - 1)
+	a.next_waypoint = wps[a.waypoint_index]
+	a.remaining_distance = _compute_remaining_distance(g.plane, pos, wps, a.waypoint_index)
+
+	if a.waypoint_index == len(wps) - 1 && a.remaining_distance <= stop_dist {
+		a.reached_destination = true
+		a.desired_velocity = {}
+		a.velocity = {}
+		a.remaining_distance = 0
+		return
+	}
+	a.reached_destination = false
+
+	to_wp := _planar_delta(g.plane, pos, a.next_waypoint)
+	dist_wp := linalg.length(to_wp)
+	if dist_wp > 1e-5 {
+		dir := to_wp / dist_wp
+		target_speed := a.speed
+		if a.auto_braking && a.acceleration > 0 {
+			// Slow down smoothly so we stop cleanly at `stopping_distance`.
+			brake_dist := max(a.remaining_distance - stop_dist, f32(0))
+			max_brake_speed := math.sqrt(2.0 * a.acceleration * brake_dist)
+			target_speed = min(target_speed, max(max_brake_speed, a.speed * 0.15))
+		}
+		a.desired_velocity = dir * target_speed
+	} else {
+		a.desired_velocity = {}
+	}
+
+	// Accelerate current velocity toward desired_velocity.
+	dv := a.desired_velocity - a.velocity
+	dv_len := linalg.length(dv)
+	max_dv := a.acceleration * dt
+	if a.acceleration <= 0 || dv_len <= max_dv {
+		a.velocity = a.desired_velocity
+	} else {
+		a.velocity += (dv / dv_len) * max_dv
+	}
+
+	if a.update_position {
+		next_pos := pos + a.velocity * dt
+		if g.plane == .XZ_3D {
+			if gx, gz, ok := grid_world_to_cell(g, next_pos); ok {
+				if cell, cok := grid_cell_get(g, gx, gz); cok && cell.walkable {
+					next_pos.y = cell.elevation
+				}
+			}
+		}
+		engine.transform_set_world_position(tH, next_pos)
+	}
+
+	if a.update_rotation && a.angular_speed_deg > 0 {
+		spd := linalg.length(a.velocity)
+		if spd > 0.05 {
+			max_turn := math.to_radians(a.angular_speed_deg) * dt
+			if g.plane == .XZ_3D {
+				target_yaw := math.atan2(a.velocity.x, a.velocity.z)
+				// Extract current yaw from world forward vector (+Z).
+				cur_q := engine.quat_to_native(tw.rotation)
+				fwd := linalg.quaternion128_mul_vector3(cur_q, [3]f32{0, 0, 1})
+				cur_yaw := math.atan2(fwd.x, fwd.z)
+				diff := _wrap_angle_rad(target_yaw - cur_yaw)
+				new_yaw := cur_yaw + clamp(diff, -max_turn, max_turn)
+				q := linalg.quaternion_angle_axis_f32(new_yaw, [3]f32{0, 1, 0})
+				engine.transform_set_world_rotation(tH, engine.quat_from_native(q))
+			} else {
+				target_ang := math.atan2(a.velocity.y, a.velocity.x)
+				cur_q := engine.quat_to_native(tw.rotation)
+				right := linalg.quaternion128_mul_vector3(cur_q, [3]f32{1, 0, 0})
+				cur_ang := math.atan2(right.y, right.x)
+				diff := _wrap_angle_rad(target_ang - cur_ang)
+				new_ang := cur_ang + clamp(diff, -max_turn, max_turn)
+				q := linalg.quaternion_angle_axis_f32(new_ang, [3]f32{0, 0, 1})
+				engine.transform_set_world_rotation(tH, engine.quat_from_native(q))
+			}
+		}
+	}
+}
