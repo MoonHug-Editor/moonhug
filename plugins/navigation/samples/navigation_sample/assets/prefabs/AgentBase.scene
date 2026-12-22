@@ -1,0 +1,158 @@
+{
+  "root": 1,
+  "transforms": [
+    {
+      "local_id": 1,
+      "name": "AgentBase",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 3, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 2}
+      ]
+    },
+    {
+      "local_id": 3,
+      "name": "Body",
+      "is_active": true,
+      "position": [0.0, 0.6, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.65, 1.2, 0.65],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 4329039105057374, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 4},
+        {"local_id": 5}
+      ]
+    },
+    {
+      "local_id": 4329039105057374,
+      "name": "Face",
+      "is_active": true,
+      "position": [0.0, 0.26037145, 0.193],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.738, 0.39974982, 0.7379998],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 3, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 477732531921936},
+        {"local_id": 2496732748664875}
+      ]
+    }
+  ],
+  "nested_scenes": [],
+  "breadcrumbs": [],
+  "components": [
+    {
+      "__type": "4f8c2a19-7d3e-4b60-9e51-2a8d6c4f1b09",
+      "acceleration": 15.0,
+      "angular_speed_deg": 360.0,
+      "auto_braking": true,
+      "avoidance": true,
+      "avoidance_horizon": 1.6,
+      "base": {
+        "enabled": true,
+        "local_id": 2
+      },
+      "radius": 0.42,
+      "repath_interval": 0.6,
+      "simplify_path": true,
+      "smooth_path": false,
+      "speed": 4.5,
+      "stopping_distance": 0.3,
+      "surface": {
+        "local_id": 0
+      },
+      "tag_mask": 4294967295,
+      "tag_penalties": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "update_position": true,
+      "update_rotation": true
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 4
+      },
+      "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 5
+      },
+      "cast_shadows": 0,
+      "materials": [
+        "e5a82c64-7d95-4f36-c25b-61ae308d5f05"
+      ],
+      "reflections": 0
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 477732531921936
+      },
+      "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 2496732748664875
+      },
+      "cast_shadows": 0,
+      "materials": [
+        {
+          "guid": "00000000-0000-0000-0000-000000000000",
+          "local_id": 0
+        }
+      ],
+      "reflections": 0
+    }
+  ]
+}

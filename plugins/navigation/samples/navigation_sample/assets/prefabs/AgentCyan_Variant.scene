@@ -1,0 +1,32 @@
+{
+  "root": 1,
+  "transforms": [],
+  "nested_scenes": [
+    {
+      "local_id": 1001,
+      "local_id_in_parent": 1001,
+      "source_prefab": "7f200001-8a42-4c31-9b05-2e6d1a8f3c01",
+      "transform_parent": 0,
+      "host_breadcrumb_id": 0,
+      "sibling_index": 0,
+      "overrides": [
+        {
+          "target": {"local_id": 1, "guid": "7f200001-8a42-4c31-9b05-2e6d1a8f3c01"},
+          "property_path": "name",
+          "value": "AgentCyan"
+        },
+        {
+          "target": {"local_id": 5, "guid": "7f200001-8a42-4c31-9b05-2e6d1a8f3c01"},
+          "property_path": "materials",
+          "value": ["e5a82c64-7d95-4f36-c25b-61ae308d5f05"]
+        }
+      ],
+      "removed_components": [],
+      "added_components": [],
+      "removed_objects": [],
+      "added_objects": []
+    }
+  ],
+  "breadcrumbs": [],
+  "components": []
+}

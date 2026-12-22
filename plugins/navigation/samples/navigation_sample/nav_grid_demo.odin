@@ -1,34 +1,62 @@
 package navigation_sample
 
-// Interactive demo helper for `nav_grid_demo.scene`:
-// - Auto-bakes `NavSurface` on start if not yet baked.
-// - Click anywhere on the floor in Game view to move `NavAgent` there.
-// - Keys during Simulate:
-//   H : Toggle Square / Hex layout and re-bake
-//   S : Toggle Raycast Simplify modifier
-//   M : Toggle Smooth modifier
-//   P : Toggle Mud (tag 2) penalty (0 <-> 5)
+// All-in-one Grid Graph demo (`nav_grid_demo.scene`) with 3 feature zones:
+// - Zone 1 (West):   Walls + Mud penalty shortcut + click-to-move agent
+// - Zone 2 (Center): 20 agents (10 cyan vs 10 orange) crossing a narrow bottleneck with ORCA
+// - Zone 3 (East):   All 4 NavLink kinds (Ladder, Drop, Jump, Teleport) with patrolling agent
+//
+// Keys during Simulate:
+//   H          : Toggle compact / expanded Help HUD
+//   Left-Click : Move Zone 1 agent to clicked floor point
+//   L          : Toggle Square / Hex layout and re-bake
+//   S          : Toggle Raycast Simplify modifier
+//   M          : Toggle Smooth modifier
+//   P          : Toggle Mud (tag 2) penalty (0 <-> 5)
+//   A          : Toggle ORCA avoidance on/off for the 20-agent crowd
+//   R          : Reverse the 20-agent crowd destinations
 
+import "core:fmt"
+import "core:strings"
 import input "moonhug:libs/input"
 import "moonhug:libs/log"
 import engine "moonhug:packages/engine"
 import nav "moonhug:packages/navigation"
+import txt "moonhug:packages/text"
 
 @(component={menu="Navigation Sample/NavGridDemo", icon="MAP"})
 @(typ_guid={guid = "2e7b4c91-6a13-4d58-9f02-7c8e1a5b4d30"})
 NavGridDemo :: struct {
-	using base: engine.CompData `inspect:"-"`,
-	surface:    engine.Ref_Local `ref:"Transform"`,
-	agent:      engine.Ref_Local `ref:"Transform"`,
-	agent_b:    engine.Ref_Local `ref:"Transform"`,
-	camera:     engine.Ref_Local `ref:"Transform"`,
+	using base:     engine.CompData `inspect:"-"`,
+	surface:        engine.Ref_Local `ref:"Transform" decor:header(text="References")`,
+	agent_main:     engine.Ref_Local `ref:"Transform"`,
+	agent_links:    engine.Ref_Local `ref:"Transform"`,
+	camera:         engine.Ref_Local `ref:"Transform"`,
+	hud_text:       engine.Ref_Local `ref:"Transform"`,
+	prefab_cyan:    engine.PPtr `ext:"scene" decor:header(text="Zone 2 — Crowd (ORCA)")`,
+	prefab_orange:  engine.PPtr `ext:"scene"`,
+	crowd_per_side: i32 `decor:range(1, 15) decor:tooltip(desc="Agents spawned on each side of the narrow central path (10 = 20 total).")`,
+	avoidance:      bool `decor:tooltip(desc="Initial ORCA avoidance state (toggle live with A).")`,
+
+	crowd_agents:   [dynamic]engine.Transform_Handle `json:"-" inspect:"-"`,
+	crowd_goals_a:  [dynamic][3]f32 `json:"-" inspect:"-"`,
+	crowd_goals_b:  [dynamic][3]f32 `json:"-" inspect:"-"`,
+	crowd_to_b:     [dynamic]bool `json:"-" inspect:"-"`,
+	links_step:     int `json:"-" inspect:"-"`,
+	hud_expanded:   bool `json:"-" inspect:"-"`,
 }
 
 type_reset_NavGridDemo :: proc(d: ^NavGridDemo) {
-	_ = d
+	d.crowd_per_side = 10
+	d.avoidance = true
+	d.links_step = 0
+	d.hud_expanded = true
 }
 
 type_cleanup_NavGridDemo :: proc(d: ^NavGridDemo) {
+	delete(d.crowd_agents)
+	delete(d.crowd_goals_a)
+	delete(d.crowd_goals_b)
+	delete(d.crowd_to_b)
 	engine.comp_zero(d)
 }
 
@@ -51,11 +79,6 @@ _get_agent_ref :: proc(ref: engine.Ref_Local) -> ^nav.NavAgent {
 }
 
 @(private = "file")
-_get_agent :: proc(d: ^NavGridDemo) -> ^nav.NavAgent {
-	return _get_agent_ref(d.agent)
-}
-
-@(private = "file")
 _get_camera :: proc(d: ^NavGridDemo) -> ^engine.Camera {
 	if d.camera.handle == {} do return nil
 	w := engine.ctx_world()
@@ -64,23 +87,134 @@ _get_camera :: proc(d: ^NavGridDemo) -> ^engine.Camera {
 	return c
 }
 
+@(private = "file")
+_spawn_crowd_agent :: proc(
+	prefab: engine.PPtr,
+	parent: engine.Transform_Handle,
+	pos, goal: [3]f32,
+	surface: engine.Ref_Local,
+	avoidance: bool,
+	speed: f32,
+) -> engine.Transform_Handle {
+	if engine.asset_guid_is_empty(prefab.guid) do return {}
+	tH := engine.scene_instantiate_guid(prefab.guid, parent)
+	if tH == {} do return {}
+	engine.transform_set_world_position(tH, pos)
+
+	if _, ag := nav.get_comp(tH, nav.NavAgent); ag != nil {
+		ag.surface = surface
+		ag.speed = speed
+		ag.avoidance = avoidance
+		nav.nav_agent_set_destination(ag, goal)
+	}
+	return tH
+}
+
+// Zone 3 patrol waypoints cycling through Ladder -> Drop -> Jump -> Teleport.
+LINKS_PATROL :: [4][3]f32{
+	{15.5, 0.0, -6.5}, // East side after Ladder up + Drop down
+	{8.5, 0.0, 0.0},   // West side after Jump back across chasm
+	{15.5, 0.0, 6.5},  // East side after Teleport through wall
+	{8.5, 0.0, -6.5},  // Back to Ladder base
+}
+
+@(private = "file")
+_refresh_hud :: proc(d: ^NavGridDemo, s: ^nav.NavSurface) {
+	if d.hud_text.handle == {} do return
+	w := engine.ctx_world()
+	if w == nil || !engine.pool_valid(&w.transforms, engine.Handle(d.hud_text.handle)) do return
+	hud_tH := engine.Transform_Handle(d.hud_text.handle)
+	_, t := txt.get_comp(hud_tH, txt.Text)
+	if t == nil do return
+
+	// Resize parent KeysPanel RectTransform to fit compact vs expanded help HUD.
+	if tr := engine.pool_get(&w.transforms, engine.Handle(hud_tH)); tr != nil && tr.parent.handle != {} {
+		if _, rt := engine.transform_get_comp(engine.Transform_Handle(tr.parent.handle), engine.RectTransform); rt != nil {
+			rt.size_delta = {600, 198} if d.hud_expanded else {175, 46}
+		}
+	}
+
+	msg: string
+	if !d.hud_expanded {
+		msg = "H  Show Help"
+	} else {
+		on_off :: proc(on: bool) -> string { return "ON " if on else "off" }
+		layout := s.layout if s != nil else nav.Grid_Layout.Square
+		simp := s.test_simplify if s != nil else true
+		smth := s.test_smooth if s != nil else false
+		mud_pen := s.test_penalty_cost if s != nil else f32(5.0)
+		mud_tag := s.test_penalty_tag if s != nil else u8(2)
+
+		msg = fmt.tprintf(
+			"Grid Navigation Demo  (West: Mud | Center: ORCA | East: NavLinks)\n"+
+			"H    Hide Help\n"+
+			"LMB  Click floor to move Zone 1 agent\n"+
+			"L    Grid Layout [%v]\n"+
+			"S    Simplify [%s]  |  M  Smooth [%s]\n"+
+			"P    Mud Penalty [%.0f] (tag %d)\n"+
+			"A    ORCA Avoidance [%s] (%d agents)  |  R  Reverse crowd",
+			layout,
+			on_off(simp), on_off(smth),
+			mud_pen, mud_tag,
+			on_off(d.avoidance), len(d.crowd_agents),
+		)
+	}
+	if msg != t.text {
+		delete(t.text)
+		t.text = strings.clone(msg)
+	}
+}
+
 @(comp_awake={component=NavGridDemo})
 comp_awake_NavGridDemo :: proc(d: ^NavGridDemo) {
 	s := _get_surface(d)
 	if s != nil && !s.baked {
 		nav.nav_surface_bake(s)
 	}
-	if a := _get_agent(d); a != nil && s != nil {
+
+	// Zone 1: Mud & Pathfinding agent
+	if a := _get_agent_ref(d.agent_main); a != nil && s != nil {
 		nav.nav_agent_set_tag_penalty(a, s.test_penalty_tag, s.test_penalty_cost)
 		a.simplify_path = s.test_simplify
 		a.smooth_path = s.test_smooth
 		nav.nav_agent_set_destination(a, s.test_end)
 	}
-	if b := _get_agent_ref(d.agent_b); b != nil && s != nil {
-		nav.nav_agent_set_tag_penalty(b, s.test_penalty_tag, s.test_penalty_cost)
-		b.simplify_path = s.test_simplify
-		b.smooth_path = s.test_smooth
-		nav.nav_agent_set_destination(b, s.test_start)
+
+	// Zone 3: NavLinks patrol agent
+	if al := _get_agent_ref(d.agent_links); al != nil {
+		d.links_step = 0
+		nav.nav_agent_set_destination(al, LINKS_PATROL[0])
+	}
+
+	// Zone 2: 20-agent narrow-path ORCA crowd (10 north vs 10 south)
+	n := int(clamp(d.crowd_per_side, 1, 15))
+	cols := 5
+	for i in 0 ..< n {
+		row := i / cols
+		col := i % cols
+		x := (f32(col) - f32(cols - 1) * 0.5) * 1.45
+		z_north := -6.2 - f32(row) * 1.6
+		z_south := 6.2 + f32(row) * 1.6
+		spd_n := 3.4 + f32(i % 3) * 0.3
+		spd_s := 3.3 + f32((i + 1) % 3) * 0.3
+
+		p_n := [3]f32{x, 0, z_north}
+		g_n := [3]f32{-x, 0, z_south}
+		if a_n := _spawn_crowd_agent(d.prefab_cyan, engine.Transform_Handle(d.owner), p_n, g_n, d.surface, d.avoidance, spd_n); a_n != {} {
+			append(&d.crowd_agents, a_n)
+			append(&d.crowd_goals_a, p_n)
+			append(&d.crowd_goals_b, g_n)
+			append(&d.crowd_to_b, true)
+		}
+
+		p_s := [3]f32{x, 0, z_south}
+		g_s := [3]f32{-x, 0, z_north}
+		if a_s := _spawn_crowd_agent(d.prefab_orange, engine.Transform_Handle(d.owner), p_s, g_s, d.surface, d.avoidance, spd_s); a_s != {} {
+			append(&d.crowd_agents, a_s)
+			append(&d.crowd_goals_a, p_s)
+			append(&d.crowd_goals_b, g_s)
+			append(&d.crowd_to_b, true)
+		}
 	}
 }
 
@@ -89,9 +223,25 @@ comp_update_NavGridDemo :: proc(dt: f32, d: ^NavGridDemo) {
 	_ = dt
 	s := _get_surface(d)
 	if s == nil do return
-	a := _get_agent(d)
+	a := _get_agent_ref(d.agent_main)
 
-	// Left-click to command the agent to walk to the clicked floor point.
+	// Zone 2: Keep the 20 crowd agents shuttling back and forth continuously.
+	for tH, i in d.crowd_agents {
+		if _, ca := nav.get_comp(tH, nav.NavAgent); ca != nil && ca.reached_destination {
+			d.crowd_to_b[i] = !d.crowd_to_b[i]
+			target := d.crowd_goals_b[i] if d.crowd_to_b[i] else d.crowd_goals_a[i]
+			nav.nav_agent_set_destination(ca, target)
+		}
+	}
+
+	// Zone 3: Advance patrol loop whenever the links agent reaches its current waypoint.
+	if al := _get_agent_ref(d.agent_links); al != nil && al.reached_destination {
+		patrol := LINKS_PATROL
+		d.links_step = (d.links_step + 1) % len(patrol)
+		nav.nav_agent_set_destination(al, patrol[d.links_step])
+	}
+
+	// Left-click to command Zone 1 agent to walk to the clicked floor point.
 	if a != nil && input.mouse_pressed(.Left) {
 		if cam := _get_camera(d); cam != nil {
 			vp := input.viewport_size()
@@ -111,9 +261,18 @@ comp_update_NavGridDemo :: proc(dt: f32, d: ^NavGridDemo) {
 	}
 
 	if input.key_pressed(.H) {
+		d.hud_expanded = !d.hud_expanded
+	}
+	if input.key_pressed(.L) {
 		s.layout = .Hex if s.layout == .Square else .Square
 		nav.nav_surface_bake(s)
 		if a != nil && a.has_destination do nav.nav_agent_repath(a)
+		if al := _get_agent_ref(d.agent_links); al != nil && al.has_destination do nav.nav_agent_repath(al)
+		for tH in d.crowd_agents {
+			if _, ca := nav.get_comp(tH, nav.NavAgent); ca != nil && ca.has_destination {
+				nav.nav_agent_repath(ca)
+			}
+		}
 		log.infof("[Nav Sample] Layout -> %v", s.layout)
 	}
 	if input.key_pressed(.S) {
@@ -140,4 +299,25 @@ comp_update_NavGridDemo :: proc(dt: f32, d: ^NavGridDemo) {
 		}
 		log.infof("[Nav Sample] Mud (tag %d) penalty -> %.1f", s.test_penalty_tag, s.test_penalty_cost)
 	}
+	if input.key_pressed(.A) {
+		d.avoidance = !d.avoidance
+		for tH in d.crowd_agents {
+			if _, ca := nav.get_comp(tH, nav.NavAgent); ca != nil {
+				ca.avoidance = d.avoidance
+			}
+		}
+		log.infof("[Nav Sample] ORCA avoidance -> %v", d.avoidance)
+	}
+	if input.key_pressed(.R) {
+		for tH, i in d.crowd_agents {
+			if _, ca := nav.get_comp(tH, nav.NavAgent); ca != nil {
+				d.crowd_to_b[i] = !d.crowd_to_b[i]
+				target := d.crowd_goals_b[i] if d.crowd_to_b[i] else d.crowd_goals_a[i]
+				nav.nav_agent_set_destination(ca, target)
+			}
+		}
+		log.infof("[Nav Sample] Reversed 20-agent crowd")
+	}
+
+	_refresh_hud(d, s)
 }

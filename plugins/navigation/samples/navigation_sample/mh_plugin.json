@@ -2,6 +2,6 @@
   "name": "navigation_sample",
   "guid": "9c3a5e14-2b78-4f60-8d12-6e4a1c9f3b82",
   "description": "Interactive sample for plugins/navigation: 3D/2D Grid Graph (Square and Hex), NavModifierVolume tag penalties, and live pathfinding modifiers",
-  "dependencies": ["engine", "essentials", "navigation"],
+  "dependencies": ["engine", "essentials", "mhgui", "navigation", "text"],
   "dependencies_custom": []
 }

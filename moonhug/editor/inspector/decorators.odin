@@ -80,13 +80,18 @@ decorator_range :: proc(ctx: ^DrawContext, min_value: Min_Value, max_value: Min_
 	ctx.handled_draw = true
 }
 
-// Draws `text` as a heading with a separator above the field.
+// Draws `text` as a bold section heading above the field.
 decorator_header :: proc(ctx: ^DrawContext, text:cstring = "") {
 	if !field_shown(ctx) || !ctx.is_pre do return
 
-	im.Spacing()
-    im.TextColoredUnformatted({0.7, 0.7, 1.0, 1.0}, text) // Light blue tint for visibility
-    im.Separator()
+	im.Dummy({0, 4})
+	if widgets.font_headers != nil {
+		im.PushFontFloat(widgets.font_headers, 0)
+		im.TextUnformatted(text)
+		im.PopFont()
+	} else {
+		im.TextUnformatted(text)
+	}
 }
 
 // Shows `desc` as the field's tooltip.
