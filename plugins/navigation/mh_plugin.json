@@ -1,0 +1,7 @@
+{
+  "name": "navigation",
+  "guid": "3b7e91a4-6c2d-4f08-9e51-2a8d4c7f0b19",
+  "description": "Pathfinding and navigation: 2D/3D Grid Graph, tiled 3D NavMesh, A* search, path modifiers, NavAgent, and ORCA local avoidance",
+  "dependencies": ["engine"],
+  "dependencies_custom": []
+}

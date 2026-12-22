@@ -1,0 +1,310 @@
+package navigation
+
+// Square Grid Graph builder (2D XY and 3D XZ).
+//
+// 3D XZ mode:
+//   - Samples the highest walkable floor triangle under each cell center whose
+//     surface normal satisfies `normal.y >= cos(max_slope_deg)`.
+//   - Marks the cell blocked if no floor is found, or if any triangle (wall,
+//     obstacle box, low ceiling) intrudes into `(floor_y + step_height, floor_y + agent_height)`
+//     within the cell's `agent_radius` footprint.
+//
+// 2D XY mode:
+//   - Cells default to walkable on the surface's Z plane; any triangle overlapping
+//     a cell's XY footprint (expanded by `agent_radius`) marks the cell blocked.
+
+import "base:runtime"
+import "core:math"
+import "core:math/linalg"
+
+Grid_Cell :: struct {
+	walkable:  bool,
+	tag:       u8,
+	elevation: f32, // 3D XZ: floor Y; 2D XY: surface Z
+}
+
+Grid_Graph :: struct {
+	plane:     Nav_Plane,
+	origin:    [3]f32, // minimum corner of cell (0, 0)
+	cell_size: f32,
+	width:     i32,
+	height:    i32,
+	cells:     [dynamic]Grid_Cell,
+}
+
+Grid_Build_Config :: struct {
+	plane:         Nav_Plane,
+	center:        [3]f32,
+	size:          [3]f32,
+	cell_size:     f32,
+	agent_radius:  f32,
+	agent_height:  f32,
+	max_slope_deg: f32,
+	step_height:   f32,
+}
+
+grid_graph_destroy :: proc(g: ^Grid_Graph) {
+	if g == nil do return
+	delete(g.cells)
+	g^ = {}
+}
+
+grid_cell_index :: proc(g: ^Grid_Graph, x, y: i32) -> (int, bool) {
+	if g == nil || x < 0 || y < 0 || x >= g.width || y >= g.height do return -1, false
+	return int(y * g.width + x), true
+}
+
+grid_cell_get :: proc(g: ^Grid_Graph, x, y: i32) -> (Grid_Cell, bool) {
+	idx, ok := grid_cell_index(g, x, y)
+	if !ok || idx >= len(g.cells) do return {}, false
+	return g.cells[idx], true
+}
+
+// World-space center of cell `(x, y)` (using its baked elevation).
+grid_cell_center :: proc(g: ^Grid_Graph, x, y: i32) -> [3]f32 {
+	cs := g.cell_size
+	u := g.origin.x + (f32(x) + 0.5) * cs
+	cell, _ := grid_cell_get(g, x, y)
+	switch g.plane {
+	case .XZ_3D:
+		v := g.origin.z + (f32(y) + 0.5) * cs
+		return {u, cell.elevation, v}
+	case .XY_2D:
+		v := g.origin.y + (f32(y) + 0.5) * cs
+		return {u, v, cell.elevation}
+	}
+	return {}
+}
+
+grid_world_to_cell :: proc(g: ^Grid_Graph, p: [3]f32) -> (x, y: i32, ok: bool) {
+	if g == nil || g.cell_size <= 0 || g.width <= 0 || g.height <= 0 do return 0, 0, false
+	fx := (p.x - g.origin.x) / g.cell_size
+	fy: f32
+	switch g.plane {
+	case .XZ_3D: fy = (p.z - g.origin.z) / g.cell_size
+	case .XY_2D: fy = (p.y - g.origin.y) / g.cell_size
+	}
+	cx := i32(math.floor(fx))
+	cy := i32(math.floor(fy))
+	if cx < 0 || cy < 0 || cx >= g.width || cy >= g.height do return 0, 0, false
+	return cx, cy, true
+}
+
+grid_walkable_count :: proc(g: ^Grid_Graph) -> (walkable, blocked: int) {
+	if g == nil do return 0, 0
+	for c in g.cells {
+		if c.walkable {
+			walkable += 1
+		} else {
+			blocked += 1
+		}
+	}
+	return
+}
+
+// Tests whether a vertical ray at `(px, pz)` hits triangle `(a, b, c)` in XZ
+// and returns the hit Y coordinate.
+@(private = "file")
+_tri_sample_y_xz :: proc(a, b, c: [3]f32, px, pz: f32) -> (y: f32, hit: bool) {
+	v0x, v0z := c.x - a.x, c.z - a.z
+	v1x, v1z := b.x - a.x, b.z - a.z
+	v2x, v2z := px - a.x, pz - a.z
+
+	dot00 := v0x * v0x + v0z * v0z
+	dot01 := v0x * v1x + v0z * v1z
+	dot02 := v0x * v2x + v0z * v2z
+	dot11 := v1x * v1x + v1z * v1z
+	dot12 := v1x * v2x + v1z * v2z
+
+	denom := dot00 * dot11 - dot01 * dot01
+	if abs(denom) < 1e-10 do return 0, false
+	inv := 1.0 / denom
+	u := (dot11 * dot02 - dot01 * dot12) * inv
+	v := (dot00 * dot12 - dot01 * dot02) * inv
+	eps :: f32(1e-4)
+	if u < -eps || v < -eps || (u + v) > 1.0 + eps do return 0, false
+	w := 1.0 - u - v
+	return w * a.y + v * b.y + u * c.y, true
+}
+
+// Conservative 2D AABB-triangle overlap test in the chosen plane.
+@(private = "file")
+_tri_aabb_overlaps_box :: proc(a, b, c, bmin, bmax: [3]f32) -> bool {
+	tmin := linalg.min(a, linalg.min(b, c))
+	tmax := linalg.max(a, linalg.max(b, c))
+	return !(tmax.x < bmin.x || tmin.x > bmax.x ||
+	         tmax.y < bmin.y || tmin.y > bmax.y ||
+	         tmax.z < bmin.z || tmin.z > bmax.z)
+}
+
+grid_graph_build_from_triangles :: proc(g: ^Grid_Graph, cfg: Grid_Build_Config, tris: []Nav_Triangle) {
+	if g == nil do return
+	cs := max(cfg.cell_size, f32(0.1))
+	sx := max(cfg.size.x, cs)
+	sy := max(cfg.size.y, cs)
+	sz := max(cfg.size.z, cs)
+
+	w_cells, h_cells: i32
+	origin: [3]f32
+	switch cfg.plane {
+	case .XZ_3D:
+		w_cells = max(i32(math.ceil(sx / cs)), 1)
+		h_cells = max(i32(math.ceil(sz / cs)), 1)
+		origin = {
+			cfg.center.x - f32(w_cells) * cs * 0.5,
+			cfg.center.y - sy * 0.5,
+			cfg.center.z - f32(h_cells) * cs * 0.5,
+		}
+	case .XY_2D:
+		w_cells = max(i32(math.ceil(sx / cs)), 1)
+		h_cells = max(i32(math.ceil(sy / cs)), 1)
+		origin = {
+			cfg.center.x - f32(w_cells) * cs * 0.5,
+			cfg.center.y - f32(h_cells) * cs * 0.5,
+			cfg.center.z,
+		}
+	}
+
+	total := int(w_cells) * int(h_cells)
+	if g.cells == nil {
+		g.cells = make([dynamic]Grid_Cell, total, runtime.default_allocator())
+	} else {
+		resize(&g.cells, total)
+	}
+	g.plane = cfg.plane
+	g.origin = origin
+	g.cell_size = cs
+	g.width = w_cells
+	g.height = h_cells
+
+	min_ny := math.cos(math.to_radians(clamp(cfg.max_slope_deg, 0, 89)))
+	min_y := cfg.center.y - sy * 0.5
+	max_y := cfg.center.y + sy * 0.5
+	min_z := cfg.center.z - sz * 0.5
+	max_z := cfg.center.z + sz * 0.5
+	step_h := max(cfg.step_height, f32(0.01))
+	agent_h := max(cfg.agent_height, step_h + 0.1)
+	pad := max(cfg.agent_radius, f32(0))
+
+	// Precompute per-triangle AABB + walkability flag for fast inner loops.
+	_Tri_Meta :: struct {
+		tri:      Nav_Triangle,
+		tmin:     [3]f32,
+		tmax:     [3]f32,
+		walkable: bool,
+	}
+	metas := make([dynamic]_Tri_Meta, 0, len(tris), context.temp_allocator)
+	for t in tris {
+		e1 := t.b - t.a
+		e2 := t.c - t.a
+		n := linalg.cross(e1, e2)
+		nlen := linalg.length(n)
+		if nlen < 1e-8 do continue
+		ny := abs(n.y) / nlen
+		append(&metas, _Tri_Meta{
+			tri      = t,
+			tmin     = linalg.min(t.a, linalg.min(t.b, t.c)),
+			tmax     = linalg.max(t.a, linalg.max(t.b, t.c)),
+			walkable = ny >= min_ny,
+		})
+	}
+
+	switch cfg.plane {
+	case .XZ_3D:
+		for gz in 0 ..< h_cells {
+			cz := origin.z + (f32(gz) + 0.5) * cs
+			for gx in 0 ..< w_cells {
+				cx := origin.x + (f32(gx) + 0.5) * cs
+				idx := int(gz * w_cells + gx)
+
+				// 1. Find highest walkable floor surface at (cx, cz) within [min_y, max_y].
+				found_floor := false
+				best_y := min_y - 1.0
+				for m in metas {
+					if !m.walkable do continue
+					if cx < m.tmin.x - 1e-4 || cx > m.tmax.x + 1e-4 || cz < m.tmin.z - 1e-4 || cz > m.tmax.z + 1e-4 do continue
+					if hy, ok := _tri_sample_y_xz(m.tri.a, m.tri.b, m.tri.c, cx, cz); ok {
+						if hy >= min_y - 1e-3 && hy <= max_y + 1e-3 && (!found_floor || hy > best_y) {
+							best_y = hy
+							found_floor = true
+						}
+					}
+				}
+
+				if !found_floor {
+					g.cells[idx] = Grid_Cell{walkable = false, tag = 0, elevation = cfg.center.y}
+					continue
+				}
+
+				// 2. Solid-interior parity check: cast upward from `best_y + 1e-3`.
+				// An odd number of surface crossings above the floor means the cell
+				// sits inside a closed obstacle (e.g. the hollow interior of a pillar).
+				// Deduplicate hits at the same Y (shared diagonal edge of a quad).
+				above_hits := make([dynamic]f32, 0, 4, context.temp_allocator)
+				for m in metas {
+					if m.tmax.y <= best_y + 1e-3 do continue
+					if cx < m.tmin.x - 1e-4 || cx > m.tmax.x + 1e-4 || cz < m.tmin.z - 1e-4 || cz > m.tmax.z + 1e-4 do continue
+					if hy, ok := _tri_sample_y_xz(m.tri.a, m.tri.b, m.tri.c, cx, cz); ok {
+						if hy <= best_y + 1e-3 do continue
+						dup := false
+						for prev_y in above_hits {
+							if abs(prev_y - hy) < 1e-3 {
+								dup = true
+								break
+							}
+						}
+						if !dup {
+							append(&above_hits, hy)
+						}
+					}
+				}
+				blocked := (len(above_hits) % 2) == 1
+
+				// 3. Headroom / obstacle clearance check in (best_y + step_h, best_y + agent_h).
+				if !blocked {
+					half_foot := max(pad, cs * 0.25)
+					obs_min := [3]f32{cx - half_foot, best_y + step_h, cz - half_foot}
+					obs_max := [3]f32{cx + half_foot, best_y + agent_h, cz + half_foot}
+					for m in metas {
+						if _tri_aabb_overlaps_box(m.tri.a, m.tri.b, m.tri.c, obs_min, obs_max) {
+							// Ignore flat floor triangles strictly below step height.
+							if m.tmax.y <= best_y + step_h do continue
+							blocked = true
+							break
+						}
+					}
+				}
+
+				g.cells[idx] = Grid_Cell{
+					walkable  = !blocked,
+					tag       = 0,
+					elevation = best_y,
+				}
+			}
+		}
+
+	case .XY_2D:
+		half_foot := cs * 0.5 + pad
+		for gy in 0 ..< h_cells {
+			cy := origin.y + (f32(gy) + 0.5) * cs
+			for gx in 0 ..< w_cells {
+				cx := origin.x + (f32(gx) + 0.5) * cs
+				idx := int(gy * w_cells + gx)
+				obs_min := [3]f32{cx - half_foot, cy - half_foot, min_z}
+				obs_max := [3]f32{cx + half_foot, cy + half_foot, max_z}
+				blocked := false
+				for m in metas {
+					if _tri_aabb_overlaps_box(m.tri.a, m.tri.b, m.tri.c, obs_min, obs_max) {
+						blocked = true
+						break
+					}
+				}
+				g.cells[idx] = Grid_Cell{
+					walkable  = !blocked,
+					tag       = 0,
+					elevation = cfg.center.z,
+				}
+			}
+		}
+	}
+}
