@@ -219,6 +219,41 @@ grid_blocker_remove_world :: proc(g: ^Grid_Graph, world_pos: [3]f32) -> bool {
 	return ok && grid_blocker_remove(g, x, y)
 }
 
+// Ref-counted dynamic obstacle box blocker on Grid_Graph (O(cells in AABB), safe with overlapping obstacles).
+grid_blocker_box_add :: proc(g: ^Grid_Graph, bmin, bmax: [3]f32) -> int {
+	if g == nil || len(g.cells) == 0 do return 0
+	count := 0
+	for gy in 0 ..< g.height {
+		for gx in 0 ..< g.width {
+			p := grid_cell_center(g, gx, gy)
+			if p.x < bmin.x || p.x > bmax.x || p.y < bmin.y || p.y > bmax.y || p.z < bmin.z || p.z > bmax.z do continue
+			idx := int(gy * g.width + gx)
+			if g.cells[idx].blocked_count < max(u16) {
+				g.cells[idx].blocked_count += 1
+			}
+			count += 1
+		}
+	}
+	return count
+}
+
+grid_blocker_box_remove :: proc(g: ^Grid_Graph, bmin, bmax: [3]f32) -> int {
+	if g == nil || len(g.cells) == 0 do return 0
+	count := 0
+	for gy in 0 ..< g.height {
+		for gx in 0 ..< g.width {
+			p := grid_cell_center(g, gx, gy)
+			if p.x < bmin.x || p.x > bmax.x || p.y < bmin.y || p.y > bmax.y || p.z < bmin.z || p.z > bmax.z do continue
+			idx := int(gy * g.width + gx)
+			if g.cells[idx].blocked_count > 0 {
+				g.cells[idx].blocked_count -= 1
+			}
+			count += 1
+		}
+	}
+	return count
+}
+
 grid_walkable_count :: proc(g: ^Grid_Graph) -> (walkable, blocked: int) {
 	if g == nil do return 0, 0
 	for c in g.cells {

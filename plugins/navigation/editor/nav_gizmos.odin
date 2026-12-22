@@ -284,6 +284,39 @@ comp_on_draw_gizmos_NavModifierVolume :: proc(v: ^nav.NavModifierVolume, ctx: ha
 	gizmos.wire_box(tw.position, sz)
 }
 
+@(comp_on_draw_gizmos={component=NavObstacle})
+comp_on_draw_gizmos_NavObstacle :: proc(o: ^nav.NavObstacle, ctx: handles.Gizmo_Context) {
+	selected := .In_Selection in ctx.state
+	if !selected && !o.carving do return
+
+	OBSTACLE_ACTIVE_COL   :: [4]f32{0.98, 0.36, 0.22, 0.90}
+	OBSTACLE_INACTIVE_COL :: [4]f32{0.65, 0.65, 0.65, 0.55}
+	col := OBSTACLE_ACTIVE_COL if o.carving else OBSTACLE_INACTIVE_COL
+	if !selected do col.a = 0.45
+
+	bmin, bmax := nav.nav_obstacle_world_bounds(o)
+	center := (bmin + bmax) * 0.5
+	sz := bmax - bmin
+
+	gizmos.in_world_space()
+	gizmos.with_color(col)
+	switch o.shape {
+	case .Box:
+		gizmos.wire_box(center, sz)
+	case .Cylinder:
+		r := max(sz.x, sz.z) * 0.5
+		hy := sz.y * 0.5
+		top := center + {0, hy, 0}
+		bot := center - {0, hy, 0}
+		gizmos.wire_circle(top, {0, 1, 0}, r)
+		gizmos.wire_circle(bot, {0, 1, 0}, r)
+		gizmos.line(bot + {r, 0, 0}, top + {r, 0, 0})
+		gizmos.line(bot - {r, 0, 0}, top - {r, 0, 0})
+		gizmos.line(bot + {0, 0, r}, top + {0, 0, r})
+		gizmos.line(bot - {0, 0, r}, top - {0, 0, r})
+	}
+}
+
 @(comp_on_draw_gizmos={component=NavAgent})
 comp_on_draw_gizmos_NavAgent :: proc(a: ^nav.NavAgent, ctx: handles.Gizmo_Context) {
 	selected := .In_Selection in ctx.state

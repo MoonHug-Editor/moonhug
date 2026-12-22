@@ -400,3 +400,45 @@ nav_mesh_poly_count :: proc(nm: ^Nav_Mesh) -> int {
 	for t in nm.tiles do total += len(t.polys)
 	return total
 }
+
+// Rebuilds ONLY the Recast tiles whose expanded bounds overlap `[dirty_bmin, dirty_bmax]`,
+// leaving all unaffected tiles intact, and re-stitches cross-tile portals + off-mesh links.
+// Returns the number of tiles rebuilt.
+nav_mesh_rebuild_tiles_in_bounds :: proc(
+	nm: ^Nav_Mesh,
+	dirty_bmin, dirty_bmax: [3]f32,
+	tris: []Triangle,
+	area_boxes: []Area_Box = nil,
+) -> int {
+	if nm == nil || len(nm.tiles) == 0 do return 0
+	cs := max(nm.cfg.cell_size, f32(0.05))
+	walkable_radius := max(i32(math.ceil(nm.cfg.agent_radius / cs)), 0)
+	pad := f32(walkable_radius + 3) * cs
+
+	rebuilt := 0
+	for tz in 0 ..< nm.tiles_z {
+		for tx in 0 ..< nm.tiles_x {
+			ti := int(tz * nm.tiles_x + tx)
+			tbmin := [3]f32{
+				nm.origin.x + f32(tx) * nm.tile_width,
+				nm.cfg.bmin.y,
+				nm.origin.z + f32(tz) * nm.tile_height,
+			}
+			tbmax := [3]f32{
+				min(tbmin.x + nm.tile_width, nm.cfg.bmax.x),
+				nm.cfg.bmax.y,
+				min(tbmin.z + nm.tile_height, nm.cfg.bmax.z),
+			}
+			if dirty_bmax.x < tbmin.x - pad || dirty_bmin.x > tbmax.x + pad ||
+			   dirty_bmax.z < tbmin.z - pad || dirty_bmin.z > tbmax.z + pad {
+				continue
+			}
+			build_tile(nm.cfg, tx, tz, tbmin, tbmax, tris, area_boxes, &nm.tiles[ti])
+			rebuilt += 1
+		}
+	}
+	if rebuilt > 0 {
+		nav_mesh_rebuild_portals(nm)
+	}
+	return rebuilt
+}

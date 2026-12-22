@@ -14,6 +14,7 @@ package navigation_sample
 //   1 / 2 / 3  : Send Cyan agent to West Ground / Upper Bridge / East Ground
 //   P          : Toggle Mud (tag 2) penalty (0 <-> 5)
 
+import "core:encoding/uuid"
 import "core:fmt"
 import "core:strings"
 import input "moonhug:libs/input"
@@ -33,11 +34,15 @@ NavRecastDemo :: struct {
 	camera:       engine.Ref_Local `ref:"Transform"`,
 	hud_text:     engine.Ref_Local `ref:"Transform"`,
 
+	gate_tH:      engine.Transform_Handle `json:"-" inspect:"-"`,
+	gate_closed:  bool `json:"-" inspect:"-"`,
 	patrol_step:  int `json:"-" inspect:"-"`,
 	hud_expanded: bool `json:"-" inspect:"-"`,
 }
 
 type_reset_NavRecastDemo :: proc(d: ^NavRecastDemo) {
+	d.gate_tH = {}
+	d.gate_closed = false
 	d.patrol_step = 0
 	d.hud_expanded = true
 }
@@ -94,7 +99,7 @@ _rc_refresh_hud :: proc(d: ^NavRecastDemo, s: ^nav.NavSurface) {
 
 	if tr := engine.pool_get(&w.transforms, engine.Handle(hud_tH)); tr != nil && tr.parent.handle != {} {
 		if _, rt := engine.transform_get_comp(engine.Transform_Handle(tr.parent.handle), engine.RectTransform); rt != nil {
-			rt.size_delta = {580, 174} if d.hud_expanded else {175, 46}
+			rt.size_delta = {580, 198} if d.hud_expanded else {175, 46}
 		}
 	}
 
@@ -107,6 +112,7 @@ _rc_refresh_hud :: proc(d: ^NavRecastDemo, s: ^nav.NavSurface) {
 		polys := rc.nav_mesh_poly_count(&s.navmesh) if s != nil else 0
 		mud_pen := s.test_penalty_cost if s != nil else f32(5.0)
 		mud_tag := s.test_penalty_tag if s != nil else u8(2)
+		gate_lbl := "CLOSED (carving)" if d.gate_closed else "OPEN"
 
 		msg = fmt.tprintf(
 			"3D Recast NavMesh Demo  (%dx%d tiles, %d polys)\n"+
@@ -114,9 +120,11 @@ _rc_refresh_hud :: proc(d: ^NavRecastDemo, s: ^nav.NavSurface) {
 			"LMB      Click ground, ramp, or bridge to move Cyan agent\n"+
 			"1/2/3    Send Cyan agent to West / Bridge / East\n"+
 			"P        Ground Mud Penalty [%.0f] (tag %d)\n"+
+			"O        Under-Bridge Dynamic NavObstacle [%s]\n"+
 			"Orange   Patrols ramp -> bridge -> Drop link -> under bridge",
 			tiles_x, tiles_z, polys,
 			mud_pen, mud_tag,
+			gate_lbl,
 		)
 	}
 	if msg != t.text {
@@ -141,6 +149,38 @@ comp_awake_NavRecastDemo :: proc(d: ^NavRecastDemo) {
 		d.patrol_step = 0
 		nav.nav_agent_set_destination(ap, RECAST_PATROL[0])
 	}
+
+	// Spawn a dynamic NavObstacle gate under the bridge (toggled live with O).
+	gate_tH := engine.transform_new("UnderBridge_Gate", engine.Transform_Handle(d.owner))
+	engine.transform_set_world_position(gate_tH, {0.0, 1.0, 0.0})
+	if w := engine.ctx_world(); w != nil {
+		if tr := engine.pool_get(&w.transforms, engine.Handle(gate_tH)); tr != nil {
+			tr.scale = {1.5, 2.0, 5.2}
+		}
+	}
+	_, ob_raw := engine.transform_add_comp(gate_tH, .NavObstacle)
+	if ob := cast(^nav.NavObstacle)ob_raw; ob != nil {
+		nav.type_reset_NavObstacle(ob)
+		ob.enabled = true
+		ob.size = {1.0, 1.0, 1.0}
+		ob.carving = false
+	}
+	if cube_guid, cerr := uuid.read("9b978885-12f8-4d30-be4d-d9c2c2074477"); cerr == nil {
+		_, mf_raw := engine.transform_add_comp(gate_tH, .MeshFilter)
+		if mf := cast(^engine.MeshFilter)mf_raw; mf != nil {
+			mf.enabled = true
+			mf.mesh = engine.PPtr{guid = engine.Asset_GUID(cube_guid)}
+		}
+	}
+	if mat_guid, merr := uuid.read("c3e60a42-5b73-4d14-a039-4f8c1e6b3d05"); merr == nil {
+		_, mr_raw := engine.transform_add_comp(gate_tH, .MeshRenderer)
+		if mr := cast(^engine.MeshRenderer)mr_raw; mr != nil {
+			mr.enabled = false
+			append(&mr.materials, engine.PPtr{guid = engine.Asset_GUID(mat_guid)})
+		}
+	}
+	d.gate_tH = gate_tH
+	d.gate_closed = false
 }
 
 @(comp_update={component=NavRecastDemo})
@@ -198,6 +238,19 @@ comp_update_NavRecastDemo :: proc(dt: f32, d: ^NavRecastDemo) {
 		}
 		log.infof("[Nav Recast Sample] Mud (tag %d) penalty -> %.1f", s.test_penalty_tag, s.test_penalty_cost)
 	}
+	if input.key_pressed(.O) && d.gate_tH != {} {
+		d.gate_closed = !d.gate_closed
+		if _, mr := engine.transform_get_comp(d.gate_tH, engine.MeshRenderer); mr != nil {
+			mr.enabled = d.gate_closed
+		}
+		if _, ob := nav.get_comp(d.gate_tH, nav.NavObstacle); ob != nil {
+			ob.carving = d.gate_closed
+			nav.nav_obstacle_sync(ob)
+			nav.nav_surface_flush_dirty_tiles(s)
+		}
+		log.infof("[Nav Recast Sample] Under-bridge NavObstacle -> %s", "CLOSED" if d.gate_closed else "OPEN")
+	}
 
+	_sync_mud_visual_material(s.test_penalty_cost)
 	_rc_refresh_hud(d, s)
 }

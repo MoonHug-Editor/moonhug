@@ -8,11 +8,12 @@ import "core:math/linalg"
 import engine "moonhug:packages/engine"
 
 @(private = "file")
-_has_nav_agent_ancestor :: proc(world: ^engine.World, tH: engine.Transform_Handle) -> bool {
+_has_nav_dynamic_ancestor :: proc(world: ^engine.World, tH: engine.Transform_Handle) -> bool {
 	cur := tH
 	for _ in 0 ..< 64 {
 		if !engine.pool_valid(&world.transforms, engine.Handle(cur)) do return false
 		if _, ag := get_comp(cur, NavAgent); ag != nil do return true
+		if _, ob := get_comp(cur, NavObstacle); ob != nil do return true
 		tr := engine.pool_get(&world.transforms, engine.Handle(cur))
 		if tr == nil || tr.parent.handle == {} do return false
 		cur = engine.Transform_Handle(tr.parent.handle)
@@ -34,7 +35,7 @@ nav_collect_mesh_renderers :: proc(
 		if !mr.enabled do continue
 		tH := engine.Transform_Handle(mr.owner)
 		if !engine.transform_active_in_hierarchy(tH) do continue
-		if _has_nav_agent_ancestor(world, tH) do continue
+		if _has_nav_dynamic_ancestor(world, tH) do continue
 		tr := engine.pool_get(&world.transforms, engine.Handle(tH))
 		if tr == nil do continue
 		if (tr.render_layer & render_layer_mask) == 0 do continue

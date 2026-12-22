@@ -15,6 +15,7 @@ package navigation_sample
 //   A          : Toggle ORCA avoidance on/off for the 20-agent crowd
 //   R          : Reverse the 20-agent crowd destinations
 
+import "core:encoding/uuid"
 import "core:fmt"
 import "core:strings"
 import input "moonhug:libs/input"
@@ -162,6 +163,28 @@ _refresh_hud :: proc(d: ^NavGridDemo, s: ^nav.NavSurface) {
 	if msg != t.text {
 		delete(t.text)
 		t.text = strings.clone(msg)
+	}
+}
+
+@(private)
+_sync_mud_visual_material :: proc(penalty: f32) {
+	w := engine.ctx_world()
+	if w == nil do return
+	mat_str := "c3e60a42-5b73-4d14-a039-4f8c1e6b3d03" if penalty > 0 else "c3e60a42-5b73-4d14-a039-4f8c1e6b3d04"
+	guid, gerr := uuid.read(mat_str)
+	if gerr != nil do return
+	target := engine.PPtr{guid = engine.Asset_GUID(guid)}
+
+	it := engine.pool_iterator(&w.transforms)
+	for tr, h in engine.pool_next(&it) {
+		if tr.name != "Mud_Visual" do continue
+		if _, mr := engine.transform_get_comp(engine.Transform_Handle(h), engine.MeshRenderer); mr != nil {
+			if len(mr.materials) == 0 {
+				append(&mr.materials, target)
+			} else if mr.materials[0].guid != target.guid {
+				mr.materials[0] = target
+			}
+		}
 	}
 }
 
@@ -319,5 +342,6 @@ comp_update_NavGridDemo :: proc(dt: f32, d: ^NavGridDemo) {
 		log.infof("[Nav Sample] Reversed 20-agent crowd")
 	}
 
+	_sync_mud_visual_material(s.test_penalty_cost)
 	_refresh_hud(d, s)
 }
