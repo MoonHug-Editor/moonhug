@@ -1,3 +1,26 @@
+## [0.202.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.201.0...v0.202.0) (2026-12-22)
+
+### Features
+
+* **engine,vcam:** add RenderFeed clear modes (Skybox/Color/Depth/None), smooth Persp-Ortho blend, and RenderFeed demo ([f19f2a2](https://github.com/MoonHug-Editor/moonhug/commit/f19f2a2a5a575c03adba90a98a689711327f836c))
+* **inspector,docs:** add tooltip to inspector_button, add dependency_graph docs, update stale engine docs ([2a3fa74](https://github.com/MoonHug-Editor/moonhug/commit/2a3fa74733a99f19866d4560fb8e35f80577c3b4))
+* **inspector,navigation_sample:** bold header decorator, 3-zone grid demo with agent prefabs and HUD ([df79b06](https://github.com/MoonHug-Editor/moonhug/commit/df79b0684dd01ecfb0c2add7d108e22ca586ce45))
+* **navigation:** add .navgraph assets, hex layout, runtime updates, sample plugin, and simplify corridor check ([472fc6b](https://github.com/MoonHug-Editor/moonhug/commit/472fc6b91927defea31dd47b46665bf33a0f7406))
+* **navigation:** add A* search, Path Test handles, NavModifierVolume, and path modifiers ([dc27e78](https://github.com/MoonHug-Editor/moonhug/commit/dc27e78a29b8f1f61e7c400d2bcbc16e83e5bdf5))
+* **navigation:** add NavAgent component, gizmos, and click-to-move demo ([99ef28a](https://github.com/MoonHug-Editor/moonhug/commit/99ef28a2ba8c58f2b704d3ecfbf397579ca2173b))
+* **navigation:** add NavLink off-mesh links and pure-Odin ORCA local avoidance ([84c9931](https://github.com/MoonHug-Editor/moonhug/commit/84c9931d8174d5793c53b338ba3c01b8d63fb8bc))
+* **navigation:** scaffold plugin, prebuild generator, GridGraph builder, NavSurface, and Scene overlay ([d01cdad](https://github.com/MoonHug-Editor/moonhug/commit/d01cdad64f2dbc40b8f42545ad58d89fe3ec0d04))
+
+### Bug Fixes
+
+* **navigation:** enforce step_height elevation checks in raycast simplify and smooth modifiers ([66c9431](https://github.com/MoonHug-Editor/moonhug/commit/66c943135382d23ba2211d4550bb5aeee7016d75))
+* **navigation:** fix Agent.mat GUID, gate handles with undo, add headers and samples ([46e9a0c](https://github.com/MoonHug-Editor/moonhug/commit/46e9a0cd0cf57fe5bca88d101074d5116998d1ac))
+* **vcam:** stay hands-off on feeds without active vcam features ([e093296](https://github.com/MoonHug-Editor/moonhug/commit/e093296d1e87b3d774ef69bbfe325bf89a58ae79))
+
+### Performance Improvements
+
+* **core,catalog,host:** use macOS APFS clonefile CoW for file copies and staging ([acc950f](https://github.com/MoonHug-Editor/moonhug/commit/acc950f2527944319540f9f49c3a3652e248bd00))
+
 ## [0.201.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.200.0...v0.201.0) (2026-12-21)
 
 ### Features
