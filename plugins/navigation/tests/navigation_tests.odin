@@ -178,3 +178,142 @@ test_grid_3d_tall_pillar_interior_blocked :: proc(t: ^testing.T) {
 	out_cell, _ := nav.grid_cell_get(&g, ox, oz)
 	testing.expect(t, out_cell.walkable, "open floor away from pillar should be walkable")
 }
+
+@(private = "file")
+_make_open_grid :: proc(w, h: i32) -> nav.Grid_Graph {
+	g := nav.Grid_Graph{
+		plane     = .XZ_3D,
+		origin    = {0, 0, 0},
+		cell_size = 1.0,
+		width     = w,
+		height    = h,
+		cells     = make([dynamic]nav.Grid_Cell, int(w * h)),
+	}
+	for i in 0 ..< int(w * h) {
+		g.cells[i] = nav.Grid_Cell{walkable = true, tag = 0, elevation = 0}
+	}
+	return g
+}
+
+@(test)
+test_grid_astar_routes_around_wall_and_partial :: proc(t: ^testing.T) {
+	g := _make_open_grid(10, 10)
+	defer nav.grid_graph_destroy(&g)
+
+	// Vertical wall along x = 5 from z = 0..7 (leaving a gap at z = 8, 9).
+	for z in i32(0) ..= 7 {
+		idx, _ := nav.grid_cell_index(&g, 5, z)
+		g.cells[idx].walkable = false
+	}
+
+	req := nav.Path_Request{
+		kind   = .AB,
+		start  = {1.5, 0, 2.5},
+		end    = {8.5, 0, 2.5},
+		filter = nav.path_filter_default(),
+	}
+	res: nav.Path_Result
+	defer nav.path_result_destroy(&res)
+	status := nav.grid_find_path(&g, req, &res, 0.5, false, false, false)
+	testing.expect_value(t, status, nav.Path_Status.Complete)
+	testing.expect(t, len(res.nodes) > 8, "path should detour around the wall")
+
+	// Verify every node on the path is walkable.
+	for n in res.nodes {
+		testing.expect(t, g.cells[n.node_index].walkable, "path must never traverse a blocked cell")
+	}
+
+	// Seal the remaining gap at z = 8, 9 -> target becomes unreachable, returns Partial.
+	for z in i32(8) ..= 9 {
+		idx, _ := nav.grid_cell_index(&g, 5, z)
+		g.cells[idx].walkable = false
+	}
+	status2 := nav.grid_find_path(&g, req, &res, 0.5, false, false, false)
+	testing.expect_value(t, status2, nav.Path_Status.Partial)
+	testing.expect(t, len(res.waypoints) >= 2, "partial path should approach the wall")
+}
+
+@(test)
+test_grid_astar_tag_mask_and_penalty_detour :: proc(t: ^testing.T) {
+	g := _make_open_grid(10, 7)
+	defer nav.grid_graph_destroy(&g)
+
+	// Put a "Mud" strip (tag = 2) across x = 4..5, z = 2..4 (direct line at z = 3).
+	for z in i32(2) ..= 4 {
+		for x in i32(4) ..= 5 {
+			idx, _ := nav.grid_cell_index(&g, x, z)
+			g.cells[idx].tag = 2
+		}
+	}
+
+	// 1. With no penalty, path goes straight through Mud at z = 3.
+	req := nav.Path_Request{
+		kind   = .AB,
+		start  = {1.5, 0, 3.5},
+		end    = {8.5, 0, 3.5},
+		filter = nav.path_filter_default(),
+	}
+	res: nav.Path_Result
+	defer nav.path_result_destroy(&res)
+	testing.expect_value(t, nav.grid_find_path(&g, req, &res, 0.5, false, false, false), nav.Path_Status.Complete)
+	hit_mud := false
+	for n in res.nodes {
+		if g.cells[n.node_index].tag == 2 do hit_mud = true
+	}
+	testing.expect(t, hit_mud, "without penalty, shortest path crosses tag 2")
+
+	// 2. With high penalty (10.0) on tag 2, path detours around Mud.
+	req.filter.tag_penalties[2] = 10.0
+	testing.expect_value(t, nav.grid_find_path(&g, req, &res, 0.5, false, false, false), nav.Path_Status.Complete)
+	hit_mud = false
+	for n in res.nodes {
+		if g.cells[n.node_index].tag == 2 do hit_mud = true
+	}
+	testing.expect(t, !hit_mud, "high tag penalty should make A* detour around Mud")
+
+	// 3. With tag 2 masked out in tag_mask, path also avoids tag 2.
+	req.filter = nav.path_filter_default()
+	req.filter.tag_mask &~= (u32(1) << 2)
+	testing.expect_value(t, nav.grid_find_path(&g, req, &res, 0.5, false, false, false), nav.Path_Status.Complete)
+	for n in res.nodes {
+		testing.expect(t, g.cells[n.node_index].tag != 2, "masked-out tag must never be traversed")
+	}
+}
+
+@(test)
+test_path_modifiers_simplify_and_smooth :: proc(t: ^testing.T) {
+	g := _make_open_grid(12, 12)
+	defer nav.grid_graph_destroy(&g)
+
+	// Open floor diagonal path (1,1) -> (10,4): raw A* has ~10 nodes; simplify collapses to 2!
+	req := nav.Path_Request{
+		kind   = .AB,
+		start  = {1.5, 0, 1.5},
+		end    = {10.5, 0, 4.5},
+		filter = nav.path_filter_default(),
+	}
+	res: nav.Path_Result
+	defer nav.path_result_destroy(&res)
+
+	nav.grid_find_path(&g, req, &res, 0.5, false, false, false)
+	raw_count := len(res.waypoints)
+	testing.expect(t, raw_count >= 9, "raw grid path should contain intermediate cells")
+
+	nav.grid_find_path(&g, req, &res, 0.5, true, false, true)
+	testing.expect_value(t, len(res.waypoints), 2)
+
+	// Now add a wall at x = 5, z = 0..6 and test Smooth keeps every waypoint walkable.
+	for z in i32(0) ..= 6 {
+		idx, _ := nav.grid_cell_index(&g, 5, z)
+		g.cells[idx].walkable = false
+	}
+	nav.grid_find_path(&g, req, &res, 0.5, true, true, true)
+	testing.expect_value(t, res.status, nav.Path_Status.Complete)
+	testing.expect(t, len(res.waypoints) >= 3, "detour path should bend around the wall")
+	for wp in res.waypoints {
+		gx, gz, ok := nav.grid_world_to_cell(&g, wp)
+		testing.expect(t, ok)
+		c, _ := nav.grid_cell_get(&g, gx, gz)
+		testing.expect(t, c.walkable, "smoothed waypoints must stay on walkable cells")
+	}
+}

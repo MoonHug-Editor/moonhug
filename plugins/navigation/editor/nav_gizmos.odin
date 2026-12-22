@@ -83,4 +83,87 @@ comp_on_draw_gizmos_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_Co
 			}
 		}
 	}
+
+	// Edit-mode Path Test path visualization (interactive handles live in comp_on_scene_handles_NavSurface).
+	if s.test_path {
+		plane_normal := [3]f32{0, 1, 0} if g.plane == .XZ_3D else [3]f32{0, 0, 1}
+		PATH_COLOR  :: [4]f32{1.0, 0.92, 0.20, 1.0}
+		RAW_COLOR   :: [4]f32{1.0, 1.0, 1.0, 0.35}
+		PARTIAL_COL :: [4]f32{1.0, 0.45, 0.20, 1.0}
+
+		filter := nav.path_filter_default()
+		if s.test_penalty_cost > 0 {
+			filter.tag_penalties[s.test_penalty_tag & 31] = s.test_penalty_cost
+		}
+		req := nav.Path_Request{
+			kind   = .AB,
+			start  = s.test_start,
+			end    = s.test_end,
+			filter = filter,
+		}
+
+		// Optional faint raw path behind simplified/smoothed path for visual comparison.
+		if s.test_simplify || s.test_smooth {
+			raw: nav.Path_Result
+			defer nav.path_result_destroy(&raw)
+			if nav.grid_find_path(g, req, &raw, s.step_height, false, false, false) != .Unreachable && len(raw.waypoints) >= 2 {
+				gizmos.with_color(RAW_COLOR)
+				for i in 0 ..< len(raw.waypoints) - 1 {
+					a := raw.waypoints[i] + plane_normal * 0.08
+					b := raw.waypoints[i + 1] + plane_normal * 0.08
+					gizmos.line(a, b)
+				}
+			}
+		}
+
+		res: nav.Path_Result
+		defer nav.path_result_destroy(&res)
+		status := nav.grid_find_path(g, req, &res, s.step_height, s.test_simplify, s.test_smooth, true)
+		if status != .Unreachable && len(res.waypoints) >= 2 {
+			col := PATH_COLOR if status == .Complete else PARTIAL_COL
+			gizmos.with_color(col)
+			for i in 0 ..< len(res.waypoints) - 1 {
+				a := res.waypoints[i] + plane_normal * 0.14
+				b := res.waypoints[i + 1] + plane_normal * 0.14
+				gizmos.line(a, b)
+			}
+			for wp in res.waypoints {
+				gizmos.line_cross(wp + plane_normal * 0.14, g.cell_size * 0.22)
+			}
+		}
+	}
+}
+
+@(comp_on_scene_handles={component=NavSurface})
+comp_on_scene_handles_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_Context) {
+	if .In_Selection not_in ctx.state do return
+	if !s.baked || !s.test_path do return
+
+	g := &s.grid
+	plane_normal := [3]f32{0, 1, 0} if g.plane == .XZ_3D else [3]f32{0, 0, 1}
+	START_COLOR :: [4]f32{0.15, 0.85, 1.0, 1.0}
+	END_COLOR   :: [4]f32{1.0, 0.82, 0.15, 1.0}
+
+	gizmos.in_world_space()
+	ds := handles.dot(handles.id_of(s, 1), s.test_start, plane_normal, 10, START_COLOR)
+	if ds.dragging {
+		s.test_start = ds.point
+	}
+	de := handles.dot(handles.id_of(s, 2), s.test_end, plane_normal, 10, END_COLOR)
+	if de.dragging {
+		s.test_end = de.point
+	}
+}
+
+@(comp_on_draw_gizmos={component=NavModifierVolume})
+comp_on_draw_gizmos_NavModifierVolume :: proc(v: ^nav.NavModifierVolume, ctx: handles.Gizmo_Context) {
+	if .In_Selection not_in ctx.state do return
+	tw := engine.transform_world(engine.Transform_Handle(v.owner))
+	sz := [3]f32{abs(v.size.x * tw.scale.x), abs(v.size.y * tw.scale.y), abs(v.size.z * tw.scale.z)}
+
+	col := [4]f32{0.95, 0.28, 0.24, 0.85} if v.mode == .Not_Walkable else _tag_color(v.tag)
+	col.a = 0.85
+	gizmos.in_world_space()
+	gizmos.with_color(col)
+	gizmos.wire_box(tw.position, sz)
 }

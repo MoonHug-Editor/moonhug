@@ -65,10 +65,15 @@ Path_Request :: struct {
 }
 
 Path_Result :: struct {
-	status:     Path_Status,
-	nodes:      [dynamic]Node_Ref,
-	waypoints:  [dynamic][3]f32,
-	total_cost: f32,
+	status:      Path_Status,
+	nodes:       [dynamic]Node_Ref,
+	waypoints:   [dynamic][3]f32,
+	total_cost:  f32,
+	// Context for `@(nav_path_modifier)` procs (non-owning).
+	grid:        ^Grid_Graph,
+	filter:      Path_Filter,
+	do_simplify: bool,
+	do_smooth:   bool,
 }
 
 path_result_destroy :: proc(r: ^Path_Result) {
@@ -133,7 +138,6 @@ nav_register_geometry_collector :: proc(order: i32, cb: Nav_Geometry_Collector_P
 // Declare `@(nav_path_modifier={order=10})` on a proc matching `Nav_Path_Modifier_Proc`;
 // prebuild registers it automatically.
 @(extension_point={attribute="nav_path_modifier", target="proc", fields="order"})
-@(reserved)
 nav_register_path_modifier :: proc(order: i32, cb: Nav_Path_Modifier_Proc) {
 	if cb == nil do return
 	if _modifiers == nil {

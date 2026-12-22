@@ -22,6 +22,15 @@ NavSurface :: struct {
 	show_overlay:      bool `decor:tooltip(desc="Draw the baked navigation overlay in the Scene window when selected.")`,
 	show_blocked:      bool `show_if:"show_overlay=true" decor:tooltip(desc="Also draw blocked (non-walkable) cells in red.")`,
 
+	// Edit-mode Path Test tool (drag Start/End handles in Scene window).
+	test_path:         bool `decor:tooltip(desc="Show draggable Start/End handles in the Scene window to test live A* pathfinding and modifiers.")`,
+	test_start:        [3]f32 `show_if:"test_path=true" decor:tooltip(desc="Start position for the edit-mode Path Test.")`,
+	test_end:          [3]f32 `show_if:"test_path=true" decor:tooltip(desc="End position for the edit-mode Path Test.")`,
+	test_simplify:     bool `show_if:"test_path=true" decor:tooltip(desc="Run Raycast Simplify modifier on the test path.")`,
+	test_smooth:       bool `show_if:"test_path=true" decor:tooltip(desc="Run Smooth modifier on the test path.")`,
+	test_penalty_tag:  u8 `show_if:"test_path=true" decor:range(0, 31) decor:tooltip(desc="Tag index (0..31) to apply test_penalty_cost to (e.g. tag 2 for Mud).")`,
+	test_penalty_cost: f32 `show_if:"test_path=true" decor:min(0) decor:tooltip(desc="Extra cost multiplier on test_penalty_tag cells (0 = no penalty, 5 = strong detour).")`,
+
 	grid:              Grid_Graph `json:"-" inspect:"-"`,
 	baked:             bool `json:"-" inspect:"-"`,
 }
@@ -38,6 +47,13 @@ type_reset_NavSurface :: proc(s: ^NavSurface) {
 	s.step_height = 0.4
 	s.show_overlay = true
 	s.show_blocked = true
+	s.test_path = false
+	s.test_start = {-4, 0, -4}
+	s.test_end = {4, 0, 4}
+	s.test_simplify = true
+	s.test_smooth = false
+	s.test_penalty_tag = 2
+	s.test_penalty_cost = 4.0
 	s.baked = false
 }
 
@@ -77,6 +93,7 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 		step_height   = s.step_height,
 	}
 	grid_graph_build_from_triangles(&s.grid, cfg, tris[:])
+	grid_apply_modifier_volumes(&s.grid, w)
 	s.baked = true
 	walkable, blocked := grid_walkable_count(&s.grid)
 	log.infof("[Navigation] Baked %dx%d grid (%d tris): %d walkable, %d blocked",
