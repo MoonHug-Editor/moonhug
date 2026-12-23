@@ -13,7 +13,7 @@ import rc "moonhug:packages/navigation/recast"
 @(typ_guid={guid = "6a4d82f1-9e3c-4b75-8120-5f7c3d9a2e41"})
 NavSurface :: struct {
 	using base:        engine.CompData `inspect:"-"`,
-	graph_kind:        Nav_Graph_Kind `decor:header(text="Graph") decor:tooltip(desc="Graph type built for this surface (Grid in M1; Recast and Point in later milestones).")`,
+	graph_kind:        Nav_Graph_Kind `decor:header(text="Graph") decor:tooltip(desc="Graph type built for this surface:\nGrid: 2D/3D square or hex cells.\nRecast: 3D tiled NavMesh polygons.\nPoint: sparse waypoint graph from NavPoint components (or child Transforms).")`,
 	plane:             Nav_Plane `show_if:"graph_kind=Grid" decor:tooltip(desc="XZ_3D for 3D ground levels; XY_2D for 2D top-down/side levels.")`,
 	layout:            Grid_Layout `show_if:"graph_kind=Grid" decor:tooltip(desc="Square (8-neighbor) or Hex (6-neighbor pointy-top) grid layout.")`,
 	graph_asset:       engine.Asset_GUID `ref:"Nav_Graph_Asset" decor:tooltip(desc="Optional .navgraph asset. Loaded automatically on awake; clicking Bake writes the baked graph to this asset.")`,
@@ -24,6 +24,8 @@ NavSurface :: struct {
 	voxel_height:      f32 `show_if:"graph_kind=Recast" decor:min(0.05) decor:tooltip(desc="Y voxel height resolution for Recast NavMesh baking.")`,
 	tile_size:           i32 `show_if:"graph_kind=Recast" decor:min(0) decor:tooltip(desc="Voxels per Recast tile along X and Z (0 = single tile).")`,
 	cut_update_interval: f32 `show_if:"graph_kind=Recast" decor:tooltip(desc="Seconds between dynamic NavObstacle polygon cut flushes (0 = every frame, -1 = manual via nav_surface_force_update).")`,
+	point_max_distance:  f32 `show_if:"graph_kind=Point" decor:min(0) decor:tooltip(desc="Maximum distance to auto-connect two PointGraph nodes (0 = connect all within line-of-sight).")`,
+	point_check_los:     bool `show_if:"graph_kind=Point" decor:tooltip(desc="Raycast against scene geometry between PointGraph nodes so edges do not pass through walls.")`,
 	agent_radius:      f32 `decor:min(0) decor:tooltip(desc="Clearance radius around obstacles for agents.")`,
 	agent_height:      f32 `show_if:"plane=XZ_3D" decor:min(0.1) decor:tooltip(desc="Minimum vertical headroom required above walkable floors.")`,
 	max_slope_deg:     f32 `show_if:"plane=XZ_3D" decor:range(0, 89) decor:tooltip(desc="Maximum walkable floor slope angle in degrees.")`,
@@ -42,6 +44,7 @@ NavSurface :: struct {
 
 	grid:               Grid_Graph `json:"-" inspect:"-"`,
 	navmesh:            rc.Nav_Mesh `json:"-" inspect:"-"`,
+	point:              Point_Graph `json:"-" inspect:"-"`,
 	baked:              bool `json:"-" inspect:"-"`,
 	dirty_bounds_valid:  bool `json:"-" inspect:"-"`,
 	dirty_bmin:          [3]f32 `json:"-" inspect:"-"`,
@@ -61,6 +64,8 @@ type_reset_NavSurface :: proc(s: ^NavSurface) {
 	s.voxel_height = 0.1
 	s.tile_size = 48
 	s.cut_update_interval = 0.05
+	s.point_max_distance = 6.0
+	s.point_check_los = true
 	s.agent_radius = 0.4
 	s.agent_height = 1.8
 	s.max_slope_deg = 45.0
@@ -84,6 +89,7 @@ type_reset_NavSurface :: proc(s: ^NavSurface) {
 type_cleanup_NavSurface :: proc(s: ^NavSurface) {
 	grid_graph_destroy(&s.grid)
 	rc.nav_mesh_destroy(&s.navmesh)
+	point_graph_destroy(&s.point)
 	engine.comp_zero(s)
 }
 
@@ -96,6 +102,12 @@ nav_surface_load_asset :: proc(s: ^NavSurface) -> bool {
 	if a.kind == .Recast {
 		if !nav_graph_asset_to_recast(&a, &s.navmesh) do return false
 		s.graph_kind = .Recast
+		s.baked = true
+		return true
+	}
+	if a.kind == .Point {
+		if !nav_graph_asset_to_point(&a, &s.point) do return false
+		s.graph_kind = .Point
 		s.baked = true
 		return true
 	}
@@ -131,8 +143,77 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 	tris := make([dynamic]Nav_Triangle, 0, 256, context.temp_allocator)
 	nav_collect_geometry(w, bmin, collect_max, s.render_layer_mask, &tris)
 
+	if s.graph_kind == .Point {
+		grid_graph_destroy(&s.grid)
+		rc.nav_mesh_destroy(&s.navmesh)
+
+		inputs := make([dynamic]Point_Input, 0, 64, context.temp_allocator)
+		if ppool := pool_get_NavPoint(w); ppool != nil && ppool.count > 0 {
+			pit := engine.pool_iterator(ppool)
+			for pt, _ in engine.pool_next(&pit) {
+				if !pt.enabled do continue
+				ptH := engine.Transform_Handle(pt.owner)
+				if !engine.transform_active_in_hierarchy(ptH) do continue
+				p := engine.transform_world(ptH).position
+				if p.x < bmin.x || p.x > bmax.x || p.y < bmin.y || p.y > bmax.y || p.z < bmin.z || p.z > bmax.z {
+					continue
+				}
+				append(&inputs, Point_Input{position = p, walkable = pt.walkable, tag = pt.tag})
+			}
+		}
+		// Fallback: if no NavPoint components exist in the volume, use direct children of this NavSurface.
+		if len(inputs) == 0 {
+			surf_tH := engine.Transform_Handle(s.owner)
+			if tr := engine.pool_get(&w.transforms, engine.Handle(surf_tH)); tr != nil {
+				for child_ref in tr.children {
+					ch := engine.Transform_Handle(child_ref.handle)
+					if !engine.transform_active_in_hierarchy(ch) do continue
+					p := engine.transform_world(ch).position
+					append(&inputs, Point_Input{position = p, walkable = true, tag = 0})
+				}
+			}
+		}
+
+		los_h := max(s.agent_height * 0.4, f32(0.4))
+		point_graph_bake(&s.point, inputs[:], tris[:], s.point_max_distance, s.point_check_los, los_h)
+		point_graph_apply_modifiers(&s.point, w)
+		point_graph_apply_nav_links(&s.point, w)
+
+		if opool := pool_get_NavObstacle(w); opool != nil && opool.count > 0 {
+			pad := [3]f32{s.agent_radius, 0.5, s.agent_radius}
+			oit := engine.pool_iterator(opool)
+			for ob, _ in engine.pool_next(&oit) {
+				if !ob.enabled || !nav_obstacle_can_carve(ob) do continue
+				otH := engine.Transform_Handle(ob.owner)
+				if !engine.transform_active_in_hierarchy(otH) do continue
+				obmin, obmax := nav_obstacle_world_bounds(ob)
+				point_graph_apply_box_blocker(&s.point, obmin - pad, obmax + pad, 1)
+				ob.applied = true
+				ob.applied_bmin = obmin
+				ob.applied_bmax = obmax
+				tw := engine.transform_world(otH)
+				ob.applied_pos = tw.position
+				ob.applied_scale = tw.scale
+			}
+		}
+
+		s.baked = true
+		s.dirty_bounds_valid = false
+		if !engine.asset_guid_is_empty(s.graph_asset) {
+			if path, has_path := engine.asset_db_get_path(uuid.Identifier(s.graph_asset)); has_path {
+				nav_graph_asset_save_point_file(path, &s.point)
+			}
+		}
+		edge_count := 0
+		for &n in s.point.nodes do edge_count += len(n.edges)
+		log.infof("[Navigation] Baked PointGraph (%d nodes, %d edges, LOS=%v)",
+			len(s.point.nodes), edge_count / 2, s.point_check_los)
+		return true
+	}
+
 	if s.graph_kind == .Recast {
 		grid_graph_destroy(&s.grid)
+		point_graph_destroy(&s.point)
 		rc_tris := make([dynamic]rc.Triangle, len(tris), context.temp_allocator)
 		for tri, i in tris {
 			rc_tris[i] = rc.Triangle{a = tri.a, b = tri.b, c = tri.c}
@@ -222,6 +303,7 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 	}
 
 	rc.nav_mesh_destroy(&s.navmesh)
+	point_graph_destroy(&s.point)
 	cfg := Grid_Build_Config{
 		plane         = s.plane,
 		layout        = s.layout,
@@ -277,6 +359,10 @@ nav_surface_find_path :: proc(
 	run_modifiers := true,
 ) -> Path_Status {
 	if s == nil || !s.baked || out == nil do return .Unreachable
+
+	if s.graph_kind == .Point {
+		return point_graph_find_path(&s.point, req, out, do_smooth)
+	}
 
 	if s.graph_kind == .Recast {
 		clear(&out.nodes)
@@ -337,6 +423,7 @@ nav_surface_clear :: proc(s: ^NavSurface) {
 	if s == nil do return
 	grid_graph_destroy(&s.grid)
 	rc.nav_mesh_destroy(&s.navmesh)
+	point_graph_destroy(&s.point)
 	s.baked = false
 	s.dirty_bounds_valid = false
 }
@@ -460,6 +547,22 @@ nav_surface_would_block_path :: proc(
 	if s == nil || !s.baked || len(pairs) == 0 do return false
 	eff_filter := filter
 	if eff_filter.tag_mask == 0 do eff_filter.tag_mask = ~u32(0)
+
+	if s.graph_kind == .Point {
+		pad := [3]f32{s.agent_radius, 0.5, s.agent_radius}
+		point_graph_apply_box_blocker(&s.point, box_bmin - pad, box_bmax + pad, 1)
+		defer point_graph_apply_box_blocker(&s.point, box_bmin - pad, box_bmax + pad, -1)
+
+		res: Path_Result
+		defer path_result_destroy(&res)
+		for pair in pairs {
+			req := Path_Request{kind = .AB, start = pair.start, end = pair.end, filter = eff_filter}
+			if point_graph_find_path(&s.point, req, &res, false) != .Complete {
+				return true
+			}
+		}
+		return false
+	}
 
 	if s.graph_kind == .Grid {
 		pad := [3]f32{s.agent_radius, 0, s.agent_radius} if s.grid.plane == .XZ_3D else [3]f32{s.agent_radius, s.agent_radius, 0}

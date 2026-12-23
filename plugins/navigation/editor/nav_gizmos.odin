@@ -26,6 +26,28 @@ _tag_color :: proc(tag: u8) -> [4]f32 {
 	return nav.nav_tag_color(tag)
 }
 
+@(comp_on_draw_gizmos={component=NavPoint})
+comp_on_draw_gizmos_NavPoint :: proc(p: ^nav.NavPoint, ctx: handles.Gizmo_Context) {
+	if p == nil || !p.enabled do return
+	selected := .In_Selection in ctx.state
+	pos := engine.transform_world(engine.Transform_Handle(p.owner)).position
+	col: [4]f32
+	if !p.walkable {
+		col = {0.90, 0.25, 0.22, 0.9}
+	} else if selected {
+		col = {0.98, 0.88, 0.20, 1.0}
+	} else {
+		col = _tag_color(p.tag)
+		col.a = 0.85
+	}
+	r := max(p.radius, f32(0.08))
+	gizmos.in_world_space()
+	gizmos.with_color(col)
+	gizmos.wire_circle(pos + {0, 0.05, 0}, {0, 1, 0}, r, 16)
+	gizmos.line(pos - {r, 0, 0}, pos + {r, 0, 0})
+	gizmos.line(pos - {0, 0, r}, pos + {0, 0, r})
+}
+
 @(comp_on_draw_gizmos={component=NavSurface})
 comp_on_draw_gizmos_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_Context) {
 	selected := .In_Selection in ctx.state
@@ -45,7 +67,36 @@ comp_on_draw_gizmos_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_Co
 	if !s.baked do return
 
 	if draw_overlay {
-		if s.graph_kind == .Recast {
+		if s.graph_kind == .Point {
+			POINT_EDGE_COLOR :: [4]f32{0.32, 0.72, 0.96, 0.78}
+			POINT_LINK_COLOR :: [4]f32{1.0, 0.65, 0.15, 0.95}
+			lift :: f32(0.08)
+			for &n, ni in s.point.nodes {
+				p := n.position + {0, lift, 0}
+				passable := n.walkable && n.blocker_count == 0
+				if passable {
+					col := _tag_color(n.tag)
+					col.a = 0.9
+					gizmos.with_color(col)
+					gizmos.wire_circle(p, {0, 1, 0}, 0.24, 16)
+				} else {
+					gizmos.with_color(CELL_BLOCKED_COLOR)
+					gizmos.wire_circle(p, {0, 1, 0}, 0.28, 12)
+				}
+				for e in n.edges {
+					if e.to < 0 || int(e.to) >= len(s.point.nodes) do continue
+					// Draw undirected regular edges once; draw off-mesh links always.
+					if !e.is_link && int(e.to) < ni do continue
+					q := s.point.nodes[e.to].position + {0, lift, 0}
+					if e.is_link {
+						gizmos.with_color(POINT_LINK_COLOR)
+					} else {
+						gizmos.with_color(POINT_EDGE_COLOR)
+					}
+					gizmos.line(p, q)
+				}
+			}
+		} else if s.graph_kind == .Recast {
 			TILE_BORDER_COLOR :: [4]f32{0.35, 0.72, 0.95, 0.35}
 			recast_lift :: f32(0.04)
 			for &tile in s.navmesh.tiles {

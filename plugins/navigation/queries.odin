@@ -29,6 +29,12 @@ nav_surface_sample_point :: proc(
 	ef := _eff_filter(filter)
 	r := max(max_dist, f32(0.1))
 
+	if s.graph_kind == .Point {
+		idx, pok := point_graph_find_nearest(&s.point, pos, r, ef)
+		if !pok do return pos, false
+		return s.point.nodes[idx].position, true
+	}
+
 	if s.graph_kind == .Recast {
 		qf := rc.Query_Filter{tag_mask = ef.tag_mask, tag_penalties = ef.tag_penalties}
 		_, pt, rok := rc.nav_mesh_find_nearest_poly(&s.navmesh, pos, {r, max(r, s.agent_height * 2.0), r}, qf)
@@ -128,6 +134,45 @@ _flood_surface :: proc(
 ) {
 	clear(out_items)
 	if s == nil || !s.baked || max_cost < 0 do return
+
+	if s.graph_kind == .Point {
+		pg := &s.point
+		if len(pg.nodes) == 0 do return
+		sidx, sok := point_graph_find_nearest(pg, start, 0, ef)
+		if !sok do return
+
+		N := len(pg.nodes)
+		dist := make([]f32, N, context.temp_allocator)
+		closed := make([]bool, N, context.temp_allocator)
+		for i in 0 ..< N do dist[i] = 1e30
+
+		dist[sidx] = 0
+		heap := make([dynamic]_Flood_Node, 0, 64, context.temp_allocator)
+		_fheap_push(&heap, _Flood_Node{key = sidx, cost = 0})
+
+		for len(heap) > 0 {
+			cur := _fheap_pop(&heap)
+			ci := cur.key
+			if closed[ci] do continue
+			closed[ci] = true
+			if cur.cost > max_cost do continue
+
+			append(out_items, _Reachable_Item{pos = pg.nodes[ci].position, cost = cur.cost})
+			for edge in pg.nodes[ci].edges {
+				ni := edge.to
+				if ni < 0 || int(ni) >= N || closed[ni] do continue
+				nnode := pg.nodes[ni]
+				if !point_node_passable(nnode, ef) do continue
+				pen := max(ef.tag_penalties[nnode.tag & 31], f32(0))
+				nc := cur.cost + edge.cost * (1.0 + pen)
+				if nc <= max_cost && nc < dist[ni] {
+					dist[ni] = nc
+					_fheap_push(&heap, _Flood_Node{key = ni, cost = nc})
+				}
+			}
+		}
+		return
+	}
 
 	if s.graph_kind == .Recast {
 		nm := &s.navmesh

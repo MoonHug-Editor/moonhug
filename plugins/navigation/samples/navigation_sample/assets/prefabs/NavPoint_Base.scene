@@ -1,0 +1,68 @@
+{
+  "root": 1,
+  "transforms": [
+    {
+      "local_id": 1,
+      "name": "NavPoint_Base",
+      "is_active": true,
+      "position": [0.0, 0.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.0, 1.0, 1.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 0, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [
+        {"pptr": {"local_id": 3, "guid": "00000000-0000-0000-0000-000000000000"}}
+      ],
+      "components": [
+        {"local_id": 2}
+      ]
+    },
+    {
+      "local_id": 3,
+      "name": "Visual",
+      "is_active": true,
+      "position": [0.0, 0.06, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [0.35, 0.12, 0.35],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 1, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 4},
+        {"local_id": 5}
+      ]
+    }
+  ],
+  "nested_scenes": [],
+  "breadcrumbs": [],
+  "components": [
+    {
+      "__type": "8d3e5a71-2c4b-4f90-a162-7e9d3b5c8f24",
+      "base": {
+        "enabled": true,
+        "local_id": 2
+      },
+      "radius": 0.28,
+      "tag": 0,
+      "walkable": true
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {
+        "enabled": true,
+        "local_id": 4
+      },
+      "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {
+        "enabled": true,
+        "local_id": 5
+      },
+      "cast_shadows": 0,
+      "materials": ["e5a82c64-7d95-4f36-c25b-61ae308d5f05"],
+      "reflections": 0
+    }
+  ]
+}

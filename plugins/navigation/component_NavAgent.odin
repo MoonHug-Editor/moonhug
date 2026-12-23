@@ -243,17 +243,28 @@ nav_agent_repath :: proc(a: ^NavAgent) -> Path_Status {
 	a.link_progress = 0
 	a.waypoint_index = 0
 	if len(a.path.waypoints) > 1 {
-		plane := Nav_Plane.XZ_3D if (s.graph_kind == .Recast || s.grid.plane == .XZ_3D) else Nav_Plane.XY_2D
-		pass_margin := max(a.radius * 2.5, s.grid.cell_size if s.graph_kind == .Grid else f32(0.8))
-		// Skip waypoint 0 (start cell center) and any initial smoothed waypoints already
-		// behind `pos` along the path, stopping before any off-mesh link start.
-		for a.waypoint_index < len(a.path.waypoints) - 1 {
-			if _is_link_start(a.path.link_spans[:], a.waypoint_index) do break
-			if a.waypoint_index == 0 ||
-			   _waypoint_passed(plane, pos, a.path.waypoints[a.waypoint_index], a.path.waypoints[a.waypoint_index + 1], pass_margin) {
-				a.waypoint_index += 1
-			} else {
-				break
+		plane := Nav_Plane.XZ_3D if (s.graph_kind == .Recast || s.graph_kind == .Point || s.grid.plane == .XZ_3D) else Nav_Plane.XY_2D
+		if s.graph_kind == .Point {
+			// On a sparse PointGraph, waypoint 0 may be ahead of `pos`; only skip it
+			// if we are already at it or strictly on the outgoing edge `0 -> 1`.
+			tight := max(a.stopping_distance, a.radius * 0.5)
+			if !_is_link_start(a.path.link_spans[:], 0) &&
+			   (linalg.length(_planar_delta(plane, pos, a.path.waypoints[0])) <= tight ||
+			    _waypoint_passed(plane, pos, a.path.waypoints[0], a.path.waypoints[1], max(a.radius, f32(0.25)))) {
+				a.waypoint_index = 1
+			}
+		} else {
+			pass_margin := max(a.radius * 2.5, s.grid.cell_size if s.graph_kind == .Grid else f32(0.8))
+			// Skip waypoint 0 (start cell center) and any initial smoothed waypoints already
+			// behind `pos` along the path, stopping before any off-mesh link start.
+			for a.waypoint_index < len(a.path.waypoints) - 1 {
+				if _is_link_start(a.path.link_spans[:], a.waypoint_index) do break
+				if a.waypoint_index == 0 ||
+				   _waypoint_passed(plane, pos, a.path.waypoints[a.waypoint_index], a.path.waypoints[a.waypoint_index + 1], pass_margin) {
+					a.waypoint_index += 1
+				} else {
+					break
+				}
 			}
 		}
 	}
@@ -466,8 +477,9 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 		return
 	}
 	is_recast := s.graph_kind == .Recast
-	plane := Nav_Plane.XZ_3D if is_recast else s.grid.plane
-	cell_sz := max(s.voxel_size, f32(0.25)) if is_recast else s.grid.cell_size
+	is_point := s.graph_kind == .Point
+	plane := Nav_Plane.XZ_3D if (is_recast || is_point) else s.grid.plane
+	cell_sz := max(s.voxel_size, f32(0.25)) if is_recast else (f32(0.5) if is_point else s.grid.cell_size)
 	g := &s.grid
 	tw := engine.transform_world(tH)
 	pos := tw.position
@@ -514,6 +526,19 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 				a.repath_timer = a.repath_interval
 				if is_recast {
 					nav_agent_repath(a)
+				} else if is_point {
+					filter := nav_agent_filter(a)
+					path_blocked := false
+					for ni := a.waypoint_index; ni < len(a.path.nodes); ni += 1 {
+						idx := int(a.path.nodes[ni].node_index)
+						if idx < 0 || idx >= len(s.point.nodes) || !point_node_passable(s.point.nodes[idx], filter) {
+							path_blocked = true
+							break
+						}
+					}
+					if path_blocked || a.path.status != .Complete {
+						nav_agent_repath(a)
+					}
 				} else {
 					filter := nav_agent_filter(a)
 					path_blocked := false
@@ -633,7 +658,8 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 	}
 
 	steer, is_steer := a.mover.(NavMover_Steer)
-	wp_reach := steer.pick_next_distance if (is_steer && steer.pick_next_distance > 0) else max(stop_dist, a.radius * 0.75, cell_sz * 0.35)
+	default_reach := max(stop_dist, a.radius * 0.5) if is_point else max(stop_dist, a.radius * 0.75, cell_sz * 0.35)
+	wp_reach := steer.pick_next_distance if (is_steer && steer.pick_next_distance > 0) else default_reach
 
 	// Advance past reached or passed intermediate waypoints; enter off-mesh NavLink when reaching its start.
 	pass_margin := max(wp_reach * 2.5, a.radius * 2.0)
@@ -641,8 +667,8 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 		d := _planar_delta(plane, pos, wps[a.waypoint_index])
 		is_link := _is_link_start(a.path.link_spans[:], a.waypoint_index)
 		reached := linalg.length(d) <= wp_reach
-		passed := !is_link && _waypoint_passed(plane, pos, wps[a.waypoint_index], wps[a.waypoint_index + 1], pass_margin)
-		if !passed && !is_link && a.waypoint_index > 0 {
+		passed := !is_point && !is_link && _waypoint_passed(plane, pos, wps[a.waypoint_index], wps[a.waypoint_index + 1], pass_margin)
+		if !passed && !is_point && !is_link && a.waypoint_index > 0 {
 			passed = _corner_passed(plane, pos, wps[a.waypoint_index - 1], wps[a.waypoint_index], wps[a.waypoint_index + 1], pass_margin)
 		}
 		if reached || passed {
@@ -849,7 +875,14 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 	{
 		filter := nav_agent_filter(a)
 		next_pos := pos + a.velocity * dt
-		if is_recast {
+		if is_point {
+			step_len := linalg.length(_planar_delta(.XZ_3D, pos, next_pos))
+			if dist_wp > 1e-4 {
+				frac := clamp(step_len / dist_wp, 0, 1)
+				next_pos.y = pos.y + (a.next_waypoint.y - pos.y) * frac
+			}
+			engine.transform_set_world_position(tH, next_pos)
+		} else if is_recast {
 			qf := rc.Query_Filter{tag_mask = filter.tag_mask, tag_penalties = filter.tag_penalties}
 			step_len := linalg.length(_planar_delta(.XZ_3D, pos, next_pos))
 			// Project expected Y smoothly toward the next waypoint so climbing ramps never snaps back to the lower floor.

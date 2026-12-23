@@ -96,6 +96,10 @@ _draw_surfaces_tab :: proc(w: ^engine.World) {
 		if s.baked {
 			if s.graph_kind == .Recast {
 				im.TextDisabled("  %dx%d tiles, %d polys", s.navmesh.tiles_x, s.navmesh.tiles_z, rc.nav_mesh_poly_count(&s.navmesh))
+			} else if s.graph_kind == .Point {
+				edges := 0
+				for &n in s.point.nodes do edges += len(n.edges)
+				im.TextDisabled("  %d nodes, %d edges", len(s.point.nodes), edges / 2)
 			} else {
 				walkable, blocked := nav.grid_walkable_count(&s.grid)
 				im.TextDisabled("  %dx%d %v (%d walkable, %d blocked)", s.grid.width, s.grid.height, s.grid.layout, walkable, blocked)

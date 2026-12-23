@@ -157,6 +157,10 @@ _apply_to_surfaces :: proc(bmin, bmax: [3]f32, add: bool) {
 		} else if s.graph_kind == .Recast {
 			pad := [3]f32{s.agent_radius, 0, s.agent_radius}
 			nav_surface_mark_dirty_bounds(s, bmin - pad, bmax + pad)
+		} else if s.graph_kind == .Point {
+			pad := [3]f32{s.agent_radius, 0.5, s.agent_radius}
+			point_graph_apply_box_blocker(&s.point, bmin - pad, bmax + pad, 1 if add else -1)
+			nav_surface_notify_agents_in_bounds(s, bmin - pad, bmax + pad)
 		}
 	}
 }

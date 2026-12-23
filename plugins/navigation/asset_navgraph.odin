@@ -27,6 +27,7 @@ Nav_Graph_Asset :: struct {
 	cells:          [dynamic]Grid_Cell,
 	off_mesh_links: [dynamic]Grid_Off_Mesh_Link,
 	recast_mesh:    rc.Nav_Mesh,
+	point_graph:    Point_Graph,
 }
 
 type_reset_Nav_Graph_Asset :: proc(a: ^Nav_Graph_Asset) {
@@ -42,6 +43,7 @@ type_cleanup_Nav_Graph_Asset :: proc(a: ^Nav_Graph_Asset) {
 	delete(a.cells)
 	delete(a.off_mesh_links)
 	rc.nav_mesh_destroy(&a.recast_mesh)
+	point_graph_destroy(&a.point_graph)
 	a^ = {}
 }
 
@@ -209,4 +211,61 @@ nav_graph_asset_load_recast_file :: proc(path: string, nm: ^rc.Nav_Mesh) -> bool
 	if !ok do return false
 	defer type_cleanup_Nav_Graph_Asset(&a)
 	return nav_graph_asset_to_recast(&a, nm)
+}
+
+@(private = "file")
+_clone_point_graph :: proc(src, dst: ^Point_Graph) {
+	point_graph_destroy(dst)
+	if src == nil do return
+	dst.max_distance = src.max_distance
+	if len(src.nodes) > 0 {
+		dst.nodes = make([dynamic]Point_Node, len(src.nodes), runtime.default_allocator())
+		for &sn, i in src.nodes {
+			dst.nodes[i] = Point_Node{
+				position = sn.position,
+				walkable = sn.walkable,
+				tag      = sn.tag,
+			}
+			if len(sn.edges) > 0 {
+				dst.nodes[i].edges = make([dynamic]Point_Edge, len(sn.edges), runtime.default_allocator())
+				copy(dst.nodes[i].edges[:], sn.edges[:])
+			}
+		}
+	}
+}
+
+nav_graph_asset_from_point :: proc(pg: ^Point_Graph) -> (a: Nav_Graph_Asset) {
+	type_reset_Nav_Graph_Asset(&a)
+	if pg == nil do return a
+	a.kind = .Point
+	a.plane = .XZ_3D
+	_clone_point_graph(pg, &a.point_graph)
+	return a
+}
+
+nav_graph_asset_to_point :: proc(a: ^Nav_Graph_Asset, pg: ^Point_Graph) -> bool {
+	if a == nil || pg == nil || a.kind != .Point do return false
+	_clone_point_graph(&a.point_graph, pg)
+	return true
+}
+
+nav_graph_asset_save_point_file :: proc(path: string, pg: ^Point_Graph) -> bool {
+	if path == "" || pg == nil do return false
+	a := nav_graph_asset_from_point(pg)
+	defer type_cleanup_Nav_Graph_Asset(&a)
+	if !ser.save_to_file(path, a) {
+		log.warningf("[Navigation] Failed to write Point NavGraph asset to %s", path)
+		return false
+	}
+	return true
+}
+
+nav_graph_asset_load_point_file :: proc(path: string, pg: ^Point_Graph) -> bool {
+	if path == "" || pg == nil do return false
+	data, err := os.read_entire_file(path, context.temp_allocator)
+	if err != nil do return false
+	a, ok := engine.asset_parse_as(data, Nav_Graph_Asset)
+	if !ok do return false
+	defer type_cleanup_Nav_Graph_Asset(&a)
+	return nav_graph_asset_to_point(&a, pg)
 }

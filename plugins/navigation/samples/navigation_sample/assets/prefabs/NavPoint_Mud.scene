@@ -1,0 +1,37 @@
+{
+  "root": 1,
+  "transforms": [],
+  "nested_scenes": [
+    {
+      "local_id": 1001,
+      "local_id_in_parent": 1001,
+      "source_prefab": "7f200010-8a42-4c31-9b05-2e6d1a8f3c10",
+      "transform_parent": 0,
+      "host_breadcrumb_id": 0,
+      "sibling_index": 0,
+      "overrides": [
+        {
+          "target": {"local_id": 1, "guid": "7f200010-8a42-4c31-9b05-2e6d1a8f3c10"},
+          "property_path": "name",
+          "value": "NavPoint_Mud"
+        },
+        {
+          "target": {"local_id": 2, "guid": "7f200010-8a42-4c31-9b05-2e6d1a8f3c10"},
+          "property_path": "tag",
+          "value": 2
+        },
+        {
+          "target": {"local_id": 5, "guid": "7f200010-8a42-4c31-9b05-2e6d1a8f3c10"},
+          "property_path": "materials",
+          "value": ["c3e60a42-5b73-4d14-a039-4f8c1e6b3d03"]
+        }
+      ],
+      "removed_components": [],
+      "added_components": [],
+      "removed_objects": [],
+      "added_objects": []
+    }
+  ],
+  "breadcrumbs": [],
+  "components": []
+}
