@@ -1,3 +1,11 @@
+## [0.204.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.203.0...v0.204.0) (2026-12-23)
+
+### Features
+
+* **editor:** add Hierarchy added-object badge, variant tooltip, and Replace Prefab ([aa47c6d](https://github.com/MoonHug-Editor/moonhug/commit/aa47c6d7b8b82892dbf4fd9c4d75130ae4aa3cb4))
+* **prefabs:** add Missing Prefab auto-relink, Hierarchy warning, and Inspector banner ([af5faaa](https://github.com/MoonHug-Editor/moonhug/commit/af5faaa0b781ecebe6226ca3f1b9526de7875651))
+* **prefabs:** hide default root overrides, add inline removed components, and fix structural revert undo/redo ([0e71d33](https://github.com/MoonHug-Editor/moonhug/commit/0e71d3386e53809a1271e2c79bcfed4a5da263c1))
+
 ## [0.203.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.202.0...v0.203.0) (2026-12-23)
 
 ### Features
