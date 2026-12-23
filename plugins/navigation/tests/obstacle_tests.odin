@@ -75,11 +75,17 @@ test_nav_obstacle_grid_move_and_restore :: proc(t: ^testing.T) {
 	testing.expect_value(t, c_old.blocked_count, u16(0))
 	testing.expect(t, c_new.blocked_count > 0, "moved obstacle should block new cells")
 
-	// Disable carving -> new cell restored too.
-	ob.carving = false
-	nav.nav_obstacle_sync(ob)
+	// Disable carving via transform_set_active(false) -> new cell restored.
+	engine.transform_set_active(obs_tH, false)
+	nav.comp_update_NavSurface(1.0 / 60.0, surf)
 	c_new_after, _ := nav.grid_cell_get(&surf.grid, 10, 10)
 	testing.expect_value(t, c_new_after.blocked_count, u16(0))
+
+	// Re-enable via transform_set_active(true) -> blocked again.
+	engine.transform_set_active(obs_tH, true)
+	nav.comp_update_NavSurface(1.0 / 60.0, surf)
+	c_re_enabled, _ := nav.grid_cell_get(&surf.grid, 10, 10)
+	testing.expect(t, c_re_enabled.blocked_count > 0, "re-enabling obstacle transform should re-carve cells")
 }
 
 @(test)
@@ -180,4 +186,53 @@ test_recast_dirty_tile_rebuild_and_cut :: proc(t: ^testing.T) {
 	testing.expect_value(t, status2, rc.Query_Status.Complete)
 	rc.nav_mesh_find_straight_path(&nm, spt2, ept2, corridor[:], &wps, &spans)
 	testing.expect_value(t, len(wps), 2)
+}
+
+@(test)
+test_recast_2d_polygon_navmesh_cutting :: proc(t: ^testing.T) {
+	tris := make([dynamic]rc.Triangle, context.temp_allocator)
+	_obs_quad_xz(&tris, -10, 10, -6, 6, 0.0)
+
+	cfg := rc.config_default({-10, -1, -6}, {10, 4, 6})
+	cfg.tile_size = 30 // multi-tile
+
+	nm: rc.Nav_Mesh
+	defer rc.nav_mesh_destroy(&nm)
+	testing.expect(t, rc.nav_mesh_build(&nm, cfg, tris[:]))
+	orig_polys := rc.nav_mesh_poly_count(&nm)
+	testing.expect(t, orig_polys > 0)
+
+	// 1. Cut a 2D cylinder hole in the middle of the floor (no re-voxelization!).
+	cyl_cut := rc.nav_cut_from_cylinder({0, 0.5, 0}, 1.8, 2.0, 0.2, false)
+	cuts := [?]rc.Nav_Cut{cyl_cut}
+	updated := rc.nav_mesh_apply_cuts_in_bounds(&nm, cyl_cut.bmin, cyl_cut.bmax, cuts[:])
+	testing.expect(t, updated > 0 && updated < len(nm.tiles), "only overlapping tiles should be cut")
+
+	filter := rc.query_filter_default()
+	ext := [3]f32{2, 2, 2}
+	sref, spt, sok := rc.nav_mesh_find_nearest_poly(&nm, {-7, 0, 0}, ext, filter)
+	eref, ept, eok := rc.nav_mesh_find_nearest_poly(&nm, {7, 0, 0}, ext, filter)
+	testing.expect(t, sok && eok)
+
+	corridor := make([dynamic]rc.Corridor_Step, context.temp_allocator)
+	status, _ := rc.nav_mesh_find_corridor(&nm, sref, eref, spt, ept, filter, &corridor)
+	testing.expect_value(t, status, rc.Query_Status.Complete)
+
+	wps := make([dynamic][3]f32, context.temp_allocator)
+	spans := make([dynamic]rc.Straight_Link_Span, context.temp_allocator)
+	rc.nav_mesh_find_straight_path(&nm, spt, ept, corridor[:], &wps, &spans)
+	testing.expect(t, len(wps) >= 3, "path must route around 2D-cut cylinder hole")
+
+	// 2. Dual-mode cut: splits polygons along the border while keeping the interior walkable (tag 2).
+	id_rot := matrix[3, 3]f32{1, 0, 0, 0, 1, 0, 0, 0, 1}
+	dual_cut := rc.nav_cut_from_box({0, 0.5, 0}, {2.0, 1.0, 2.0}, id_rot, 0, true, 2)
+	dual_cuts := [?]rc.Nav_Cut{dual_cut}
+	rc.nav_mesh_apply_cuts_in_bounds(&nm, dual_cut.bmin, dual_cut.bmax, dual_cuts[:])
+	mid_ref, _, mid_ok := rc.nav_mesh_find_nearest_poly(&nm, {0, 0, 0}, {0.5, 1.0, 0.5}, filter)
+	testing.expect(t, mid_ok, "dual-mode cut must preserve interior walkability")
+	testing.expect_value(t, nm.tiles[mid_ref.tile].polys[mid_ref.poly].area, u8(2))
+
+	// 3. Remove all cuts -> instant restore from base snapshot to exact original poly count!
+	rc.nav_mesh_apply_cuts_in_bounds(&nm, {-10, -1, -6}, {10, 4, 6}, nil)
+	testing.expect_value(t, rc.nav_mesh_poly_count(&nm), orig_polys)
 }

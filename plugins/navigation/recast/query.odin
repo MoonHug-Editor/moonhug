@@ -430,6 +430,22 @@ _get_portal_points :: proc(nm: ^Nav_Mesh, a, b: Poly_Ref) -> (left, right: [3]f3
 				return v1, v0, true
 			}
 		}
+		// Check intra-tile T-junction portals (from 2D Navmesh Cutting).
+		if int(a.poly) < len(ta.poly_portal_start) {
+			pstart := ta.poly_portal_start[a.poly]
+			pcount := ta.poly_portal_count[a.poly]
+			for pk := pstart; pk < pstart + pcount; pk += 1 {
+				pt := ta.portals[pk]
+				if pt.target == b && !pt.is_off_mesh {
+					v0 := pt.start_pos
+					v1 := pt.end_pos
+					if _tri_area_2d(pa.center, v0, v1) >= 0 {
+						return v0, v1, true
+					}
+					return v1, v0, true
+				}
+			}
+		}
 	} else {
 		pstart := ta.poly_portal_start[a.poly]
 		pcount := ta.poly_portal_count[a.poly]

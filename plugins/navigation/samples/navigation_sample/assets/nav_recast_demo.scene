@@ -97,7 +97,9 @@
         {"pptr": {"local_id": 24, "guid": "00000000-0000-0000-0000-000000000000"}},
         {"pptr": {"local_id": 27, "guid": "00000000-0000-0000-0000-000000000000"}},
         {"pptr": {"local_id": 32, "guid": "00000000-0000-0000-0000-000000000000"}},
-        {"pptr": {"local_id": 34, "guid": "00000000-0000-0000-0000-000000000000"}}
+        {"pptr": {"local_id": 34, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 50, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 54, "guid": "00000000-0000-0000-0000-000000000000"}}
       ],
       "components": []
     },
@@ -260,6 +262,38 @@
       "components": []
     },
     {
+      "local_id": 50,
+      "name": "UnderBridge_Gate",
+      "is_active": true,
+      "position": [0.0, 1.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.5, 2.0, 5.2],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 11, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 51},
+        {"local_id": 52},
+        {"local_id": 53}
+      ]
+    },
+    {
+      "local_id": 54,
+      "name": "Moving_Obstacle",
+      "is_active": true,
+      "position": [5.5, 1.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.6, 2.0, 1.6],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 11, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [
+        {"local_id": 55},
+        {"local_id": 56},
+        {"local_id": 57}
+      ]
+    },
+    {
       "local_id": 80,
       "name": "HUD_Canvas",
       "is_active": true,
@@ -396,12 +430,62 @@
       "camera": {
         "local_id": 7
       },
+      "gate_obstacle": {
+        "local_id": 50
+      },
       "hud_text": {
         "local_id": 86
+      },
+      "moving_obstacle": {
+        "local_id": 54
       },
       "surface": {
         "local_id": 9
       }
+    },
+    {
+      "__type": "3c9e5b41-8a2d-4f60-b174-9d2a6c8e4f12",
+      "base": {"enabled": true, "local_id": 51},
+      "carving": true,
+      "height": 2.0,
+      "move_threshold": 0.15,
+      "radius": 1.0,
+      "shape": 0,
+      "size": [1.0, 1.0, 1.0]
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {"enabled": true, "local_id": 52},
+      "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {"enabled": true, "local_id": 53},
+      "cast_shadows": 0,
+      "materials": ["c3e60a42-5b73-4d14-a039-4f8c1e6b3d05"],
+      "reflections": 0
+    },
+    {
+      "__type": "3c9e5b41-8a2d-4f60-b174-9d2a6c8e4f12",
+      "base": {"enabled": true, "local_id": 55},
+      "carving": true,
+      "height": 2.0,
+      "move_threshold": 0.15,
+      "radius": 1.0,
+      "shape": 0,
+      "size": [1.0, 1.0, 1.0]
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {"enabled": true, "local_id": 56},
+      "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {"enabled": true, "local_id": 57},
+      "cast_shadows": 0,
+      "materials": ["c3e60a42-5b73-4d14-a039-4f8c1e6b3d05"],
+      "reflections": 0
     },
     {
       "__type": "9f36ee91-34b6-4636-a360-ee872af0436b",

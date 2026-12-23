@@ -17,6 +17,7 @@ package navigation_sample
 
 import "core:encoding/uuid"
 import "core:fmt"
+import "core:math"
 import "core:strings"
 import input "moonhug:libs/input"
 import "moonhug:libs/log"
@@ -31,24 +32,28 @@ NavGridDemo :: struct {
 	surface:        engine.Ref_Local `ref:"Transform" decor:header(text="References")`,
 	agent_main:     engine.Ref_Local `ref:"Transform"`,
 	agent_links:    engine.Ref_Local `ref:"Transform"`,
-	camera:         engine.Ref_Local `ref:"Transform"`,
-	hud_text:       engine.Ref_Local `ref:"Transform"`,
-	prefab_cyan:    engine.PPtr `ext:"scene" decor:header(text="Zone 2 — Crowd (ORCA)")`,
-	prefab_orange:  engine.PPtr `ext:"scene"`,
-	crowd_per_side: i32 `decor:range(1, 15) decor:tooltip(desc="Agents spawned on each side of the narrow central path (10 = 20 total).")`,
-	avoidance:      bool `decor:tooltip(desc="Initial ORCA avoidance state (toggle live with A).")`,
+	camera:          engine.Ref_Local `ref:"Transform"`,
+	hud_text:        engine.Ref_Local `ref:"Transform"`,
+	gate_obstacle:   engine.Ref_Local `ref:"Transform"`,
+	moving_obstacle: engine.Ref_Local `ref:"Transform"`,
+	prefab_cyan:     engine.PPtr `ext:"scene" decor:header(text="Zone 2 — Crowd (ORCA)")`,
+	prefab_orange:   engine.PPtr `ext:"scene"`,
+	crowd_per_side:  i32 `decor:range(1, 15) decor:tooltip(desc="Agents spawned on each side of the narrow central path (10 = 20 total).")`,
+	avoidance:       bool `decor:tooltip(desc="Initial ORCA avoidance state (toggle live with A).")`,
 
-	crowd_agents:   [dynamic]engine.Transform_Handle `json:"-" inspect:"-"`,
-	crowd_goals_a:  [dynamic][3]f32 `json:"-" inspect:"-"`,
-	crowd_goals_b:  [dynamic][3]f32 `json:"-" inspect:"-"`,
-	crowd_to_b:     [dynamic]bool `json:"-" inspect:"-"`,
-	links_step:     int `json:"-" inspect:"-"`,
-	hud_expanded:   bool `json:"-" inspect:"-"`,
+	crowd_agents:    [dynamic]engine.Transform_Handle `json:"-" inspect:"-"`,
+	crowd_goals_a:   [dynamic][3]f32 `json:"-" inspect:"-"`,
+	crowd_goals_b:   [dynamic][3]f32 `json:"-" inspect:"-"`,
+	crowd_to_b:      [dynamic]bool `json:"-" inspect:"-"`,
+	move_time:       f32 `json:"-" inspect:"-"`,
+	links_step:      int `json:"-" inspect:"-"`,
+	hud_expanded:    bool `json:"-" inspect:"-"`,
 }
 
 type_reset_NavGridDemo :: proc(d: ^NavGridDemo) {
 	d.crowd_per_side = 10
 	d.avoidance = true
+	d.move_time = 0
 	d.links_step = 0
 	d.hud_expanded = true
 }
@@ -131,7 +136,7 @@ _refresh_hud :: proc(d: ^NavGridDemo, s: ^nav.NavSurface) {
 	// Resize parent KeysPanel RectTransform to fit compact vs expanded help HUD.
 	if tr := engine.pool_get(&w.transforms, engine.Handle(hud_tH)); tr != nil && tr.parent.handle != {} {
 		if _, rt := engine.transform_get_comp(engine.Transform_Handle(tr.parent.handle), engine.RectTransform); rt != nil {
-			rt.size_delta = {600, 198} if d.hud_expanded else {175, 46}
+			rt.size_delta = {600, 222} if d.hud_expanded else {175, 46}
 		}
 	}
 
@@ -145,18 +150,23 @@ _refresh_hud :: proc(d: ^NavGridDemo, s: ^nav.NavSurface) {
 		smth := s.test_smooth if s != nil else false
 		mud_pen := s.test_penalty_cost if s != nil else f32(5.0)
 		mud_tag := s.test_penalty_tag if s != nil else u8(2)
+		gate_active := false
+		if d.gate_obstacle.handle != {} && engine.pool_valid(&w.transforms, engine.Handle(d.gate_obstacle.handle)) {
+			gate_active = engine.transform_active_in_hierarchy(engine.Transform_Handle(d.gate_obstacle.handle))
+		}
+		gate_lbl := "CLOSED" if gate_active else "OPEN"
 
 		msg = fmt.tprintf(
-			"Grid Navigation Demo  (West: Mud | Center: ORCA | East: NavLinks)\n"+
+			"Grid Navigation Demo  (West: Mud & Obstacles | Center: ORCA | East: NavLinks)\n"+
 			"H    Hide Help\n"+
 			"LMB  Click floor to move Zone 1 agent\n"+
 			"L    Grid Layout [%v]\n"+
 			"S    Simplify [%s]  |  M  Smooth [%s]\n"+
-			"P    Mud Penalty [%.0f] (tag %d)\n"+
+			"P    Mud Penalty [%.0f] (tag %d)  |  O  Zone 1 Gate [%s]\n"+
 			"A    ORCA Avoidance [%s] (%d agents)  |  R  Reverse crowd",
 			layout,
 			on_off(simp), on_off(smth),
-			mud_pen, mud_tag,
+			mud_pen, mud_tag, gate_lbl,
 			on_off(d.avoidance), len(d.crowd_agents),
 		)
 	}
@@ -243,10 +253,20 @@ comp_awake_NavGridDemo :: proc(d: ^NavGridDemo) {
 
 @(comp_update={component=NavGridDemo})
 comp_update_NavGridDemo :: proc(dt: f32, d: ^NavGridDemo) {
-	_ = dt
 	s := _get_surface(d)
 	if s == nil do return
 	a := _get_agent_ref(d.agent_main)
+
+	// Zone 1: Oscillate the moving NavObstacle along Z.
+	if d.moving_obstacle.handle != {} {
+		if w := engine.ctx_world(); w != nil && engine.pool_valid(&w.transforms, engine.Handle(d.moving_obstacle.handle)) {
+			d.move_time += dt
+			mtH := engine.Transform_Handle(d.moving_obstacle.handle)
+			pos := engine.transform_world(mtH).position
+			pos.z = math.sin(d.move_time * 0.9) * 5.0
+			engine.transform_set_world_position(mtH, pos)
+		}
+	}
 
 	// Zone 2: Keep the 20 crowd agents shuttling back and forth continuously.
 	for tH, i in d.crowd_agents {
@@ -321,6 +341,14 @@ comp_update_NavGridDemo :: proc(dt: f32, d: ^NavGridDemo) {
 			if a.has_destination do nav.nav_agent_repath(a)
 		}
 		log.infof("[Nav Sample] Mud (tag %d) penalty -> %.1f", s.test_penalty_tag, s.test_penalty_cost)
+	}
+	if input.key_pressed(.O) && d.gate_obstacle.handle != {} {
+		if w := engine.ctx_world(); w != nil && engine.pool_valid(&w.transforms, engine.Handle(d.gate_obstacle.handle)) {
+			gtH := engine.Transform_Handle(d.gate_obstacle.handle)
+			next_active := !engine.transform_active_in_hierarchy(gtH)
+			engine.transform_set_active(gtH, next_active)
+			log.infof("[Nav Sample] Zone 1 Gate -> %s", "CLOSED" if next_active else "OPEN")
+		}
 	}
 	if input.key_pressed(.A) {
 		d.avoidance = !d.avoidance

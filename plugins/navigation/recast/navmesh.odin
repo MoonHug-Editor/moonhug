@@ -166,6 +166,12 @@ build_tile :: proc(
 		if vc > 0 do np.center = sum / f32(vc)
 		out_tile.polys[pi] = np
 	}
+
+	// Snapshot uncut tile geometry for fast real-time 2D Navmesh Cutting.
+	out_tile.base_verts = make([dynamic][3]f32, len(out_tile.verts), runtime.default_allocator())
+	copy(out_tile.base_verts[:], out_tile.verts[:])
+	out_tile.base_polys = make([dynamic]Nav_Poly, len(out_tile.polys), runtime.default_allocator())
+	copy(out_tile.base_polys[:], out_tile.polys[:])
 	return true
 }
 
@@ -267,6 +273,22 @@ nav_mesh_rebuild_portals :: proc(nm: ^Nav_Mesh) {
 					end_pos   = p1,
 				})
 			}
+		}
+	}
+
+	// Merge intra-tile T-junction portals produced by 2D polygon Navmesh Cutting.
+	for ti in 0 ..< tile_count {
+		tile := &nm.tiles[ti]
+		for pt in tile.cut_intra_portals {
+			src_pi := pt.target.tile
+			dst_pi := pt.target.poly
+			if src_pi < 0 || int(src_pi) >= len(tile.polys) || dst_pi < 0 || int(dst_pi) >= len(tile.polys) do continue
+			append(&buckets[ti][src_pi], Nav_Portal{
+				target    = Poly_Ref{tile = i32(ti), poly = dst_pi},
+				edge      = pt.edge,
+				start_pos = pt.start_pos,
+				end_pos   = pt.end_pos,
+			})
 		}
 	}
 

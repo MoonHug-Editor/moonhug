@@ -252,10 +252,14 @@ Nav_Tile :: struct {
 	tx, tz:     i32,
 	bmin, bmax: [3]f32,
 	input_hash: u64,
-	verts:      [dynamic][3]f32,
-	polys:      [dynamic]Nav_Poly,
-	// Cross-tile & off-mesh portals indexed by poly index.
-	portals:    [dynamic]Nav_Portal,
+	verts:             [dynamic][3]f32,
+	polys:             [dynamic]Nav_Poly,
+	// Uncut base snapshot for fast real-time 2D polygon Navmesh Cutting (no re-voxelization).
+	base_verts:        [dynamic][3]f32,
+	base_polys:        [dynamic]Nav_Poly,
+	cut_intra_portals: [dynamic]Nav_Portal,
+	// Cross-tile, T-junction & off-mesh portals indexed by poly index.
+	portals:           [dynamic]Nav_Portal,
 	poly_portal_start: [dynamic]i32,
 	poly_portal_count: [dynamic]i32,
 }
@@ -275,6 +279,9 @@ nav_tile_destroy :: proc(tile: ^Nav_Tile) {
 	if tile == nil do return
 	delete(tile.verts)
 	delete(tile.polys)
+	delete(tile.base_verts)
+	delete(tile.base_polys)
+	delete(tile.cut_intra_portals)
 	delete(tile.portals)
 	delete(tile.poly_portal_start)
 	delete(tile.poly_portal_count)

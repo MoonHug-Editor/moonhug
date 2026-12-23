@@ -22,7 +22,8 @@ NavSurface :: struct {
 	cell_size:         f32 `show_if:"graph_kind=Grid" decor:min(0.1) decor:tooltip(desc="Width of each grid cell in world units.")`,
 	voxel_size:        f32 `show_if:"graph_kind=Recast" decor:min(0.05) decor:tooltip(desc="XZ voxel resolution for Recast NavMesh baking (smaller = finer detail, slower bake).")`,
 	voxel_height:      f32 `show_if:"graph_kind=Recast" decor:min(0.05) decor:tooltip(desc="Y voxel height resolution for Recast NavMesh baking.")`,
-	tile_size:         i32 `show_if:"graph_kind=Recast" decor:min(0) decor:tooltip(desc="Voxels per Recast tile along X and Z (0 = single tile).")`,
+	tile_size:           i32 `show_if:"graph_kind=Recast" decor:min(0) decor:tooltip(desc="Voxels per Recast tile along X and Z (0 = single tile).")`,
+	cut_update_interval: f32 `show_if:"graph_kind=Recast" decor:tooltip(desc="Seconds between dynamic NavObstacle polygon cut flushes (0 = every frame, -1 = manual via nav_surface_force_update).")`,
 	agent_radius:      f32 `decor:min(0) decor:tooltip(desc="Clearance radius around obstacles for agents.")`,
 	agent_height:      f32 `show_if:"plane=XZ_3D" decor:min(0.1) decor:tooltip(desc="Minimum vertical headroom required above walkable floors.")`,
 	max_slope_deg:     f32 `show_if:"plane=XZ_3D" decor:range(0, 89) decor:tooltip(desc="Maximum walkable floor slope angle in degrees.")`,
@@ -42,9 +43,10 @@ NavSurface :: struct {
 	grid:               Grid_Graph `json:"-" inspect:"-"`,
 	navmesh:            rc.Nav_Mesh `json:"-" inspect:"-"`,
 	baked:              bool `json:"-" inspect:"-"`,
-	dirty_bounds_valid: bool `json:"-" inspect:"-"`,
-	dirty_bmin:         [3]f32 `json:"-" inspect:"-"`,
-	dirty_bmax:         [3]f32 `json:"-" inspect:"-"`,
+	dirty_bounds_valid:  bool `json:"-" inspect:"-"`,
+	dirty_bmin:          [3]f32 `json:"-" inspect:"-"`,
+	dirty_bmax:          [3]f32 `json:"-" inspect:"-"`,
+	cut_timer:           f32 `json:"-" inspect:"-"`,
 }
 
 type_reset_NavSurface :: proc(s: ^NavSurface) {
@@ -58,6 +60,7 @@ type_reset_NavSurface :: proc(s: ^NavSurface) {
 	s.voxel_size = 0.2
 	s.voxel_height = 0.1
 	s.tile_size = 48
+	s.cut_update_interval = 0.05
 	s.agent_radius = 0.4
 	s.agent_height = 1.8
 	s.max_slope_deg = 45.0
@@ -75,6 +78,7 @@ type_reset_NavSurface :: proc(s: ^NavSurface) {
 	s.dirty_bounds_valid = false
 	s.dirty_bmin = {}
 	s.dirty_bmax = {}
+	s.cut_timer = 0
 }
 
 type_cleanup_NavSurface :: proc(s: ^NavSurface) {
@@ -151,25 +155,8 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 			}
 		}
 
-		// Collect active NavObstacle components as NULL_AREA cuts.
-		if opool := pool_get_NavObstacle(w); opool != nil && opool.count > 0 {
-			pad := [3]f32{s.agent_radius, 0, s.agent_radius}
-			oit := engine.pool_iterator(opool)
-			for ob, _ in engine.pool_next(&oit) {
-				if !ob.enabled || !ob.carving do continue
-				otH := engine.Transform_Handle(ob.owner)
-				if !engine.transform_active_in_hierarchy(otH) do continue
-				obmin, obmax := nav_obstacle_world_bounds(ob)
-				append(&area_boxes, rc.Area_Box{bmin = obmin - pad, bmax = obmax + pad, area = rc.NULL_AREA})
-				ob.applied = true
-				ob.applied_bmin = obmin
-				ob.applied_bmax = obmax
-				tw := engine.transform_world(otH)
-				ob.applied_pos = tw.position
-				ob.applied_scale = tw.scale
-			}
-		}
-
+		// Bake the clean static Recast base mesh (NavModifierVolumes only — NavObstacles
+		// are applied immediately afterward as fast 2D polygon cuts so base snapshots stay uncut).
 		// Collect NavLinks as Recast Off_Mesh_Connections.
 		rc_links := make([dynamic]rc.Off_Mesh_Connection, 0, 16, context.temp_allocator)
 		if lk_pool := pool_get_NavLink(w); lk_pool != nil && lk_pool.count > 0 {
@@ -201,6 +188,29 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 
 		rc.nav_mesh_build(&s.navmesh, rc_cfg, rc_tris[:], area_boxes[:], rc_links[:])
 		s.baked = true
+		s.dirty_bounds_valid = false
+		// Apply any currently active NavObstacles as 2D polygon cuts onto the base mesh.
+		if opool := pool_get_NavObstacle(w); opool != nil && opool.count > 0 {
+			cuts := make([dynamic]rc.Nav_Cut, 0, 16, context.temp_allocator)
+			oit := engine.pool_iterator(opool)
+			for ob, _ in engine.pool_next(&oit) {
+				if !ob.enabled || !ob.carving do continue
+				otH := engine.Transform_Handle(ob.owner)
+				if !engine.transform_active_in_hierarchy(otH) do continue
+				obmin, obmax := nav_obstacle_world_bounds(ob)
+				ob.applied = true
+				ob.applied_bmin = obmin
+				ob.applied_bmax = obmax
+				tw := engine.transform_world(otH)
+				ob.applied_pos = tw.position
+				ob.applied_rot = tw.rotation
+				ob.applied_scale = tw.scale
+				append(&cuts, nav_obstacle_to_recast_cut(ob, s.agent_radius))
+			}
+			if len(cuts) > 0 {
+				rc.nav_mesh_apply_cuts_in_bounds(&s.navmesh, bmin, bmax, cuts[:])
+			}
+		}
 		if !engine.asset_guid_is_empty(s.graph_asset) {
 			if path, has_path := engine.asset_db_get_path(uuid.Identifier(s.graph_asset)); has_path {
 				nav_graph_asset_save_recast_file(path, &s.navmesh)
@@ -363,35 +373,19 @@ nav_surface_notify_agents_in_bounds :: proc(s: ^NavSurface, bmin, bmax: [3]f32) 
 }
 
 @(private = "file")
-_collect_recast_area_boxes :: proc(s: ^NavSurface, w: ^engine.World, out: ^[dynamic]rc.Area_Box) {
-	if vpool := pool_get_NavModifierVolume(w); vpool != nil && vpool.count > 0 {
-		vit := engine.pool_iterator(vpool)
-		for v, _ in engine.pool_next(&vit) {
-			if !v.enabled do continue
-			if !engine.transform_active_in_hierarchy(engine.Transform_Handle(v.owner)) do continue
-			tw := engine.transform_world(engine.Transform_Handle(v.owner))
-			vhalf := [3]f32{
-				abs(v.size.x * tw.scale.x) * 0.5,
-				abs(v.size.y * tw.scale.y) * 0.5,
-				abs(v.size.z * tw.scale.z) * 0.5,
-			}
-			area := rc.NULL_AREA if v.mode == .Not_Walkable else rc.tag_to_recast_area(v.tag)
-			append(out, rc.Area_Box{bmin = tw.position - vhalf, bmax = tw.position + vhalf, area = area})
-		}
-	}
+_collect_recast_cuts :: proc(s: ^NavSurface, w: ^engine.World, out: ^[dynamic]rc.Nav_Cut) {
 	if opool := pool_get_NavObstacle(w); opool != nil && opool.count > 0 {
-		pad := [3]f32{s.agent_radius, 0, s.agent_radius}
 		oit := engine.pool_iterator(opool)
 		for ob, _ in engine.pool_next(&oit) {
 			if !ob.enabled || !ob.carving do continue
 			if !engine.transform_active_in_hierarchy(engine.Transform_Handle(ob.owner)) do continue
-			obmin, obmax := nav_obstacle_world_bounds(ob)
-			append(out, rc.Area_Box{bmin = obmin - pad, bmax = obmax + pad, area = rc.NULL_AREA})
+			append(out, nav_obstacle_to_recast_cut(ob, s.agent_radius))
 		}
 	}
 }
 
-// Rebuilds ONLY the Recast tiles overlapping `s.dirty_bmin..s.dirty_bmax` and notifies affected agents.
+// Applies fast 2D polygon Navmesh Cutting (no tile re-voxelization) to ONLY the Recast
+// tiles overlapping `s.dirty_bmin..s.dirty_bmax` and notifies affected agents.
 nav_surface_flush_dirty_tiles :: proc(s: ^NavSurface) -> int {
 	if s == nil || !s.baked || !s.dirty_bounds_valid do return 0
 	s.dirty_bounds_valid = false
@@ -401,35 +395,47 @@ nav_surface_flush_dirty_tiles :: proc(s: ^NavSurface) -> int {
 
 	dmin := s.dirty_bmin
 	dmax := s.dirty_bmax
+	cuts := make([dynamic]rc.Nav_Cut, 0, 16, context.temp_allocator)
+	_collect_recast_cuts(s, w, &cuts)
 
-	center := engine.transform_world(engine.Transform_Handle(s.owner)).position
-	half := s.size * 0.5
-	bmin := center - half
-	collect_max := center + half
-	collect_max.y = 1e9
-
-	tris := make([dynamic]Nav_Triangle, 0, 256, context.temp_allocator)
-	nav_collect_geometry(w, bmin, collect_max, s.render_layer_mask, &tris)
-
-	rc_tris := make([dynamic]rc.Triangle, len(tris), context.temp_allocator)
-	for t, i in tris {
-		rc_tris[i] = rc.Triangle{a = t.a, b = t.b, c = t.c}
-	}
-	area_boxes := make([dynamic]rc.Area_Box, 0, 16, context.temp_allocator)
-	_collect_recast_area_boxes(s, w, &area_boxes)
-
-	rebuilt := rc.nav_mesh_rebuild_tiles_in_bounds(&s.navmesh, dmin, dmax, rc_tris[:], area_boxes[:])
-	if rebuilt > 0 {
+	updated := rc.nav_mesh_apply_cuts_in_bounds(&s.navmesh, dmin, dmax, cuts[:])
+	if updated > 0 {
 		nav_surface_notify_agents_in_bounds(s, dmin, dmax)
 	}
-	return rebuilt
+	return updated
+}
+
+// Forces an immediate dynamic cut flush on `s` (useful when `cut_update_interval < 0`
+// or when gameplay code needs the updated graph on the current frame).
+nav_surface_force_update :: proc(s: ^NavSurface) -> int {
+	if s == nil || !s.baked do return 0
+	s.cut_timer = 0
+	return nav_surface_flush_dirty_tiles(s)
 }
 
 @(comp_update={component=NavSurface})
 comp_update_NavSurface :: proc(dt: f32, s: ^NavSurface) {
-	_ = dt
-	if s != nil && s.dirty_bounds_valid {
-		nav_surface_flush_dirty_tiles(s)
+	if s == nil || !s.baked do return
+	// Reconcile any NavObstacle whose transform was deactivated/reactivated (since
+	// inactive transforms do not receive comp_update).
+	if w := engine.ctx_world(); w != nil {
+		if opool := pool_get_NavObstacle(w); opool != nil && opool.count > 0 {
+			oit := engine.pool_iterator(opool)
+			for ob, _ in engine.pool_next(&oit) {
+				tH := engine.Transform_Handle(ob.owner)
+				active := ob.enabled && ob.carving && engine.transform_active_in_hierarchy(tH)
+				if ob.applied != active {
+					nav_obstacle_sync(ob)
+				}
+			}
+		}
+	}
+	if s.dirty_bounds_valid && s.cut_update_interval >= 0 {
+		s.cut_timer -= dt
+		if s.cut_timer <= 0 {
+			s.cut_timer = s.cut_update_interval
+			nav_surface_flush_dirty_tiles(s)
+		}
 	}
 }
 
@@ -468,8 +474,8 @@ nav_surface_would_block_path :: proc(
 		return false
 	}
 
-	// Recast: clone into a scratch Nav_Mesh, carve the hypothetical box on affected tiles only,
-	// test all pairs, and destroy the scratch copy (live `s.navmesh` is untouched).
+	// Recast: clone into a scratch Nav_Mesh, apply the hypothetical 2D polygon cut on
+	// affected tiles only (no re-voxelization!), test all pairs, and destroy the scratch copy.
 	w := engine.ctx_world()
 	if w == nil do return false
 
@@ -479,25 +485,14 @@ nav_surface_would_block_path :: proc(
 	defer type_cleanup_Nav_Graph_Asset(&tmp_asset)
 	if !nav_graph_asset_to_recast(&tmp_asset, &scratch) do return false
 
-	center := engine.transform_world(engine.Transform_Handle(s.owner)).position
-	half := s.size * 0.5
-	bmin := center - half
-	collect_max := center + half
-	collect_max.y = 1e9
-
-	tris := make([dynamic]Nav_Triangle, 0, 256, context.temp_allocator)
-	nav_collect_geometry(w, bmin, collect_max, s.render_layer_mask, &tris)
-	rc_tris := make([dynamic]rc.Triangle, len(tris), context.temp_allocator)
-	for t, i in tris {
-		rc_tris[i] = rc.Triangle{a = t.a, b = t.b, c = t.c}
-	}
-
-	area_boxes := make([dynamic]rc.Area_Box, 0, 16, context.temp_allocator)
-	_collect_recast_area_boxes(s, w, &area_boxes)
-	pad := [3]f32{s.agent_radius, 0, s.agent_radius}
-	append(&area_boxes, rc.Area_Box{bmin = box_bmin - pad, bmax = box_bmax + pad, area = rc.NULL_AREA})
-
-	rc.nav_mesh_rebuild_tiles_in_bounds(&scratch, box_bmin - pad, box_bmax + pad, rc_tris[:], area_boxes[:])
+	cuts := make([dynamic]rc.Nav_Cut, 0, 16, context.temp_allocator)
+	_collect_recast_cuts(s, w, &cuts)
+	center_box := (box_bmin + box_bmax) * 0.5
+	half_box := (box_bmax - box_bmin) * 0.5
+	id_rot := matrix[3, 3]f32{1, 0, 0, 0, 1, 0, 0, 0, 1}
+	hypo_cut := rc.nav_cut_from_box(center_box, half_box, id_rot, s.agent_radius, false)
+	append(&cuts, hypo_cut)
+	rc.nav_mesh_apply_cuts_in_bounds(&scratch, hypo_cut.bmin, hypo_cut.bmax, cuts[:])
 
 	qf := rc.Query_Filter{tag_mask = eff_filter.tag_mask, tag_penalties = eff_filter.tag_penalties}
 	ext := [3]f32{max(s.agent_radius * 6.0, f32(2.5)), max(s.agent_height * 2.0, f32(3.0)), max(s.agent_radius * 6.0, f32(2.5))}

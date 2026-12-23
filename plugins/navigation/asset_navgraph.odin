@@ -136,6 +136,24 @@ _clone_nav_mesh :: proc(src: ^rc.Nav_Mesh, dst: ^rc.Nav_Mesh) {
 				dt.polys = make([dynamic]rc.Nav_Poly, len(st.polys), runtime.default_allocator())
 				copy(dt.polys[:], st.polys[:])
 			}
+			if len(st.base_verts) > 0 {
+				dt.base_verts = make([dynamic][3]f32, len(st.base_verts), runtime.default_allocator())
+				copy(dt.base_verts[:], st.base_verts[:])
+			} else if len(st.verts) > 0 {
+				dt.base_verts = make([dynamic][3]f32, len(st.verts), runtime.default_allocator())
+				copy(dt.base_verts[:], st.verts[:])
+			}
+			if len(st.base_polys) > 0 {
+				dt.base_polys = make([dynamic]rc.Nav_Poly, len(st.base_polys), runtime.default_allocator())
+				copy(dt.base_polys[:], st.base_polys[:])
+			} else if len(st.polys) > 0 {
+				dt.base_polys = make([dynamic]rc.Nav_Poly, len(st.polys), runtime.default_allocator())
+				copy(dt.base_polys[:], st.polys[:])
+			}
+			if len(st.cut_intra_portals) > 0 {
+				dt.cut_intra_portals = make([dynamic]rc.Nav_Portal, len(st.cut_intra_portals), runtime.default_allocator())
+				copy(dt.cut_intra_portals[:], st.cut_intra_portals[:])
+			}
 			if len(st.portals) > 0 {
 				dt.portals = make([dynamic]rc.Nav_Portal, len(st.portals), runtime.default_allocator())
 				copy(dt.portals[:], st.portals[:])

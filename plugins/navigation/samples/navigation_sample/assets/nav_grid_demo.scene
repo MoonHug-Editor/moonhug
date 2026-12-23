@@ -85,7 +85,9 @@
         {"pptr": {"local_id": 15, "guid": "00000000-0000-0000-0000-000000000000"}},
         {"pptr": {"local_id": 18, "guid": "00000000-0000-0000-0000-000000000000"}},
         {"pptr": {"local_id": 21, "guid": "00000000-0000-0000-0000-000000000000"}},
-        {"pptr": {"local_id": 26, "guid": "00000000-0000-0000-0000-000000000000"}}
+        {"pptr": {"local_id": 26, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 90, "guid": "00000000-0000-0000-0000-000000000000"}},
+        {"pptr": {"local_id": 94, "guid": "00000000-0000-0000-0000-000000000000"}}
       ],
       "components": []
     },
@@ -160,6 +162,30 @@
       "parent": {"pptr": {"local_id": 11, "guid": "00000000-0000-0000-0000-000000000000"}},
       "children": [],
       "components": []
+    },
+    {
+      "local_id": 90,
+      "name": "Zone1_Gate",
+      "is_active": false,
+      "position": [-12.0, 1.0, 9.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.5, 2.0, 4.0],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 11, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [{"local_id": 91}, {"local_id": 92}, {"local_id": 93}]
+    },
+    {
+      "local_id": 94,
+      "name": "Zone1_MovingObstacle",
+      "is_active": true,
+      "position": [-14.5, 1.0, 0.0],
+      "rotation": [0.0, 0.0, 0.0, 1.0],
+      "scale": [1.4, 2.0, 1.4],
+      "render_layer": 1,
+      "parent": {"pptr": {"local_id": 11, "guid": "00000000-0000-0000-0000-000000000000"}},
+      "children": [],
+      "components": [{"local_id": 95}, {"local_id": 96}, {"local_id": 97}]
     },
 
     {
@@ -473,10 +499,64 @@
       "base": {"enabled": true, "local_id": 2},
       "camera": {"local_id": 7},
       "crowd_per_side": 10,
+      "gate_obstacle": {"local_id": 90},
       "hud_text": {"local_id": 86},
+      "moving_obstacle": {"local_id": 94},
       "prefab_cyan": "7f200002-8a42-4c31-9b05-2e6d1a8f3c02",
       "prefab_orange": "7f200003-8a42-4c31-9b05-2e6d1a8f3c03",
       "surface": {"local_id": 9}
+    },
+    {
+      "__type": "3c9e5b41-8a2d-4f60-b174-9d2a6c8e4f12",
+      "base": {"enabled": true, "local_id": 91},
+      "carve_only_stationary": false,
+      "carving": true,
+      "height": 2.0,
+      "is_dual": false,
+      "move_threshold": 0.15,
+      "radius": 1.0,
+      "rotate_threshold_deg": 10.0,
+      "shape": 0,
+      "size": [1.0, 1.0, 1.0],
+      "stationary_time": 0.3
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {"enabled": true, "local_id": 92},
+      "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {"enabled": true, "local_id": 93},
+      "cast_shadows": 0,
+      "materials": ["c3e60a42-5b73-4d14-a039-4f8c1e6b3d05"],
+      "reflections": 0
+    },
+    {
+      "__type": "3c9e5b41-8a2d-4f60-b174-9d2a6c8e4f12",
+      "base": {"enabled": true, "local_id": 95},
+      "carve_only_stationary": false,
+      "carving": true,
+      "height": 2.0,
+      "is_dual": false,
+      "move_threshold": 0.15,
+      "radius": 1.0,
+      "rotate_threshold_deg": 10.0,
+      "shape": 0,
+      "size": [1.0, 1.0, 1.0],
+      "stationary_time": 0.3
+    },
+    {
+      "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",
+      "base": {"enabled": true, "local_id": 96},
+      "mesh": "9b978885-12f8-4d30-be4d-d9c2c2074477"
+    },
+    {
+      "__type": "73e161a0-c599-4cfb-9826-447e05baa76c",
+      "base": {"enabled": true, "local_id": 97},
+      "cast_shadows": 0,
+      "materials": ["c3e60a42-5b73-4d14-a039-4f8c1e6b3d05"],
+      "reflections": 0
     },
     {
       "__type": "9f36ee91-34b6-4636-a360-ee872af0436b",

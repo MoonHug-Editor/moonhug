@@ -399,11 +399,15 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 		a.desired_velocity = {}
 	}
 
-	// Optional ORCA local avoidance against nearby NavAgents.
+	// Optional ORCA local avoidance against nearby NavAgents and non-carved NavObstacles.
 	steer_vel := a.desired_velocity
 	if a.avoidance && a.speed > 0 {
 		if w := engine.ctx_world(); w != nil {
-			if pool := pool_get_NavAgent(w); pool != nil && pool.count > 1 {
+			pool := pool_get_NavAgent(w)
+			opool := pool_get_NavObstacle(w)
+			has_agents := pool != nil && pool.count > 1
+			has_obs := opool != nil && opool.count > 0
+			if has_agents || has_obs {
 				to_2d :: proc(plane: Nav_Plane, v: [3]f32) -> [2]f32 {
 					return {v.x, v.z} if plane == .XZ_3D else {v.x, v.y}
 				}
@@ -412,24 +416,54 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 				search_r := a.radius * 2.0 + a.speed * max(a.avoidance_horizon, f32(0.5)) + 1.0
 				search_r_sq := search_r * search_r
 
-				it := engine.pool_iterator(pool)
-				for other, _ in engine.pool_next(&it) {
-					if other == a || !other.enabled || other.on_link do continue
-					if !engine.transform_active_in_hierarchy(engine.Transform_Handle(other.owner)) do continue
-					opos := engine.transform_world(engine.Transform_Handle(other.owner)).position
-					// On multi-level 3D surfaces, ignore agents on other floors.
-					if plane == .XZ_3D && abs(opos.y - pos.y) > max(s.agent_height, f32(1.5)) do continue
-					o2d := to_2d(plane, opos)
-					diff := o2d - self_2d
-					if linalg.dot(diff, diff) > search_r_sq do continue
-					append(&neighbors, ORCA_Agent{
-						position      = o2d,
-						velocity      = to_2d(plane, other.velocity),
-						pref_velocity = to_2d(plane, other.desired_velocity),
-						radius        = other.radius,
-						max_speed     = other.speed,
-						time_horizon  = other.avoidance_horizon,
-					})
+				if has_agents {
+					it := engine.pool_iterator(pool)
+					for other, _ in engine.pool_next(&it) {
+						if other == a || !other.enabled || other.on_link do continue
+						if !engine.transform_active_in_hierarchy(engine.Transform_Handle(other.owner)) do continue
+						opos := engine.transform_world(engine.Transform_Handle(other.owner)).position
+						// On multi-level 3D surfaces, ignore agents on other floors.
+						if plane == .XZ_3D && abs(opos.y - pos.y) > max(s.agent_height, f32(1.5)) do continue
+						o2d := to_2d(plane, opos)
+						diff := o2d - self_2d
+						if linalg.dot(diff, diff) > search_r_sq do continue
+						append(&neighbors, ORCA_Agent{
+							position      = o2d,
+							velocity      = to_2d(plane, other.velocity),
+							pref_velocity = to_2d(plane, other.desired_velocity),
+							radius        = other.radius,
+							max_speed     = other.speed,
+							time_horizon  = other.avoidance_horizon,
+						})
+					}
+				}
+
+				// Active non-carved NavObstacles (e.g. moving obstacles with carve_only_stationary = true)
+				// participate in ORCA avoidance so agents steer smoothly around them at ~0ms cost.
+				if has_obs {
+					oit := engine.pool_iterator(opool)
+					for ob, _ in engine.pool_next(&oit) {
+						if !ob.enabled || ob.applied do continue
+						otH := engine.Transform_Handle(ob.owner)
+						if !engine.transform_active_in_hierarchy(otH) do continue
+						obmin, obmax := nav_obstacle_world_bounds(ob)
+						if plane == .XZ_3D && (pos.y + s.agent_height < obmin.y || pos.y > obmax.y) do continue
+						oc := (obmin + obmax) * 0.5
+						orad := max(obmax.x - obmin.x, obmax.z - obmin.z) * 0.5 if plane == .XZ_3D else max(obmax.x - obmin.x, obmax.y - obmin.y) * 0.5
+						o2d := to_2d(plane, oc)
+						diff := o2d - self_2d
+						r_lim := search_r + orad
+						if linalg.dot(diff, diff) > r_lim * r_lim do continue
+						ov2 := to_2d(plane, ob.est_velocity)
+						append(&neighbors, ORCA_Agent{
+							position      = o2d,
+							velocity      = ov2,
+							pref_velocity = ov2,
+							radius        = max(orad, f32(0.1)),
+							max_speed     = linalg.length(ov2),
+							time_horizon  = a.avoidance_horizon,
+						})
+					}
 				}
 
 				if len(neighbors) > 0 {
