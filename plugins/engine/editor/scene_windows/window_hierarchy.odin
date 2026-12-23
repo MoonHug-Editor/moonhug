@@ -183,23 +183,8 @@ _edit_stack: [dynamic]Scene_Edit_Frame
 // panel). Restores pick-lock isolation and frees owned paths.
 hierarchy_edit_stack_clear :: proc() {
 	scene_tools.pick_only_scene_set(nil)
-	scene_tools.gizmo_only_scene_set(nil)
-	engine.render_set_context_filter(nil, .None)
-	if engine.ctx_get() != nil {
-		w := engine.ctx_world()
-		for &f in _edit_stack {
-			if f.parent_scene != nil && engine.sm_scene_is_valid(f.parent_scene) {
-				if pr := engine.pool_get(&w.transforms, f.parent_scene.root.handle); pr != nil {
-					pr.is_active = f.parent_was_active
-				}
-				if f.host_tH != {} && engine.pool_valid(&w.transforms, engine.Handle(f.host_tH)) {
-					if ht := engine.pool_get(&w.transforms, engine.Handle(f.host_tH)); ht != nil {
-						ht.is_active = f.host_was_active
-					}
-				}
-			}
-		}
-	}
+	scene_tools.gizmo_only_scene_set(nil, {})
+	engine.render_set_context_filter(nil, .None, {})
 	for &f in _edit_stack do delete(f.path)
 	clear(&_edit_stack)
 }

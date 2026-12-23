@@ -282,20 +282,50 @@ _render_context_focus: ^Scene
 @(private = "file")
 _render_context_mode: Render_Context_Filter
 @(private = "file")
+_render_context_hidden_host: Transform_Handle
+@(private = "file")
 _render_context_active: bool
 
-render_set_context_filter :: proc(focus: ^Scene, mode: Render_Context_Filter) {
+render_set_context_filter :: proc(focus: ^Scene, mode: Render_Context_Filter, hidden_host: Transform_Handle = {}) {
 	_render_context_focus = focus
 	_render_context_mode = mode
+	_render_context_hidden_host = hidden_host
+}
+
+@(private = "file")
+_transform_in_subtree :: proc(w: ^World, tH, root: Transform_Handle) -> bool {
+	if root == {} || tH == {} do return false
+	cur := tH
+	for _ in 0 ..< 128 {
+		if cur == root do return true
+		t := pool_get(&w.transforms, Handle(cur))
+		if t == nil || t.parent.handle == {} do return false
+		cur = Transform_Handle(t.parent.handle)
+	}
+	return false
 }
 
 @(private = "file")
 _render_cmd_context_state :: proc(owner: Transform_Handle) -> (skip, gray: bool) {
-	if !_render_context_active || _render_context_mode == .None || _render_context_focus == nil do return false, false
+	if _render_context_focus == nil do return false, false
 	w := ctx_world()
 	if w == nil do return false, false
 	t := pool_get(&w.transforms, Handle(owner))
-	if t == nil || t.scene == _render_context_focus do return false, false
+	if t == nil do return false, false
+
+	// Game View (not Scene View): hide the temporary Prefab Mode editing scene
+	// so the Game camera always sees only the real scene untouched.
+	if !_render_context_active {
+		if t.scene == _render_context_focus do return true, false
+		return false, false
+	}
+
+	// Scene View: hide only the entered host instance visually (never mutating
+	// its is_active) so it doesn't z-fight with the prefab being edited.
+	if _render_context_hidden_host != {} && _transform_in_subtree(w, owner, _render_context_hidden_host) {
+		return true, false
+	}
+	if _render_context_mode == .None || t.scene == _render_context_focus do return false, false
 	return _render_context_mode == .Hidden, _render_context_mode == .Gray
 }
 

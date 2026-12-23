@@ -12,6 +12,7 @@ import "core:fmt"
 import "core:path/filepath"
 import "core:strings"
 import im "moonhug:external/odin-imgui"
+import "moonhug:libs/log"
 import "moonhug:editor/icons"
 import "moonhug:editor/session"
 import "moonhug:editor/widgets"
@@ -32,6 +33,8 @@ _prefab_context_mode: Prefab_Context_Mode = .Normal
 _prefab_exit_confirm_pending: bool
 @(private = "file")
 _prefab_exit_target_depth: int
+@(private = "file")
+_prefab_mode_was_playing: bool
 
 prefab_mode_active :: proc() -> bool {
 	return len(_edit_stack) > 0
@@ -57,32 +60,20 @@ _frame_host_handle :: proc(f: ^Scene_Edit_Frame) -> engine.Transform_Handle {
 // Applies the current `_prefab_context_mode` (Normal / Gray / Hidden).
 // The prefab ALWAYS stays aligned at the entered instance's world transform
 // across all three modes (Unity behavior — switching modes never jumps the
-// object or camera); only the renderer's context filter and gizmo filter change.
+// object or camera). The entered host instance's `is_active` is NEVER mutated;
+// instead, the renderer & gizmo filter hide it visually in the Scene View while
+// the Game View and Play Mode run the real scene untouched.
 @(private)
 _prefab_mode_apply_context :: proc() {
 	if len(_edit_stack) == 0 {
-		engine.render_set_context_filter(nil, .None)
-		scene_tools.gizmo_only_scene_set(nil)
+		engine.render_set_context_filter(nil, .None, {})
+		scene_tools.gizmo_only_scene_set(nil, {})
 		return
 	}
 	w := engine.ctx_world()
 	top := &_edit_stack[len(_edit_stack) - 1]
-
-	// Keep the entered host instance hidden so it never z-fights with the
-	// prefab being edited, while keeping parent roots active (preserving lights).
-	for &f in _edit_stack {
-		if f.parent_scene == nil || !engine.sm_scene_is_valid(f.parent_scene) do continue
-		if pr := engine.pool_get(&w.transforms, f.parent_scene.root.handle); pr != nil {
-			pr.is_active = f.parent_was_active
-		}
-		if host := _frame_host_handle(&f); host != {} {
-			if ht := engine.pool_get(&w.transforms, engine.Handle(host)); ht != nil {
-				ht.is_active = false
-			}
-		}
-	}
-
 	if top.prefab_scene == nil || !engine.sm_scene_is_valid(top.prefab_scene) do return
+
 	if pr := engine.pool_get(&w.transforms, top.prefab_scene.root.handle); pr != nil {
 		if top.has_context_pose && !top.aligned_in_context {
 			top.prefab_orig_pos = pr.position
@@ -95,16 +86,29 @@ _prefab_mode_apply_context :: proc() {
 		}
 	}
 
+	// While simulating (Play Mode), deactivate the temporary prefab editing
+	// scene so it doesn't interfere with the real scene, and show the real
+	// host instance in both Scene View and Game View.
+	if engine.application_is_playing() {
+		if pr := engine.pool_get(&w.transforms, top.prefab_scene.root.handle); pr != nil {
+			pr.is_active = false
+		}
+		engine.render_set_context_filter(top.prefab_scene, .None, {})
+		scene_tools.gizmo_only_scene_set(nil, {})
+		return
+	}
+
+	hidden_host := _frame_host_handle(top)
 	switch _prefab_context_mode {
 	case .Normal:
-		engine.render_set_context_filter(nil, .None)
-		scene_tools.gizmo_only_scene_set(nil)
+		engine.render_set_context_filter(top.prefab_scene, .None, hidden_host)
+		scene_tools.gizmo_only_scene_set(nil, hidden_host)
 	case .Gray:
-		engine.render_set_context_filter(top.prefab_scene, .Gray)
-		scene_tools.gizmo_only_scene_set(top.prefab_scene)
+		engine.render_set_context_filter(top.prefab_scene, .Gray, hidden_host)
+		scene_tools.gizmo_only_scene_set(top.prefab_scene, hidden_host)
 	case .Hidden:
-		engine.render_set_context_filter(top.prefab_scene, .Hidden)
-		scene_tools.gizmo_only_scene_set(top.prefab_scene)
+		engine.render_set_context_filter(top.prefab_scene, .Hidden, hidden_host)
+		scene_tools.gizmo_only_scene_set(top.prefab_scene, hidden_host)
 	}
 }
 
@@ -145,12 +149,8 @@ prefab_mode_save_scene :: proc(scene: ^engine.Scene) -> bool {
 				pr.rotation = saved_rot
 				pr.scale = saved_scale
 			}
-			// Re-hide the entered host instance (prefab_propagate may have re-resolved it).
-			if host := _frame_host_handle(top); host != {} {
-				if ht := engine.pool_get(&w.transforms, engine.Handle(host)); ht != nil {
-					ht.is_active = false
-				}
-			}
+			// Refresh visual context filter (host handle may have been re-resolved by prefab_propagate).
+			_prefab_mode_apply_context()
 			return ok
 		}
 	}
@@ -162,6 +162,10 @@ prefab_mode_save_scene :: proc(scene: ^engine.Scene) -> bool {
 // If any prefab being exited has unsaved changes, prompts Save / Discard / Cancel.
 prefab_mode_request_exit :: proc(target_depth: int) {
 	if len(_edit_stack) == 0 do return
+	if engine.application_is_playing() {
+		log.warning("[Prefab] Stop simulation before exiting Prefab Mode")
+		return
+	}
 	clamped := clamp(target_depth, 0, len(_edit_stack) - 1)
 	any_dirty := false
 	for i := clamped; i < len(_edit_stack); i += 1 {
@@ -198,23 +202,14 @@ _prefab_mode_pop_one :: proc() {
 	frame := pop(&_edit_stack)
 	defer delete(frame.path)
 
-	w := engine.ctx_world()
 	if frame.prefab_scene != nil && engine.sm_scene_is_valid(frame.prefab_scene) {
 		undo.purge_scene(undo.get(), frame.prefab_scene)
 		engine.sm_scene_unload(frame.prefab_scene)
 	}
 
-	// Restore parent scene & entered instance visibility.
+	// Return to parent scene and re-select the entered instance.
 	if frame.parent_scene != nil && engine.sm_scene_is_valid(frame.parent_scene) {
-		if pr := engine.pool_get(&w.transforms, frame.parent_scene.root.handle); pr != nil {
-			pr.is_active = frame.parent_was_active
-		}
 		host := _frame_host_handle(&frame)
-		if host != {} {
-			if ht := engine.pool_get(&w.transforms, engine.Handle(host)); ht != nil {
-				ht.is_active = frame.host_was_active
-			}
-		}
 		engine.sm_scene_set_active(frame.parent_scene)
 		scene_tools.pick_only_scene_set(frame.parent_scene if len(_edit_stack) > 0 else nil)
 		_prefab_mode_apply_context()
@@ -227,8 +222,8 @@ _prefab_mode_pop_one :: proc() {
 
 	// Fallback if parent scene was somehow unloaded externally: reload from path.
 	scene_tools.pick_only_scene_set(nil)
-	scene_tools.gizmo_only_scene_set(nil)
-	engine.render_set_context_filter(nil, .None)
+	scene_tools.gizmo_only_scene_set(nil, {})
+	engine.render_set_context_filter(nil, .None, {})
 	undo.purge_scenes(undo.get())
 	session.select_clear()
 	if len(frame.path) > 0 {
@@ -271,8 +266,9 @@ prefab_mode_draw_scene_bar :: proc() {
 		hierarchy_edit_stack_clear()
 		return
 	}
-	if rebound {
-		scene_tools.pick_only_scene_set(active_scene)
+	if rebound || engine.application_is_playing() != _prefab_mode_was_playing {
+		_prefab_mode_was_playing = engine.application_is_playing()
+		scene_tools.pick_only_scene_set(active_scene if !_prefab_mode_was_playing else nil)
 		_prefab_mode_apply_context()
 	}
 
@@ -302,23 +298,29 @@ prefab_mode_draw_scene_bar :: proc() {
 		im.PushStyleVarImVec2(.FramePadding, im.Vec2{6, text_pad_y})
 
 		// Left: Back 1 level button (same 24x24 style as overlay buttons).
+		playing := engine.application_is_playing()
 		im.SetCursorPosX(im.GetCursorPosX() + 2)
+		im.BeginDisabled(playing)
 		if im.Button(icons.ICON_MD_CHEVRON_LEFT + "##pm_back", im.Vec2{BTN_H, BTN_H}) {
 			prefab_mode_request_exit(len(_edit_stack) - 1)
 		}
-		widgets.tooltip("Exit Prefab Mode (back one level)")
+		im.EndDisabled()
+		widgets.tooltip("Stop simulation before exiting Prefab Mode" if playing else "Exit Prefab Mode (back one level)", im.HoveredFlags_AllowWhenDisabled)
 
 		// Clickable breadcrumb trail.
 		for f, idx in _edit_stack {
 			im.SameLine(0, 4)
 			seg := filepath.stem(f.path) if len(f.path) > 0 else "Scene"
 			im.PushIDInt(c.int(idx))
+			im.BeginDisabled(playing)
 			_push_transparent_button_bg()
 			if im.Button(strings.clone_to_cstring(seg, context.temp_allocator), im.Vec2{0, BTN_H}) {
 				prefab_mode_request_exit(idx)
 			}
 			im.PopStyleColor(3)
-			widgets.tooltip(strings.clone_to_cstring(fmt.tprintf("Return to %s", seg), context.temp_allocator))
+			im.EndDisabled()
+			tip := "Stop simulation before exiting Prefab Mode" if playing else fmt.tprintf("Return to %s", seg)
+			widgets.tooltip(strings.clone_to_cstring(tip, context.temp_allocator), im.HoveredFlags_AllowWhenDisabled)
 			im.PopID()
 		}
 

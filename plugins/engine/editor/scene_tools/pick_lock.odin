@@ -24,9 +24,12 @@ pick_locks: core.Per_Asset([dynamic]engine.Local_ID)
 _pick_only_scene: ^engine.Scene
 
 // Runtime-only gizmo isolation for In-Context Prefab Mode (Gray / Hidden):
-// when non-nil, only gizmos owned by this scene are drawn.
+// when non-nil, only gizmos owned by this scene are drawn; `_gizmo_hidden_host`
+// hides the entered instance's gizmos in Normal mode too.
 @(private)
 _gizmo_only_scene: ^engine.Scene
+@(private)
+_gizmo_hidden_host: engine.Transform_Handle
 
 pick_only_scene_set :: proc(s: ^engine.Scene) {
 	_pick_only_scene = s
@@ -36,14 +39,24 @@ pick_only_scene :: proc() -> ^engine.Scene {
 	return _pick_only_scene
 }
 
-gizmo_only_scene_set :: proc(s: ^engine.Scene) {
+gizmo_only_scene_set :: proc(s: ^engine.Scene, hidden_host: engine.Transform_Handle = {}) {
 	_gizmo_only_scene = s
+	_gizmo_hidden_host = hidden_host
 }
 
 gizmo_owner_visible :: proc(tH: engine.Transform_Handle) -> bool {
-	if _gizmo_only_scene == nil do return true
 	w := engine.ctx_world()
 	if w == nil do return true
+	if _gizmo_hidden_host != {} {
+		cur := tH
+		for _ in 0 ..< 128 {
+			if cur == _gizmo_hidden_host do return false
+			t := engine.pool_get(&w.transforms, engine.Handle(cur))
+			if t == nil || t.parent.handle == {} do break
+			cur = engine.Transform_Handle(t.parent.handle)
+		}
+	}
+	if _gizmo_only_scene == nil do return true
 	t := engine.pool_get(&w.transforms, engine.Handle(tH))
 	return t != nil && t.scene == _gizmo_only_scene
 }
