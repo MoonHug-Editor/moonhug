@@ -144,7 +144,7 @@ grid_find_path :: proc(
 
 	cs := g.cell_size
 	SQRT2 :: f32(1.41421356)
-	heuristic :: proc(g: ^Grid_Graph, ax, ay, bx, by: i32) -> f32 {
+	heuristic :: proc(g: ^Grid_Graph, ax, ay, bx, by, sx, sy: i32) -> f32 {
 		if g.layout == .Hex {
 			pa := grid_cell_center(g, ax, ay)
 			pb := grid_cell_center(g, bx, by)
@@ -153,12 +153,20 @@ grid_find_path :: proc(
 		}
 		dx := f32(abs(ax - bx))
 		dy := f32(abs(ay - by))
-		return (max(dx, dy) + (SQRT2 - 1.0) * min(dx, dy)) * g.cell_size
+		oct := (max(dx, dy) + (SQRT2 - 1.0) * min(dx, dy)) * g.cell_size
+		// Tiny cross-product tie-breaker prefers cells closest to the straight line start -> end,
+		// preventing arbitrary stair-step flip-flopping among equal-cost grid paths.
+		dx1 := f32(ax - bx)
+		dy1 := f32(ay - by)
+		dx2 := f32(sx - bx)
+		dy2 := f32(sy - by)
+		cross := abs(dx1 * dy2 - dx2 * dy1)
+		return oct + cross * (0.0005 * g.cell_size)
 	}
 
 	heap := make([dynamic]_Heap_Item, 0, 128, context.temp_allocator)
 	g_score[start_idx] = 0
-	start_h := heuristic(g, sx, sy, ex, ey)
+	start_h := heuristic(g, sx, sy, ex, ey, sx, sy)
 	_heap_push(&heap, _Heap_Item{idx = start_idx, f = start_h})
 
 	best_idx := start_idx
@@ -193,7 +201,7 @@ grid_find_path :: proc(
 		cy := ci / g.width
 		cur_cell := g.cells[ci]
 
-		ch := heuristic(g, cx, cy, ex, ey)
+		ch := heuristic(g, cx, cy, ex, ey, sx, sy)
 		if ch < best_h {
 			best_h = ch
 			best_idx = ci
@@ -243,7 +251,7 @@ grid_find_path :: proc(
 				g_score[ni] = tentative
 				came_from[ni] = ci
 				used_link[ni] = -1
-				f := tentative + heuristic(g, nx, ny, ex, ey)
+				f := tentative + heuristic(g, nx, ny, ex, ey, sx, sy)
 				_heap_push(&heap, _Heap_Item{idx = ni, f = f})
 			}
 		}
@@ -270,7 +278,7 @@ grid_find_path :: proc(
 				g_score[ni] = tentative
 				came_from[ni] = ci
 				used_link[ni] = i32(li)
-				f := tentative + heuristic(g, ni % g.width, ni / g.width, ex, ey)
+				f := tentative + heuristic(g, ni % g.width, ni / g.width, ex, ey, sx, sy)
 				_heap_push(&heap, _Heap_Item{idx = ni, f = f})
 			}
 		}

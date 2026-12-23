@@ -209,16 +209,18 @@ nav_agent_repath :: proc(a: ^NavAgent) -> Path_Status {
 	a.link_progress = 0
 	a.waypoint_index = 0
 	if len(a.path.waypoints) > 1 {
-		// Skip waypoint 0 (start cell center) unless waypoint 0 -> 1 is an off-mesh link.
-		is_first_link := false
-		for sp in a.path.link_spans {
-			if sp.waypoint_index == 0 {
-				is_first_link = true
+		plane := Nav_Plane.XZ_3D if (s.graph_kind == .Recast || s.grid.plane == .XZ_3D) else Nav_Plane.XY_2D
+		pass_margin := max(a.radius * 2.5, s.grid.cell_size if s.graph_kind == .Grid else f32(0.8))
+		// Skip waypoint 0 (start cell center) and any initial smoothed waypoints already
+		// behind `pos` along the path, stopping before any off-mesh link start.
+		for a.waypoint_index < len(a.path.waypoints) - 1 {
+			if _is_link_start(a.path.link_spans[:], a.waypoint_index) do break
+			if a.waypoint_index == 0 ||
+			   _waypoint_passed(plane, pos, a.path.waypoints[a.waypoint_index], a.path.waypoints[a.waypoint_index + 1], pass_margin) {
+				a.waypoint_index += 1
+			} else {
 				break
 			}
-		}
-		if !is_first_link {
-			a.waypoint_index = 1
 		}
 	}
 	if len(a.path.waypoints) > 0 {
@@ -226,6 +228,31 @@ nav_agent_repath :: proc(a: ^NavAgent) -> Path_Status {
 		a.next_waypoint = a.path.waypoints[idx]
 	}
 	return status
+}
+
+@(private = "file")
+_is_link_start :: proc(spans: []Path_Link_Span, idx: int) -> bool {
+	for sp in spans {
+		if sp.waypoint_index == idx do return true
+	}
+	return false
+}
+
+// Returns true when `pos` has already progressed past `wp` along the outgoing segment
+// `wp -> next_wp` within `pass_margin`, preventing agents from turning back to a
+// slightly missed intermediate waypoint on smoothed curves or periodic repaths.
+@(private = "file")
+_waypoint_passed :: proc(plane: Nav_Plane, pos, wp, next_wp: [3]f32, pass_margin: f32) -> bool {
+	seg := _planar_delta(plane, wp, next_wp)
+	seg_len := linalg.length(seg)
+	if seg_len < 1e-4 do return true
+	dir := seg / seg_len
+	to_pos := _planar_delta(plane, wp, pos)
+	along := linalg.dot(to_pos, dir)
+	if along < 0 do return false
+	proj := wp + dir * clamp(along, 0, seg_len)
+	perp := linalg.length(_planar_delta(plane, proj, pos))
+	return perp <= pass_margin
 }
 
 @(private = "file")
@@ -392,6 +419,9 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 	}
 
 	// Periodic repath while moving toward a destination.
+	// On Grid graphs, keep the current path unless it became blocked or a significantly
+	// shorter route (>10% improvement) opened up — prevents mid-walk flip-flopping
+	// between equal-cost stair-step routes.
 	if !a.reached_destination {
 		if !nav_agent_has_path(a) {
 			nav_agent_repath(a)
@@ -399,7 +429,37 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 			a.repath_timer -= dt
 			if a.repath_timer <= 0 {
 				a.repath_timer = a.repath_interval
-				nav_agent_repath(a)
+				if is_recast {
+					nav_agent_repath(a)
+				} else {
+					filter := nav_agent_filter(a)
+					path_blocked := false
+					for wi := a.waypoint_index; wi < len(a.path.waypoints); wi += 1 {
+						gx, gy, gok := grid_world_to_cell(g, a.path.waypoints[wi])
+						if !gok {
+							path_blocked = true
+							break
+						}
+						if c, cok := grid_cell_get(g, gx, gy); !cok || !grid_cell_passable(c, filter) {
+							path_blocked = true
+							break
+						}
+					}
+					if path_blocked || a.path.status != .Complete {
+						nav_agent_repath(a)
+					} else {
+						cur_rem := _compute_remaining_distance(plane, pos, a.path.waypoints[:], a.waypoint_index)
+						cand: Path_Result
+						defer path_result_destroy(&cand)
+						req := Path_Request{kind = .AB, start = pos, end = a.destination, filter = filter}
+						if grid_find_path(g, req, &cand, s.step_height, a.simplify_path, a.smooth_path, true) == .Complete {
+							new_rem := _compute_remaining_distance(plane, pos, cand.waypoints[:], 0)
+							if new_rem < cur_rem * 0.90 {
+								nav_agent_repath(a)
+							}
+						}
+					}
+				}
 			}
 		}
 	}
@@ -415,26 +475,29 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 	stop_dist := max(a.stopping_distance, f32(0.05))
 	wp_reach := max(stop_dist, cell_sz * 0.25)
 
-	// Advance past reached intermediate waypoints; enter off-mesh NavLink when reaching its start.
+	// Advance past reached or passed intermediate waypoints; enter off-mesh NavLink when reaching its start.
+	pass_margin := max(wp_reach * 2.5, a.radius * 2.0)
 	for a.waypoint_index < len(wps) - 1 {
 		d := _planar_delta(plane, pos, wps[a.waypoint_index])
-		if linalg.length(d) <= wp_reach {
+		is_link := _is_link_start(a.path.link_spans[:], a.waypoint_index)
+		reached := linalg.length(d) <= wp_reach
+		passed := !is_link && _waypoint_passed(plane, pos, wps[a.waypoint_index], wps[a.waypoint_index + 1], pass_margin)
+		if reached || passed {
 			// Check if segment `waypoint_index -> waypoint_index + 1` is an off-mesh link.
-			entered_link := false
-			for sp in a.path.link_spans {
-				if sp.waypoint_index == a.waypoint_index {
-					a.on_link = true
-					a.link_progress = 0
-					a.link_start = pos
-					a.link_end = wps[a.waypoint_index + 1]
-					a.link_kind = sp.kind
-					a.link_arc_height = sp.arc_height
-					a.waypoint_index += 1
-					entered_link = true
-					break
+			if is_link {
+				for sp in a.path.link_spans {
+					if sp.waypoint_index == a.waypoint_index {
+						a.on_link = true
+						a.link_progress = 0
+						a.link_start = pos
+						a.link_end = wps[a.waypoint_index + 1]
+						a.link_kind = sp.kind
+						a.link_arc_height = sp.arc_height
+						a.waypoint_index += 1
+						return
+					}
 				}
 			}
-			if entered_link do return
 			a.waypoint_index += 1
 		} else {
 			break
