@@ -220,7 +220,7 @@ _write_override :: proc(scene: ^engine.Scene, wr: _Ref_Write) {
 }
 
 // One field of a component to set: the reference it holds, as JSON.
-@(private = "file")
+@(private)
 _Ref_Write :: struct {
 	comp: engine.Handle,
 	path: string,
@@ -237,7 +237,7 @@ _transform_key :: proc(h: engine.Handle) -> engine.Handle {
 
 // The ids of the objects and components of the subtree at `tH`, prefab
 // content of instances inside it included, and their handles.
-@(private = "file")
+@(private)
 _subtree_ids :: proc(w: ^engine.World, tH: engine.Transform_Handle, ids: ^map[engine.Local_ID]bool, handles: ^map[engine.Handle]bool) {
 	t := engine.pool_get(&w.transforms, engine.Handle(tH))
 	if t == nil do return
@@ -352,7 +352,7 @@ _collect_writes_from_subtree :: proc(w: ^engine.World, tH: engine.Transform_Hand
 
 // The references of the scene's other components into the subtree, as
 // writes that move them to the instance.
-@(private = "file")
+@(private)
 _collect_writes_into_subtree :: proc(w: ^engine.World, scene: ^engine.Scene, inside: ^map[engine.Local_ID]bool, inside_handles: ^map[engine.Handle]bool, moved: ^map[engine.Local_ID]engine.Local_ID, out: ^[dynamic]_Ref_Write) {
 	it := engine.pool_iterator(&w.transforms)
 	for t, h in engine.pool_next(&it) {

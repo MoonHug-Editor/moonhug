@@ -8,6 +8,7 @@ package scene_windows
 
 import "core:encoding/uuid"
 import "core:fmt"
+import im "moonhug:external/odin-imgui"
 import "moonhug:editor/drag"
 import "moonhug:editor/session"
 import "moonhug:packages/engine"
@@ -53,15 +54,26 @@ drop_objects_in_hierarchy :: proc(d: ^drag.Drop) -> bool {
 	return true
 }
 
-// Scenes dropped on the window's background open beside the loaded ones.
+// Scenes dropped on the window's background open beside the loaded ones;
+// Alt-dropping a single scene onto a prefab instance root replaces that prefab.
 @(drop={what = "asset:scene", on = "hierarchy"})
 drop_scenes_in_hierarchy :: proc(d: ^drag.Drop) -> bool {
 	p := d.place.(drag.Hierarchy_Place)
-	// On a row or below the rows, a scene is an asset like any other: an
-	// instance, by the next rule.
-	if p.parent != {} do return false
 	refs := drag.assets_of(d.items)
 	for ref in refs do if ref.local_id != 0 do return false
+
+	if p.parent != {} && p.index == -1 && im.GetIO().KeyAlt && len(refs) == 1 && can_replace_prefab_handle(p.parent) {
+		if !d.perform {
+			d.hint = fmt.tprintf("Replace %s with %s", _name_of(p.parent), drag.asset_name(refs[0]))
+			return true
+		}
+		replace_prefab_instances({p.parent}, refs[0].guid)
+		return true
+	}
+
+	// On a row or below the rows (without Alt-replace), a scene is an asset
+	// like any other: an instance, by the next rule.
+	if p.parent != {} do return false
 	if !d.perform {
 		d.hint = len(refs) == 1 ? fmt.tprintf("Open %s beside the loaded scenes", drag.asset_name(refs[0])) : fmt.tprintf("Open %d scenes beside the loaded ones", len(refs))
 		return true

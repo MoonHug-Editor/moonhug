@@ -249,6 +249,8 @@ _Look :: struct {
 	dim:       u32,
 	blue:      u32,
 	blue_dim:  u32,
+	green:     u32,
+	green_dim: u32,
 	selected:  u32,
 	hovered:   u32,
 	gutter:    u32,
@@ -268,6 +270,7 @@ _look :: proc() -> _Look {
 	// A blue that reads on the theme's background: light on a dark theme.
 	bright := text.x + text.y + text.z > 1.5
 	blue := im.Vec4{0.49, 0.71, 1.0, 1} if bright else im.Vec4{0.10, 0.33, 0.78, 1}
+	green := im.Vec4{0.42, 0.82, 0.52, 1} if bright else im.Vec4{0.10, 0.52, 0.22, 1}
 	half :: proc(v: im.Vec4) -> im.Vec4 { return {v.x, v.y, v.z, v.w * 0.5} }
 	focused := im.IsWindowFocused(im.FocusedFlags_RootAndChildWindows)
 	selected := im.GetStyleColorVec4(.Header)^
@@ -299,6 +302,8 @@ _look :: proc() -> _Look {
 		dim       = im.GetColorU32ImVec4(half(text)),
 		blue      = im.GetColorU32ImVec4(blue),
 		blue_dim  = im.GetColorU32ImVec4(half(blue)),
+		green     = im.GetColorU32ImVec4(green),
+		green_dim = im.GetColorU32ImVec4(half(green)),
 		selected  = im.GetColorU32ImVec4(selected),
 		hovered   = im.GetColorU32ImVec4(hovered),
 		gutter    = im.GetColorU32ImVec4(gutter),
@@ -671,10 +676,23 @@ _draw_object_row :: proc(hv: ^Hierarchy_Window, look: ^_Look, dl: ^im.DrawList, 
 		if !row.blue && !row.inactive do icon_col = look.dim
 		_draw_icon(look, dl, im.Vec2{icon_x, rmin.y + look.text_pad}, icon_col, glyph)
 		if row.added {
-			// Added to a nested scene here: a "+" on the glyph's corner.
-			im.PushFontFloat(widgets.icon_font_lg, 10)
-			im.DrawList_AddText(dl, im.Vec2{icon_x + look.icon_w - 9, rmax.y - 11}, look.blue, icons.ICON_MD_ADD)
-			im.PopFont()
+			// Added GameObject badge: filled green circle + crisp vector "+" on icon corner.
+			badge_col := look.green_dim if row.inactive else look.green
+			plus_col := im.GetColorU32ImVec4(im.Vec4{1, 1, 1, 0.65 if row.inactive else 1.0})
+			cx := icon_x + look.icon_w - 3.5
+			cy := rmax.y - 5.5
+			im.DrawList_AddCircleFilled(dl, im.Vec2{cx, cy}, 4.5, badge_col, 12)
+			im.DrawList_AddLine(dl, im.Vec2{cx - 2.5, cy}, im.Vec2{cx + 2.5, cy}, plus_col, 1.4)
+			im.DrawList_AddLine(dl, im.Vec2{cx, cy - 2.5}, im.Vec2{cx, cy + 2.5}, plus_col, 1.4)
+		}
+		// Icon hover tooltip: Added GameObject badge, or Prefab / Prefab Variant (with base prefab).
+		if on_row && !dragging && look.mouse.x >= icon_x && look.mouse.x < name_x {
+			if row.added {
+				widgets.tooltip("Added GameObject (instance override)")
+			} else if row.ns != nil && row.ns.source_prefab != (engine.Asset_GUID{}) {
+				tip := _hierarchy_prefab_tooltip(row.scene, row.ns)
+				if tip != "" do widgets.tooltip(strings.clone_to_cstring(tip, context.temp_allocator))
+			}
 		}
 		label := strings.clone_to_cstring(t.name, context.temp_allocator)
 		clip := name_x + im.CalcTextSize(label).x > text_max_x
@@ -758,6 +776,28 @@ _ns_overridden :: proc(s: ^engine.Scene, ns: ^engine.NestedScene) -> bool {
 	return engine.nested_scene_has_visible_overrides(s, ns)
 }
 
+// Tooltip text for a prefab or prefab-variant icon in the Hierarchy, showing
+// the base prefab when the asset (or open root) is a Prefab Variant.
+@(private = "file")
+_hierarchy_prefab_tooltip :: proc(s: ^engine.Scene, ns: ^engine.NestedScene) -> string {
+	if s == nil || ns == nil || ns.source_prefab == (engine.Asset_GUID{}) do return ""
+	name_of_guid :: proc(g: engine.Asset_GUID) -> string {
+		if p, ok := engine.asset_db_get_path(uuid.Identifier(g)); ok do return filepath.base(p)
+		return uuid.to_string(uuid.Identifier(g), context.temp_allocator)
+	}
+	if engine.nested_scene_is_root_variant(s, ns) {
+		return fmt.tprintf("Prefab Variant\nBase: %s", name_of_guid(ns.source_prefab))
+	}
+	prefab_name := name_of_guid(ns.source_prefab)
+	if info, ok := engine.asset_db_get_root_info(ns.source_prefab); ok && info.is_variant {
+		if info.base_prefab != (engine.Asset_GUID{}) {
+			return fmt.tprintf("Prefab Variant: %s\nBase: %s", prefab_name, name_of_guid(info.base_prefab))
+		}
+		return fmt.tprintf("Prefab Variant: %s", prefab_name)
+	}
+	return fmt.tprintf("Prefab: %s", prefab_name)
+}
+
 // --- Drop places -------------------------------------------------------------
 
 @(private = "file")
@@ -839,25 +879,32 @@ _draw_drop_places :: proc(hv: ^Hierarchy_Window, look: ^_Look, dl: ^im.DrawList,
 	line_y := f32(0)
 	line_depth := row.depth
 	as_child := false
-	switch {
-	case mp.y < rmin.y + zone:
-		place = {parent = row_parent, index = int(row.sibling)}
-		line_y = rmin.y
-	case mp.y >= rmax.y - zone:
-		if row.open && row.has_children {
-			// Under an open row the place after it is its first child.
-			place = {parent = row.tH, index = 0}
-			line_depth = row.depth + 1
-		} else {
-			place = {parent = row_parent, index = int(row.sibling) + 1}
-		}
-		line_y = rmax.y
-	case:
+	// Alt-drop onto a prefab instance root replaces the prefab asset.
+	alt_replace := im.GetIO().KeyAlt && can_replace_prefab_handle(row.tH)
+	if alt_replace {
 		place = {parent = row.tH, index = -1}
 		as_child = true
+	} else {
+		switch {
+		case mp.y < rmin.y + zone:
+			place = {parent = row_parent, index = int(row.sibling)}
+			line_y = rmin.y
+		case mp.y >= rmax.y - zone:
+			if row.open && row.has_children {
+				// Under an open row the place after it is its first child.
+				place = {parent = row.tH, index = 0}
+				line_depth = row.depth + 1
+			} else {
+				place = {parent = row_parent, index = int(row.sibling) + 1}
+			}
+			line_y = rmax.y
+		case:
+			place = {parent = row.tH, index = -1}
+			as_child = true
+		}
 	}
 
-	if as_child {
+	if as_child && !alt_replace {
 		hover = row.tH
 		// A folded row hovered for a moment opens, so a place inside it can
 		// be reached in the same drag.
@@ -868,7 +915,10 @@ _draw_drop_places :: proc(hv: ^Hierarchy_Window, look: ^_Look, dl: ^im.DrawList,
 
 	if im.BeginDragDropTargetCustom(rect, id) {
 		if taken, _ := drag.target(place, {.AcceptNoDrawDefaultRect}); taken {
-			if as_child {
+			if alt_replace {
+				replace_col := im.GetColorU32ImVec4(im.Vec4{1.0, 0.72, 0.2, 0.95})
+				im.DrawList_AddRect(dl, body_min, rmax, replace_col, 0, 2)
+			} else if as_child {
 				im.DrawList_AddRect(dl, body_min, rmax, look.marker, 0, 2)
 			} else {
 				// The line starts where the object will sit, so its depth shows.

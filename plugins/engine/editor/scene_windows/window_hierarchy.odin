@@ -342,6 +342,8 @@ hierarchy_window_draw :: proc(w: ^wnd.Window) {
 		im.TextDisabled("%s", strings.clone_to_cstring(footer, context.temp_allocator))
 	}
 
+	_draw_replace_prefab_popup()
+
 	// The keys are the "Hierarchy" keymap's commands (the end of this file).
 	// The frame a rename closes, its Enter press is still down: the keymap is
 	// off that frame (hierarchy_keys_active), and the flag clears here.
