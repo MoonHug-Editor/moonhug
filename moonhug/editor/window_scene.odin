@@ -619,9 +619,6 @@ scene_window_draw :: proc(w: ^wnd.Window) {
 		}
 		_scene_camera_follow_scene()
 
-		// Optional 1-row banner above the viewport and overlays (e.g. Prefab Mode breadcrumb bar).
-		session.scene_windows_draw_scene_header()
-
 		// Docked toolbar strips take their space first; the image gets what
 		// is left, so a strip sits beside the render instead of over it.
 		overlays_measure_bars()
@@ -652,7 +649,17 @@ scene_window_draw :: proc(w: ^wnd.Window) {
 				if !ok do continue
 				_draw_handle_label(dl, _sv.img_min + px + l.offset_px, l)
 			}
-			overlays_draw(_sv.img_min, _sv.img_min + avail, content_min, content_max)
+			// When Prefab Mode is active, draw its 32px breadcrumb bar full-width
+			// at the very top (`content_min`) and push both docked and floating
+			// overlays below it — while keeping the 3D viewport image fixed at
+			// `_sv.img_min` so the camera never shifts vertically.
+			_, _, in_pm := session.prefab_camera_guid()
+			header_h := f32(32) if in_pm else f32(0)
+			bar_min := im.Vec2{content_min.x, content_min.y + header_h}
+			area_min := im.Vec2{_sv.img_min.x, _sv.img_min.y + header_h}
+			overlays_draw(area_min, _sv.img_min + avail, bar_min, content_max)
+			im.SetCursorScreenPos(content_min)
+			session.scene_windows_draw_scene_header(content_max.x - content_min.x)
 		}
 
 		_scene_nudge_frame()
@@ -767,14 +774,35 @@ _active_scene_guid :: proc() -> core.Asset_GUID {
 
 @(private = "file")
 _scene_camera_follow_scene :: proc() {
-	guid := _active_scene_guid()
+	guid: core.Asset_GUID
+	isolated := false
+	if pm_guid, pm_iso, in_pm := session.prefab_camera_guid(); in_pm {
+		guid = pm_guid
+		isolated = pm_iso
+	} else {
+		guid = _active_scene_guid()
+	}
 	if guid != _sv.cam_scene {
+		// Save the previous scene's camera right before switching away so
+		// toggling into Isolated mode and back restores the exact frame.
+		if _sv.cam_scene != {} && _sv == _scene_active() {
+			prev_now := Scene_Camera{
+				pos = _sv.cam_pos, yaw = _sv.cam_yaw, pitch = _sv.cam_pitch, dist = _sv.cam_dist,
+				ortho = _sv.cam_ortho, mode_2d = _sv.mode_2d,
+				pre_2d_yaw = _sv.pre_2d_yaw, pre_2d_pitch = _sv.pre_2d_pitch, pre_2d_ortho = _sv.pre_2d_ortho,
+			}
+			if saved := core.per_asset_entry(&scene_cameras, _sv.cam_scene); saved^ != prev_now do saved^ = prev_now
+		}
 		_sv.cam_scene = guid
+		_sv.tween_active = false
 		if c := core.per_asset_get(&scene_cameras, guid); c != nil {
 			_sv.cam_pos, _sv.cam_yaw, _sv.cam_pitch, _sv.cam_dist = c.pos, c.yaw, c.pitch, c.dist
 			_sv.cam_ortho, _sv.mode_2d = c.ortho, c.mode_2d
 			_sv.pre_2d_yaw, _sv.pre_2d_pitch, _sv.pre_2d_ortho = c.pre_2d_yaw, c.pre_2d_pitch, c.pre_2d_ortho
 			update_scene_camera()
+		} else if isolated {
+			// First time opening this prefab in Isolated mode: frame it at origin.
+			scene_frame_selected()
 		}
 		return
 	}

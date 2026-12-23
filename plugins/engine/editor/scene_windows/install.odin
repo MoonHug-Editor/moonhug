@@ -30,6 +30,7 @@ install_scene_windows :: proc() {
 			_hv.rename_just_finished = false
 		},
 		draw_scene_header    = prefab_mode_draw_scene_bar,
+		prefab_camera_guid   = prefab_mode_camera_guid,
 	})
 }
 

@@ -12,7 +12,6 @@ import engine "moonhug:packages/engine"
 import core "moonhug:libs/core"
 import "moonhug:editor/menu"
 import "moonhug:libs/log"
-import "moonhug:packages/engine/editor/scene_tools"
 import undo "moonhug:packages/engine/editor/undo"
 import "moonhug:editor/drag"
 import "moonhug:editor/simulate"
@@ -156,16 +155,22 @@ _hierarchy_window_free :: proc(hv: ^Hierarchy_Window) {
 // can reload it. Editor-only state; the engine is unchanged.
 
 Scene_Edit_Frame :: struct {
-	path:               string,                  // owned; cloned on push, freed on pop/clear
-	guid:               engine.Asset_GUID,
-	parent_scene:       ^engine.Scene,           // live parent scene kept loaded as context
+	path:               string,                  // parent scene path (owned; cloned on push, freed on pop/clear)
+	guid:               engine.Asset_GUID,       // parent scene guid
+	parent_world:       ^engine.World,           // world we entered from (main_world at depth 0)
+	parent_sm:          ^engine.SceneManager,    // nil = &uc.scene_manager (main)
+	parent_undo:        rawptr,                  // undo stack of parent world
+	parent_scene:       ^engine.Scene,           // parent scene in parent_world
 	parent_session_id:  u32,                     // stable across Play/Stop in-place reload
-	host_tH:            engine.Transform_Handle, // entered prefab instance root in parent_scene
-	host_local_id:      engine.Local_ID,         // fallback to re-find host_tH after propagation
-	host_was_active:    bool,
-	parent_was_active:  bool,
-	prefab_scene:       ^engine.Scene,           // additively loaded prefab scene being edited
-	prefab_session_id:  u32,                     // stable across Play/Stop in-place reload
+	host_tH:            engine.Transform_Handle, // entered prefab instance root in parent_world
+	host_local_id:      engine.Local_ID,         // fallback to re-find host_tH after propagation or Play/Stop
+
+	// Isolated stage world owned by this Prefab Mode session.
+	stage_world:        ^engine.World,
+	stage_sm:           ^engine.SceneManager,
+	stage_undo:         ^undo.Undo_Stack,
+	prefab_scene:       ^engine.Scene,
+
 	prefab_orig_pos:    [3]f32,
 	prefab_orig_rot:    [4]f32,
 	prefab_orig_scale:  [3]f32,
@@ -180,13 +185,13 @@ Scene_Edit_Frame :: struct {
 _edit_stack: [dynamic]Scene_Edit_Frame
 
 // Reset the edit stack (fresh navigation, e.g. opening a scene from the project
-// panel). Restores pick-lock isolation and frees owned paths.
+// panel, or editor shutdown). Tears down every isolated stage world and restores
+// the main world.
 hierarchy_edit_stack_clear :: proc() {
-	scene_tools.pick_only_scene_set(nil)
-	scene_tools.gizmo_only_scene_set(nil, {})
-	engine.render_set_context_filter(nil, .None, {})
-	for &f in _edit_stack do delete(f.path)
-	clear(&_edit_stack)
+	for len(_edit_stack) > 0 {
+		_prefab_mode_pop_one(reselect_host = false)
+	}
+	engine.render_set_prefab_stage(false, .None, nil, nil, {})
 }
 
 // Make a button paint no background (transparent in its resting state), keeping
@@ -212,26 +217,23 @@ _edit_stack_guid_present :: proc(guid: engine.Asset_GUID) -> bool {
 	return false
 }
 
-// Enter a nested scene in context: keeps the host scene loaded as visual
-// context, hides only the entered instance `host_tH`, loads the prefab
-// additively aligned to `host_tH`'s world transform, and isolates Scene View
-// picking to the prefab. Cycle guard prevents entering a prefab already on the
-// edit stack.
+// Enter a nested scene in context: spawns an isolated Prefab Stage world +
+// SceneManager + Undo_Stack aligned to `host_tH`'s world transform, while
+// keeping the parent world untouched as visual context (and leaving Play Mode
+// and Game View running on main_world). Cycle guard prevents entering a prefab
+// already on the edit stack.
 @(private)
 _hierarchy_enter_scene :: proc(source_path: string, source_guid: engine.Asset_GUID, host_tH: engine.Transform_Handle = {}) {
-	if engine.application_is_playing() {
-		log.warning("[Prefab] Stop simulation before editing a prefab in context")
-		return
-	}
 	if _edit_stack_guid_present(source_guid) {
 		log.warning("[Prefab] Already editing this prefab in the current stack")
 		return
 	}
 
+	uc := engine.ctx_get()
 	cur := engine.sm_scene_get_active()
 	w := engine.ctx_world()
-	if cur == nil || host_tH == {} {
-		// Fallback (no host instance): isolated load.
+	if uc == nil || cur == nil || host_tH == {} {
+		// Fallback (no host instance): isolated load in current world.
 		undo.purge_scenes(undo.get())
 		session.select_clear()
 		scene := engine.scene_load(source_path)
@@ -242,32 +244,64 @@ _hierarchy_enter_scene :: proc(source_path: string, source_guid: engine.Asset_GU
 	ht := engine.pool_get(&w.transforms, engine.Handle(host_tH))
 	if ht == nil do return
 	parent_scene := ht.scene if ht.scene != nil else cur
-	parent_root := engine.pool_get(&w.transforms, parent_scene.root.handle)
-	parent_was_active := parent_root.is_active if parent_root != nil else true
-	host_was_active := ht.is_active
 	host_lid := ht.local_id
 	host_world := engine.transform_world(host_tH)
 
-	prefab_scene := engine.scene_load(source_path, additive = true)
-	if prefab_scene == nil do return
+	parent_world := uc.world
+	parent_sm := uc.active_sm
+	parent_undo := uc.undo
+
+	// Allocate the isolated stage world, scene manager, and undo stack on the
+	// default allocator so they outlive frame/test temp scopes cleanly.
+	stage_world := new(engine.World, runtime.default_allocator())
+	engine.w_init(stage_world)
+	stage_sm := new(engine.SceneManager, runtime.default_allocator())
+	stage_sm.active_scene = -1
+	stage_undo := new(undo.Undo_Stack, runtime.default_allocator())
+	undo.init(stage_undo)
+
+	if len(_edit_stack) == 0 {
+		uc.main_undo = parent_undo
+	}
+	uc.world = stage_world
+	uc.active_sm = stage_sm
+	uc.undo = rawptr(stage_undo)
+
+	prefab_scene := engine.scene_load(source_path)
+	if prefab_scene == nil {
+		// Roll back on load failure.
+		undo.destroy(stage_undo)
+		free(stage_undo, runtime.default_allocator())
+		engine.world_destroy_all(stage_world)
+		free(stage_world, runtime.default_allocator())
+		free(stage_sm, runtime.default_allocator())
+		uc.world = parent_world
+		uc.active_sm = parent_sm
+		uc.undo = parent_undo
+		if len(_edit_stack) == 0 do uc.main_undo = nil
+		return
+	}
 
 	frame := Scene_Edit_Frame{
 		path              = strings.clone(parent_scene.path),
 		guid              = parent_scene.asset_guid,
+		parent_world      = parent_world,
+		parent_sm         = parent_sm,
+		parent_undo       = parent_undo,
 		parent_scene      = parent_scene,
 		parent_session_id = parent_scene.session_id,
 		host_tH           = host_tH,
 		host_local_id     = host_lid,
-		host_was_active   = host_was_active,
-		parent_was_active = parent_was_active,
+		stage_world       = stage_world,
+		stage_sm          = stage_sm,
+		stage_undo        = stage_undo,
 		prefab_scene      = prefab_scene,
-		prefab_session_id = prefab_scene.session_id,
 		context_pos       = host_world.position,
 		context_rot       = host_world.rotation,
 		context_scale     = host_world.scale,
 		has_context_pose  = true,
 	}
-	if pr := engine.pool_get(&w.transforms, prefab_scene.root.handle); pr != nil {
+	if pr := engine.pool_get(&stage_world.transforms, prefab_scene.root.handle); pr != nil {
 		frame.prefab_orig_pos = pr.position
 		frame.prefab_orig_rot = pr.rotation
 		frame.prefab_orig_scale = pr.scale
@@ -276,7 +310,7 @@ _hierarchy_enter_scene :: proc(source_path: string, source_guid: engine.Asset_GU
 	append(&_edit_stack, frame)
 	_prefab_mode_apply_context()
 	engine.sm_scene_set_active(prefab_scene)
-	scene_tools.pick_only_scene_set(prefab_scene)
+	session.select_clear()
 	session.select_only(engine.Transform_Handle(prefab_scene.root.handle))
 }
 

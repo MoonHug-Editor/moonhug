@@ -526,18 +526,13 @@ _draw_scene_row :: proc(hv: ^Hierarchy_Window, look: ^_Look, dl: ^im.DrawList, r
 	back_min_x := rmax.x - look.chevron_w * 2
 	over_back := len(_edit_stack) > 0 && hovered && look.mouse.x >= back_min_x && look.mouse.x < rmax.x - look.chevron_w
 	if len(_edit_stack) > 0 {
-		playing := engine.application_is_playing()
-		back_col := look.dim if playing else (active_col if over_back else look.text)
+		back_col := active_col if over_back else look.text
 		im.DrawList_AddText(dl, im.Vec2{back_min_x + (look.chevron_w - im.CalcTextSize(icons.ICON_MD_CHEVRON_LEFT).x) * 0.5, rmin.y + look.text_pad}, back_col, icons.ICON_MD_CHEVRON_LEFT)
 		if over_back {
-			if playing {
-				widgets.tooltip_unchecked("Stop simulation before exiting Prefab Mode")
-			} else {
-				widgets.tooltip_unchecked("Exit Prefab Mode (back one level)")
-				if pressed {
-					_hierarchy_exit_scene()
-					return false
-				}
+			widgets.tooltip_unchecked("Exit Prefab Mode (back one level)")
+			if pressed {
+				_hierarchy_exit_scene()
+				return false
 			}
 		}
 	}

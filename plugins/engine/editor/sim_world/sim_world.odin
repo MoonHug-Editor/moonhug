@@ -16,14 +16,17 @@ import "moonhug:registration"
 @(provider_install)
 install_simulate_world :: proc() {
 	simulate.set_world({
-		capture         = _capture,
-		restore         = _restore,
-		release         = _release,
-		set_playing     = _set_playing,
-		reset_time      = engine.fixed_reset,
-		select_restored = _select_restored,
-		scene_asset     = _scene_asset,
-		scene_of_asset  = _scene_of_asset,
+		capture          = _capture,
+		restore          = _restore,
+		release          = _release,
+		set_playing      = _set_playing,
+		reset_time       = engine.fixed_reset,
+		select_restored  = _select_restored,
+		scene_asset      = _scene_asset,
+		scene_of_asset   = _scene_of_asset,
+		main_world_begin = _main_world_begin,
+		main_world_end   = _main_world_end,
+		in_prefab_stage  = engine.ctx_in_prefab_stage,
 	})
 	// The runnable packages, from the generated registration/sim_hosts_generated.odin.
 	simulate.set_hosts(_hosts_table())
@@ -236,4 +239,19 @@ _select_restored :: proc(scene: engine.Scene_Ref, id: engine.Local_ID) -> (engin
 	s := engine.sm_scene_find_by_session_id(scene.id)
 	if s == nil do return {}, false
 	return engine.scene_find_selectable_transform_local_id(s, id)
+}
+
+@(private = "file")
+_main_world_begin :: proc() -> [3]rawptr {
+	g := engine.ctx_main_world_begin()
+	return {rawptr(g.prev_world), rawptr(g.prev_sm), g.prev_undo}
+}
+
+@(private = "file")
+_main_world_end :: proc(saved: [3]rawptr) {
+	engine.ctx_main_world_end({
+		prev_world = (^engine.World)(saved[0]),
+		prev_sm    = (^engine.SceneManager)(saved[1]),
+		prev_undo  = saved[2],
+	})
 }

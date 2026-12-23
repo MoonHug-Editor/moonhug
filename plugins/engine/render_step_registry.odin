@@ -32,6 +32,13 @@ Render_Ctx :: struct {
 	target:   ^gfx.Render_Target, // nil = the swapchain (the app's window)
 	pool:     ^gfx.Target_Pool,   // the view's named targets, sized to the view
 	commands: []Render_Command,
+	// In-Context Prefab Mode: isolated stage_world commands drawn within the
+	// same pipeline run (after an optional Gray wash in scene_transparent),
+	// plus stage_world/sm restored for scene_over gizmos.
+	stage_commands:  []Render_Command,
+	stage_gray_wash: bool,
+	stage_world:     ^World,
+	stage_sm:        ^SceneManager,
 	clear:    Maybe([4]f32),      // the camera's clear color, nil keeps what an earlier camera drew
 	// The pool target holding the finished image so far, what final_blit
 	// copies to the view's target: the last target a step took with

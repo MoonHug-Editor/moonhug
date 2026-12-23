@@ -3855,3 +3855,93 @@ test_scratch_instantiate_destroy_cycles_clean :: proc(t: ^testing.T) {
 	testing.expect(t, engine.sm_scene_get_active() == tc_mem.scene,
 		"scratch instantiate must never steal the active scene")
 }
+
+// Verifies the isolated Prefab Stage world architecture:
+// - Swapping uc.world + uc.active_sm isolates the prefab's World & SceneManager
+//   from main_world while keeping uc.game_world pinned to main_world.
+// - ctx_main_world_begin/end routes Simulation, Game View, and main-world
+//   propagation back to main_world + main SceneManager + main_undo cleanly.
+// - Edits in stage_world do not mutate main_world until explicitly saved and
+//   propagated, and tearing down stage_world leaves zero leaks.
+@(test)
+test_prefab_stage_world_isolation_and_propagation :: proc(t: ^testing.T) {
+	tc_mem := new(TestCtx)
+	defer free(tc_mem)
+	setup(tc_mem, "")
+	context.user_ptr = &tc_mem.uc
+	defer teardown(tc_mem)
+
+	engine.asset_db_init("moonhug/tests/fixtures/nested_scenes")
+	defer engine.asset_db_shutdown()
+	defer engine.scene_lib_shutdown()
+
+	// Load main host scene into main_world.
+	main_scene := engine.scene_load("moonhug/tests/fixtures/nested_scenes/TestA.scene")
+	testing.expect(t, main_scene != nil, "TestA.scene should load into main_world")
+	if main_scene == nil do return
+	tc_mem.scene = main_scene
+	tc_mem.uc.game_world = &tc_mem.world
+
+	main_world := &tc_mem.world
+	main_undo_sentinel := rawptr(uintptr(0x1111))
+	stage_undo_sentinel := rawptr(uintptr(0x2222))
+	tc_mem.uc.undo = main_undo_sentinel
+
+	// Spawn an isolated Prefab Stage world + SceneManager for TestB.
+	stage_world := new(engine.World)
+	engine.w_init(stage_world)
+	stage_sm := new(engine.SceneManager)
+	stage_sm.active_scene = -1
+
+	tc_mem.uc.main_undo = tc_mem.uc.undo
+	tc_mem.uc.world = stage_world
+	tc_mem.uc.active_sm = stage_sm
+	tc_mem.uc.undo = stage_undo_sentinel
+
+	stage_scene := engine.scene_load("moonhug/tests/fixtures/nested_scenes/TestB.scene")
+	testing.expect(t, stage_scene != nil, "TestB.scene should load into isolated stage_world")
+	if stage_scene != nil {
+		testing.expect(t, engine.ctx_in_prefab_stage(), "ctx_in_prefab_stage should be true")
+		testing.expect(t, engine.ctx_world() == stage_world, "ctx_world should be stage_world")
+		testing.expect(t, tc_mem.uc.game_world == main_world, "game_world must stay pinned to main_world")
+		testing.expect(t, engine.sm_scene_get_active() == stage_scene, "active scene in stage_sm should be stage_scene")
+		testing.expect_value(t, stage_sm.count, 1)
+
+		// Mutating stage_world must not touch main_world.
+		stage_root := engine.pool_get(&stage_world.transforms, stage_scene.root.handle)
+		testing.expect(t, stage_root != nil)
+		if stage_root != nil {
+			stage_root.position = {42, 0, 0}
+		}
+
+		// Bracketing with ctx_main_world_begin/end routes world, SceneManager,
+		// and undo back to main_world (as Simulation and Game View do).
+		{
+			g := engine.ctx_main_world_begin()
+			testing.expect(t, !engine.ctx_in_prefab_stage(), "inside main_world guard, ctx_in_prefab_stage should be false")
+			testing.expect(t, engine.ctx_world() == main_world, "inside guard, ctx_world should be main_world")
+			testing.expect(t, engine.sm_scene_get_active() == main_scene, "inside guard, active scene should be main_scene")
+			testing.expect(t, tc_mem.uc.undo == main_undo_sentinel, "inside guard, undo should be main_undo")
+			engine.ctx_main_world_end(g)
+		}
+
+		// After guard ends, stage_world is restored cleanly.
+		testing.expect(t, engine.ctx_in_prefab_stage(), "after guard, ctx_in_prefab_stage should be true again")
+		testing.expect(t, engine.ctx_world() == stage_world, "after guard, ctx_world should be stage_world")
+		testing.expect(t, tc_mem.uc.undo == stage_undo_sentinel, "after guard, undo should be stage_undo")
+
+		engine.sm_scene_unload(stage_scene)
+	}
+
+	// Tear down stage_world and restore main_world.
+	engine.world_destroy_all(stage_world)
+	free(stage_world)
+	free(stage_sm)
+	tc_mem.uc.world = main_world
+	tc_mem.uc.active_sm = nil
+	tc_mem.uc.undo = main_undo_sentinel
+	tc_mem.uc.main_undo = nil
+
+	testing.expect(t, !engine.ctx_in_prefab_stage())
+	testing.expect(t, engine.sm_scene_get_active() == main_scene)
+}

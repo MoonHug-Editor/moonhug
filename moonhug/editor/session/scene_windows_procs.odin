@@ -44,7 +44,11 @@ Scene_Windows :: struct {
 	// Clears the hierarchy's keyboard gates (the Input Debug window's rescue button).
 	reset_input_gates:    proc(),
 	// Optional single-row banner above the Scene viewport (e.g. Prefab Mode breadcrumb bar).
-	draw_scene_header:    proc(),
+	draw_scene_header:    proc(width: f32),
+	// Camera asset key for the Scene window during Prefab Mode: returns the
+	// main host scene's guid for in-context modes (N/G/H) so the camera never
+	// jumps, and the prefab's own guid with isolated=true in Isolated mode (I).
+	prefab_camera_guid:   proc() -> (guid: core.Asset_GUID, isolated: bool, in_prefab: bool),
 }
 
 @(private) _scene_windows: Scene_Windows
@@ -105,6 +109,11 @@ reset_input_gates :: proc() {
 	if _scene_windows.reset_input_gates != nil do _scene_windows.reset_input_gates()
 }
 
-scene_windows_draw_scene_header :: proc() {
-	if _scene_windows.draw_scene_header != nil do _scene_windows.draw_scene_header()
+scene_windows_draw_scene_header :: proc(width: f32) {
+	if _scene_windows.draw_scene_header != nil do _scene_windows.draw_scene_header(width)
+}
+
+prefab_camera_guid :: proc() -> (guid: core.Asset_GUID, isolated: bool, in_prefab: bool) {
+	if _scene_windows.prefab_camera_guid == nil do return {}, false, false
+	return _scene_windows.prefab_camera_guid()
 }

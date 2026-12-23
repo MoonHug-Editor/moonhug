@@ -17,15 +17,14 @@ install_document_actions :: proc() {
 
 @(private = "file")
 _doc_open_paths :: proc() -> []string {
+	g := engine.ctx_main_world_begin()
+	defer engine.ctx_main_world_end(g)
 	sm := engine.ctx_scene_manager()
 	if sm == nil do return {}
-	prefab_scene := pick_only_scene()
 	out := make([dynamic]string, 0, sm.count, context.temp_allocator)
 	for i in 0 ..< sm.count {
 		scene := sm.loaded[i]
 		if scene == nil || !engine.sm_scene_is_valid(scene) || len(scene.path) == 0 do continue
-		// Don't persist an active In-Context Prefab Mode scene into open_scene_guids.
-		if prefab_scene != nil && scene == prefab_scene do continue
 		append(&out, scene.path)
 	}
 	return out[:]

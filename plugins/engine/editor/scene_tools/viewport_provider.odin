@@ -46,9 +46,11 @@ _vp_pick_all :: proc(view: engine.Render_View, px, py: f32) -> []engine.Transfor
 }
 
 // The game camera's view at this size: the highest-order camera, the one the
-// Game window renders last.
+// Game window renders last. Always queries main_world (even during Prefab Mode).
 @(private = "file")
 _vp_game_view :: proc(width, height: f32) -> (engine.Render_View, bool) {
+	g := engine.ctx_main_world_begin()
+	defer engine.ctx_main_world_end(g)
 	cam := engine.camera_active()
 	if cam == nil do return {}, false
 	return engine.camera_render_view(cam, width, height), true
@@ -56,6 +58,8 @@ _vp_game_view :: proc(width, height: f32) -> (engine.Render_View, bool) {
 
 @(private = "file")
 _vp_render_game :: proc(target: ^gfx.Render_Target, over: proc()) -> bool {
+	g := engine.ctx_main_world_begin()
+	defer engine.ctx_main_world_end(g)
 	solo_cam := camera_solo_active()
 	if solo_cam != nil {
 		engine.render_set_feed_snapshot(engine.MAIN_LANE, engine.camera_snapshot(solo_cam))

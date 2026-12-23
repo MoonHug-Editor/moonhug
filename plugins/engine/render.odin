@@ -253,6 +253,25 @@ scene_collect_lights :: proc(buf: []gfx.Light) -> (n: int, ambient: f32) {
 		buf[n] = light_to_gfx(l, tw)
 		n += 1
 	}
+	// When rendering an isolated Prefab Stage that has no lights of its own,
+	// borrow the main world's lights so the prefab stays naturally lit.
+	if n == 0 {
+		if uc := ctx_get(); uc != nil && uc.game_world != nil && uc.game_world != world {
+			prev := uc.world
+			uc.world = uc.game_world
+			defer uc.world = prev
+			g_it := pool_iterator(pool_get_Light(uc.game_world))
+			for l, _ in pool_next(&g_it) {
+				if n >= len(buf) do break
+				if !l.enabled do continue
+				if !transform_active_in_hierarchy(l.owner) do continue
+				tw := transform_world(Transform_Handle(l.owner))
+				if n == 0 do ambient = l.ambient
+				buf[n] = light_to_gfx(l, tw)
+				n += 1
+			}
+		}
+	}
 	return n, ambient
 }
 
@@ -268,9 +287,10 @@ _apply_scene_light :: proc() {
 WIREFRAME_COLOR :: [4]f32{0.85, 0.85, 0.85, 1}
 OVERDRAW_LAYER  :: [4]f32{1, 1, 1, 0.12} // each surface adds this much, so brighter = more overdraw
 
-// Editor In-Context Prefab Mode filter: dims or hides scenes other than
-// `_render_context_focus` while keeping scene lighting and the prefab's world
-// position intact (so switching Normal / Gray / Hidden never jumps the camera).
+// Editor In-Context Prefab Mode (2-pass Scene View): renders `context_world`
+// in Pass 1 (skipping `hidden_host`, with an optional Unity-style soft gray
+// fullscreen wash over background + skybox in `.Gray` mode), then renders the
+// active `stage_world` on top in Pass 2 keeping Pass 1's depth.
 Render_Context_Filter :: enum u8 {
 	None,
 	Gray,
@@ -278,18 +298,16 @@ Render_Context_Filter :: enum u8 {
 }
 
 @(private = "file")
-_render_context_focus: ^Scene
-@(private = "file")
-_render_context_mode: Render_Context_Filter
-@(private = "file")
-_render_context_hidden_host: Transform_Handle
-@(private = "file")
-_render_context_active: bool
+_prefab_stage: struct {
+	active:        bool,
+	mode:          Render_Context_Filter,
+	context_world: ^World,
+	context_sm:    ^SceneManager,
+	hidden_host:   Transform_Handle,
+}
 
-render_set_context_filter :: proc(focus: ^Scene, mode: Render_Context_Filter, hidden_host: Transform_Handle = {}) {
-	_render_context_focus = focus
-	_render_context_mode = mode
-	_render_context_hidden_host = hidden_host
+render_set_prefab_stage :: proc(active: bool, mode: Render_Context_Filter, context_world: ^World, context_sm: ^SceneManager, hidden_host: Transform_Handle = {}) {
+	_prefab_stage = {active, mode, context_world, context_sm, hidden_host}
 }
 
 @(private = "file")
@@ -303,30 +321,6 @@ _transform_in_subtree :: proc(w: ^World, tH, root: Transform_Handle) -> bool {
 		cur = Transform_Handle(t.parent.handle)
 	}
 	return false
-}
-
-@(private = "file")
-_render_cmd_context_state :: proc(owner: Transform_Handle) -> (skip, gray: bool) {
-	if _render_context_focus == nil do return false, false
-	w := ctx_world()
-	if w == nil do return false, false
-	t := pool_get(&w.transforms, Handle(owner))
-	if t == nil do return false, false
-
-	// Game View (not Scene View): hide the temporary Prefab Mode editing scene
-	// so the Game camera always sees only the real scene untouched.
-	if !_render_context_active {
-		if t.scene == _render_context_focus do return true, false
-		return false, false
-	}
-
-	// Scene View: hide only the entered host instance visually (never mutating
-	// its is_active) so it doesn't z-fight with the prefab being edited.
-	if _render_context_hidden_host != {} && _transform_in_subtree(w, owner, _render_context_hidden_host) {
-		return true, false
-	}
-	if _render_context_mode == .None || t.scene == _render_context_focus do return false, false
-	return _render_context_mode == .Hidden, _render_context_mode == .Gray
 }
 
 // What render_execute draws: the opaque meshes, the alpha-blended quads, or
@@ -379,7 +373,6 @@ _execute_meshes :: proc(view: Render_View, commands: []Render_Command) {
 	for &cmd in commands {
 		d, is_mesh := cmd.variant.(Draw_Mesh)
 		if !is_mesh do continue
-		if skip, _ := _render_cmd_context_state(cmd.owner); skip do continue
 		mesh, ok := mesh_load(d.mesh, d.part)
 		if !ok do continue
 		_inspect_draw(cmd)
@@ -402,33 +395,20 @@ _execute_meshes :: proc(view: Render_View, commands: []Render_Command) {
 	// about a twentieth of this one's for each element type.
 	slice.sort(keys[:])
 
-	gray_shader := ""
-	if _render_context_mode == .Gray {
-		gray_shader, _, _, _, _ = _resolve_material({}, .Lit)
-	}
 	for key in keys {
 		it := items[u32(key)]
 		d := it.cmd.variant.(Draw_Mesh)
 		sub := it.loaded.submeshes[it.sub]
 		gpu := d.skinned != nil ? d.skinned^ : it.loaded.gpu
 		m := _mesh_mat(&mats, it.material)
-		_, is_gray := _render_cmd_context_state(it.cmd.owner)
 		switch view.mode {
 		case .Shaded:
 			probe := probe_for_point({d.model[0, 3], d.model[1, 3], d.model[2, 3]}) // render_probes.odin
-			if is_gray {
-				gfx.draw_mesh(gpu, nil, d.model, {0.44, 0.44, 0.47, 1}, gray_shader, sub.first_index, sub.index_count, cull = it.cull, mirrored = it.mirrored, probe = probe, layers = d.layers)
-			} else {
-				gfx.draw_mesh(gpu, m.tex, d.model, m.color, m.shader, sub.first_index, sub.index_count, m.data, m.extra, alpha_cutoff = m.cutoff, cull = it.cull, mirrored = it.mirrored, probe = probe, layers = d.layers)
-			}
+			gfx.draw_mesh(gpu, m.tex, d.model, m.color, m.shader, sub.first_index, sub.index_count, m.data, m.extra, alpha_cutoff = m.cutoff, cull = it.cull, mirrored = it.mirrored, probe = probe, layers = d.layers)
 		case .Wireframe:
 			gfx.draw_mesh(gpu, nil, d.model, WIREFRAME_COLOR, gfx.DEFAULT_SHADER, sub.first_index, sub.index_count, wire = true)
 		case .Unlit:
-			if is_gray {
-				gfx.draw_mesh(gpu, nil, d.model, {0.44, 0.44, 0.47, 1}, gfx.DEFAULT_SHADER, sub.first_index, sub.index_count, cull = it.cull, mirrored = it.mirrored)
-			} else {
-				gfx.draw_mesh(gpu, m.tex, d.model, m.color, gfx.DEFAULT_SHADER, sub.first_index, sub.index_count, alpha_cutoff = m.cutoff, cull = it.cull, mirrored = it.mirrored)
-			}
+			gfx.draw_mesh(gpu, m.tex, d.model, m.color, gfx.DEFAULT_SHADER, sub.first_index, sub.index_count, alpha_cutoff = m.cutoff, cull = it.cull, mirrored = it.mirrored)
 		case .Normals:
 			gfx.draw_mesh(gpu, m.tex, d.model, {1, 1, 1, 1}, gfx.NORMALS_SHADER, sub.first_index, sub.index_count, alpha_cutoff = m.cutoff, cull = it.cull, mirrored = it.mirrored)
 		case .Overdraw:
@@ -454,7 +434,6 @@ _execute_transparent_meshes :: proc(view: Render_View, commands: []Render_Comman
 	for &cmd in commands {
 		d, is_mesh := cmd.variant.(Draw_Mesh)
 		if !is_mesh do continue
-		if skip, _ := _render_cmd_context_state(cmd.owner); skip do continue
 		mesh, ok := mesh_load(d.mesh, d.part)
 		if !ok do continue
 		for _, i in mesh.submeshes {
@@ -467,10 +446,6 @@ _execute_transparent_meshes :: proc(view: Render_View, commands: []Render_Comman
 	}
 	if len(items) == 0 do return
 	slice.sort_by(items[:], proc(a, b: Item) -> bool { return a.dist > b.dist })
-	gray_shader := ""
-	if _render_context_mode == .Gray {
-		gray_shader, _, _, _, _ = _resolve_material({}, .Lit)
-	}
 	for it in items {
 		_inspect_draw(it.cmd^)
 		d := it.cmd.variant.(Draw_Mesh)
@@ -478,23 +453,14 @@ _execute_transparent_meshes :: proc(view: Render_View, commands: []Render_Comman
 		gpu := d.skinned != nil ? d.skinned^ : it.loaded.gpu
 		m := _mesh_mat(&mats, it.material)
 		mirrored := render_mirrored(d.model)
-		_, is_gray := _render_cmd_context_state(it.cmd.owner)
 		switch view.mode {
 		case .Shaded:
 			probe := probe_for_point({d.model[0, 3], d.model[1, 3], d.model[2, 3]})
-			if is_gray {
-				gfx.draw_mesh(gpu, nil, d.model, {0.44, 0.44, 0.47, m.color.a * 0.7}, gray_shader, sub.first_index, sub.index_count, cull = m.cull, mirrored = mirrored, blend = true, probe = probe, layers = d.layers)
-			} else {
-				gfx.draw_mesh(gpu, m.tex, d.model, m.color, m.shader, sub.first_index, sub.index_count, m.data, m.extra, alpha_cutoff = m.cutoff, cull = m.cull, mirrored = mirrored, blend = true, probe = probe, layers = d.layers)
-			}
+			gfx.draw_mesh(gpu, m.tex, d.model, m.color, m.shader, sub.first_index, sub.index_count, m.data, m.extra, alpha_cutoff = m.cutoff, cull = m.cull, mirrored = mirrored, blend = true, probe = probe, layers = d.layers)
 		case .Wireframe:
 			gfx.draw_mesh(gpu, nil, d.model, WIREFRAME_COLOR, gfx.DEFAULT_SHADER, sub.first_index, sub.index_count, wire = true)
 		case .Unlit:
-			if is_gray {
-				gfx.draw_mesh(gpu, nil, d.model, {0.44, 0.44, 0.47, m.color.a * 0.7}, gfx.DEFAULT_SHADER, sub.first_index, sub.index_count, cull = m.cull, mirrored = mirrored, blend = true)
-			} else {
-				gfx.draw_mesh(gpu, m.tex, d.model, m.color, gfx.DEFAULT_SHADER, sub.first_index, sub.index_count, alpha_cutoff = m.cutoff, cull = m.cull, mirrored = mirrored, blend = true)
-			}
+			gfx.draw_mesh(gpu, m.tex, d.model, m.color, gfx.DEFAULT_SHADER, sub.first_index, sub.index_count, alpha_cutoff = m.cutoff, cull = m.cull, mirrored = mirrored, blend = true)
 		case .Normals:
 			gfx.draw_mesh(gpu, m.tex, d.model, {1, 1, 1, 1}, gfx.NORMALS_SHADER, sub.first_index, sub.index_count, alpha_cutoff = m.cutoff, cull = m.cull, mirrored = mirrored)
 		case .Overdraw:
@@ -561,7 +527,6 @@ render_execute_depth :: proc(commands: []Render_Command) {
 	for &cmd in commands {
 		d, is_mesh := cmd.variant.(Draw_Mesh)
 		if !is_mesh do continue
-		if skip, _ := _render_cmd_context_state(cmd.owner); skip do continue
 		mesh, ok := mesh_load(d.mesh, d.part)
 		if !ok do continue
 		_inspect_draw(cmd)
@@ -649,7 +614,6 @@ _execute_quads :: proc(view: Render_View, commands: []Render_Command) {
 	quads := make([dynamic]^Render_Command, 0, len(commands), context.temp_allocator)
 	for &cmd in commands {
 		if _, is_quad := cmd.variant.(Draw_Quad); is_quad {
-			if skip, _ := _render_cmd_context_state(cmd.owner); skip do continue
 			append(&quads, &cmd)
 		}
 	}
@@ -844,14 +808,65 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 // its gizmos over it. The commands are collected here, so the caller never
 // sees them.
 render_scene_view :: proc(target: ^gfx.Render_Target, view: Render_View, slot: string, clear: [4]f32, overlay_under, overlay_over: proc()) {
-	_render_context_active = true
-	defer _render_context_active = false
+	lane := render_pipeline_has_lane(slot) ? slot : MAIN_LANE
+	pool := render_view_pool(target)
+
+	// Single-pipeline In-Context Prefab Mode: collects commands from both
+	// stage_world and context_world (excluding hidden_host), then runs ONE
+	// render_pipeline_run with context_world's lighting/shadows/sky so TAA,
+	// postfx, and shadows stay clean and consistent.
+	if _prefab_stage.active && _prefab_stage.mode != .Hidden && _prefab_stage.context_world != nil {
+		uc := ctx_get()
+		stage_w := uc.world
+		stage_sm := uc.active_sm
+
+		stage_commands := make([dynamic]Render_Command, 0, 32, context.temp_allocator)
+		render_collect_commands(view, &stage_commands)
+
+		uc.world = _prefab_stage.context_world
+		uc.active_sm = _prefab_stage.context_sm
+		defer {
+			uc.world = stage_w
+			uc.active_sm = stage_sm
+		}
+
+		bg_commands := make([dynamic]Render_Command, 0, 64, context.temp_allocator)
+		render_collect_commands(view, &bg_commands)
+		if _prefab_stage.hidden_host != {} {
+			n := 0
+			for cmd in bg_commands {
+				if _transform_in_subtree(_prefab_stage.context_world, cmd.owner, _prefab_stage.hidden_host) do continue
+				bg_commands[n] = cmd
+				n += 1
+			}
+			resize(&bg_commands, n)
+		}
+
+		ctx := Render_Ctx{
+			view            = view,
+			target          = target,
+			pool            = pool,
+			commands        = bg_commands[:],
+			stage_commands  = stage_commands[:],
+			stage_gray_wash = _prefab_stage.mode == .Gray,
+			stage_world     = stage_w,
+			stage_sm        = stage_sm,
+			clear           = clear,
+			overlay_under   = overlay_under,
+			overlay_over    = overlay_over,
+			scene_view      = true,
+			draw_sky        = true,
+		}
+		render_pipeline_run(lane, &ctx)
+		return
+	}
+
 	commands := make([dynamic]Render_Command, 0, 64, context.temp_allocator)
 	render_collect_commands(view, &commands)
 	ctx := Render_Ctx{
 		view          = view,
 		target        = target,
-		pool          = render_view_pool(target),
+		pool          = pool,
 		commands      = commands[:],
 		clear         = clear,
 		overlay_under = overlay_under,
@@ -859,5 +874,5 @@ render_scene_view :: proc(target: ^gfx.Render_Target, view: Render_View, slot: s
 		scene_view    = true,
 		draw_sky      = true,
 	}
-	render_pipeline_run(render_pipeline_has_lane(slot) ? slot : MAIN_LANE, &ctx)
+	render_pipeline_run(lane, &ctx)
 }

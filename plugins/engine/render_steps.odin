@@ -39,6 +39,7 @@ package engine
 // into the scene (decals after the opaques, a debug pass before the
 // overlays) and depth-tests against what came before.
 
+import "core:math/linalg"
 import gfx "moonhug:libs/gfx"
 
 // The scene color before tonemapping, written by the scene steps. Its depth
@@ -101,7 +102,13 @@ depth_prepass :: proc(ctx: ^Render_Ctx) {
 @(render_step={summary="clears the view, draws the opaque meshes", reads="scene shadow? shadow_atlas? ssao? ssr?", writes="hdr:HDR*"})
 scene_opaque :: proc(ctx: ^Render_Ctx) {
 	scene_target_begin(ctx, ctx.clear, keep_depth = ctx.depth_primed || ctx.keep_depth)
-	render_execute(render_draw_view(ctx), ctx.commands, {.Opaque})
+	sv := render_draw_view(ctx)
+	render_execute(sv, ctx.commands, {.Opaque})
+	// In Normal prefab context (no gray wash), draw stage opaques right here
+	// so grid depth-testing, SSAO, SSR, and refraction see the prefab too.
+	if len(ctx.stage_commands) > 0 && !ctx.stage_gray_wash {
+		render_execute(sv, ctx.stage_commands, {.Opaque})
+	}
 	gfx.pass_end()
 }
 
@@ -135,7 +142,21 @@ SCENE_COLOR_TARGET :: "scene_color"
 @(render_step={summary="draws the transparent meshes and the alpha-blended quads back to front", reads="scene shadow? shadow_atlas? hdr scene_color?", writes="hdr:HDR"})
 scene_transparent :: proc(ctx: ^Render_Ctx) {
 	scene_target_begin(ctx)
-	render_execute(render_draw_view(ctx), ctx.commands, {.Transparent})
+	sv := render_draw_view(ctx)
+	render_execute(sv, ctx.commands, {.Transparent})
+	if ctx.stage_gray_wash {
+		// Unity-style Gray context: soft white wash over Pass 1 (background
+		// meshes, skybox, and grid) in linear HDR space without touching depth.
+		gfx.set_view_proj(linalg.MATRIX4F32_IDENTITY, {0, 0, 0})
+		corners := [4][3]f32{{-1, -1, 0}, {1, -1, 0}, {1, 1, 0}, {-1, 1, 0}}
+		gfx.draw_quad(corners, QUAD_UVS_FULL, {1.0, 1.0, 1.0, 0.52}, nil, gfx.DEFAULT_SHADER, depth_test = false)
+		gfx.set_view_proj(sv.view_proj, sv.cam_pos)
+		if len(ctx.stage_commands) > 0 {
+			render_execute(sv, ctx.stage_commands, {.Opaque, .Transparent})
+		}
+	} else if len(ctx.stage_commands) > 0 {
+		render_execute(sv, ctx.stage_commands, {.Transparent})
+	}
 	gfx.pass_end()
 }
 
@@ -159,7 +180,19 @@ scene_over :: proc(ctx: ^Render_Ctx) {
 		gfx.pass_begin_target(final, nil, keep_depth = true, shared_depth = hdr)
 		gfx.set_view_proj(ctx.view.view_proj, ctx.view.cam_pos)
 	}
-	ctx.overlay_over()
+	if ctx.stage_world != nil {
+		if uc := ctx_get(); uc != nil {
+			prev_w := uc.world
+			prev_sm := uc.active_sm
+			uc.world = ctx.stage_world
+			uc.active_sm = ctx.stage_sm
+			ctx.overlay_over()
+			uc.world = prev_w
+			uc.active_sm = prev_sm
+		}
+	} else {
+		ctx.overlay_over()
+	}
 	gfx.pass_end()
 }
 

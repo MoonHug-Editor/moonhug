@@ -84,7 +84,7 @@ scene_inspector_window_draw :: proc(w: ^wnd.Window) {
 
 	w := engine.ctx_world()
 	t := engine.pool_get(&w.transforms, engine.Handle(tH))
-	if t == nil {
+	if t == nil || (t.scene != nil && !engine.sm_scene_is_valid(t.scene)) {
 		im.TextDisabled("Invalid selection")
 		return
 	}

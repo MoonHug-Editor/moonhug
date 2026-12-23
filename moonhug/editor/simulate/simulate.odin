@@ -168,6 +168,10 @@ start :: proc(paused := false) -> bool {
         return false
     }
 
+    in_stage := world_in_prefab_stage()
+    main_guard := world_main_begin()
+    defer world_main_end(main_guard)
+
     // The world logs why a capture fails (no active scene, serialize error).
     snapshot, captured, ok := world_capture()
     if !ok {
@@ -180,7 +184,7 @@ start :: proc(paused := false) -> bool {
     {
         context.allocator = runtime.default_allocator()
         clear(&_selection)
-        if _hooks.selection_ids != nil {
+        if !in_stage && _hooks.selection_ids != nil {
             for id in _hooks.selection_ids() do append(&_selection, id)
         }
     }
@@ -217,11 +221,16 @@ stop :: proc() {
     _pending_start = false
     if _state == .Stopped do return
 
+    in_stage := world_in_prefab_stage()
+    main_guard := world_main_begin()
+    defer world_main_end(main_guard)
+
     _fire(.ExitingPlayMode)
 
     // Selection first, while its handles are still live, so the inspector and
-    // gizmos let go before anything is destroyed.
-    if _hooks.selection_clear != nil do _hooks.selection_clear()
+    // gizmos let go before anything is destroyed. When editing in an isolated
+    // Prefab Stage, the editor selection belongs to stage_world — leave it alone.
+    if !in_stage && _hooks.selection_clear != nil do _hooks.selection_clear()
 
     // The run's scene edits leave the undo stack: they target objects Stop
     // replaces. Edits from before Play stay and find their objects again in
@@ -239,7 +248,7 @@ stop :: proc() {
     // not resolve and drop out of the selection.
     if _snapshot != nil {
         if restored, ok := world_restore(_snapshot); ok {
-            if _hooks.selection_add_id != nil {
+            if !in_stage && _hooks.selection_add_id != nil {
                 for id in _selection do _hooks.selection_add_id(restored, id)
             }
             clear(&_selection)
@@ -295,6 +304,8 @@ tick :: proc(dt: f32) {
 
     host, ok := active_host()
     if !ok || host.tick == nil do return
+    main_guard := world_main_begin()
+    defer world_main_end(main_guard)
     host.tick(dt, step)
 }
 

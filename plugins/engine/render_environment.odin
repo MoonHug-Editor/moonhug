@@ -168,6 +168,17 @@ _active_environment :: proc() -> ^Environment {
 	for e in pool_next(&it) {
 		if e.enabled && transform_active_in_hierarchy(e.owner) do return e
 	}
+	// When rendering an isolated Prefab Stage with no Environment of its own,
+	// borrow the main world's Environment so sky light and reflections match.
+	if uc := ctx_get(); uc != nil && uc.game_world != nil && uc.game_world != w {
+		prev := uc.world
+		uc.world = uc.game_world
+		defer uc.world = prev
+		g_it := pool_iterator(pool_get_Environment(uc.game_world))
+		for e in pool_next(&g_it) {
+			if e.enabled && transform_active_in_hierarchy(e.owner) do return e
+		}
+	}
 	return nil
 }
 
