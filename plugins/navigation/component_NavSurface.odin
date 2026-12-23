@@ -194,7 +194,7 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 			cuts := make([dynamic]rc.Nav_Cut, 0, 16, context.temp_allocator)
 			oit := engine.pool_iterator(opool)
 			for ob, _ in engine.pool_next(&oit) {
-				if !ob.enabled || !ob.carving do continue
+				if !ob.enabled || !nav_obstacle_can_carve(ob) do continue
 				otH := engine.Transform_Handle(ob.owner)
 				if !engine.transform_active_in_hierarchy(otH) do continue
 				obmin, obmax := nav_obstacle_world_bounds(ob)
@@ -241,7 +241,7 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 		pad := [3]f32{s.agent_radius, 0, s.agent_radius} if s.grid.plane == .XZ_3D else [3]f32{s.agent_radius, s.agent_radius, 0}
 		oit := engine.pool_iterator(opool)
 		for ob, _ in engine.pool_next(&oit) {
-			if !ob.enabled || !ob.carving do continue
+			if !ob.enabled || !nav_obstacle_can_carve(ob) || ob.mode == .Split_Only do continue
 			otH := engine.Transform_Handle(ob.owner)
 			if !engine.transform_active_in_hierarchy(otH) do continue
 			obmin, obmax := nav_obstacle_world_bounds(ob)
@@ -377,7 +377,7 @@ _collect_recast_cuts :: proc(s: ^NavSurface, w: ^engine.World, out: ^[dynamic]rc
 	if opool := pool_get_NavObstacle(w); opool != nil && opool.count > 0 {
 		oit := engine.pool_iterator(opool)
 		for ob, _ in engine.pool_next(&oit) {
-			if !ob.enabled || !ob.carving do continue
+			if !ob.enabled || !nav_obstacle_can_carve(ob) do continue
 			if !engine.transform_active_in_hierarchy(engine.Transform_Handle(ob.owner)) do continue
 			append(out, nav_obstacle_to_recast_cut(ob, s.agent_radius))
 		}
@@ -423,7 +423,10 @@ comp_update_NavSurface :: proc(dt: f32, s: ^NavSurface) {
 			oit := engine.pool_iterator(opool)
 			for ob, _ in engine.pool_next(&oit) {
 				tH := engine.Transform_Handle(ob.owner)
-				active := ob.enabled && ob.carving && engine.transform_active_in_hierarchy(tH)
+				active := ob.enabled && nav_obstacle_can_carve(ob) && engine.transform_active_in_hierarchy(tH)
+				if ob.mode == .Carve_When_Stationary && ob.stationary_timer < max(ob.stationary_time, f32(0.05)) {
+					active = false
+				}
 				if ob.applied != active {
 					nav_obstacle_sync(ob)
 				}

@@ -257,6 +257,76 @@ _wrap_angle_rad :: proc(a: f32) -> f32 {
 	return r
 }
 
+// Fast-path obstacle push-out for standing/idle agents: O(active obstacles) with early AABB reject
+// so thousands of idle agents pay virtually zero cost while never getting run over by moving obstacles.
+@(private = "file")
+_step_aside_from_obstacles :: proc(a: ^NavAgent, tH: engine.Transform_Handle, dt: f32) {
+	if !a.avoidance || !a.update_position || a.speed <= 0 do return
+	w := engine.ctx_world()
+	if w == nil do return
+	opool := pool_get_NavObstacle(w)
+	if opool == nil || opool.count == 0 do return
+
+	pos := engine.transform_world(tH).position
+	push := [3]f32{}
+	pushed := false
+	margin := a.radius + 0.12
+
+	oit := engine.pool_iterator(opool)
+	for ob, _ in engine.pool_next(&oit) {
+		if !ob.enabled || ob.mode == .Split_Only do continue
+		otH := engine.Transform_Handle(ob.owner)
+		if !engine.transform_active_in_hierarchy(otH) do continue
+		obmin, obmax := nav_obstacle_world_bounds(ob)
+		if pos.y + 1.8 < obmin.y || pos.y > obmax.y do continue
+		if pos.x + margin < obmin.x || pos.x - margin > obmax.x ||
+		   pos.z + margin < obmin.z || pos.z - margin > obmax.z {
+			continue
+		}
+		// Compute closest point on obstacle XZ AABB and push agent radially outward.
+		cx := clamp(pos.x, obmin.x, obmax.x)
+		cz := clamp(pos.z, obmin.z, obmax.z)
+		dx := pos.x - cx
+		dz := pos.z - cz
+		d2 := dx * dx + dz * dz
+		if d2 > margin * margin do continue
+		if d2 < 1e-6 {
+			// Agent center is inside the obstacle: push out along the shortest axis.
+			center := (obmin + obmax) * 0.5
+			ox := (obmax.x - obmin.x) * 0.5 - abs(pos.x - center.x)
+			oz := (obmax.z - obmin.z) * 0.5 - abs(pos.z - center.z)
+			if ox < oz {
+				dx = 1.0 if pos.x >= center.x else -1.0
+				dz = 0
+			} else {
+				dx = 0
+				dz = 1.0 if pos.z >= center.z else -1.0
+			}
+			push += {dx, 0, dz} * (min(ox, oz) + margin)
+		} else {
+			d := math.sqrt(d2)
+			pen := margin - d
+			push += {dx / d, 0, dz / d} * pen
+		}
+		pushed = true
+	}
+
+	if !pushed do return
+	plen := linalg.length(push)
+	max_step := max(a.speed * 1.5, f32(2.0)) * dt
+	if plen > max_step {
+		push = (push / plen) * max_step
+	}
+	next_pos := pos + push
+	if s := nav_agent_resolve_surface(a); s != nil && s.baked && s.graph_kind == .Recast {
+		qf := rc.Query_Filter{tag_mask = a.tag_mask if a.tag_mask != 0 else ~u32(0), tag_penalties = a.tag_penalties}
+		if _, clamped, cok := rc.nav_mesh_find_nearest_poly(&s.navmesh, next_pos, {1.0, 1.0, 1.0}, qf); cok {
+			next_pos = clamped
+		}
+	}
+	engine.transform_set_world_position(tH, next_pos)
+}
+
 @(comp_update={component=NavAgent})
 comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 	if a == nil || dt <= 0 do return
@@ -276,6 +346,7 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 		} else {
 			a.velocity = {}
 		}
+		_step_aside_from_obstacles(a, tH, dt)
 		return
 	}
 
@@ -379,6 +450,7 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 		a.desired_velocity = {}
 		a.velocity = {}
 		a.remaining_distance = 0
+		_step_aside_from_obstacles(a, tH, dt)
 		return
 	}
 	a.reached_destination = false

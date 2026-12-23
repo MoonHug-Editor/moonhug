@@ -14,32 +14,37 @@ Nav_Obstacle_Shape :: enum u8 {
 	Cylinder,
 }
 
+Nav_Obstacle_Mode :: enum u8 {
+	Carve_Always,          // Continuously cuts overlapping NavSurfaces as it moves/rotates
+	Carve_When_Stationary, // ORCA avoidance while moving; cuts NavSurfaces once stopped
+	Avoid_Only,            // ORCA avoidance only; never cuts NavSurfaces
+	Split_Only,            // Recast dual cut: splits polygons along border without removing interior
+}
+
 @(component={max=256, menu="Navigation/NavObstacle", icon="LOCK"})
 @(typ_guid={guid = "3c9e5b41-8a2d-4f60-b174-9d2a6c8e4f12"})
 NavObstacle :: struct {
-	using base:     engine.CompData `inspect:"-"`,
-	shape:          Nav_Obstacle_Shape `decor:header(text="Shape") decor:tooltip(desc="Obstacle carving footprint shape.")`,
-	size:           [3]f32 `show_if:"shape=Box" decor:tooltip(desc="Local-space box dimensions (scaled by Transform.scale).")`,
-	radius:         f32 `show_if:"shape=Cylinder" decor:min(0.05) decor:tooltip(desc="Cylinder radius in world units.")`,
-	height:         f32 `show_if:"shape=Cylinder" decor:min(0.1) decor:tooltip(desc="Cylinder height in world units.")`,
-	carving:               bool `decor:header(text="Dynamic Carving") decor:tooltip(desc="When enabled, dynamically cuts/blocks overlapping NavSurfaces at runtime.")`,
-	carve_only_stationary: bool `show_if:"carving=true" decor:tooltip(desc="Only carve once the obstacle stops moving; while moving, agents steer around it via ORCA local avoidance.")`,
-	stationary_time:       f32 `show_if:"carve_only_stationary=true" decor:min(0.05) decor:tooltip(desc="Seconds the obstacle must remain stationary before carving.")`,
-	is_dual:               bool `decor:tooltip(desc="Dual mode (Recast): splits polygons along the obstacle border without removing the interior.")`,
-	move_threshold:        f32 `decor:min(0) decor:tooltip(desc="Minimum world-space displacement before triggering a dynamic NavSurface cut.")`,
-	rotate_threshold_deg:  f32 `decor:min(0) decor:tooltip(desc="Minimum rotation change in degrees before triggering a dynamic NavSurface cut.")`,
+	using base:           engine.CompData `inspect:"-"`,
+	shape:                Nav_Obstacle_Shape `decor:header(text="Shape") decor:tooltip(desc="Obstacle footprint shape.")`,
+	size:                 [3]f32 `show_if:"shape=Box" decor:tooltip(desc="Local-space box dimensions (scaled by Transform.scale).")`,
+	radius:               f32 `show_if:"shape=Cylinder" decor:min(0.05) decor:tooltip(desc="Cylinder radius in world units.")`,
+	height:               f32 `show_if:"shape=Cylinder" decor:min(0.1) decor:tooltip(desc="Cylinder height in world units.")`,
+	mode:                 Nav_Obstacle_Mode `decor:header(text="Behavior") decor:tooltip(desc="Carve_Always: cuts navmesh live.\nCarve_When_Stationary: ORCA while moving, cuts when stopped.\nAvoid_Only: ORCA only, never cuts navmesh.\nSplit_Only: Recast border split keeping interior walkable.")`,
+	stationary_time:      f32 `show_if:"mode=Carve_When_Stationary" decor:min(0.05) decor:tooltip(desc="Seconds the obstacle must stay still before carving.")`,
+	move_threshold:       f32 `decor:min(0) decor:tooltip(desc="Minimum world-space displacement before triggering a dynamic NavSurface cut.")`,
+	rotate_threshold_deg: f32 `decor:min(0) decor:tooltip(desc="Minimum rotation change in degrees before triggering a dynamic NavSurface cut.")`,
 
 	// Cached runtime carving state so moving/disabling/destroying cleanly restores old cells/tiles.
-	applied:               bool `json:"-" inspect:"-"`,
-	applied_bmin:          [3]f32 `json:"-" inspect:"-"`,
-	applied_bmax:          [3]f32 `json:"-" inspect:"-"`,
-	applied_pos:           [3]f32 `json:"-" inspect:"-"`,
-	applied_rot:           [4]f32 `json:"-" inspect:"-"`,
-	applied_scale:         [3]f32 `json:"-" inspect:"-"`,
-	last_seen_pos:         [3]f32 `json:"-" inspect:"-"`,
-	est_velocity:          [3]f32 `json:"-" inspect:"-"`,
-	stationary_timer:      f32 `json:"-" inspect:"-"`,
-	has_seen_pos:          bool `json:"-" inspect:"-"`,
+	applied:              bool `json:"-" inspect:"-"`,
+	applied_bmin:         [3]f32 `json:"-" inspect:"-"`,
+	applied_bmax:         [3]f32 `json:"-" inspect:"-"`,
+	applied_pos:          [3]f32 `json:"-" inspect:"-"`,
+	applied_rot:          [4]f32 `json:"-" inspect:"-"`,
+	applied_scale:        [3]f32 `json:"-" inspect:"-"`,
+	last_seen_pos:        [3]f32 `json:"-" inspect:"-"`,
+	est_velocity:         [3]f32 `json:"-" inspect:"-"`,
+	stationary_timer:     f32 `json:"-" inspect:"-"`,
+	has_seen_pos:         bool `json:"-" inspect:"-"`,
 }
 
 type_reset_NavObstacle :: proc(o: ^NavObstacle) {
@@ -47,10 +52,8 @@ type_reset_NavObstacle :: proc(o: ^NavObstacle) {
 	o.size = {2, 2, 2}
 	o.radius = 1.0
 	o.height = 2.0
-	o.carving = true
-	o.carve_only_stationary = false
+	o.mode = .Carve_Always
 	o.stationary_time = 0.3
-	o.is_dual = false
 	o.move_threshold = 0.15
 	o.rotate_threshold_deg = 10.0
 	o.applied = false
@@ -63,6 +66,11 @@ type_reset_NavObstacle :: proc(o: ^NavObstacle) {
 	o.est_velocity = {}
 	o.stationary_timer = 0
 	o.has_seen_pos = false
+}
+
+nav_obstacle_can_carve :: proc(o: ^NavObstacle) -> bool {
+	if o == nil do return false
+	return o.mode != .Avoid_Only
 }
 
 type_cleanup_NavObstacle :: proc(o: ^NavObstacle) {
@@ -103,6 +111,7 @@ nav_obstacle_world_bounds :: proc(o: ^NavObstacle) -> (bmin, bmax: [3]f32) {
 nav_obstacle_to_recast_cut :: proc(o: ^NavObstacle, pad_xz: f32 = 0) -> rc.Nav_Cut {
 	if o == nil do return {}
 	tw := engine.transform_world(engine.Transform_Handle(o.owner))
+	is_dual := o.mode == .Split_Only
 	switch o.shape {
 	case .Box:
 		local_half := [3]f32{
@@ -111,11 +120,11 @@ nav_obstacle_to_recast_cut :: proc(o: ^NavObstacle, pad_xz: f32 = 0) -> rc.Nav_C
 			abs(o.size.z * tw.scale.z) * 0.5,
 		}
 		rot := engine.quat_to_matrix3(tw.rotation)
-		return rc.nav_cut_from_box(tw.position, local_half, rot, pad_xz, o.is_dual)
+		return rc.nav_cut_from_box(tw.position, local_half, rot, pad_xz, is_dual)
 	case .Cylinder:
 		r := max(o.radius * max(abs(tw.scale.x), abs(tw.scale.z)), f32(0.05))
 		h := max(o.height * abs(tw.scale.y), f32(0.1))
-		return rc.nav_cut_from_cylinder(tw.position, r, h, pad_xz, o.is_dual)
+		return rc.nav_cut_from_cylinder(tw.position, r, h, pad_xz, is_dual)
 	}
 	return {}
 }
@@ -179,7 +188,7 @@ nav_obstacle_unapply :: proc(o: ^NavObstacle) {
 nav_obstacle_sync :: proc(o: ^NavObstacle) {
 	if o == nil do return
 	tH := engine.Transform_Handle(o.owner)
-	active := o.enabled && o.carving && engine.transform_active_in_hierarchy(tH)
+	active := o.enabled && nav_obstacle_can_carve(o) && engine.transform_active_in_hierarchy(tH)
 	if !active {
 		if o.applied {
 			nav_obstacle_unapply(o)
@@ -249,7 +258,7 @@ comp_update_NavObstacle :: proc(dt: f32, o: ^NavObstacle) {
 	}
 	o.last_seen_pos = tw.position
 
-	if o.carving && o.carve_only_stationary {
+	if o.mode == .Carve_When_Stationary {
 		if o.stationary_timer < max(o.stationary_time, f32(0.05)) {
 			// Moving: uncarve so agents avoid it via ORCA instead of re-cutting every frame.
 			if o.applied {

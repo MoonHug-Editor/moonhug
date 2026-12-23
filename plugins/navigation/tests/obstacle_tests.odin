@@ -59,7 +59,7 @@ test_nav_obstacle_grid_move_and_restore :: proc(t: ^testing.T) {
 	nav.type_reset_NavObstacle(ob)
 	ob.enabled = true
 	ob.size = {2.0, 2.0, 2.0}
-	ob.carving = true
+	ob.mode = .Carve_Always
 	nav.nav_obstacle_sync(ob)
 
 	c_mid, ok := nav.grid_cell_get(&surf.grid, 5, 5)

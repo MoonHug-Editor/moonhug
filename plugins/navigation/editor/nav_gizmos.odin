@@ -287,11 +287,12 @@ comp_on_draw_gizmos_NavModifierVolume :: proc(v: ^nav.NavModifierVolume, ctx: ha
 @(comp_on_draw_gizmos={component=NavObstacle})
 comp_on_draw_gizmos_NavObstacle :: proc(o: ^nav.NavObstacle, ctx: handles.Gizmo_Context) {
 	selected := .In_Selection in ctx.state
-	if !selected && !o.carving do return
+	carving := nav.nav_obstacle_can_carve(o)
+	if !selected && !carving do return
 
 	OBSTACLE_ACTIVE_COL   :: [4]f32{0.98, 0.36, 0.22, 0.90}
-	OBSTACLE_INACTIVE_COL :: [4]f32{0.65, 0.65, 0.65, 0.55}
-	col := OBSTACLE_ACTIVE_COL if o.carving else OBSTACLE_INACTIVE_COL
+	OBSTACLE_AVOID_COL    :: [4]f32{0.98, 0.78, 0.22, 0.85}
+	col := OBSTACLE_ACTIVE_COL if carving else OBSTACLE_AVOID_COL
 	if !selected do col.a = 0.45
 
 	bmin, bmax := nav.nav_obstacle_world_bounds(o)
