@@ -336,7 +336,9 @@ test_nav_agent_climbs_recast_ramp :: proc(t: ^testing.T) {
 	ag.enabled = true
 	ag.surface = engine.Ref_Local{handle = engine.Handle(surf_tH)}
 	ag.speed = 6.0
-	ag.acceleration = 30.0
+	if st, ok := &ag.mover.(nav.NavMover_Steer); ok {
+		st.acceleration = 30.0
+	}
 	ag.stopping_distance = 0.35
 	ag.repath_interval = 0
 

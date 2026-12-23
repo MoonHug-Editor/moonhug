@@ -1,14 +1,54 @@
 package navigation
 
 // `NavAgent`: path-following agent component that queries a `NavSurface`,
-// computes `desired_velocity` and `next_waypoint`, and optionally moves and
-// rotates its own `Transform` (set `update_position = false` to drive a custom
-// physics/character mover from `desired_velocity`).
+// computes `desired_velocity` and `next_waypoint`, and drives movement using
+// its `mover` union (`NavMover_Steer`, `NavMover_Exact`, or `NavMover_Manual`).
 
 import "core:math"
 import "core:math/linalg"
 import engine "moonhug:packages/engine"
 import rc "moonhug:packages/navigation/recast"
+
+@(typ_guid={guid = "4f8c2a19-7d3e-4b60-9e51-2a8d6c4f1b10"})
+NavMover_Steer :: struct {
+	acceleration:       f32 `decor:min(0) decor:tooltip(desc="Forward acceleration toward target speed (units/s^2). 0 snaps immediately.")`,
+	angular_speed_deg:  f32 `decor:min(0) decor:tooltip(desc="Maximum turn rate in degrees per second when update_rotation is enabled.")`,
+	auto_braking:       bool `decor:tooltip(desc="Smoothly decelerate when approaching the destination.")`,
+	corner_slowdown:    f32 `decor:range(0, 1) decor:tooltip(desc="How much to slow down before sharp corners (0 = full speed, 1 = strongest braking).")`,
+	turn_grip:          f32 `decor:min(0.5) decor:tooltip(desc="Lateral damping multiplier on turns. Lower values drift; higher values pivot sharply.")`,
+	pick_next_distance: f32 `decor:min(0) decor:tooltip(desc="Distance to advance to the next waypoint (0 = automatic from radius and cell size).")`,
+	update_rotation:    bool `decor:tooltip(desc="Rotate the owner Transform to face the movement direction.")`,
+}
+
+type_reset_NavMover_Steer :: proc(m: ^NavMover_Steer) {
+	m.acceleration = 16.0
+	m.angular_speed_deg = 360.0
+	m.auto_braking = true
+	m.corner_slowdown = 0.8
+	m.turn_grip = 3.0
+	m.pick_next_distance = 0.0
+	m.update_rotation = true
+}
+
+@(typ_guid={guid = "4f8c2a19-7d3e-4b60-9e51-2a8d6c4f1b11"})
+NavMover_Exact :: struct {
+	angular_speed_deg: f32 `decor:min(0) decor:tooltip(desc="Maximum turn rate in degrees per second when update_rotation is enabled.")`,
+	update_rotation:   bool `decor:tooltip(desc="Rotate the owner Transform to face the movement direction.")`,
+}
+
+type_reset_NavMover_Exact :: proc(m: ^NavMover_Exact) {
+	m.angular_speed_deg = 360.0
+	m.update_rotation = true
+}
+
+@(typ_guid={guid = "4f8c2a19-7d3e-4b60-9e51-2a8d6c4f1b12"})
+NavMover_Manual :: struct {}
+
+NavMover :: union #no_nil {
+	NavMover_Steer,
+	NavMover_Exact,
+	NavMover_Manual,
+}
 
 @(component={max=256, menu="Navigation/NavAgent", icon="DIRECTIONS_RUN"})
 @(typ_guid={guid = "4f8c2a19-7d3e-4b60-9e51-2a8d6c4f1b09"})
@@ -16,12 +56,8 @@ NavAgent :: struct {
 	using base:        engine.CompData `inspect:"-"`,
 	surface:           engine.Ref_Local `ref:"Transform" decor:header(text="Surface") decor:tooltip(desc="Optional NavSurface transform. If empty, automatically uses the nearest baked NavSurface.")`,
 	speed:             f32 `decor:header(text="Movement") decor:min(0) decor:tooltip(desc="Maximum movement speed in world units per second.")`,
-	acceleration:      f32 `decor:min(0) decor:tooltip(desc="How quickly velocity approaches desired_velocity (units/s^2).")`,
-	angular_speed_deg: f32 `decor:min(0) decor:tooltip(desc="Maximum turn rate in degrees per second when update_rotation is enabled.")`,
 	stopping_distance: f32 `decor:min(0) decor:tooltip(desc="Distance from the destination at which the agent considers itself arrived.")`,
-	auto_braking:      bool `decor:tooltip(desc="Smoothly decelerate when approaching the destination.")`,
-	update_position:   bool `decor:tooltip(desc="Move the owner Transform automatically. Disable to feed desired_velocity into a custom mover.")`,
-	update_rotation:   bool `decor:tooltip(desc="Rotate the owner Transform to face the movement direction.")`,
+	mover:             NavMover `decor:tooltip(desc="How the agent follows its path:\nSteer: acceleration, corner braking, and local avoidance.\nExact: follows path segments at exact speed with zero drift.\nManual: computes desired_velocity only for a custom mover.")`,
 	radius:            f32 `decor:header(text="Local Avoidance") decor:min(0.05) decor:tooltip(desc="Agent footprint radius used for gizmos and local avoidance.")`,
 	avoidance:         bool `decor:tooltip(desc="Enable ORCA local avoidance against other NavAgents.")`,
 	avoidance_horizon: f32 `show_if:"avoidance=true" decor:min(0.1) decor:tooltip(desc="Look-ahead time horizon (seconds) for ORCA collision avoidance.")`,
@@ -56,15 +92,13 @@ NavAgent :: struct {
 type_reset_NavAgent :: proc(a: ^NavAgent) {
 	a.surface = {}
 	a.speed = 4.5
-	a.acceleration = 16.0
-	a.angular_speed_deg = 360.0
 	a.stopping_distance = 0.25
+	steer: NavMover_Steer
+	type_reset_NavMover_Steer(&steer)
+	a.mover = steer
 	a.radius = 0.4
 	a.avoidance = true
 	a.avoidance_horizon = 1.5
-	a.auto_braking = true
-	a.update_position = true
-	a.update_rotation = true
 	a.simplify_path = true
 	a.smooth_path = false
 	a.repath_interval = 0.5
@@ -305,7 +339,8 @@ _wrap_angle_rad :: proc(a: f32) -> f32 {
 // so thousands of idle agents pay virtually zero cost while never getting run over by moving obstacles.
 @(private = "file")
 _step_aside_from_obstacles :: proc(a: ^NavAgent, tH: engine.Transform_Handle, dt: f32) {
-	if !a.avoidance || !a.update_position || a.speed <= 0 do return
+	if _, is_steer := a.mover.(NavMover_Steer); !is_steer do return
+	if !a.avoidance || a.speed <= 0 do return
 	w := engine.ctx_world()
 	if w == nil do return
 	opool := pool_get_NavObstacle(w)
@@ -371,6 +406,33 @@ _step_aside_from_obstacles :: proc(a: ^NavAgent, tH: engine.Transform_Handle, dt
 	engine.transform_set_world_position(tH, next_pos)
 }
 
+@(private = "file")
+_apply_agent_rotation :: proc(tH: engine.Transform_Handle, tw: engine.Transform_World, plane: Nav_Plane, vel: [3]f32, angular_speed_deg, dt: f32) {
+	if angular_speed_deg <= 0 do return
+	spd := linalg.length(vel)
+	if spd <= 0.05 do return
+	max_turn := math.to_radians(angular_speed_deg) * dt
+	if plane == .XZ_3D {
+		target_yaw := math.atan2(vel.x, vel.z)
+		cur_q := engine.quat_to_native(tw.rotation)
+		fwd := linalg.quaternion128_mul_vector3(cur_q, [3]f32{0, 0, 1})
+		cur_yaw := math.atan2(fwd.x, fwd.z)
+		diff := _wrap_angle_rad(target_yaw - cur_yaw)
+		new_yaw := cur_yaw + clamp(diff, -max_turn, max_turn)
+		q := linalg.quaternion_angle_axis_f32(new_yaw, [3]f32{0, 1, 0})
+		engine.transform_set_world_rotation(tH, engine.quat_from_native(q))
+	} else {
+		target_ang := math.atan2(vel.y, vel.x)
+		cur_q := engine.quat_to_native(tw.rotation)
+		right := linalg.quaternion128_mul_vector3(cur_q, [3]f32{1, 0, 0})
+		cur_ang := math.atan2(right.y, right.x)
+		diff := _wrap_angle_rad(target_ang - cur_ang)
+		new_ang := cur_ang + clamp(diff, -max_turn, max_turn)
+		q := linalg.quaternion_angle_axis_f32(new_ang, [3]f32{0, 0, 1})
+		engine.transform_set_world_rotation(tH, engine.quat_from_native(q))
+	}
+}
+
 @(comp_update={component=NavAgent})
 comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 	if a == nil || dt <= 0 do return
@@ -380,7 +442,11 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 		a.desired_velocity = {}
 		a.remaining_distance = 0
 		if linalg.length(a.velocity) > 1e-4 {
-			decel := max(a.acceleration, f32(1.0)) * dt
+			accel: f32 = 16.0
+			if st, ok := a.mover.(NavMover_Steer); ok {
+				accel = st.acceleration
+			}
+			decel := max(accel, f32(1.0)) * dt
 			spd := linalg.length(a.velocity)
 			if spd <= decel {
 				a.velocity = {}
@@ -422,7 +488,7 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 		}
 		a.desired_velocity = (chord / dist) * spd
 		a.velocity = a.desired_velocity
-		if a.update_position {
+		if _, is_manual := a.mover.(NavMover_Manual); !is_manual {
 			engine.transform_set_world_position(tH, next_pos)
 		}
 		if a.link_progress >= 1.0 {
@@ -490,7 +556,84 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 
 	wps := a.path.waypoints[:]
 	stop_dist := max(a.stopping_distance, f32(0.05))
-	wp_reach := max(stop_dist, a.radius * 0.75, cell_sz * 0.35)
+
+	// Exact polyline movement: follow path segments at exact speed with zero drift/overshoot.
+	if exact, is_exact := a.mover.(NavMover_Exact); is_exact {
+		a.waypoint_index = clamp(a.waypoint_index, 0, len(wps) - 1)
+		step_rem := max(a.speed, f32(0)) * dt
+		cur_pos := pos
+		move_dir := [3]f32{}
+		for step_rem > 1e-6 && a.waypoint_index < len(wps) {
+			target := wps[a.waypoint_index]
+			delta := _planar_delta(plane, cur_pos, target)
+			dist := linalg.length(delta)
+			is_last := a.waypoint_index == len(wps) - 1
+			if is_last && dist <= stop_dist {
+				a.reached_destination = true
+				a.desired_velocity = {}
+				a.velocity = {}
+				a.remaining_distance = 0
+				a.next_waypoint = target
+				engine.transform_set_world_position(tH, cur_pos)
+				return
+			}
+			if dist <= step_rem + 1e-5 {
+				if dist > 1e-5 do move_dir = delta / dist
+				cur_pos = target
+				step_rem = max(step_rem - dist, f32(0))
+				if is_last {
+					a.reached_destination = true
+					a.desired_velocity = {}
+					a.velocity = {}
+					a.remaining_distance = 0
+					a.next_waypoint = target
+					engine.transform_set_world_position(tH, cur_pos)
+					return
+				}
+				if _is_link_start(a.path.link_spans[:], a.waypoint_index) {
+					for sp in a.path.link_spans {
+						if sp.waypoint_index == a.waypoint_index {
+							a.on_link = true
+							a.link_progress = 0
+							a.link_start = cur_pos
+							a.link_end = wps[a.waypoint_index + 1]
+							a.link_kind = sp.kind
+							a.link_arc_height = sp.arc_height
+							a.waypoint_index += 1
+							engine.transform_set_world_position(tH, cur_pos)
+							return
+						}
+					}
+				}
+				a.waypoint_index += 1
+			} else {
+				frac := step_rem / dist
+				move_dir = delta / dist
+				cur_pos = linalg.lerp(cur_pos, target, frac)
+				step_rem = 0
+			}
+		}
+		a.waypoint_index = clamp(a.waypoint_index, 0, len(wps) - 1)
+		a.next_waypoint = wps[a.waypoint_index]
+		a.remaining_distance = _compute_remaining_distance(plane, cur_pos, wps, a.waypoint_index)
+		a.reached_destination = a.waypoint_index == len(wps) - 1 && a.remaining_distance <= stop_dist
+		if a.reached_destination {
+			a.desired_velocity = {}
+			a.velocity = {}
+			a.remaining_distance = 0
+		} else {
+			a.desired_velocity = move_dir * a.speed
+			a.velocity = a.desired_velocity
+		}
+		engine.transform_set_world_position(tH, cur_pos)
+		if exact.update_rotation {
+			_apply_agent_rotation(tH, tw, plane, a.velocity, exact.angular_speed_deg, dt)
+		}
+		return
+	}
+
+	steer, is_steer := a.mover.(NavMover_Steer)
+	wp_reach := steer.pick_next_distance if (is_steer && steer.pick_next_distance > 0) else max(stop_dist, a.radius * 0.75, cell_sz * 0.35)
 
 	// Advance past reached or passed intermediate waypoints; enter off-mesh NavLink when reaching its start.
 	pass_margin := max(wp_reach * 2.5, a.radius * 2.0)
@@ -543,22 +686,23 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 	if dist_wp > 1e-5 {
 		dir := to_wp / dist_wp
 		target_speed := a.speed
-		if a.auto_braking && a.acceleration > 0 {
+		if is_steer && steer.auto_braking && steer.acceleration > 0 {
 			// Slow down smoothly so we stop cleanly at `stopping_distance`.
 			brake_dist := max(a.remaining_distance - stop_dist, f32(0))
-			max_brake_speed := math.sqrt(2.0 * a.acceleration * brake_dist)
+			max_brake_speed := math.sqrt(2.0 * steer.acceleration * brake_dist)
 			target_speed = min(target_speed, max(max_brake_speed, a.speed * 0.15))
 		}
 		// Slow down into sharp corners so momentum doesn't carry the agent past the waypoint.
-		if a.acceleration > 0 && a.waypoint_index < len(wps) - 1 && !_is_link_start(a.path.link_spans[:], a.waypoint_index) {
+		if is_steer && steer.corner_slowdown > 0 && steer.acceleration > 0 && a.waypoint_index < len(wps) - 1 && !_is_link_start(a.path.link_spans[:], a.waypoint_index) {
 			next_seg := _planar_delta(plane, a.next_waypoint, wps[a.waypoint_index + 1])
 			if next_len := linalg.length(next_seg); next_len > 1e-4 {
 				cos_turn := linalg.dot(dir, next_seg / next_len)
 				if cos_turn < 0.85 {
-					corner_factor := clamp((cos_turn + 1.0) * 0.5, f32(0.2), f32(1.0))
+					base_factor := clamp((cos_turn + 1.0) * 0.5, f32(0.2), f32(1.0))
+					corner_factor := linalg.lerp(f32(1.0), base_factor, clamp(steer.corner_slowdown, f32(0), f32(1)))
 					corner_speed := a.speed * corner_factor
 					turn_dist := max(dist_wp - wp_reach, f32(0))
-					max_turn_speed := math.sqrt(corner_speed * corner_speed + 2.0 * a.acceleration * turn_dist)
+					max_turn_speed := math.sqrt(corner_speed * corner_speed + 2.0 * steer.acceleration * turn_dist)
 					target_speed = min(target_speed, max_turn_speed)
 				}
 			}
@@ -655,9 +799,16 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 		}
 	}
 
-	// Accelerate current velocity toward steer_vel with crisper lateral damping
+	// Manual mode exposes avoidance-adjusted desired_velocity without moving the Transform.
+	if !is_steer {
+		a.desired_velocity = steer_vel
+		a.velocity = steer_vel
+		return
+	}
+
+	// Accelerate current velocity toward steer_vel with configurable lateral damping
 	// so turning a corner doesn't slide sideways off the path.
-	if a.acceleration <= 0 {
+	if steer.acceleration <= 0 {
 		a.velocity = steer_vel
 	} else if steer_spd := linalg.length(steer_vel); steer_spd > 1e-4 {
 		steer_dir := steer_vel / steer_spd
@@ -666,7 +817,7 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 
 		// Forward component uses acceleration (slightly stronger when reversing).
 		fwd_diff := steer_spd - v_fwd
-		fwd_rate := a.acceleration * (f32(2.0) if v_fwd < 0 else f32(1.0))
+		fwd_rate := steer.acceleration * (f32(2.0) if v_fwd < 0 else f32(1.0))
 		max_fwd := fwd_rate * dt
 		if abs(fwd_diff) <= max_fwd {
 			v_fwd = steer_spd
@@ -674,9 +825,10 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 			v_fwd += math.sign(fwd_diff) * max_fwd
 		}
 
-		// Lateral component damps quickly to eliminate corner overshoot.
+		// Lateral component damps according to turn_grip to eliminate corner overshoot.
+		grip := max(steer.turn_grip, f32(0.5))
 		lat_len := linalg.length(v_lat)
-		max_lat := max(a.acceleration * 3.0, a.speed * 4.0) * dt
+		max_lat := max(steer.acceleration * grip, a.speed * (grip + 1.0)) * dt
 		if lat_len <= max_lat {
 			v_lat = {}
 		} else {
@@ -686,7 +838,7 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 	} else {
 		dv := steer_vel - a.velocity
 		dv_len := linalg.length(dv)
-		max_dv := a.acceleration * dt
+		max_dv := steer.acceleration * dt
 		if dv_len <= max_dv {
 			a.velocity = steer_vel
 		} else {
@@ -694,7 +846,7 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 		}
 	}
 
-	if a.update_position {
+	{
 		filter := nav_agent_filter(a)
 		next_pos := pos + a.velocity * dt
 		if is_recast {
@@ -763,30 +915,7 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 		}
 	}
 
-	if a.update_rotation && a.angular_speed_deg > 0 {
-		spd := linalg.length(a.velocity)
-		if spd > 0.05 {
-			max_turn := math.to_radians(a.angular_speed_deg) * dt
-			if plane == .XZ_3D {
-				target_yaw := math.atan2(a.velocity.x, a.velocity.z)
-				// Extract current yaw from world forward vector (+Z).
-				cur_q := engine.quat_to_native(tw.rotation)
-				fwd := linalg.quaternion128_mul_vector3(cur_q, [3]f32{0, 0, 1})
-				cur_yaw := math.atan2(fwd.x, fwd.z)
-				diff := _wrap_angle_rad(target_yaw - cur_yaw)
-				new_yaw := cur_yaw + clamp(diff, -max_turn, max_turn)
-				q := linalg.quaternion_angle_axis_f32(new_yaw, [3]f32{0, 1, 0})
-				engine.transform_set_world_rotation(tH, engine.quat_from_native(q))
-			} else {
-				target_ang := math.atan2(a.velocity.y, a.velocity.x)
-				cur_q := engine.quat_to_native(tw.rotation)
-				right := linalg.quaternion128_mul_vector3(cur_q, [3]f32{1, 0, 0})
-				cur_ang := math.atan2(right.y, right.x)
-				diff := _wrap_angle_rad(target_ang - cur_ang)
-				new_ang := cur_ang + clamp(diff, -max_turn, max_turn)
-				q := linalg.quaternion_angle_axis_f32(new_ang, [3]f32{0, 0, 1})
-				engine.transform_set_world_rotation(tH, engine.quat_from_native(q))
-			}
-		}
+	if steer.update_rotation {
+		_apply_agent_rotation(tH, tw, plane, a.velocity, steer.angular_speed_deg, dt)
 	}
 }

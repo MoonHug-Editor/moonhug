@@ -55,14 +55,21 @@
   "components": [
     {
       "__type": "4f8c2a19-7d3e-4b60-9e51-2a8d6c4f1b09",
-      "acceleration": 15.0,
-      "angular_speed_deg": 360.0,
-      "auto_braking": true,
       "avoidance": true,
       "avoidance_horizon": 1.6,
       "base": {
         "enabled": true,
         "local_id": 2
+      },
+      "mover": {
+        "__type_guid": "4f8c2a19-7d3e-4b60-9e51-2a8d6c4f1b10",
+        "acceleration": 15.0,
+        "angular_speed_deg": 360.0,
+        "auto_braking": true,
+        "corner_slowdown": 0.8,
+        "pick_next_distance": 0.0,
+        "turn_grip": 3.0,
+        "update_rotation": true
       },
       "radius": 0.42,
       "repath_interval": 0.6,
@@ -107,9 +114,7 @@
         0.0,
         0.0,
         0.0
-      ],
-      "update_position": true,
-      "update_rotation": true
+      ]
     },
     {
       "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",

@@ -492,7 +492,9 @@ test_nav_agent_follows_path_around_wall :: proc(t: ^testing.T) {
 	ag.enabled = true
 	ag.surface = engine.Ref_Local{handle = engine.Handle(surf_tH)}
 	ag.speed = 6.0
-	ag.acceleration = 30.0
+	if st, ok := &ag.mover.(nav.NavMover_Steer); ok {
+		st.acceleration = 30.0
+	}
 	ag.stopping_distance = 0.25
 	ag.repath_interval = 0
 
@@ -543,8 +545,7 @@ test_nav_agent_custom_mover_desired_velocity :: proc(t: ^testing.T) {
 	nav.type_reset_NavAgent(ag)
 	ag.enabled = true
 	ag.speed = 4.0
-	ag.update_position = false
-	ag.update_rotation = false
+	ag.mover = nav.NavMover_Manual{}
 
 	testing.expect(t, nav.nav_agent_set_destination(ag, goal))
 	nav.comp_update_NavAgent(1.0 / 60.0, ag)
@@ -620,7 +621,9 @@ test_nav_link_crosses_impassable_wall :: proc(t: ^testing.T) {
 	ag.enabled = true
 	ag.avoidance = false
 	ag.speed = 6.0
-	ag.acceleration = 30.0
+	if st, ok := &ag.mover.(nav.NavMover_Steer); ok {
+		st.acceleration = 30.0
+	}
 	ag.repath_interval = 0
 
 	testing.expect(t, nav.nav_agent_set_destination(ag, goal))
@@ -704,4 +707,48 @@ test_orca_circle_crowd_avoidance :: proc(t: ^testing.T) {
 		dist := math.sqrt(dx * dx + dy * dy)
 		testing.expectf(t, dist < 0.4, "agent %d dist=%.3f pos=%v goal=%v min_dist=%.3f", i, dist, agents[i].position, goals[i], min_dist)
 	}
+}
+
+@(test)
+test_nav_agent_exact_mover :: proc(t: ^testing.T) {
+	tc := new(common.TestCtx)
+	defer free(tc)
+	common.setup(tc, "")
+	context.user_ptr = &tc.uc
+	defer common.teardown(tc)
+
+	surf_tH := engine.transform_new("Surface")
+	_, surf_raw := engine.transform_add_comp(surf_tH, .NavSurface)
+	surf := cast(^nav.NavSurface)surf_raw
+	nav.type_reset_NavSurface(surf)
+	surf.enabled = true
+	surf.grid = _make_open_grid(12, 12)
+	for z in i32(0) ..< 8 {
+		idx, _ := nav.grid_cell_index(&surf.grid, 6, z)
+		surf.grid.cells[idx].walkable = false
+	}
+	surf.baked = true
+
+	agent_tH := engine.transform_new("ExactAgent")
+	start := nav.grid_cell_center(&surf.grid, 2, 2)
+	goal := nav.grid_cell_center(&surf.grid, 10, 2)
+	engine.transform_set_world_position(agent_tH, start)
+
+	_, ag_raw := engine.transform_add_comp(agent_tH, .NavAgent)
+	ag := cast(^nav.NavAgent)ag_raw
+	nav.type_reset_NavAgent(ag)
+	ag.enabled = true
+	ag.speed = 6.0
+	ag.stopping_distance = 0.25
+	ag.repath_interval = 0
+	exact: nav.NavMover_Exact
+	nav.type_reset_NavMover_Exact(&exact)
+	ag.mover = exact
+
+	testing.expect(t, nav.nav_agent_set_destination(ag, goal))
+	for _ in 0 ..< 600 {
+		nav.comp_update_NavAgent(1.0 / 60.0, ag)
+		if ag.reached_destination do break
+	}
+	testing.expect(t, ag.reached_destination, "NavMover_Exact should reach destination cleanly")
 }
