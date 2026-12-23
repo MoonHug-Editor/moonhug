@@ -61,6 +61,8 @@ Hier_Row :: struct {
 	blue:         bool,
 	// Added to a nested scene in this scene.
 	added:        bool,
+	// Prefab host whose source_prefab is missing from AssetDB.
+	missing:      bool,
 }
 
 // What the row walk needs at every step.
@@ -128,6 +130,7 @@ _rows_add :: proc(walk: ^_Walk, tH: engine.Transform_Handle, scene: ^engine.Scen
 		inactive = inactive,
 		blue     = blue,
 		added    = !t.nested_owned && parent_blue && ns == nil,
+		missing  = ns != nil && engine.nested_scene_is_missing(ns),
 	}
 
 	// With a filter the matching objects are a flat list: no indent, no
@@ -251,6 +254,8 @@ _Look :: struct {
 	blue_dim:  u32,
 	green:     u32,
 	green_dim: u32,
+	red:       u32,
+	red_dim:   u32,
 	selected:  u32,
 	hovered:   u32,
 	gutter:    u32,
@@ -271,6 +276,7 @@ _look :: proc() -> _Look {
 	bright := text.x + text.y + text.z > 1.5
 	blue := im.Vec4{0.49, 0.71, 1.0, 1} if bright else im.Vec4{0.10, 0.33, 0.78, 1}
 	green := im.Vec4{0.42, 0.82, 0.52, 1} if bright else im.Vec4{0.10, 0.52, 0.22, 1}
+	red := im.Vec4{0.96, 0.42, 0.40, 1} if bright else im.Vec4{0.78, 0.16, 0.16, 1}
 	half :: proc(v: im.Vec4) -> im.Vec4 { return {v.x, v.y, v.z, v.w * 0.5} }
 	focused := im.IsWindowFocused(im.FocusedFlags_RootAndChildWindows)
 	selected := im.GetStyleColorVec4(.Header)^
@@ -304,6 +310,8 @@ _look :: proc() -> _Look {
 		blue_dim  = im.GetColorU32ImVec4(half(blue)),
 		green     = im.GetColorU32ImVec4(green),
 		green_dim = im.GetColorU32ImVec4(half(green)),
+		red       = im.GetColorU32ImVec4(red),
+		red_dim   = im.GetColorU32ImVec4(half(red)),
 		selected  = im.GetColorU32ImVec4(selected),
 		hovered   = im.GetColorU32ImVec4(hovered),
 		gutter    = im.GetColorU32ImVec4(gutter),
@@ -628,22 +636,25 @@ _draw_object_row :: proc(hv: ^Hierarchy_Window, look: ^_Look, dl: ^im.DrawList, 
 	name_x := icon_x + look.icon_w + 2
 	col := look.text
 	switch {
-	case row.blue && row.inactive: col = look.blue_dim
-	case row.blue:                 col = look.blue
-	case row.inactive:             col = look.dim
+	case row.missing && row.inactive: col = look.red_dim
+	case row.missing:                 col = look.red
+	case row.blue && row.inactive:    col = look.blue_dim
+	case row.blue:                    col = look.blue
+	case row.inactive:                col = look.dim
 	}
 
 	// A nested scene with values of its own in this scene: a bar at the row's
 	// left edge.
 	if row.ns != nil && _ns_overridden(row.scene, row.ns) {
-		im.DrawList_AddRectFilled(dl, body_min, im.Vec2{body_min.x + 2, rmax.y}, look.blue)
+		bar_col := look.red if row.missing else look.blue
+		im.DrawList_AddRectFilled(dl, body_min, im.Vec2{body_min.x + 2, rmax.y}, bar_col)
 	}
 
 	if row.has_children do _draw_arrow(dl, im.Vec2{x + look.arrow_w * 0.5, rmin.y + look.row_h * 0.5}, row.open, look.text if !row.inactive else look.dim)
 
 	// The right end: ">" opens a nested scene's own file.
 	enter_min := im.Vec2{rmax.x - look.chevron_w, rmin.y}
-	can_enter := row.ns != nil && row.ns.source_prefab != (engine.Asset_GUID{})
+	can_enter := row.ns != nil && !row.missing && row.ns.source_prefab != (engine.Asset_GUID{})
 	over_enter := can_enter && on_row && look.mouse.x >= enter_min.x
 	text_max_x := enter_min.x if can_enter else rmax.x
 
@@ -671,9 +682,9 @@ _draw_object_row :: proc(hv: ^Hierarchy_Window, look: ^_Look, dl: ^im.DrawList, 
 		// The next row starts under this one, not under the field.
 		im.SetCursorScreenPos(im.Vec2{rmin.x, rmax.y})
 	} else {
-		glyph := hierarchy_row_icon(row.scene, tH, row.ns)
+		glyph := icons.ICON_MD_WARNING if row.missing else hierarchy_row_icon(row.scene, tH, row.ns)
 		icon_col := col
-		if !row.blue && !row.inactive do icon_col = look.dim
+		if !row.blue && !row.missing && !row.inactive do icon_col = look.dim
 		_draw_icon(look, dl, im.Vec2{icon_x, rmin.y + look.text_pad}, icon_col, glyph)
 		if row.added {
 			// Added GameObject badge: filled green circle + crisp vector "+" on icon corner.
@@ -685,7 +696,7 @@ _draw_object_row :: proc(hv: ^Hierarchy_Window, look: ^_Look, dl: ^im.DrawList, 
 			im.DrawList_AddLine(dl, im.Vec2{cx - 2.5, cy}, im.Vec2{cx + 2.5, cy}, plus_col, 1.4)
 			im.DrawList_AddLine(dl, im.Vec2{cx, cy - 2.5}, im.Vec2{cx, cy + 2.5}, plus_col, 1.4)
 		}
-		// Icon hover tooltip: Added GameObject badge, or Prefab / Prefab Variant (with base prefab).
+		// Icon hover tooltip: Added GameObject badge, Missing Prefab, or Prefab / Prefab Variant.
 		if on_row && !dragging && look.mouse.x >= icon_x && look.mouse.x < name_x {
 			if row.added {
 				widgets.tooltip("Added GameObject (instance override)")
@@ -694,7 +705,8 @@ _draw_object_row :: proc(hv: ^Hierarchy_Window, look: ^_Look, dl: ^im.DrawList, 
 				if tip != "" do widgets.tooltip(strings.clone_to_cstring(tip, context.temp_allocator))
 			}
 		}
-		label := strings.clone_to_cstring(t.name, context.temp_allocator)
+		display_name := fmt.tprintf("%s (Missing Prefab)", t.name) if row.missing else t.name
+		label := strings.clone_to_cstring(display_name, context.temp_allocator)
 		clip := name_x + im.CalcTextSize(label).x > text_max_x
 		if clip do im.DrawList_PushClipRect(dl, im.Vec2{name_x, rmin.y}, im.Vec2{text_max_x, rmax.y}, true)
 		im.DrawList_AddText(dl, im.Vec2{name_x, rmin.y + look.text_pad}, col, label)
@@ -784,6 +796,10 @@ _hierarchy_prefab_tooltip :: proc(s: ^engine.Scene, ns: ^engine.NestedScene) -> 
 	name_of_guid :: proc(g: engine.Asset_GUID) -> string {
 		if p, ok := engine.asset_db_get_path(uuid.Identifier(g)); ok do return filepath.base(p)
 		return uuid.to_string(uuid.Identifier(g), context.temp_allocator)
+	}
+	if engine.nested_scene_is_missing(ns) {
+		return fmt.tprintf("Missing Prefab (%s)\nOverrides are preserved. Restore the asset or use Replace Prefab.",
+			uuid.to_string(uuid.Identifier(ns.source_prefab), context.temp_allocator))
 	}
 	if engine.nested_scene_is_root_variant(s, ns) {
 		return fmt.tprintf("Prefab Variant\nBase: %s", name_of_guid(ns.source_prefab))

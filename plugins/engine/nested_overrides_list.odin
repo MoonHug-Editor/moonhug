@@ -109,6 +109,14 @@ _override_target_is_removed :: proc(ns: ^NestedScene, target: PPtr) -> bool {
     return false
 }
 
+// True when `ns` references a prefab GUID that cannot currently be resolved in
+// AssetDB (deleted or moved without its .meta).
+nested_scene_is_missing :: proc(ns: ^NestedScene) -> bool {
+    if ns == nil || ns.source_prefab == (Asset_GUID{}) do return false
+    _, ok := asset_db_get_path(uuid.Identifier(ns.source_prefab))
+    return !ok
+}
+
 // True when `ns` has any non-default override (used by Hierarchy dirty markers).
 nested_scene_has_visible_overrides :: proc(s: ^Scene, ns: ^NestedScene) -> bool {
     if ns == nil do return false

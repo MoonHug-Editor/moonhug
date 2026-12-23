@@ -5,6 +5,7 @@ package engine_tests
 // removes whichever kind a row names.
 
 import engine "moonhug:packages/engine"
+import assets "moonhug:libs/assets"
 import "core:strings"
 import "core:testing"
 import undo "moonhug:packages/engine/editor/undo"
@@ -759,4 +760,65 @@ test_removed_component_hides_its_orphaned_field_overrides :: proc(t: ^testing.T)
 		testing.expect(t, entries[0].kind == .Removed_Component)
 		testing.expect(t, entries[0].type_key == .Light)
 	}
+}
+
+// A prefab whose asset is missing from AssetDB at load time stays unresolved
+// with its overrides preserved across save, and auto-relinks as soon as the
+// asset reappears and is indexed.
+@(test)
+test_missing_prefab_preserved_on_save_and_auto_relinks :: proc(t: ^testing.T) {
+	engine.asset_db_init("moonhug/tests/fixtures/nested_scenes")
+	defer engine.asset_db_shutdown()
+	defer engine.scene_lib_shutdown()
+
+	prefab_path := "moonhug/tests/fixtures/nested_scenes/SpriteDup.scene"
+	prefab_guid_raw, gok := engine.asset_db_get_guid(prefab_path)
+	testing.expect(t, gok)
+	if !gok do return
+
+	// Simulate the prefab being missing from AssetDB before the host scene loads.
+	saved_path, had_path := assets.asset_db.guid_to_path[prefab_guid_raw]
+	delete_key(&assets.asset_db.guid_to_path, prefab_guid_raw)
+	delete_key(&assets.asset_db.path_to_guid, saved_path)
+
+	tc_mem := new(TestCtx)
+	defer free(tc_mem)
+	setup(tc_mem, "moonhug/tests/fixtures/_test_missing_prefab.scene")
+	context.user_ptr = &tc_mem.uc
+	defer teardown(tc_mem)
+
+	loaded := engine.scene_load("moonhug/tests/fixtures/nested_scenes/HostDup.scene")
+	testing.expect(t, loaded != nil)
+	if loaded == nil do return
+	tc_mem.scene = loaded
+
+	// The host scene loaded without SpriteDup: NS is marked missing and unresolved,
+	// with its original overrides preserved.
+	testing.expect(t, len(loaded.nested_scenes) > 0)
+	if len(loaded.nested_scenes) == 0 do return
+	ns := &loaded.nested_scenes[0]
+	testing.expect(t, engine.nested_scene_is_missing(ns), "missing prefab should be flagged")
+	testing.expect_value(t, ns.source_root_id, engine.Local_ID(0))
+	ov_count := len(ns.overrides)
+	testing.expect(t, ov_count > 0, "original overrides must be preserved while missing")
+	testing.expect(t, find_transform_named(&tc_mem.world, loaded, "SpriteA", true) == {},
+		"missing prefab children must not exist yet")
+
+	// Saving while missing must preserve the NS record and its overrides.
+	testing.expect(t, engine.scene_save(loaded, tc_mem.path))
+	testing.expect_value(t, len(loaded.nested_scenes[0].overrides), ov_count)
+
+	// Restore the prefab into AssetDB and run the indexer — loaded scene must
+	// auto-relink immediately without reloading.
+	if had_path {
+		assets.asset_db.guid_to_path[prefab_guid_raw] = saved_path
+		assets.asset_db.path_to_guid[saved_path] = prefab_guid_raw
+	}
+	engine.asset_db_reindex(prefab_path)
+
+	ns = &loaded.nested_scenes[0]
+	testing.expect(t, !engine.nested_scene_is_missing(ns), "restored prefab should no longer be missing")
+	testing.expect(t, ns.source_root_id != 0, "auto-relink should resolve source_root_id")
+	testing.expect(t, find_transform_named(&tc_mem.world, loaded, "SpriteA", true) != {},
+		"auto-relink should materialize prefab children immediately")
 }

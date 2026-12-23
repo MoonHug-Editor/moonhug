@@ -166,8 +166,26 @@ _draw_nested_banner :: proc(host_tH: engine.Transform_Handle) {
 	if ht == nil do return
 
 	source_guid := engine.Asset_GUID{}
-	if ns := engine.scene_find_nested_scene_for_host(ht.scene, host_tH); ns != nil {
+	ns := engine.scene_find_nested_scene_for_host(ht.scene, host_tH)
+	if ns != nil {
 		source_guid = ns.source_prefab
+	}
+
+	if ns != nil && engine.nested_scene_is_missing(ns) {
+		im.PushStyleColorImVec4(.Text, im.Vec4{0.92, 0.32, 0.30, 1.0})
+		im.TextUnformatted(icons.ICON_MD_WARNING + " Missing Prefab")
+		im.PopStyleColor(1)
+		if can_replace_prefab_handle(host_tH) {
+			im.SameLine()
+			if im.SmallButton("Replace Prefab...") {
+				hierarchy_replace_prefab_menu()
+			}
+		}
+		guid_str := uuid.to_string(uuid.Identifier(source_guid), context.temp_allocator)
+		im.TextDisabled("Asset %s is missing. Overrides are preserved until restored or replaced.",
+			strings.clone_to_cstring(guid_str, context.temp_allocator))
+		im.Separator()
+		return
 	}
 
 	// The Base Prefab exists only when the source asset is itself a Variant.

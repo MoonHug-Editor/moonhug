@@ -15,14 +15,30 @@ _scene_asset_index_register :: proc "contextless" () {
 }
 
 _index_scene_asset :: proc(guid: Asset_GUID, path: string, data: []byte) {
-    // Externally changed bytes (git checkout, other tools): refresh the
-    // scene_lib cache and re-propagate to loaded scenes, exactly like an
-    // editor save would. The save path itself already committed identical
-    // bytes, so the equality check keeps it from re-propagating twice.
+    // Externally changed bytes (git checkout, other tools) or a previously
+    // missing prefab restored on disk: refresh scene_lib and re-propagate to
+    // loaded scenes so instances update or auto-relink immediately.
+    needs_relink := false
+    if ctx_get() != nil {
+        sm := ctx_scene_manager()
+        for i in 0 ..< sm.count {
+            s := sm.loaded[i]
+            if s == nil do continue
+            for &ns in s.nested_scenes {
+                if ns.source_prefab == guid && ns.source_root_id == 0 {
+                    needs_relink = true
+                    break
+                }
+            }
+            if needs_relink do break
+        }
+    }
     if cached, has := scene_lib[guid]; has {
-        if string(cached) != string(data) {
+        if string(cached) != string(data) || needs_relink {
             _prefab_bytes_committed(guid, data)
         }
+    } else if needs_relink {
+        _prefab_bytes_committed(guid, data)
     }
 
     sf: SceneFile
