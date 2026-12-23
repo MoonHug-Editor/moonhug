@@ -12,6 +12,63 @@ import engine "moonhug:packages/engine"
 
 NAV_MAX_TAGS :: 32
 
+Nav_Tag_Def :: struct {
+	name:            [32]u8,
+	default_penalty: f32,
+	color:           [4]f32,
+}
+
+@(private = "file")
+_tag_defs: [NAV_MAX_TAGS]Nav_Tag_Def
+
+@(private = "file")
+_tag_defs_init: bool
+
+@(private = "file")
+_set_tag_name_buf :: proc(buf: ^[32]u8, s: string) {
+	buf^ = {}
+	n := min(len(s), len(buf^) - 1)
+	for i in 0 ..< n {
+		buf[i] = s[i]
+	}
+}
+
+nav_tags_reset_defaults :: proc() {
+	palette := [8][4]f32{
+		{0.20, 0.82, 0.42, 0.34}, // 0: Walkable
+		{0.25, 0.65, 0.95, 0.36}, // 1: Water
+		{0.85, 0.60, 0.22, 0.36}, // 2: Mud
+		{0.75, 0.38, 0.90, 0.36}, // 3: Special
+		{0.92, 0.85, 0.25, 0.36}, // 4: Sand
+		{0.30, 0.85, 0.82, 0.36}, // 5: Ice
+		{0.92, 0.48, 0.65, 0.36}, // 6: Hazard
+		{0.65, 0.82, 0.30, 0.36}, // 7: Grass
+	}
+	defaults := [8]string{"Walkable", "Water", "Mud", "Special", "Sand", "Ice", "Hazard", "Grass"}
+	penalties := [8]f32{0.0, 2.0, 5.0, 1.0, 1.5, 0.5, 10.0, 0.0}
+	for i in 0 ..< NAV_MAX_TAGS {
+		_tag_defs[i].color = palette[i % len(palette)]
+		if i < len(defaults) {
+			_set_tag_name_buf(&_tag_defs[i].name, defaults[i])
+			_tag_defs[i].default_penalty = penalties[i]
+		} else {
+			_set_tag_name_buf(&_tag_defs[i].name, "")
+			_tag_defs[i].default_penalty = 0.0
+		}
+	}
+	_tag_defs_init = true
+}
+
+nav_tag_defs_ptr :: proc() -> ^[NAV_MAX_TAGS]Nav_Tag_Def {
+	if !_tag_defs_init do nav_tags_reset_defaults()
+	return &_tag_defs
+}
+
+nav_tag_color :: proc(tag: u8) -> [4]f32 {
+	defs := nav_tag_defs_ptr()
+	return defs[tag & 31].color
+}
+
 Nav_Graph_Kind :: enum u8 {
 	Grid,
 	Recast,
@@ -186,6 +243,14 @@ nav_run_path_modifiers :: proc(result: ^Path_Result) {
 	for e in _modifiers {
 		e.cb(result)
 	}
+}
+
+nav_collector_count :: proc() -> int {
+	return len(_collectors)
+}
+
+nav_modifier_count :: proc() -> int {
+	return len(_modifiers)
 }
 
 @(phase={key=EngineShutdown, order=24})

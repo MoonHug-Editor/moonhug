@@ -241,7 +241,7 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 		pad := [3]f32{s.agent_radius, 0, s.agent_radius} if s.grid.plane == .XZ_3D else [3]f32{s.agent_radius, s.agent_radius, 0}
 		oit := engine.pool_iterator(opool)
 		for ob, _ in engine.pool_next(&oit) {
-			if !ob.enabled || !nav_obstacle_can_carve(ob) || ob.mode == .Split_Only do continue
+			if !ob.enabled || !nav_obstacle_can_carve(ob) do continue
 			otH := engine.Transform_Handle(ob.owner)
 			if !engine.transform_active_in_hierarchy(otH) do continue
 			obmin, obmax := nav_obstacle_world_bounds(ob)

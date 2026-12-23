@@ -23,17 +23,7 @@ CELL_WIRE_COLOR      :: [4]f32{0.15, 0.85, 0.45, 0.45}
 
 @(private = "file")
 _tag_color :: proc(tag: u8) -> [4]f32 {
-	palette := [8][4]f32{
-		{0.20, 0.82, 0.42, 0.34}, // 0: Default walkable (green)
-		{0.25, 0.65, 0.95, 0.36}, // 1: Water / Road (blue)
-		{0.85, 0.60, 0.22, 0.36}, // 2: Mud / Rough (amber)
-		{0.75, 0.38, 0.90, 0.36}, // 3: Special (purple)
-		{0.92, 0.85, 0.25, 0.36}, // 4: Sand (yellow)
-		{0.30, 0.85, 0.82, 0.36}, // 5: Ice (cyan)
-		{0.92, 0.48, 0.65, 0.36}, // 6: Hazard (pink)
-		{0.65, 0.82, 0.30, 0.36}, // 7: Grass (lime)
-	}
-	return palette[int(tag) % len(palette)]
+	return nav.nav_tag_color(tag)
 }
 
 @(comp_on_draw_gizmos={component=NavSurface})

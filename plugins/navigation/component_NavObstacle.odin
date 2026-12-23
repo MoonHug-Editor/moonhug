@@ -18,7 +18,6 @@ Nav_Obstacle_Mode :: enum u8 {
 	Carve_Always,          // Continuously cuts overlapping NavSurfaces as it moves/rotates
 	Carve_When_Stationary, // ORCA avoidance while moving; cuts NavSurfaces once stopped
 	Avoid_Only,            // ORCA avoidance only; never cuts NavSurfaces
-	Split_Only,            // Recast dual cut: splits polygons along border without removing interior
 }
 
 @(component={max=256, menu="Navigation/NavObstacle", icon="LOCK"})
@@ -29,7 +28,7 @@ NavObstacle :: struct {
 	size:                 [3]f32 `show_if:"shape=Box" decor:tooltip(desc="Local-space box dimensions (scaled by Transform.scale).")`,
 	radius:               f32 `show_if:"shape=Cylinder" decor:min(0.05) decor:tooltip(desc="Cylinder radius in world units.")`,
 	height:               f32 `show_if:"shape=Cylinder" decor:min(0.1) decor:tooltip(desc="Cylinder height in world units.")`,
-	mode:                 Nav_Obstacle_Mode `decor:header(text="Behavior") decor:tooltip(desc="Carve_Always: cuts navmesh live.\nCarve_When_Stationary: ORCA while moving, cuts when stopped.\nAvoid_Only: ORCA only, never cuts navmesh.\nSplit_Only: Recast border split keeping interior walkable.")`,
+	mode:                 Nav_Obstacle_Mode `decor:header(text="Behavior") decor:tooltip(desc="Carve_Always: cuts navmesh live.\nCarve_When_Stationary: ORCA while moving, cuts when stopped.\nAvoid_Only: ORCA only, never cuts navmesh.")`,
 	stationary_time:      f32 `show_if:"mode=Carve_When_Stationary" decor:min(0.05) decor:tooltip(desc="Seconds the obstacle must stay still before carving.")`,
 	move_threshold:       f32 `decor:min(0) decor:tooltip(desc="Minimum world-space displacement before triggering a dynamic NavSurface cut.")`,
 	rotate_threshold_deg: f32 `decor:min(0) decor:tooltip(desc="Minimum rotation change in degrees before triggering a dynamic NavSurface cut.")`,
@@ -111,7 +110,6 @@ nav_obstacle_world_bounds :: proc(o: ^NavObstacle) -> (bmin, bmax: [3]f32) {
 nav_obstacle_to_recast_cut :: proc(o: ^NavObstacle, pad_xz: f32 = 0) -> rc.Nav_Cut {
 	if o == nil do return {}
 	tw := engine.transform_world(engine.Transform_Handle(o.owner))
-	is_dual := o.mode == .Split_Only
 	switch o.shape {
 	case .Box:
 		local_half := [3]f32{
@@ -120,11 +118,11 @@ nav_obstacle_to_recast_cut :: proc(o: ^NavObstacle, pad_xz: f32 = 0) -> rc.Nav_C
 			abs(o.size.z * tw.scale.z) * 0.5,
 		}
 		rot := engine.quat_to_matrix3(tw.rotation)
-		return rc.nav_cut_from_box(tw.position, local_half, rot, pad_xz, is_dual)
+		return rc.nav_cut_from_box(tw.position, local_half, rot, pad_xz, false)
 	case .Cylinder:
 		r := max(o.radius * max(abs(tw.scale.x), abs(tw.scale.z)), f32(0.05))
 		h := max(o.height * abs(tw.scale.y), f32(0.1))
-		return rc.nav_cut_from_cylinder(tw.position, r, h, pad_xz, is_dual)
+		return rc.nav_cut_from_cylinder(tw.position, r, h, pad_xz, false)
 	}
 	return {}
 }

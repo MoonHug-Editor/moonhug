@@ -274,7 +274,7 @@ _step_aside_from_obstacles :: proc(a: ^NavAgent, tH: engine.Transform_Handle, dt
 
 	oit := engine.pool_iterator(opool)
 	for ob, _ in engine.pool_next(&oit) {
-		if !ob.enabled || ob.mode == .Split_Only do continue
+		if !ob.enabled do continue
 		otH := engine.Transform_Handle(ob.owner)
 		if !engine.transform_active_in_hierarchy(otH) do continue
 		obmin, obmax := nav_obstacle_world_bounds(ob)
