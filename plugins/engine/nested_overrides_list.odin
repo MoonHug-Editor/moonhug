@@ -46,6 +46,144 @@ Override_Entry :: struct {
     property_path: string,    // Modified_Property only
     owner:         PPtr,      // Added_Component: the transform it hangs off
     local_id:      Local_ID,  // Added_Component / Added_Object: the record's own lid
+    type_key:      TypeKey,   // Removed_Component: resolved component TypeKey from baseline (INVALID_TYPE_KEY otherwise)
+}
+
+@(private = "file")
+_is_default_root_prop :: proc(property_path: string) -> bool {
+    return property_path == "name" ||
+           property_path == "position" ||
+           property_path == "rotation" ||
+           strings.has_prefix(property_path, "position.") ||
+           strings.has_prefix(property_path, "rotation.")
+}
+
+// Unity/Jasper default root overrides: an outermost prefab instance root's
+// own placement (`position`, `rotation`) and `name` belong to the scene
+// instance rather than the prefab asset, so they are not surfaced as dirty
+// overrides in the Inspector, Overrides dropdown, Apply All, or Revert All.
+// Inside a Prefab Variant edited as the root scene, those fields ARE variant
+// overrides and remain visible.
+nested_scene_is_root_default_override :: proc(
+    s: ^Scene,
+    ns: ^NestedScene,
+    target: PPtr,
+    property_path: string,
+) -> bool {
+    if s == nil || ns == nil || ns.expand_parent != {} do return false
+    if nested_scene_is_root_variant(s, ns) do return false
+    if !_is_default_root_prop(property_path) do return false
+    host := nested_scene_resolve_host_handle(s, ns)
+    if host == {} do return false
+    live := nested_override_live_handle(s, ns, target)
+    return live == Handle(host)
+}
+
+// Fast UI helper for Inspector Transform/Name rows.
+nested_scene_is_host_default_field :: proc(
+    s: ^Scene,
+    host_tH: Transform_Handle,
+    tH: Transform_Handle,
+    property_path: string,
+) -> bool {
+    if s == nil || host_tH == {} || tH != host_tH do return false
+    if !_is_default_root_prop(property_path) do return false
+    ns := scene_find_nested_scene_for_host(s, host_tH)
+    if ns == nil || ns.expand_parent != {} do return false
+    return !nested_scene_is_root_variant(s, ns)
+}
+
+// True when `target` is already suppressed by a Removed_Component or
+// Removed_Object record on `ns`. Field overrides targeting a removed
+// component/object are masked while it is removed (and pruned if the removal is
+// applied to the prefab) so they never surface as orphaned "lid N" rows.
+@(private)
+_override_target_is_removed :: proc(ns: ^NestedScene, target: PPtr) -> bool {
+    if ns == nil do return false
+    for &rc in ns.removed_components {
+        if pptr_equals(rc.target, target) do return true
+    }
+    for &ro in ns.removed_objects {
+        if pptr_equals(ro.target, target) do return true
+    }
+    return false
+}
+
+// True when `ns` has any non-default override (used by Hierarchy dirty markers).
+nested_scene_has_visible_overrides :: proc(s: ^Scene, ns: ^NestedScene) -> bool {
+    if ns == nil do return false
+    if len(ns.added_components) > 0 || len(ns.removed_components) > 0 ||
+       len(ns.added_objects) > 0 || len(ns.removed_objects) > 0 {
+        return true
+    }
+    for &ov in ns.overrides {
+        if nested_scene_is_root_default_override(s, ns, ov.target, ov.property_path) do continue
+        if _override_target_is_removed(ns, ov.target) do continue
+        return true
+    }
+    return false
+}
+
+// Resolves a removed component's target back to its live owner Transform, its
+// component TypeKey, and its display name by consulting the chain-baked baseline.
+nested_override_removed_component_info :: proc(
+    s: ^Scene,
+    ns: ^NestedScene,
+    target: PPtr,
+) -> (owner_tH: Transform_Handle, owner_name: string, comp_name: string, tk: TypeKey, ok: bool) {
+    tk = INVALID_TYPE_KEY
+    if s == nil || ns == nil do return
+    leaf_ns := ns
+    leaf_lid := target.local_id
+    if !pptr_guid_is_empty(target.guid) && target.guid != ns.source_prefab {
+        host := nested_scene_resolve_host_handle(s, ns)
+        if _, lns, lid := nested_scene_walk_override_target(s, host, target); lns != nil {
+            leaf_ns = lns
+            leaf_lid = lid
+        }
+    }
+    raw, rok := chain_baked_base_for_ns(s, leaf_ns)
+    if !rok do return
+    defer delete(raw)
+
+    sf: SceneFile
+    if scene_file_unmarshal(raw, &sf) != nil do return
+    defer scene_file_destroy(&sf)
+
+    // 1. Find the component record to get its TypeKey / name.
+    for rec in sf.components {
+        obj, is_obj := rec.(json.Object)
+        if !is_obj do continue
+        if _json_component_lid_of(obj) != leaf_lid do continue
+        if desc, dok := _ext_desc_for_value(rec); dok {
+            tk = desc.type_key
+            comp_name = fmt.tprintf("%v", desc.type_key)
+        }
+        break
+    }
+
+    // 2. Find which transform in the baseline owned `leaf_lid`, then map to live Transform_Handle.
+    w := ctx_world()
+    for &t in sf.transforms {
+        has_comp := false
+        for clid in t.components {
+            if clid.local_id == leaf_lid {
+                has_comp = true
+                break
+            }
+        }
+        if !has_comp do continue
+        if h := nested_scene_find_source_handle(s, leaf_ns, t.local_id); h != {} && h.type_key == .Transform {
+            owner_tH = Transform_Handle(h)
+            if lt := pool_get(&w.transforms, h); lt != nil {
+                owner_name = lt.name
+            }
+        }
+        if owner_name == "" do owner_name = strings.clone(t.name, context.temp_allocator)
+        ok = true
+        break
+    }
+    return
 }
 
 // Every override recorded on `ns`, in a stable display order: modified
@@ -59,6 +197,8 @@ nested_scene_list_overrides :: proc(s: ^Scene, ns: ^NestedScene) -> []Override_E
     if s == nil || ns == nil do return out[:]
 
     for &ov in ns.overrides {
+        if nested_scene_is_root_default_override(s, ns, ov.target, ov.property_path) do continue
+        if _override_target_is_removed(ns, ov.target) do continue
         label, obj := _override_object_label(s, ns, ov.target)
         // A copy, not the record's own string: a row outlives its record
         // when the row is reverted, and the revert's undo step is recorded
@@ -71,16 +211,24 @@ nested_scene_list_overrides :: proc(s: ^Scene, ns: ^NestedScene) -> []Override_E
             detail        = path,
             target        = ov.target,
             property_path = path,
+            type_key      = INVALID_TYPE_KEY,
         })
     }
     for &rc in ns.removed_components {
-        label, obj := _override_object_label(s, ns, rc.target)
+        owner_tH, owner_name, comp_name, tk, rok := nested_override_removed_component_info(s, ns, rc.target)
+        label := owner_name if rok && owner_name != "" else ""
+        obj := owner_tH if rok else Transform_Handle{}
+        if label == "" {
+            label, obj = _override_object_label(s, ns, rc.target)
+        }
+        detail := fmt.tprintf("%s (Removed)", comp_name) if comp_name != "" else "Removed Component"
         append(&out, Override_Entry{
             kind         = .Removed_Component,
             object_label = label,
             object_tH    = obj,
-            detail       = "Removed Component",
+            detail       = detail,
             target       = rc.target,
+            type_key     = tk,
         })
     }
     for &ac in ns.added_components {
@@ -784,6 +932,49 @@ nested_override_field_value_text :: proc(obj_ptr: rawptr, obj_tid: typeid, prope
     fp, ftid, ok := _nested_revert_field_ptr(obj_ptr, obj_tid, property_path)
     if !ok || fp == nil do return "-"
     return nested_override_format_any(fp, ftid)
+}
+
+// Formats a stored override JSON value using the target field's reflected type
+// when available (e.g. resolving enum integers to their names), falling back to
+// compact JSON otherwise.
+nested_override_json_value_text :: proc(obj_ptr: rawptr, obj_tid: typeid, property_path: string, val: json.Value) -> string {
+    if obj_ptr != nil && obj_tid != nil && property_path != "" {
+        if _, ftid, ok := _nested_revert_field_ptr(obj_ptr, obj_tid, property_path); ok && ftid != nil {
+            if ftid == typeid_of(Asset_GUID) {
+                if sv, sok := val.(json.String); sok {
+                    if id, rerr := uuid.read(string(sv)); rerr == nil {
+                        g := Asset_GUID(id)
+                        return nested_override_format_any(&g, typeid_of(Asset_GUID))
+                    }
+                }
+            }
+            if ti := runtime.type_info_base(type_info_of(ftid)); ti != nil {
+                if einfo, is_enum := ti.variant.(^runtime.Type_Info_Enum); is_enum {
+                    if sv, sok := val.(json.String); sok {
+                        return strings.clone(string(sv), context.temp_allocator)
+                    }
+                    ev: runtime.Type_Info_Enum_Value
+                    have_ev := false
+                    if iv, iok := val.(json.Integer); iok {
+                        ev = runtime.Type_Info_Enum_Value(iv)
+                        have_ev = true
+                    } else if fv, fok := val.(json.Float); fok {
+                        ev = runtime.Type_Info_Enum_Value(i64(fv))
+                        have_ev = true
+                    }
+                    if have_ev {
+                        for v, idx in einfo.values {
+                            if v == ev && idx < len(einfo.names) {
+                                return einfo.names[idx]
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    ov_bytes, merr := json.marshal(val, {spec = .JSON}, context.temp_allocator)
+    return string(ov_bytes) if merr == nil else "-"
 }
 
 // Enumerates inspectable top-level fields of `(obj_ptr, obj_tid)` for Added/Removed

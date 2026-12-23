@@ -3620,6 +3620,23 @@ nested_scene_apply_entries :: proc(
             resize(&ns.overrides, write)
         } else {
             nested_override_entry_revert(s, ns, e)
+            // When a component or object removal is applied to the prefab,
+            // prune any field overrides that targeted it so they don't resurface
+            // as orphaned "lid N" entries once the removal record is gone.
+            if e.kind == .Removed_Component || e.kind == .Removed_Object {
+                write := 0
+                for i in 0 ..< len(ns.overrides) {
+                    ov := ns.overrides[i]
+                    if pptr_equals(ov.target, e.target) {
+                        delete(ov.property_path)
+                        json.destroy_value(ov.value)
+                        continue
+                    }
+                    ns.overrides[write] = ov
+                    write += 1
+                }
+                resize(&ns.overrides, write)
+            }
         }
     }
 

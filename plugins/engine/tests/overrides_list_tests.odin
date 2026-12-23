@@ -442,3 +442,321 @@ test_override_tree_groups_rows_by_component :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, found, "SpriteA should appear in the tree")
 }
+
+// An outermost prefab instance root owns its placement (position, rotation)
+// and name — those are default root overrides and must not show as dirty in
+// the Overrides list, Hierarchy bar, or Inspector, while scale and child
+// overrides still show up.
+@(test)
+test_root_default_overrides_hidden_on_instance_root :: proc(t: ^testing.T) {
+	engine.asset_db_init("moonhug/tests/fixtures/nested_scenes")
+	defer engine.asset_db_shutdown()
+	defer engine.scene_lib_shutdown()
+
+	tc_mem := new(TestCtx)
+	defer free(tc_mem)
+	setup(tc_mem, "moonhug/tests/fixtures/_test_root_default_ov.scene")
+	context.user_ptr = &tc_mem.uc
+	defer teardown(tc_mem)
+
+	loaded := engine.scene_load("moonhug/tests/fixtures/nested_scenes/HostDup.scene")
+	testing.expect(t, loaded != nil)
+	if loaded == nil do return
+	tc_mem.scene = loaded
+
+	sprite_a := find_transform_named(&tc_mem.world, loaded, "SpriteA", true)
+	if sprite_a == {} do return
+	host_tH := engine.transform_immediate_nested_host(sprite_a)
+	if host_tH == {} do return
+	ht := engine.pool_get(&tc_mem.world.transforms, engine.Handle(host_tH))
+	if ht == nil do return
+	ns := engine.scene_find_nested_scene_for_host(ht.scene, host_tH)
+	if ns == nil do return
+
+	// HostDup.scene ships with a root name override on the instance root; it
+	// must NOT count as a visible override.
+	testing.expect(t, len(ns.overrides) > 0, "fixture has a raw root name override")
+	testing.expect(t, !engine.nested_scene_has_visible_overrides(loaded, ns),
+		"root name override must be hidden as a default root override")
+	testing.expect_value(t, len(engine.nested_scene_list_overrides(loaded, ns)), 0)
+
+	// Recording position and rotation on the instance root also stays hidden.
+	ht.position = {10, 20, 30}
+	engine.nested_scene_record_override_for_host(
+		loaded, host_tH, ht.local_id, "position", &ht.position, typeid_of([3]f32),
+	)
+	ht.rotation = {0, 0.7071, 0, 0.7071}
+	engine.nested_scene_record_override_for_host(
+		loaded, host_tH, ht.local_id, "rotation", &ht.rotation, typeid_of([4]f32),
+	)
+	testing.expect(t, !engine.nested_scene_has_visible_overrides(loaded, ns),
+		"root position and rotation must also be hidden")
+	testing.expect(t, engine.nested_scene_is_host_default_field(loaded, host_tH, host_tH, "position"))
+	testing.expect(t, engine.nested_scene_is_host_default_field(loaded, host_tH, host_tH, "rotation"))
+	testing.expect(t, engine.nested_scene_is_host_default_field(loaded, host_tH, host_tH, "name"))
+	testing.expect(t, !engine.nested_scene_is_host_default_field(loaded, host_tH, host_tH, "scale"))
+
+	// Root scale IS a real override.
+	ht.scale = {2, 2, 2}
+	engine.nested_scene_record_override_for_host(
+		loaded, host_tH, ht.local_id, "scale", &ht.scale, typeid_of([3]f32),
+	)
+	testing.expect(t, engine.nested_scene_has_visible_overrides(loaded, ns),
+		"root scale must be visible as an override")
+	entries := engine.nested_scene_list_overrides(loaded, ns)
+	testing.expect_value(t, len(entries), 1)
+	if len(entries) == 1 {
+		testing.expect(t, entries[0].property_path == "scale")
+	}
+
+	// Child position IS a real override.
+	testing.expect(t, !engine.nested_scene_is_host_default_field(loaded, host_tH, sprite_a, "position"))
+	at := engine.pool_get(&tc_mem.world.transforms, engine.Handle(sprite_a))
+	if at == nil do return
+	at.position = {1, 2, 3}
+	engine.nested_scene_record_override_for_host(
+		loaded, host_tH, at.local_id, "position", &at.position, typeid_of([3]f32),
+	)
+	entries = engine.nested_scene_list_overrides(loaded, ns)
+	testing.expect_value(t, len(entries), 2)
+}
+
+// Removing a prefab component resolves back to its live owner Transform and
+// original TypeKey so both the Inspector inline `(Removed)` bar and the
+// Overrides diff table can display it.
+@(test)
+test_removed_component_resolves_owner_and_type :: proc(t: ^testing.T) {
+	engine.asset_db_init("moonhug/tests/fixtures/nested_scenes")
+	defer engine.asset_db_shutdown()
+	defer engine.scene_lib_shutdown()
+
+	tc_mem := new(TestCtx)
+	defer free(tc_mem)
+	setup(tc_mem, "moonhug/tests/fixtures/_test_rm_comp_info.scene")
+	context.user_ptr = &tc_mem.uc
+	defer teardown(tc_mem)
+
+	loaded := engine.scene_load("moonhug/tests/fixtures/nested_scenes/HostDup.scene")
+	testing.expect(t, loaded != nil)
+	if loaded == nil do return
+	tc_mem.scene = loaded
+
+	sprite_a := find_transform_named(&tc_mem.world, loaded, "SpriteA", true)
+	if sprite_a == {} do return
+	host_tH := engine.transform_immediate_nested_host(sprite_a)
+	if host_tH == {} do return
+	ht := engine.pool_get(&tc_mem.world.transforms, engine.Handle(host_tH))
+	at := engine.pool_get(&tc_mem.world.transforms, engine.Handle(sprite_a))
+	if ht == nil || at == nil do return
+
+	comp_h := engine.Handle{}
+	for c in at.components {
+		if c.handle.type_key == .Light do comp_h = c.handle
+	}
+	testing.expect(t, comp_h != {}, "SpriteA should carry a Light")
+	if comp_h == {} do return
+
+	raw := engine.world_pool_get(&tc_mem.world, comp_h)
+	if raw == nil do return
+	comp_lid := (cast(^engine.CompData)raw).local_id
+	engine.transform_remove_comp(sprite_a, comp_h)
+	_, rm_ok := engine.nested_scene_record_component_removed(loaded, host_tH, comp_lid)
+	testing.expect(t, rm_ok, "recording component removal should succeed")
+
+	ns := engine.scene_find_nested_scene_for_host(ht.scene, host_tH)
+	if ns == nil do return
+	entries := engine.nested_scene_list_overrides(loaded, ns)
+	testing.expect_value(t, len(entries), 1)
+	if len(entries) != 1 do return
+
+	e := entries[0]
+	testing.expect(t, e.kind == .Removed_Component)
+	testing.expect(t, e.type_key == .Light)
+	testing.expectf(t, e.object_label == "SpriteA", "expected owner SpriteA, got %q", e.object_label)
+
+	owner_tH, owner_name, comp_name, tk, ok := engine.nested_override_removed_component_info(loaded, ns, e.target)
+	testing.expect(t, ok, "removed component info should resolve")
+	testing.expect(t, owner_tH == sprite_a, "owner_tH should point to SpriteA")
+	testing.expectf(t, owner_name == "SpriteA", "expected owner_name SpriteA, got %q", owner_name)
+	testing.expectf(t, comp_name == "Light", "expected comp_name Light, got %q", comp_name)
+	testing.expect(t, tk == .Light)
+}
+
+// Reproduces: remove prefab component -> revert -> undo -> undo -> redo -> redo.
+// Re-resolving while the component is removed drops its live lid from
+// source_of_inst, so Record_Override_Command(.Comp_Removed) must carry the
+// canonical source-prefab PPtr rather than re-deriving from source_of_inst,
+// and Remove_Component_Command must preserve nested_owned on restore.
+@(test)
+test_removed_component_revert_undo_redo_cycle :: proc(t: ^testing.T) {
+	engine.asset_db_init("moonhug/tests/fixtures/nested_scenes")
+	defer engine.asset_db_shutdown()
+	defer engine.scene_lib_shutdown()
+
+	tc_mem := new(TestCtx)
+	defer free(tc_mem)
+	setup(tc_mem, "moonhug/tests/fixtures/_test_rm_comp_cycle.scene")
+	context.user_ptr = &tc_mem.uc
+	defer teardown(tc_mem)
+
+	u := new(undo.Undo_Stack)
+	undo.init(u)
+	undo.install(u)
+	defer { undo.destroy(u); free(u) }
+
+	loaded := engine.scene_load("moonhug/tests/fixtures/nested_scenes/HostDup.scene")
+	testing.expect(t, loaded != nil)
+	if loaded == nil do return
+	tc_mem.scene = loaded
+
+	count_lights :: proc(w: ^engine.World, s: ^engine.Scene) -> (count: int, nested_owned: bool) {
+		sp := find_transform_named(w, s, "SpriteA", true)
+		if sp == {} do return 0, false
+		st := engine.pool_get(&w.transforms, engine.Handle(sp))
+		if st == nil do return 0, false
+		for c in st.components {
+			if c.handle.type_key != .Light do continue
+			count += 1
+			if raw := engine.world_pool_get(w, c.handle); raw != nil {
+				nested_owned = (cast(^engine.CompData)raw).nested_owned
+			}
+		}
+		return
+	}
+
+	sprite_a := find_transform_named(&tc_mem.world, loaded, "SpriteA", true)
+	if sprite_a == {} do return
+	host_tH := engine.transform_immediate_nested_host(sprite_a)
+	if host_tH == {} do return
+	at := engine.pool_get(&tc_mem.world.transforms, engine.Handle(sprite_a))
+	if at == nil do return
+
+	comp_h := engine.Handle{}
+	for c in at.components {
+		if c.handle.type_key == .Light do comp_h = c.handle
+	}
+	if comp_h == {} do return
+	comp_lid := (cast(^engine.CompData)engine.world_pool_get(&tc_mem.world, comp_h)).local_id
+
+	// 1. Remove Light (matches window_inspector.odin).
+	undo.record_remove_component(sprite_a, comp_h)
+	_, rm_ok := engine.nested_scene_record_component_removed(loaded, host_tH, comp_lid)
+	testing.expect(t, rm_ok)
+	undo.record_component_removed_on_instance(loaded, host_tH, comp_lid)
+
+	ns := engine.scene_find_nested_scene_for_host(loaded, host_tH)
+	if ns == nil do return
+	testing.expect_value(t, len(ns.removed_components), 1)
+	testing.expect_value(t, len(engine.nested_scene_list_overrides(loaded, ns)), 1)
+	c0, _ := count_lights(&tc_mem.world, loaded)
+	testing.expect_value(t, c0, 0)
+
+	// 2. Revert removed component (matches _overrides_revert).
+	entries := engine.nested_scene_list_overrides(loaded, ns)
+	testing.expect_value(t, len(entries), 1)
+	if len(entries) != 1 do return
+	undo.begin_group_command(u)
+	snap := engine.nested_override_snapshot(ns, entries[0])
+	testing.expect(t, engine.nested_override_entry_revert(loaded, ns, entries[0]))
+	undo.record_dropdown_revert(loaded, host_tH, entries[0].kind, entries[0].target, entries[0].property_path, nil, snap)
+	undo.end_group_command(u, "Revert Override")
+	engine.nested_scene_resolve(host_tH)
+
+	ns = engine.scene_find_nested_scene_for_host(loaded, host_tH)
+	testing.expect_value(t, len(ns.removed_components), 0)
+	testing.expect_value(t, len(engine.nested_scene_list_overrides(loaded, ns)), 0)
+	c1, _ := count_lights(&tc_mem.world, loaded)
+	testing.expect_value(t, c1, 1)
+
+	// 3. Undo #1 (undo revert -> component removed again).
+	testing.expect(t, undo.apply_undo(u))
+	ns = engine.scene_find_nested_scene_for_host(loaded, host_tH)
+	testing.expect_value(t, len(ns.removed_components), 1)
+	testing.expect_value(t, len(engine.nested_scene_list_overrides(loaded, ns)), 1)
+	c2, _ := count_lights(&tc_mem.world, loaded)
+	testing.expect_value(t, c2, 0)
+
+	// 4. Undo #2 (undo remove -> component restored, nested_owned preserved, 0 overrides).
+	testing.expect(t, undo.apply_undo(u))
+	ns = engine.scene_find_nested_scene_for_host(loaded, host_tH)
+	testing.expect_value(t, len(ns.removed_components), 0)
+	testing.expect_value(t, len(engine.nested_scene_list_overrides(loaded, ns)), 0)
+	c3, no3 := count_lights(&tc_mem.world, loaded)
+	testing.expect_value(t, c3, 1)
+	testing.expect(t, no3, "restored prefab component must preserve nested_owned")
+
+	// 5. Redo #1 (redo remove -> exactly 1 removal record, no bogus duplicate).
+	testing.expect(t, undo.apply_redo(u))
+	ns = engine.scene_find_nested_scene_for_host(loaded, host_tH)
+	testing.expect_value(t, len(ns.removed_components), 1)
+	testing.expect_value(t, len(engine.nested_scene_list_overrides(loaded, ns)), 1)
+	c4, _ := count_lights(&tc_mem.world, loaded)
+	testing.expect_value(t, c4, 0)
+
+	// 6. Redo #2 (redo revert -> 0 overrides, 1 live Light).
+	testing.expect(t, undo.apply_redo(u))
+	ns = engine.scene_find_nested_scene_for_host(loaded, host_tH)
+	testing.expect_value(t, len(ns.removed_components), 0)
+	testing.expect_value(t, len(engine.nested_scene_list_overrides(loaded, ns)), 0)
+	c5, _ := count_lights(&tc_mem.world, loaded)
+	testing.expect_value(t, c5, 1)
+}
+
+// Removing a component that already had field overrides must NOT surface those
+// field overrides as orphaned "lid N" rows alongside the "(Removed)" entry.
+@(test)
+test_removed_component_hides_its_orphaned_field_overrides :: proc(t: ^testing.T) {
+	engine.asset_db_init("moonhug/tests/fixtures/nested_scenes")
+	defer engine.asset_db_shutdown()
+	defer engine.scene_lib_shutdown()
+
+	tc_mem := new(TestCtx)
+	defer free(tc_mem)
+	setup(tc_mem, "moonhug/tests/fixtures/_test_rm_comp_orphans.scene")
+	context.user_ptr = &tc_mem.uc
+	defer teardown(tc_mem)
+
+	loaded := engine.scene_load("moonhug/tests/fixtures/nested_scenes/HostDup.scene")
+	testing.expect(t, loaded != nil)
+	if loaded == nil do return
+	tc_mem.scene = loaded
+
+	sprite_a := find_transform_named(&tc_mem.world, loaded, "SpriteA", true)
+	if sprite_a == {} do return
+	host_tH := engine.transform_immediate_nested_host(sprite_a)
+	if host_tH == {} do return
+	at := engine.pool_get(&tc_mem.world.transforms, engine.Handle(sprite_a))
+	if at == nil do return
+
+	comp_h := engine.Handle{}
+	for c in at.components {
+		if c.handle.type_key == .Light do comp_h = c.handle
+	}
+	if comp_h == {} do return
+	raw := engine.world_pool_get(&tc_mem.world, comp_h)
+	if raw == nil do return
+	light := cast(^engine.Light)raw
+	comp_lid := light.local_id
+
+	// 1. Create a field override on Light before removing it.
+	light.enabled = false
+	_, ov_ok := engine.nested_scene_record_override_for_host(
+		loaded, host_tH, comp_lid, "base.enabled", &light.enabled, typeid_of(bool),
+	)
+	testing.expect(t, ov_ok)
+
+	// 2. Remove Light.
+	engine.transform_remove_comp(sprite_a, comp_h)
+	_, rm_ok := engine.nested_scene_record_component_removed(loaded, host_tH, comp_lid)
+	testing.expect(t, rm_ok)
+
+	// 3. Only the Removed_Component entry should be listed (no orphaned "lid N" row).
+	ns := engine.scene_find_nested_scene_for_host(loaded, host_tH)
+	if ns == nil do return
+	entries := engine.nested_scene_list_overrides(loaded, ns)
+	testing.expect_value(t, len(entries), 1)
+	if len(entries) == 1 {
+		testing.expect(t, entries[0].kind == .Removed_Component)
+		testing.expect(t, entries[0].type_key == .Light)
+	}
+}

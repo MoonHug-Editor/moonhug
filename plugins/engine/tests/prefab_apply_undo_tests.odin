@@ -99,7 +99,7 @@ test_prefab_apply_undoes_and_redoes :: proc(t: ^testing.T) {
 	now, _ = os.read_entire_file(prefab_path, context.temp_allocator)
 	testing.expect(t, string(now) == string(applied), "redo applies again")
 	ns = engine.scene_find_nested_scene_for_host(scene, host_tH)
-	testing.expect(t, ns != nil && len(ns.overrides) == 0 && len(ns.added_components) == 0, "redo drops the records again")
+	testing.expect(t, ns != nil && !engine.nested_scene_has_visible_overrides(scene, ns) && len(ns.added_components) == 0, "redo drops the records again")
 
 	// Changed on disk since the Apply: undo leaves the file alone.
 	edited := "{}"

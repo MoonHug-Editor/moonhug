@@ -522,6 +522,7 @@ _overrides_revert :: proc(
 	undo.begin_group_command(u)
 
 	reverted := false
+	structural_reverted := false
 	for i := len(entries) - 1; i >= 0; i -= 1 {
 		if which != nil && !(i in which^) do continue
 		e := entries[i]
@@ -549,10 +550,12 @@ _overrides_revert :: proc(
 		}
 
 		// Structural kinds have no live field to snapshot — the record IS the
-		// edit, and the instance rebuilds from the prefab on the next resolve.
+		// edit, and we re-resolve the instance below so the live scene updates
+		// immediately (restoring removed components/objects or dropping added ones).
 		snap := engine.nested_override_snapshot(ns, e)
 		if engine.nested_override_entry_revert(s, ns, e) {
 			reverted = true
+			structural_reverted = true
 			undo.record_dropdown_revert(s, host_tH, e.kind, e.target, e.property_path, nil, snap)
 		} else {
 			engine.nested_override_snapshot_destroy(&snap)
@@ -570,10 +573,49 @@ _overrides_revert :: proc(
 			clear(&_overrides_selected)
 			_overrides_anchor_valid = false
 		}
-		// Field reverts restore the live value themselves. The structural kinds
-		// only drop the record — the instance rebuilds from the prefab on the
-		// next resolve, which is how the undo paths handle them too.
+		if structural_reverted {
+			_reresolve_nested_preserving_selection(s, host_tH)
+		}
 		inspector.mark_inspector_changed()
+	}
+}
+
+// Re-resolves a nested scene host after a structural override revert while
+// keeping the editor's current selection (re-mapping child transforms by
+// deterministic local_id across the pool reallocation).
+@(private)
+_reresolve_nested_preserving_selection :: proc(s: ^engine.Scene, host_tH: engine.Transform_Handle) {
+	if s == nil || host_tH == {} do return
+	w := engine.ctx_world()
+
+	Saved_Sel :: struct {
+		scene: ^engine.Scene,
+		lid:   engine.Local_ID,
+		tH:    engine.Transform_Handle,
+	}
+	sel := session.selection()
+	saved := make([dynamic]Saved_Sel, 0, len(sel), context.temp_allocator)
+	for h in sel {
+		if t := engine.pool_get(&w.transforms, engine.Handle(h)); t != nil {
+			append(&saved, Saved_Sel{scene = t.scene, lid = t.local_id, tH = h})
+		}
+	}
+
+	engine.nested_scene_resolve(host_tH)
+
+	if len(saved) == 0 do return
+	session.select_clear()
+	for item in saved {
+		// Still valid as-is (e.g. host_tH itself or an object outside the instance).
+		if engine.pool_valid(&w.transforms, engine.Handle(item.tH)) {
+			session.select_add(item.tH)
+			continue
+		}
+		if item.scene != nil && item.lid != 0 {
+			if h, ok := engine.bimap_get(&item.scene.local_ids, item.lid); ok && h.type_key == .Transform {
+				session.select_add(engine.Transform_Handle(h))
+			}
+		}
 	}
 }
 
@@ -940,7 +982,9 @@ _wrap_transform_field_override :: proc(tH: engine.Transform_Handle, t: ^engine.T
 	is_overridden := false
 	if is_in_nested_ctx {
 		target_id = _resolve_override_target_id(tH, t, host_tH)
-		is_overridden = engine.nested_scene_has_root_override(t.scene, host_tH, target_id, prop_path)
+		if !engine.nested_scene_is_host_default_field(t.scene, host_tH, tH, prop_path) {
+			is_overridden = engine.nested_scene_has_root_override(t.scene, host_tH, target_id, prop_path)
+		}
 	}
 
 	// Multi-edit, for the same reason override recording lives here: transform
@@ -1098,7 +1142,9 @@ _wrap_transform_rotation_override :: proc(tH: engine.Transform_Handle, t: ^engin
 	is_overridden := false
 	if is_in_nested_ctx {
 		target_id = _resolve_override_target_id(tH, t, host_tH)
-		is_overridden = engine.nested_scene_has_root_override(t.scene, host_tH, target_id, "rotation")
+		if !engine.nested_scene_is_host_default_field(t.scene, host_tH, tH, "rotation") {
+			is_overridden = engine.nested_scene_has_root_override(t.scene, host_tH, target_id, "rotation")
+		}
 	}
 
 	multi_offset := uintptr(uintptr(rawptr(&t.rotation)) - uintptr(t))
@@ -1884,7 +1930,99 @@ _draw_components_section_nested :: proc(
 		_draw_components_section_nested_rows(t, tH, host_tH, w, common, multi)
 	}
 
+	if !multi {
+		_draw_removed_components_nested(t, tH, host_tH)
+	}
+
 	_draw_add_component_button(t, tH, nested = true)
+}
+
+// Draws any components removed from this prefab instance inline where components
+// appear: greyed, struck-through "(Removed)" bar with the blue override gutter
+// bar and a click menu to Revert or Apply (matching Unity / Jasper).
+@(private)
+_draw_removed_components_nested :: proc(
+	t: ^engine.Transform,
+	tH: engine.Transform_Handle,
+	host_tH: engine.Transform_Handle,
+) {
+	if t == nil || t.scene == nil || host_tH == {} do return
+	// Walk up to the outermost native host owning the override records.
+	root_host := host_tH
+	for {
+		ns := engine.scene_find_nested_scene_for_host(t.scene, root_host)
+		if ns == nil || ns.expand_parent == {} do break
+		root_host = ns.expand_parent
+	}
+	root_ns := engine.scene_find_nested_scene_for_host(t.scene, root_host)
+	if root_ns == nil || len(root_ns.removed_components) == 0 do return
+
+	entries := engine.nested_scene_list_overrides(t.scene, root_ns)
+	style := im.GetStyle()
+	dl := im.GetWindowDrawList()
+	grey := im.GetColorU32(.TextDisabled)
+	bg_col := im.GetColorU32(.FrameBg, 0.45)
+	border_col := im.GetColorU32(.Border)
+
+	for e, ri in entries {
+		if e.kind != .Removed_Component || e.object_tH != tH do continue
+		im.PushIDInt(c.int(ri))
+
+		bar_h := im.GetFrameHeight() + 2
+		rmin := im.GetCursorScreenPos()
+		avail_w := max(im.GetContentRegionAvail().x, f32(60))
+		rmax := im.Vec2{rmin.x + avail_w, rmin.y + bar_h}
+
+		im.InvisibleButton("##removed_comp_bar", im.Vec2{avail_w, bar_h})
+		clicked := im.IsItemClicked(.Left) || im.IsItemClicked(.Right)
+
+		im.DrawList_AddRectFilled(dl, rmin, rmax, bg_col)
+		im.DrawList_AddLine(dl, rmin, im.Vec2{rmax.x, rmin.y}, border_col, 1)
+		inspector.override_gutter_bar(rmin)
+
+		font_sz := im.GetFontSize()
+		text_y := rmin.y + (bar_h - font_sz) * 0.5
+		x := rmin.x + _HEADER_EDGE_GAP + font_sz + _HEADER_ARROW_GAP
+
+		if e.type_key != engine.INVALID_TYPE_KEY {
+			icon := component_icon(e.type_key)
+			im.DrawList_AddText(dl, im.Vec2{x, text_y}, grey, icon)
+			x += font_sz * 1.2 + _HEADER_GAP
+		}
+
+		comp_name := fmt.tprintf("%v", e.type_key) if e.type_key != engine.INVALID_TYPE_KEY else e.detail
+		c_name := strings.clone_to_cstring(comp_name, context.temp_allocator)
+		name_sz := im.CalcTextSize(c_name)
+		im.DrawList_AddText(dl, im.Vec2{x, text_y}, grey, c_name)
+		// Strike-through line across the component name.
+		strike_y := text_y + font_sz * 0.52
+		im.DrawList_AddLine(dl, im.Vec2{x, strike_y}, im.Vec2{x + name_sz.x, strike_y}, grey, 1)
+		im.DrawList_AddText(dl, im.Vec2{x + name_sz.x + style.ItemInnerSpacing.x, text_y}, grey, "(Removed)")
+
+		if im.IsItemHovered() && !im.IsPopupOpen("##removed_comp_menu") {
+			widgets.tooltip("Removed Component: this Prefab instance removed it. Click to Revert or Apply.")
+		}
+		if clicked do im.OpenPopup("##removed_comp_menu")
+
+		mutated := false
+		if im.BeginPopup("##removed_comp_menu") {
+			im.TextDisabled("%s (Removed)", c_name)
+			im.Separator()
+			single_set := make(map[int]bool, 1, context.temp_allocator)
+			single_set[ri] = true
+			if im.MenuItem("Revert") {
+				_overrides_revert(t.scene, root_ns, root_host, entries, &single_set)
+				mutated = true
+			}
+			if !mutated && _overrides_apply_menu(t.scene, root_ns, root_host, entries, &single_set, "Apply to '%s'") {
+				mutated = true
+			}
+			im.EndPopup()
+		}
+
+		im.PopID()
+		if mutated do break
+	}
 }
 
 @(private)
@@ -2196,6 +2334,20 @@ _draw_override_detail :: proc(
 
 	im.Separator()
 
+	if item_kind == .Removed_Component {
+		has_ov := false
+		for &ov in ns.overrides {
+			if engine.pptr_equals(ov.target, target) {
+				has_ov = true
+				break
+			}
+		}
+		if !has_ov {
+			im.TextDisabled("No field overrides.")
+			return false, false
+		}
+	}
+
 	// Comparison diff table: Property | Prefab Source | Override (+ per-field revert column for modified properties).
 	show_row_actions := item_kind == .Modified_Property
 	col_count: c.int = 4 if show_row_actions else 3
@@ -2327,15 +2479,13 @@ _draw_override_detail :: proc(
 		}
 
 	case .Removed_Component:
-		live := engine.nested_override_live_handle(s, ns, target)
-		base := engine.nested_override_baseline(s, ns, target, live.type_key if live != {} else engine.INVALID_TYPE_KEY)
-		fields := engine.nested_override_struct_fields(base.ptr, base.tid)
-		if len(fields) == 0 {
-			diff_row("Component", base.label if base.ok else entries[item_rows[0]].detail, "(Removed)")
-		} else {
-			for f in fields {
-				diff_row(f.name, f.value, "(Removed)")
-			}
+		e := entries[item_rows[0]]
+		base := engine.nested_override_baseline(s, ns, target, e.type_key)
+		for &ov in ns.overrides {
+			if !engine.pptr_equals(ov.target, target) do continue
+			src_txt := engine.nested_override_field_value_text(base.ptr, base.tid, ov.property_path) if base.ok else "-"
+			ov_txt := engine.nested_override_json_value_text(base.ptr, base.tid, ov.property_path, ov.value)
+			diff_row(ov.property_path, src_txt, ov_txt, highlight_ov = false)
 		}
 
 	case .Added_Object:

@@ -54,11 +54,26 @@ record_component_removed_on_instance :: proc(
 	w := engine.ctx_world()
 	ht := engine.pool_get(&w.transforms, engine.Handle(host_tH))
 	if ht == nil do return
+	// Capture the canonical source-prefab target (and leaf source_lid) NOW
+	// while source_of_inst still knows `comp_lid`: a later nested_scene_resolve
+	// while the component is removed drops `comp_lid` from source_of_inst.
+	resolved_target: engine.PPtr
+	if _, tgt, ok := engine.nested_scene_locate_root_override(s, host_tH, comp_lid); ok {
+		resolved_target = tgt
+	}
+	source_lid: engine.Local_ID
+	if leaf_ns := engine.scene_find_nested_scene_for_host(s, host_tH); leaf_ns != nil {
+		if src, has := leaf_ns.source_of_inst[comp_lid]; has {
+			source_lid = src
+		}
+	}
 	_override_cmd_attach(u, undo_ops.Record_Override_Command{
-		scene         = scene_ref(s),
-		host_local_id = ht.local_id,
-		target_lid    = comp_lid,
-		op            = .Comp_Removed,
+		scene           = scene_ref(s),
+		host_local_id   = ht.local_id,
+		target_lid      = comp_lid,
+		resolved_target = resolved_target,
+		source_lid      = source_lid,
+		op              = .Comp_Removed,
 	})
 }
 
@@ -102,11 +117,23 @@ record_object_removed_on_instance :: proc(
 	w := engine.ctx_world()
 	ht := engine.pool_get(&w.transforms, engine.Handle(host_tH))
 	if ht == nil do return
+	resolved_target: engine.PPtr
+	if _, tgt, ok := engine.nested_scene_locate_root_override(s, host_tH, obj_lid); ok {
+		resolved_target = tgt
+	}
+	source_lid: engine.Local_ID
+	if leaf_ns := engine.scene_find_nested_scene_for_host(s, host_tH); leaf_ns != nil {
+		if src, has := leaf_ns.source_of_inst[obj_lid]; has {
+			source_lid = src
+		}
+	}
 	_override_cmd_attach(u, undo_ops.Record_Override_Command{
-		scene         = scene_ref(s),
-		host_local_id = ht.local_id,
-		target_lid    = obj_lid,
-		op            = .Obj_Removed,
+		scene           = scene_ref(s),
+		host_local_id   = ht.local_id,
+		target_lid      = obj_lid,
+		resolved_target = resolved_target,
+		source_lid      = source_lid,
+		op              = .Obj_Removed,
 	})
 }
 

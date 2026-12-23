@@ -40,6 +40,11 @@ Record_Override_Command :: struct {
 	// .Removed only: the entries Revert deleted, verbatim, so undo restores
 	// them exactly (a revert can clear several paths under one field).
 	removed:       []Removed_Override, // owned
+	// .Comp_Removed / .Obj_Removed: canonical source-prefab target captured at
+	// record time so undo/redo stay exact even after a nested_scene_resolve
+	// drops `target_lid` from `source_of_inst`.
+	resolved_target: engine.PPtr,
+	source_lid:      engine.Local_ID,
 	// .Comp_Added only: what rebuilding the addition record needs on redo. The
 	// live component is re-created by the paired Add_Component_Command. These
 	// carry the data the NestedScene record itself needs.
@@ -202,31 +207,34 @@ _override_host :: proc(v: Record_Override_Command) -> (^engine.Scene, engine.Tra
 // The NS the dropdown's rows came from. Resolved on each apply/undo rather
 // than stored, because a scene reload replaces the NestedScene values.
 @(private)
-_dropdown_revert_ns :: proc(v: Dropdown_Revert_Command) -> (^engine.Scene, ^engine.NestedScene, bool) {
+_dropdown_revert_ns :: proc(v: Dropdown_Revert_Command) -> (^engine.Scene, ^engine.NestedScene, engine.Transform_Handle, bool) {
 	s := _scene(v.scene)
-	if s == nil do return nil, nil, false
+	if s == nil do return nil, nil, {}, false
 	h, ok := engine.bimap_get(&s.local_ids, v.host_local_id)
-	if !ok || h.type_key != .Transform do return nil, nil, false
-	ns := engine.scene_find_nested_scene_for_host(s, engine.Transform_Handle(h))
-	if ns == nil do return nil, nil, false
-	return s, ns, true
+	if !ok || h.type_key != .Transform do return nil, nil, {}, false
+	host_tH := engine.Transform_Handle(h)
+	ns := engine.scene_find_nested_scene_for_host(s, host_tH)
+	if ns == nil do return nil, nil, {}, false
+	return s, ns, host_tH, true
 }
 
 // REDO: re-run the revert.
 @(private)
 _dropdown_revert_apply :: proc(v: Dropdown_Revert_Command) {
-	s, ns, ok := _dropdown_revert_ns(v)
+	s, ns, host_tH, ok := _dropdown_revert_ns(v)
 	if !ok do return
 	if v.kind == .Modified_Property {
 		engine.nested_scene_revert_override(s, ns, v.target, v.property_path)
 		return
 	}
-	engine.nested_override_entry_revert(s, ns, engine.Override_Entry{
+	if engine.nested_override_entry_revert(s, ns, engine.Override_Entry{
 		kind     = v.kind,
 		target   = v.snapshot.target,
 		owner    = v.snapshot.owner,
 		local_id = v.snapshot.local_id,
-	})
+	}) {
+		engine.nested_scene_resolve(host_tH)
+	}
 }
 
 // UNDO: put the reverted record back. A field row restores its value entries
@@ -234,7 +242,7 @@ _dropdown_revert_apply :: proc(v: Dropdown_Revert_Command) {
 // rebuilds from the engine snapshot.
 @(private)
 _dropdown_revert_undo :: proc(v: Dropdown_Revert_Command) {
-	s, ns, ok := _dropdown_revert_ns(v)
+	s, ns, host_tH, ok := _dropdown_revert_ns(v)
 	if !ok do return
 	if v.kind == .Modified_Property {
 		for r in v.removed {
@@ -242,7 +250,9 @@ _dropdown_revert_undo :: proc(v: Dropdown_Revert_Command) {
 		}
 		return
 	}
-	engine.nested_override_snapshot_restore(ns, v.snapshot)
+	if engine.nested_override_snapshot_restore(ns, v.snapshot) {
+		engine.nested_scene_resolve(host_tH)
+	}
 }
 
 @(private)
@@ -296,6 +306,15 @@ _override_record_rerevert :: proc(v: Record_Override_Command) {
 _comp_removal_record :: proc(v: Record_Override_Command) {
 	s, host, ok := _override_host(v)
 	if !ok do return
+	if v.resolved_target.local_id != 0 {
+		root_ns, _, loc_ok := engine.nested_scene_locate_root_override(s, host, v.target_lid)
+		if !loc_ok || root_ns == nil do return
+		for rc in root_ns.removed_components {
+			if engine.pptr_equals(rc.target, v.resolved_target) do return
+		}
+		append(&root_ns.removed_components, engine.Removed_Component{target = v.resolved_target})
+		return
+	}
 	engine.nested_scene_record_component_removed(s, host, v.target_lid)
 }
 
@@ -303,6 +322,21 @@ _comp_removal_record :: proc(v: Record_Override_Command) {
 _comp_removal_retract :: proc(v: Record_Override_Command) {
 	s, host, ok := _override_host(v)
 	if !ok do return
+	if v.source_lid != 0 {
+		if leaf_ns := engine.scene_find_nested_scene_for_host(s, host); leaf_ns != nil {
+			leaf_ns.source_of_inst[v.target_lid] = v.source_lid
+		}
+	}
+	if v.resolved_target.local_id != 0 {
+		root_ns, _, loc_ok := engine.nested_scene_locate_root_override(s, host, v.target_lid)
+		if !loc_ok || root_ns == nil do return
+		for i in 0 ..< len(root_ns.removed_components) {
+			if !engine.pptr_equals(root_ns.removed_components[i].target, v.resolved_target) do continue
+			ordered_remove(&root_ns.removed_components, i)
+			return
+		}
+		return
+	}
 	engine.nested_scene_unrecord_component_removed(s, host, v.target_lid)
 }
 
@@ -310,6 +344,15 @@ _comp_removal_retract :: proc(v: Record_Override_Command) {
 _obj_removal_record :: proc(v: Record_Override_Command) {
 	s, host, ok := _override_host(v)
 	if !ok do return
+	if v.resolved_target.local_id != 0 {
+		root_ns, _, loc_ok := engine.nested_scene_locate_root_override(s, host, v.target_lid)
+		if !loc_ok || root_ns == nil do return
+		for ro in root_ns.removed_objects {
+			if engine.pptr_equals(ro.target, v.resolved_target) do return
+		}
+		append(&root_ns.removed_objects, engine.Removed_Object{target = v.resolved_target})
+		return
+	}
 	engine.nested_scene_record_object_removed(s, host, v.target_lid)
 }
 
@@ -317,6 +360,21 @@ _obj_removal_record :: proc(v: Record_Override_Command) {
 _obj_removal_retract :: proc(v: Record_Override_Command) {
 	s, host, ok := _override_host(v)
 	if !ok do return
+	if v.source_lid != 0 {
+		if leaf_ns := engine.scene_find_nested_scene_for_host(s, host); leaf_ns != nil {
+			leaf_ns.source_of_inst[v.target_lid] = v.source_lid
+		}
+	}
+	if v.resolved_target.local_id != 0 {
+		root_ns, _, loc_ok := engine.nested_scene_locate_root_override(s, host, v.target_lid)
+		if !loc_ok || root_ns == nil do return
+		for i in 0 ..< len(root_ns.removed_objects) {
+			if !engine.pptr_equals(root_ns.removed_objects[i].target, v.resolved_target) do continue
+			ordered_remove(&root_ns.removed_objects, i)
+			return
+		}
+		return
+	}
 	engine.nested_scene_unrecord_object_removed(s, host, v.target_lid)
 }
 

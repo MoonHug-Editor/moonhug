@@ -3232,11 +3232,13 @@ test_apply_entries_shallow_field_and_added_component :: proc(t: ^testing.T) {
 	ok := engine.nested_scene_apply_entries(reloaded, host_tH, targets[0].guid, entries)
 	testing.expect(t, ok, "apply entries should succeed")
 
-	// The records are gone from the (re-found — apply propagates) root NS.
+	// Visible overrides are gone from the (re-found — apply propagates) root NS;
+	// the host's own root default name override is intentionally left intact.
 	ns_after := engine.scene_find_nested_scene_for_host(reloaded, host_tH)
 	testing.expect(t, ns_after != nil)
 	if ns_after != nil {
-		testing.expect_value(t, len(ns_after.overrides), 0)
+		testing.expect_value(t, len(engine.nested_scene_list_overrides(reloaded, ns_after)), 0)
+		testing.expect(t, !engine.nested_scene_has_visible_overrides(reloaded, ns_after))
 		testing.expect_value(t, len(ns_after.added_components), 0)
 	}
 

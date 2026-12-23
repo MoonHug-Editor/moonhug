@@ -630,7 +630,7 @@ _draw_object_row :: proc(hv: ^Hierarchy_Window, look: ^_Look, dl: ^im.DrawList, 
 
 	// A nested scene with values of its own in this scene: a bar at the row's
 	// left edge.
-	if row.ns != nil && _ns_overridden(row.ns) {
+	if row.ns != nil && _ns_overridden(row.scene, row.ns) {
 		im.DrawList_AddRectFilled(dl, body_min, im.Vec2{body_min.x + 2, rmax.y}, look.blue)
 	}
 
@@ -752,10 +752,10 @@ _draw_object_row :: proc(hv: ^Hierarchy_Window, look: ^_Look, dl: ^im.DrawList, 
 	return true
 }
 
-// Whether a nested scene carries anything of its own in the scene that holds it.
+// Whether a nested scene carries any non-default overrides in the scene that holds it.
 @(private = "file")
-_ns_overridden :: proc(ns: ^engine.NestedScene) -> bool {
-	return len(ns.overrides) > 0 || len(ns.added_components) > 0 || len(ns.removed_components) > 0 || len(ns.added_objects) > 0 || len(ns.removed_objects) > 0
+_ns_overridden :: proc(s: ^engine.Scene, ns: ^engine.NestedScene) -> bool {
+	return engine.nested_scene_has_visible_overrides(s, ns)
 }
 
 // --- Drop places -------------------------------------------------------------

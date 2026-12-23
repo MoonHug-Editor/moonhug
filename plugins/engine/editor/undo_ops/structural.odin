@@ -149,6 +149,7 @@ Add_Component_Command :: struct {
 	comp_local_id:       engine.Local_ID,
 	payload:             []byte,
 	list_index:          int,
+	nested_owned:        bool,
 }
 
 apply_Add_Component_Command :: proc(v: ^Add_Component_Command) {
@@ -194,6 +195,7 @@ Remove_Component_Command :: struct {
 	comp_local_id:       engine.Local_ID,
 	payload:             []byte,
 	list_index:          int,
+	nested_owned:        bool,
 }
 
 apply_Remove_Component_Command :: proc(v: ^Remove_Component_Command) {
@@ -213,6 +215,7 @@ revert_Remove_Component_Command :: proc(v: ^Remove_Component_Command) {
 		comp_local_id = v.comp_local_id,
 		payload = v.payload,
 		list_index = v.list_index,
+		nested_owned = v.nested_owned,
 	}
 	_do_add_component(add)
 }
@@ -330,26 +333,30 @@ _scene :: proc(r: core.Scene_Ref) -> ^engine.Scene {
 }
 
 scene_find_transform_by_local_id :: proc(s: ^engine.Scene, id: engine.Local_ID) -> (engine.Handle, bool) {
-	tH, ok := engine.scene_find_outer_transform_local_id(s, id)
-	if !ok do return {}, false
-	return engine.Handle(tH), true
+	if tH, ok := engine.scene_find_outer_transform_local_id(s, id); ok {
+		return engine.Handle(tH), true
+	}
+	if s == nil || id == 0 do return {}, false
+	w := engine.ctx_world()
+	if w == nil do return {}, false
+	if h, ok := engine.bimap_get(&s.local_ids, id); ok && h.type_key == .Transform && engine.pool_valid(&w.transforms, h) {
+		return h, true
+	}
+	return {}, false
 }
 
 scene_find_component_by_local_id :: proc(s: ^engine.Scene, id: engine.Local_ID) -> (engine.Handle, bool) {
 	if s == nil || id == 0 do return {}, false
 	w := engine.ctx_world()
 	if w == nil do return {}, false
+	if h, ok := engine.bimap_get(&s.local_ids, id); ok && h.type_key != .Transform && h.type_key != engine.INVALID_TYPE_KEY && engine.world_pool_valid(w, h) {
+		return h, true
+	}
 	it := engine.pool_iterator(&w.transforms)
 	for t, _ in engine.pool_next(&it) {
 		if t.scene != s do continue
-		if t.nested_owned do continue
 		for c in t.components {
 			if c.local_id == id && c.handle.type_key != engine.INVALID_TYPE_KEY {
-				raw := engine.world_pool_get(w, c.handle)
-				if raw != nil {
-					base := cast(^engine.CompData)raw
-					if base.nested_owned do continue
-				}
 				return c.handle, true
 			}
 		}
@@ -532,6 +539,7 @@ _do_add_component :: proc(v: Add_Component_Command) {
 
 	base := cast(^engine.CompData)ptr
 	base.local_id = v.comp_local_id
+	base.nested_owned = v.nested_owned
 	// transform_add_comp minted (and registered) a throwaway lid — the restored
 	// component answers to its RECORDED lid, so point the live index at it and
 	// rebind any refs that dangled while the component was gone.

@@ -212,6 +212,7 @@ record_remove_component_pre :: proc(owner_tH: engine.Transform_Handle, comp_hand
 		comp_local_id = cbase.local_id,
 		payload = payload,
 		list_index = list_index,
+		nested_owned = cbase.nested_owned,
 	}, true
 }
 
