@@ -1,3 +1,14 @@
+## [0.205.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.204.0...v0.205.0) (2026-12-23)
+
+### Features
+
+* **prefabs:** add In-Context Prefab Mode, fix multi-scene Play/Stop crash, and log bake timing ([b174df9](https://github.com/MoonHug-Editor/moonhug/commit/b174df9a516de7fa9f3a11a7a7954fe2151ef1fc))
+* **prefabs:** isolate Prefab Mode in dedicated PrefabStage worlds with white-wash Gray and Isolated modes ([12ff29f](https://github.com/MoonHug-Editor/moonhug/commit/12ff29fd0de81fc91886d0e2890c9a36dcb295ec))
+
+### Bug Fixes
+
+* **prefabs:** guard Prefab Mode exit during Play and hide host visually without mutating is_active ([f307691](https://github.com/MoonHug-Editor/moonhug/commit/f3076919f0d46d499f26480697c9e36397ea45c7))
+
 ## [0.204.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.203.0...v0.204.0) (2026-12-23)
 
 ### Features
