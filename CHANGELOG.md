@@ -1,3 +1,21 @@
+## [0.203.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.202.0...v0.203.0) (2026-12-23)
+
+### Features
+
+* **editor:** add Time Scale scene overlay with user-configurable presets ([8252720](https://github.com/MoonHug-Editor/moonhug/commit/8252720377f3fcaa26db391f8f0dd124a1ec6ce9))
+* **editor:** overhaul prefab Overrides popup with side-by-side diff table and per-field revert/apply ([15096fd](https://github.com/MoonHug-Editor/moonhug/commit/15096fd19351cc9c8e8852f5c943dae30357b6ad))
+* **navigation:** add 2D polygon navmesh cutting, stationary ORCA avoidance, and grid sample obstacles ([a10b953](https://github.com/MoonHug-Editor/moonhug/commit/a10b953a6b3a784d648da61c0c8d916823499c7a))
+* **navigation:** add 3D tiled Recast NavMesh, overlay modes, and recast sample ([6414e25](https://github.com/MoonHug-Editor/moonhug/commit/6414e25310a2272100bff5a49a71c543468b1c61))
+* **navigation:** add NavObstacle dynamic carving, would-block query, and sample visuals ([6de3c2f](https://github.com/MoonHug-Editor/moonhug/commit/6de3c2ffc71ca4f8c221ff72179b5dd0c236df10))
+* **navigation:** add PointGraph, NavPoint component, sample scene, and tests ([da1ed03](https://github.com/MoonHug-Editor/moonhug/commit/da1ed03b4248fed6449419fecf76cb21dd2608ef))
+* **navigation:** add stateless graph queries, Navigation window, and simplify NavObstacle modes ([4b95c3b](https://github.com/MoonHug-Editor/moonhug/commit/4b95c3bfb66b9c1d8e7c4bc33ec4533feca96a82))
+
+### Bug Fixes
+
+* **inspector:** respect union tag size, run type_reset on switch, and scope union tooltips to header ([650ee64](https://github.com/MoonHug-Editor/moonhug/commit/650ee64ef2bdf5fa93c731a8d3d23deff99bb72a))
+* **navigation:** add corner braking, lateral damping, and bisector advancement to NavAgent ([a441a87](https://github.com/MoonHug-Editor/moonhug/commit/a441a87bcd6f47aa6f5aab5519d44c9cd609d20a))
+* **navigation:** stabilize grid A* tie-breaking and waypoint progression ([7997655](https://github.com/MoonHug-Editor/moonhug/commit/7997655fdad1ab93cd9875fd75d43b813df25ea3))
+
 ## [0.202.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.201.0...v0.202.0) (2026-12-22)
 
 ### Features
