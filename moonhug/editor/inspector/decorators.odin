@@ -98,6 +98,13 @@ decorator_header :: proc(ctx: ^DrawContext, text:cstring = "") {
 decorator_tooltip :: proc(ctx: ^DrawContext, desc:cstring) {
 	if !field_shown(ctx) || ctx.is_pre do return
 
+	// Multi-row drawers (like unions) report hover for their own header row
+	// so the tooltip does not cover their expanded child fields.
+	if ctx.has_tooltip_hover {
+		if ctx.tooltip_hovered do widgets.tooltip_unchecked(desc)
+		return
+	}
+
 	// Through the shared tooltip so debug tooltips can add the tag that put this
 	// decorator on the field.
 	widgets.tooltip(desc)

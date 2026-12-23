@@ -13,13 +13,14 @@ import "../undo"
 // custom drawer under field_edit_row already records the whole owner on any
 // change, and the variant switch recording its own step there would produce two
 // undo entries for one click.
-draw_inspector_union :: proc(field_ptr: rawptr, field_tid: typeid, label: cstring, record_undo := true) {
+draw_inspector_union :: proc(field_ptr: rawptr, field_tid: typeid, label: cstring, record_undo := true) -> (header_hovered: bool) {
 	ti := runtime.type_info_base(type_info_of(field_tid))
 
 	if info, ok := ti.variant.(^runtime.Type_Info_Union); ok {
-		draw_union_field(field_ptr, info, label, field_tid, record_undo)
+		return draw_union_field(field_ptr, info, label, field_tid, record_undo)
 	} else {
 		im.TextColored(im.Vec4{1, 0, 0, 1}, "Not a union type")
+		return false
 	}
 }
 
@@ -42,6 +43,27 @@ _union_tag_for_index :: proc(info: ^runtime.Type_Info_Union, variant_index: int)
 		return 0 // nil; a #no_nil union has no such state, so callers never ask
 	}
 	return i64(variant_index) if info.no_nil else i64(variant_index + 1)
+}
+
+@(private)
+_read_union_tag :: proc(tag_ptr: rawptr, info: ^runtime.Type_Info_Union) -> i64 {
+	switch info.tag_type.size {
+	case 1: return i64((^u8)(tag_ptr)^)
+	case 2: return i64((^u16)(tag_ptr)^)
+	case 4: return i64((^u32)(tag_ptr)^)
+	case 8: return (^i64)(tag_ptr)^
+	}
+	return 0
+}
+
+@(private)
+_write_union_tag :: proc(tag_ptr: rawptr, info: ^runtime.Type_Info_Union, tag: i64) {
+	switch info.tag_type.size {
+	case 1: (^u8)(tag_ptr)^ = u8(tag)
+	case 2: (^u16)(tag_ptr)^ = u16(tag)
+	case 4: (^u32)(tag_ptr)^ = u32(tag)
+	case 8: (^i64)(tag_ptr)^ = tag
+	}
 }
 
 @(private)
@@ -68,8 +90,15 @@ union_set_variant :: proc(ptr: rawptr, tag_ptr: rawptr, info: ^runtime.Type_Info
 
 	sess: undo.Edit_Session
 	if record_undo do sess = structural_edit_begin("Change Variant")
+	old_index := _union_index_for_tag(info, _read_union_tag(tag_ptr, info))
+	if old_index >= 0 && old_index < len(info.variants) {
+		core.type_cleanup_by_typeid(info.variants[old_index].id, ptr)
+	}
 	mem.zero(ptr, int(info.tag_offset))
-	(^i64)(tag_ptr)^ = _union_tag_for_index(info, variant_index)
+	_write_union_tag(tag_ptr, info, _union_tag_for_index(info, variant_index))
+	if variant_index >= 0 && variant_index < len(info.variants) {
+		core.type_reset_by_typeid(info.variants[variant_index].id, ptr)
+	}
 	if record_undo {
 		structural_edit_end(&sess)
 	} else {
@@ -77,9 +106,9 @@ union_set_variant :: proc(ptr: rawptr, tag_ptr: rawptr, info: ^runtime.Type_Info
 	}
 }
 
-draw_union_field :: proc(ptr: rawptr, info: ^runtime.Type_Info_Union, label: cstring, field_tid: typeid, record_undo := true) {
+draw_union_field :: proc(ptr: rawptr, info: ^runtime.Type_Info_Union, label: cstring, field_tid: typeid, record_undo := true) -> (header_hovered: bool) {
 	tag_ptr := rawptr(uintptr(ptr) + uintptr(info.tag_offset))
-	current_tag := (^i64)(tag_ptr)^
+	current_tag := _read_union_tag(tag_ptr, info)
 
 	is_no_nil := info.no_nil
 
@@ -102,6 +131,7 @@ draw_union_field :: proc(ptr: rawptr, info: ^runtime.Type_Info_Union, label: cst
 		im.AlignTextToFramePadding()
 		im.TextUnformatted(row_label_text(label))
 	}
+	header_hovered = im.IsItemHovered()
 	draw_field_context_menu(ptr, field_tid)
 
 	// The label is a foldout, so it is already drawn — this only claims the value
@@ -120,6 +150,7 @@ draw_union_field :: proc(ptr: rawptr, info: ^runtime.Type_Info_Union, label: cst
 	if im.ComboChar(type_id, &selected, ([^]cstring)(raw_data(variant_names[:])), c.int(len(variant_names))) && !readonly {
 		union_set_variant(ptr, tag_ptr, info, int(selected) - combo_base, record_undo)
 	}
+	header_hovered = header_hovered || im.IsItemHovered()
 	if readonly {
 		im.EndDisabled()
 	}
@@ -130,4 +161,5 @@ draw_union_field :: proc(ptr: rawptr, info: ^runtime.Type_Info_Union, label: cst
 		draw_inspector(variant_any)
 		im.TreePop()
 	}
+	return header_hovered
 }

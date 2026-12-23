@@ -30,6 +30,10 @@ DrawContext :: struct {
     // action against this.
     owner_ptr:  rawptr,
     owner_type: typeid,
+    // Set by multi-row drawers (e.g. unions) so decor:tooltip only fires on
+    // the field's own header row rather than across its expanded children.
+    has_tooltip_hover: bool,
+    tooltip_hovered:   bool,
 }
 
 // Whether the field shows in the inspector: drawn by the inspector's own

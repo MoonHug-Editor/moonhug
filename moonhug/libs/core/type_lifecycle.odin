@@ -69,6 +69,10 @@ type_reset :: proc(key: TypeKey, ptr: rawptr) {
 	if fn := type_reset_procs[key]; fn != nil do fn(ptr)
 }
 
+type_reset_by_typeid :: proc(tid: typeid, ptr: rawptr) {
+	if key, ok := get_type_key_by_typeid(tid); ok do type_reset(key, ptr)
+}
+
 type_cleanup :: proc(key: TypeKey, ptr: rawptr) {
 	if fn := type_cleanup_procs[key]; fn != nil do fn(ptr)
 }

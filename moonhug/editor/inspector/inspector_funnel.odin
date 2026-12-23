@@ -71,6 +71,8 @@ Ctx :: struct {
 	nested:      bool,
 	inline:      bool,
 	menu_drawn:  bool,
+	has_tooltip_hover: bool,
+	tooltip_hovered:   bool,
 	// A row of the inspector drew this value: edits open (see above). Set by
 	// the field loop and the array element path, never by draw_value.
 	_row:        bool,

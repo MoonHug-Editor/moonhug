@@ -936,7 +936,8 @@ draw_kind_default :: proc(ctx: ^Ctx) {
     case is_union_type(ctx.tid):
         // A union's payload type can differ per object — see multi_suspend.
         mprev := multi_suspend()
-        draw_inspector_union(ctx.ptr, ctx.tid, ctx.label)
+        ctx.tooltip_hovered = draw_inspector_union(ctx.ptr, ctx.tid, ctx.label)
+        ctx.has_tooltip_hover = true
         multi_resume(mprev)
         ctx.menu_drawn = true
     case reflect.is_pointer(type_info_of(ctx.tid)):
@@ -1384,6 +1385,8 @@ draw_inspector_default :: proc(ptr: rawptr, tid: typeid, label: cstring, path_pr
             im.EndGroup()
             current_field_trailing_w = 0
             row_popup_done = fctx.menu_drawn
+            ctx.has_tooltip_hover = fctx.has_tooltip_hover
+            ctx.tooltip_hovered = fctx.tooltip_hovered
             // The arrow sits in the space the row left for it, and the
             // document draws below, outside the row's transaction: its
             // rows must not read as edits of this reference field.
