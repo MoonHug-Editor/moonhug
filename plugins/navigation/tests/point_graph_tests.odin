@@ -119,10 +119,8 @@ test_point_graph_surface_agent_queries_and_blocker :: proc(t: ^testing.T) {
 	surf := cast(^nav.NavSurface)surf_raw
 	nav.type_reset_NavSurface(surf)
 	surf.enabled = true
-	surf.graph_kind = .Point
+	surf.graph = nav.NavGraph_Point{max_distance = 4.5, check_los = false}
 	surf.size = {20, 6, 20}
-	surf.point_max_distance = 4.5
-	surf.point_check_los = false
 
 	// Place 4 NavPoints in a chain: (0,0,0) -> (3,0,0) -> (6,0,0) -> (9,0,0).
 	coords := [][3]f32{{0, 0, 0}, {3, 0, 0}, {6, 0, 0}, {9, 0, 0}}

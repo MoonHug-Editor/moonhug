@@ -243,8 +243,9 @@ nav_agent_repath :: proc(a: ^NavAgent) -> Path_Status {
 	a.link_progress = 0
 	a.waypoint_index = 0
 	if len(a.path.waypoints) > 1 {
-		plane := Nav_Plane.XZ_3D if (s.graph_kind == .Recast || s.graph_kind == .Point || s.grid.plane == .XZ_3D) else Nav_Plane.XY_2D
-		if s.graph_kind == .Point {
+		gkind := nav_surface_graph_kind(s)
+		plane := Nav_Plane.XZ_3D if (gkind == .Recast || gkind == .Point || s.grid.plane == .XZ_3D) else Nav_Plane.XY_2D
+		if gkind == .Point {
 			// On a sparse PointGraph, waypoint 0 may be ahead of `pos`; only skip it
 			// if we are already at it or strictly on the outgoing edge `0 -> 1`.
 			tight := max(a.stopping_distance, a.radius * 0.5)
@@ -254,7 +255,7 @@ nav_agent_repath :: proc(a: ^NavAgent) -> Path_Status {
 				a.waypoint_index = 1
 			}
 		} else {
-			pass_margin := max(a.radius * 2.5, s.grid.cell_size if s.graph_kind == .Grid else f32(0.8))
+			pass_margin := max(a.radius * 2.5, s.grid.cell_size if gkind == .Grid else f32(0.8))
 			// Skip waypoint 0 (start cell center) and any initial smoothed waypoints already
 			// behind `pos` along the path, stopping before any off-mesh link start.
 			for a.waypoint_index < len(a.path.waypoints) - 1 {
@@ -408,7 +409,7 @@ _step_aside_from_obstacles :: proc(a: ^NavAgent, tH: engine.Transform_Handle, dt
 		push = (push / plen) * max_step
 	}
 	next_pos := pos + push
-	if s := nav_agent_resolve_surface(a); s != nil && s.baked && s.graph_kind == .Recast {
+	if s := nav_agent_resolve_surface(a); s != nil && s.baked && nav_surface_graph_kind(s) == .Recast {
 		qf := rc.Query_Filter{tag_mask = a.tag_mask if a.tag_mask != 0 else ~u32(0), tag_penalties = a.tag_penalties}
 		if _, clamped, cok := rc.nav_mesh_find_nearest_poly(&s.navmesh, next_pos, {1.0, 1.0, 1.0}, qf); cok {
 			next_pos = clamped
@@ -476,10 +477,10 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 		a.desired_velocity = {}
 		return
 	}
-	is_recast := s.graph_kind == .Recast
-	is_point := s.graph_kind == .Point
+	rcfg, is_recast := s.graph.(NavGraph_Recast)
+	_, is_point := s.graph.(NavGraph_Point)
 	plane := Nav_Plane.XZ_3D if (is_recast || is_point) else s.grid.plane
-	cell_sz := max(s.voxel_size, f32(0.25)) if is_recast else (f32(0.5) if is_point else s.grid.cell_size)
+	cell_sz := max(rcfg.voxel_size, f32(0.25)) if is_recast else (f32(0.5) if is_point else s.grid.cell_size)
 	g := &s.grid
 	tw := engine.transform_world(tH)
 	pos := tw.position

@@ -45,7 +45,9 @@ test_grid_multi_target_flood_flee_random :: proc(t: ^testing.T) {
 	surf := cast(^nav.NavSurface)surf_raw
 	nav.type_reset_NavSurface(surf)
 	surf.enabled = true
-	surf.graph_kind = .Grid
+	gcfg: nav.NavGraph_Grid
+	nav.type_reset_NavGraph_Grid(&gcfg)
+	surf.graph = gcfg
 	surf.grid = _q_open_grid(14, 14)
 	surf.baked = true
 
@@ -104,7 +106,9 @@ test_recast_multi_target_flood_flee_random :: proc(t: ^testing.T) {
 	surf := cast(^nav.NavSurface)surf_raw
 	nav.type_reset_NavSurface(surf)
 	surf.enabled = true
-	surf.graph_kind = .Recast
+	rcfg: nav.NavGraph_Recast
+	nav.type_reset_NavGraph_Recast(&rcfg)
+	surf.graph = rcfg
 
 	cfg := rc.config_default({-10, -1, -10}, {10, 4, 10})
 	cfg.tile_size = 24

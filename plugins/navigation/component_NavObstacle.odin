@@ -146,7 +146,8 @@ _apply_to_surfaces :: proc(bmin, bmax: [3]f32, add: bool) {
 		   bmax.z < smin.z || bmin.z > smax.z {
 			continue
 		}
-		if s.graph_kind == .Grid {
+		switch _ in s.graph {
+		case NavGraph_Grid:
 			pad := [3]f32{s.agent_radius, 0, s.agent_radius} if s.grid.plane == .XZ_3D else [3]f32{s.agent_radius, s.agent_radius, 0}
 			if add {
 				grid_blocker_box_add(&s.grid, bmin - pad, bmax + pad)
@@ -154,10 +155,10 @@ _apply_to_surfaces :: proc(bmin, bmax: [3]f32, add: bool) {
 				grid_blocker_box_remove(&s.grid, bmin - pad, bmax + pad)
 			}
 			nav_surface_notify_agents_in_bounds(s, bmin - pad, bmax + pad)
-		} else if s.graph_kind == .Recast {
+		case NavGraph_Recast:
 			pad := [3]f32{s.agent_radius, 0, s.agent_radius}
 			nav_surface_mark_dirty_bounds(s, bmin - pad, bmax + pad)
-		} else if s.graph_kind == .Point {
+		case NavGraph_Point:
 			pad := [3]f32{s.agent_radius, 0.5, s.agent_radius}
 			point_graph_apply_box_blocker(&s.point, bmin - pad, bmax + pad, 1 if add else -1)
 			nav_surface_notify_agents_in_bounds(s, bmin - pad, bmax + pad)

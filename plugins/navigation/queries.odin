@@ -29,13 +29,13 @@ nav_surface_sample_point :: proc(
 	ef := _eff_filter(filter)
 	r := max(max_dist, f32(0.1))
 
-	if s.graph_kind == .Point {
+	if _, is_point := s.graph.(NavGraph_Point); is_point {
 		idx, pok := point_graph_find_nearest(&s.point, pos, r, ef)
 		if !pok do return pos, false
 		return s.point.nodes[idx].position, true
 	}
 
-	if s.graph_kind == .Recast {
+	if _, is_recast := s.graph.(NavGraph_Recast); is_recast {
 		qf := rc.Query_Filter{tag_mask = ef.tag_mask, tag_penalties = ef.tag_penalties}
 		_, pt, rok := rc.nav_mesh_find_nearest_poly(&s.navmesh, pos, {r, max(r, s.agent_height * 2.0), r}, qf)
 		return pt, rok
@@ -135,7 +135,7 @@ _flood_surface :: proc(
 	clear(out_items)
 	if s == nil || !s.baked || max_cost < 0 do return
 
-	if s.graph_kind == .Point {
+	if _, is_point := s.graph.(NavGraph_Point); is_point {
 		pg := &s.point
 		if len(pg.nodes) == 0 do return
 		sidx, sok := point_graph_find_nearest(pg, start, 0, ef)
@@ -174,7 +174,7 @@ _flood_surface :: proc(
 		return
 	}
 
-	if s.graph_kind == .Recast {
+	if _, is_recast := s.graph.(NavGraph_Recast); is_recast {
 		nm := &s.navmesh
 		if rc.nav_mesh_poly_count(nm) == 0 do return
 		qf := rc.Query_Filter{tag_mask = ef.tag_mask, tag_penalties = ef.tag_penalties}

@@ -21,7 +21,7 @@ The `navigation` plugin provides pure-Odin 2D and 3D navigation built on three g
 
 ## Quick start
 
-1. Add `Navigation/NavSurface` to a Transform, choose `graph_kind` (`Grid`, `Recast`, or `Point`), size the volume around your level geometry, and click **Bake** (or use **Window -> Navigation**).
+1. Add `Navigation/NavSurface` to a Transform, choose a `graph` (`NavGraph_Grid`, `NavGraph_Recast`, or `NavGraph_Point`), size the volume around your level geometry, and click **Bake** (or use **Window -> Navigation**).
 2. Add `Navigation/NavAgent` to any character or unit. Choose a `mover` (`NavMover_Steer` for smooth acceleration + corner braking, `NavMover_Exact` for zero-drift polyline following, or `NavMover_Manual` to drive your own physics/character controller from `desired_velocity`).
 3. Call `navigation.nav_agent_set_destination(agent, target_pos)` from your game code.
 4. Optionally assign a `.navgraph` asset to `NavSurface.graph_asset` so baked graphs persist on disk and load automatically on awake.

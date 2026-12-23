@@ -9,29 +9,66 @@ import "moonhug:libs/log"
 import engine "moonhug:packages/engine"
 import rc "moonhug:packages/navigation/recast"
 
+@(typ_guid={guid = "6a4d82f1-9e3c-4b75-8120-5f7c3d9a2e42"})
+NavGraph_Grid :: struct {
+	plane:        Nav_Plane `decor:tooltip(desc="XZ_3D for 3D ground levels; XY_2D for 2D top-down/side levels.")`,
+	layout:       Grid_Layout `decor:tooltip(desc="Square (8-neighbor) or Hex (6-neighbor pointy-top) grid layout.")`,
+	cell_size:    f32 `decor:min(0.1) decor:tooltip(desc="Width of each grid cell in world units.")`,
+	show_blocked: bool `decor:tooltip(desc="Also draw blocked (non-walkable) grid cells in red.")`,
+}
+
+type_reset_NavGraph_Grid :: proc(g: ^NavGraph_Grid) {
+	g.plane = .XZ_3D
+	g.layout = .Square
+	g.cell_size = 1.0
+	g.show_blocked = true
+}
+
+@(typ_guid={guid = "6a4d82f1-9e3c-4b75-8120-5f7c3d9a2e43"})
+NavGraph_Recast :: struct {
+	voxel_size:          f32 `decor:min(0.05) decor:tooltip(desc="XZ voxel resolution for Recast NavMesh baking (smaller = finer detail, slower bake).")`,
+	voxel_height:        f32 `decor:min(0.05) decor:tooltip(desc="Y voxel height resolution for Recast NavMesh baking.")`,
+	tile_size:           i32 `decor:min(0) decor:tooltip(desc="Voxels per Recast tile along X and Z (0 = single tile).")`,
+	cut_update_interval: f32 `decor:tooltip(desc="Seconds between dynamic NavObstacle polygon cut flushes (0 = every frame, -1 = manual via nav_surface_force_update).")`,
+}
+
+type_reset_NavGraph_Recast :: proc(r: ^NavGraph_Recast) {
+	r.voxel_size = 0.2
+	r.voxel_height = 0.1
+	r.tile_size = 48
+	r.cut_update_interval = 0.05
+}
+
+@(typ_guid={guid = "6a4d82f1-9e3c-4b75-8120-5f7c3d9a2e44"})
+NavGraph_Point :: struct {
+	max_distance: f32 `decor:min(0) decor:tooltip(desc="Maximum distance to auto-connect two PointGraph nodes (0 = connect all within line-of-sight).")`,
+	check_los:    bool `decor:tooltip(desc="Raycast against scene geometry between PointGraph nodes so edges do not pass through walls.")`,
+}
+
+type_reset_NavGraph_Point :: proc(p: ^NavGraph_Point) {
+	p.max_distance = 6.0
+	p.check_los = true
+}
+
+NavGraph :: union #no_nil {
+	NavGraph_Grid,
+	NavGraph_Recast,
+	NavGraph_Point,
+}
+
 @(component={max=16, menu="Navigation/NavSurface", icon="MAP"})
 @(typ_guid={guid = "6a4d82f1-9e3c-4b75-8120-5f7c3d9a2e41"})
 NavSurface :: struct {
 	using base:        engine.CompData `inspect:"-"`,
-	graph_kind:        Nav_Graph_Kind `decor:header(text="Graph") decor:tooltip(desc="Graph type built for this surface:\nGrid: 2D/3D square or hex cells.\nRecast: 3D tiled NavMesh polygons.\nPoint: sparse waypoint graph from NavPoint components (or child Transforms).")`,
-	plane:             Nav_Plane `show_if:"graph_kind=Grid" decor:tooltip(desc="XZ_3D for 3D ground levels; XY_2D for 2D top-down/side levels.")`,
-	layout:            Grid_Layout `show_if:"graph_kind=Grid" decor:tooltip(desc="Square (8-neighbor) or Hex (6-neighbor pointy-top) grid layout.")`,
+	graph:             NavGraph `decor:header(text="Graph") decor:tooltip(desc="Graph type built for this surface:\nGrid: 2D/3D square or hex cells.\nRecast: 3D tiled NavMesh polygons.\nPoint: sparse waypoint graph from NavPoint components (or child Transforms).")`,
 	graph_asset:       engine.Asset_GUID `ref:"Nav_Graph_Asset" decor:tooltip(desc="Optional .navgraph asset. Loaded automatically on awake; clicking Bake writes the baked graph to this asset.")`,
 	render_layer_mask: u32 `decor:header(text="Volume & Baking") decor:layers(domain="render") decor:tooltip(desc="Which object render layers contribute geometry to this bake.")`,
 	size:              [3]f32 `decor:tooltip(desc="World-space baking volume size centered on this object's Transform.")`,
-	cell_size:         f32 `show_if:"graph_kind=Grid" decor:min(0.1) decor:tooltip(desc="Width of each grid cell in world units.")`,
-	voxel_size:        f32 `show_if:"graph_kind=Recast" decor:min(0.05) decor:tooltip(desc="XZ voxel resolution for Recast NavMesh baking (smaller = finer detail, slower bake).")`,
-	voxel_height:      f32 `show_if:"graph_kind=Recast" decor:min(0.05) decor:tooltip(desc="Y voxel height resolution for Recast NavMesh baking.")`,
-	tile_size:           i32 `show_if:"graph_kind=Recast" decor:min(0) decor:tooltip(desc="Voxels per Recast tile along X and Z (0 = single tile).")`,
-	cut_update_interval: f32 `show_if:"graph_kind=Recast" decor:tooltip(desc="Seconds between dynamic NavObstacle polygon cut flushes (0 = every frame, -1 = manual via nav_surface_force_update).")`,
-	point_max_distance:  f32 `show_if:"graph_kind=Point" decor:min(0) decor:tooltip(desc="Maximum distance to auto-connect two PointGraph nodes (0 = connect all within line-of-sight).")`,
-	point_check_los:     bool `show_if:"graph_kind=Point" decor:tooltip(desc="Raycast against scene geometry between PointGraph nodes so edges do not pass through walls.")`,
 	agent_radius:      f32 `decor:min(0) decor:tooltip(desc="Clearance radius around obstacles for agents.")`,
-	agent_height:      f32 `show_if:"plane=XZ_3D" decor:min(0.1) decor:tooltip(desc="Minimum vertical headroom required above walkable floors.")`,
-	max_slope_deg:     f32 `show_if:"plane=XZ_3D" decor:range(0, 89) decor:tooltip(desc="Maximum walkable floor slope angle in degrees.")`,
-	step_height:       f32 `show_if:"plane=XZ_3D" decor:min(0) decor:tooltip(desc="Maximum vertical step an agent can climb over without being blocked.")`,
+	agent_height:      f32 `decor:min(0.1) decor:tooltip(desc="Minimum vertical headroom required above walkable floors.")`,
+	max_slope_deg:     f32 `decor:range(0, 89) decor:tooltip(desc="Maximum walkable floor slope angle in degrees.")`,
+	step_height:       f32 `decor:min(0) decor:tooltip(desc="Maximum vertical step an agent can climb over without being blocked.")`,
 	show_overlay:      Nav_Gizmo_Mode `decor:header(text="Overlay") decor:tooltip(desc="When to draw the baked navigation overlay in the Scene window (Always, Selected, or None).")`,
-	show_blocked:      bool `show_if:"graph_kind=Grid" decor:tooltip(desc="Also draw blocked (non-walkable) grid cells in red.")`,
 
 	// Edit-mode Path Test tool (drag Start/End handles in Scene window with the Handles tool).
 	test_path:         bool `decor:header(text="Path Test") decor:tooltip(desc="Show draggable Start/End handles in the Scene window (use the Handles tool) to test live A* pathfinding and modifiers.")`,
@@ -52,26 +89,28 @@ NavSurface :: struct {
 	cut_timer:           f32 `json:"-" inspect:"-"`,
 }
 
+nav_surface_graph_kind :: proc(s: ^NavSurface) -> Nav_Graph_Kind {
+	if s == nil do return .Grid
+	switch _ in s.graph {
+	case NavGraph_Grid:   return .Grid
+	case NavGraph_Recast: return .Recast
+	case NavGraph_Point:  return .Point
+	}
+	return .Grid
+}
+
 type_reset_NavSurface :: proc(s: ^NavSurface) {
-	s.graph_kind = .Grid
-	s.plane = .XZ_3D
-	s.layout = .Square
+	grid_cfg: NavGraph_Grid
+	type_reset_NavGraph_Grid(&grid_cfg)
+	s.graph = grid_cfg
 	s.graph_asset = {}
 	s.render_layer_mask = ~u32(0)
 	s.size = {20, 10, 20}
-	s.cell_size = 1.0
-	s.voxel_size = 0.2
-	s.voxel_height = 0.1
-	s.tile_size = 48
-	s.cut_update_interval = 0.05
-	s.point_max_distance = 6.0
-	s.point_check_los = true
 	s.agent_radius = 0.4
 	s.agent_height = 1.8
 	s.max_slope_deg = 45.0
 	s.step_height = 0.4
 	s.show_overlay = .Always
-	s.show_blocked = true
 	s.test_path = false
 	s.test_start = {-4, 0, -4}
 	s.test_end = {4, 0, 4}
@@ -101,17 +140,30 @@ nav_surface_load_asset :: proc(s: ^NavSurface) -> bool {
 	defer type_cleanup_Nav_Graph_Asset(&a)
 	if a.kind == .Recast {
 		if !nav_graph_asset_to_recast(&a, &s.navmesh) do return false
-		s.graph_kind = .Recast
+		if _, ok_r := s.graph.(NavGraph_Recast); !ok_r {
+			rc_cfg: NavGraph_Recast
+			type_reset_NavGraph_Recast(&rc_cfg)
+			s.graph = rc_cfg
+		}
 		s.baked = true
 		return true
 	}
 	if a.kind == .Point {
 		if !nav_graph_asset_to_point(&a, &s.point) do return false
-		s.graph_kind = .Point
+		if _, ok_p := s.graph.(NavGraph_Point); !ok_p {
+			pt_cfg: NavGraph_Point
+			type_reset_NavGraph_Point(&pt_cfg)
+			s.graph = pt_cfg
+		}
 		s.baked = true
 		return true
 	}
 	if !nav_graph_asset_to_grid(&a, &s.grid) do return false
+	if _, ok_g := s.graph.(NavGraph_Grid); !ok_g {
+		g_cfg: NavGraph_Grid
+		type_reset_NavGraph_Grid(&g_cfg)
+		s.graph = g_cfg
+	}
 	s.baked = true
 	return true
 }
@@ -136,14 +188,18 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 	// In 3D XZ mode, keep triangles above `bmax.y` so tall pillars/obstacles
 	// retain their top caps for solid-interior parity checks.
 	collect_max := bmax
-	if s.plane == .XZ_3D {
+	is_2d_grid := false
+	if gcfg, ok_g := s.graph.(NavGraph_Grid); ok_g && gcfg.plane == .XY_2D {
+		is_2d_grid = true
+	}
+	if !is_2d_grid {
 		collect_max.y = 1e9
 	}
 
 	tris := make([dynamic]Nav_Triangle, 0, 256, context.temp_allocator)
 	nav_collect_geometry(w, bmin, collect_max, s.render_layer_mask, &tris)
 
-	if s.graph_kind == .Point {
+	if pcfg, is_point := s.graph.(NavGraph_Point); is_point {
 		grid_graph_destroy(&s.grid)
 		rc.nav_mesh_destroy(&s.navmesh)
 
@@ -175,7 +231,7 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 		}
 
 		los_h := max(s.agent_height * 0.4, f32(0.4))
-		point_graph_bake(&s.point, inputs[:], tris[:], s.point_max_distance, s.point_check_los, los_h)
+		point_graph_bake(&s.point, inputs[:], tris[:], pcfg.max_distance, pcfg.check_los, los_h)
 		point_graph_apply_modifiers(&s.point, w)
 		point_graph_apply_nav_links(&s.point, w)
 
@@ -207,11 +263,11 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 		edge_count := 0
 		for &n in s.point.nodes do edge_count += len(n.edges)
 		log.infof("[Navigation] Baked PointGraph (%d nodes, %d edges, LOS=%v)",
-			len(s.point.nodes), edge_count / 2, s.point_check_los)
+			len(s.point.nodes), edge_count / 2, pcfg.check_los)
 		return true
 	}
 
-	if s.graph_kind == .Recast {
+	if rcfg, is_recast := s.graph.(NavGraph_Recast); is_recast {
 		grid_graph_destroy(&s.grid)
 		point_graph_destroy(&s.point)
 		rc_tris := make([dynamic]rc.Triangle, len(tris), context.temp_allocator)
@@ -248,7 +304,7 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 				append(&rc_links, rc.Off_Mesh_Connection{
 					start           = sp,
 					end             = ep,
-					radius          = max(s.agent_radius * 2.5, s.voxel_size * 4.0),
+					radius          = max(s.agent_radius * 2.5, rcfg.voxel_size * 4.0),
 					cost_multiplier = max(lk.cost_multiplier, f32(0.01)),
 					area            = lk.tag & 31,
 					kind            = u8(lk.kind),
@@ -259,13 +315,13 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 		}
 
 		rc_cfg := rc.config_default(bmin, bmax)
-		rc_cfg.cell_size = max(s.voxel_size, f32(0.05))
-		rc_cfg.cell_height = max(s.voxel_height, f32(0.05))
+		rc_cfg.cell_size = max(rcfg.voxel_size, f32(0.05))
+		rc_cfg.cell_height = max(rcfg.voxel_height, f32(0.05))
 		rc_cfg.agent_radius = max(s.agent_radius, f32(0))
 		rc_cfg.agent_height = max(s.agent_height, f32(0.1))
 		rc_cfg.max_slope_deg = clamp(s.max_slope_deg, 0, 89)
 		rc_cfg.max_climb = max(s.step_height, f32(0))
-		rc_cfg.tile_size = max(s.tile_size, i32(0))
+		rc_cfg.tile_size = max(rcfg.tile_size, i32(0))
 
 		rc.nav_mesh_build(&s.navmesh, rc_cfg, rc_tris[:], area_boxes[:], rc_links[:])
 		s.baked = true
@@ -304,12 +360,13 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 
 	rc.nav_mesh_destroy(&s.navmesh)
 	point_graph_destroy(&s.point)
+	gcfg, _ := s.graph.(NavGraph_Grid)
 	cfg := Grid_Build_Config{
-		plane         = s.plane,
-		layout        = s.layout,
+		plane         = gcfg.plane,
+		layout        = gcfg.layout,
 		center        = center,
 		size          = s.size,
-		cell_size     = s.cell_size,
+		cell_size     = gcfg.cell_size,
 		agent_radius  = s.agent_radius,
 		agent_height  = s.agent_height,
 		max_slope_deg = s.max_slope_deg,
@@ -345,7 +402,7 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 	}
 	walkable, blocked := grid_walkable_count(&s.grid)
 	log.infof("[Navigation] Baked %dx%d %v grid (%d tris): %d walkable, %d blocked",
-		s.grid.width, s.grid.height, s.layout, len(tris), walkable, blocked)
+		s.grid.width, s.grid.height, gcfg.layout, len(tris), walkable, blocked)
 	return true
 }
 
@@ -360,11 +417,11 @@ nav_surface_find_path :: proc(
 ) -> Path_Status {
 	if s == nil || !s.baked || out == nil do return .Unreachable
 
-	if s.graph_kind == .Point {
+	if _, is_point := s.graph.(NavGraph_Point); is_point {
 		return point_graph_find_path(&s.point, req, out, do_smooth)
 	}
 
-	if s.graph_kind == .Recast {
+	if _, is_recast := s.graph.(NavGraph_Recast); is_recast {
 		clear(&out.nodes)
 		clear(&out.waypoints)
 		clear(&out.link_spans)
@@ -476,7 +533,7 @@ _collect_recast_cuts :: proc(s: ^NavSurface, w: ^engine.World, out: ^[dynamic]rc
 nav_surface_flush_dirty_tiles :: proc(s: ^NavSurface) -> int {
 	if s == nil || !s.baked || !s.dirty_bounds_valid do return 0
 	s.dirty_bounds_valid = false
-	if s.graph_kind != .Recast do return 0
+	if _, is_recast := s.graph.(NavGraph_Recast); !is_recast do return 0
 	w := engine.ctx_world()
 	if w == nil do return 0
 
@@ -520,10 +577,10 @@ comp_update_NavSurface :: proc(dt: f32, s: ^NavSurface) {
 			}
 		}
 	}
-	if s.dirty_bounds_valid && s.cut_update_interval >= 0 {
+	if rcfg, is_recast := s.graph.(NavGraph_Recast); is_recast && s.dirty_bounds_valid && rcfg.cut_update_interval >= 0 {
 		s.cut_timer -= dt
 		if s.cut_timer <= 0 {
-			s.cut_timer = s.cut_update_interval
+			s.cut_timer = rcfg.cut_update_interval
 			nav_surface_flush_dirty_tiles(s)
 		}
 	}
@@ -548,7 +605,7 @@ nav_surface_would_block_path :: proc(
 	eff_filter := filter
 	if eff_filter.tag_mask == 0 do eff_filter.tag_mask = ~u32(0)
 
-	if s.graph_kind == .Point {
+	if _, is_point := s.graph.(NavGraph_Point); is_point {
 		pad := [3]f32{s.agent_radius, 0.5, s.agent_radius}
 		point_graph_apply_box_blocker(&s.point, box_bmin - pad, box_bmax + pad, 1)
 		defer point_graph_apply_box_blocker(&s.point, box_bmin - pad, box_bmax + pad, -1)
@@ -564,7 +621,7 @@ nav_surface_would_block_path :: proc(
 		return false
 	}
 
-	if s.graph_kind == .Grid {
+	if _, is_grid := s.graph.(NavGraph_Grid); is_grid {
 		pad := [3]f32{s.agent_radius, 0, s.agent_radius} if s.grid.plane == .XZ_3D else [3]f32{s.agent_radius, s.agent_radius, 0}
 		grid_blocker_box_add(&s.grid, box_bmin - pad, box_bmax + pad)
 		defer grid_blocker_box_remove(&s.grid, box_bmin - pad, box_bmax + pad)

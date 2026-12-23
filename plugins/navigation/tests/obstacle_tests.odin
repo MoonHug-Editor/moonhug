@@ -44,7 +44,9 @@ test_nav_obstacle_grid_move_and_restore :: proc(t: ^testing.T) {
 	surf := cast(^nav.NavSurface)surf_raw
 	nav.type_reset_NavSurface(surf)
 	surf.enabled = true
-	surf.graph_kind = .Grid
+	gcfg: nav.NavGraph_Grid
+	nav.type_reset_NavGraph_Grid(&gcfg)
+	surf.graph = gcfg
 	surf.size = {14, 4, 14}
 	surf.agent_radius = 0.0
 	surf.grid = _obs_open_grid(12, 12)
@@ -101,7 +103,9 @@ test_would_block_path_grid :: proc(t: ^testing.T) {
 	surf := cast(^nav.NavSurface)surf_raw
 	nav.type_reset_NavSurface(surf)
 	surf.enabled = true
-	surf.graph_kind = .Grid
+	gcfg: nav.NavGraph_Grid
+	nav.type_reset_NavGraph_Grid(&gcfg)
+	surf.graph = gcfg
 	surf.size = {14, 4, 14}
 	surf.agent_radius = 0.0
 	surf.grid = _obs_open_grid(12, 12)

@@ -32,7 +32,7 @@ Axis-aligned box applied during `NavSurface` baking:
 
 ## NavPoint
 
-Explicit waypoint node collected by `NavSurface` when `graph_kind == .Point`.
+Explicit waypoint node collected by `NavSurface` when `graph` is `NavGraph_Point`.
 
 - `walkable`: whether agents can traverse this node.
 - `tag`: area tag (`0..31`) applied to this node.

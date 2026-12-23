@@ -145,7 +145,10 @@ _refresh_hud :: proc(d: ^NavGridDemo, s: ^nav.NavSurface) {
 		msg = "H  Show Help"
 	} else {
 		on_off :: proc(on: bool) -> string { return "ON " if on else "off" }
-		layout := s.layout if s != nil else nav.Grid_Layout.Square
+		layout := nav.Grid_Layout.Square
+		if s != nil {
+			if gcfg, ok_g := s.graph.(nav.NavGraph_Grid); ok_g do layout = gcfg.layout
+		}
 		simp := s.test_simplify if s != nil else true
 		smth := s.test_smooth if s != nil else false
 		mud_pen := s.test_penalty_cost if s != nil else f32(5.0)
@@ -307,16 +310,18 @@ comp_update_NavGridDemo :: proc(dt: f32, d: ^NavGridDemo) {
 		d.hud_expanded = !d.hud_expanded
 	}
 	if input.key_pressed(.L) {
-		s.layout = .Hex if s.layout == .Square else .Square
-		nav.nav_surface_bake(s)
-		if a != nil && a.has_destination do nav.nav_agent_repath(a)
-		if al := _get_agent_ref(d.agent_links); al != nil && al.has_destination do nav.nav_agent_repath(al)
-		for tH in d.crowd_agents {
-			if _, ca := nav.get_comp(tH, nav.NavAgent); ca != nil && ca.has_destination {
-				nav.nav_agent_repath(ca)
+		if gcfg, ok_g := &s.graph.(nav.NavGraph_Grid); ok_g {
+			gcfg.layout = .Hex if gcfg.layout == .Square else .Square
+			nav.nav_surface_bake(s)
+			if a != nil && a.has_destination do nav.nav_agent_repath(a)
+			if al := _get_agent_ref(d.agent_links); al != nil && al.has_destination do nav.nav_agent_repath(al)
+			for tH in d.crowd_agents {
+				if _, ca := nav.get_comp(tH, nav.NavAgent); ca != nil && ca.has_destination {
+					nav.nav_agent_repath(ca)
+				}
 			}
+			log.infof("[Nav Sample] Layout -> %v", gcfg.layout)
 		}
-		log.infof("[Nav Sample] Layout -> %v", s.layout)
 	}
 	if input.key_pressed(.S) {
 		s.test_simplify = !s.test_simplify

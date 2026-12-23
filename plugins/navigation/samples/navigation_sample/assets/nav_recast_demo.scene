@@ -583,14 +583,16 @@
         "enabled": true,
         "local_id": 10
       },
-      "cell_size": 1.0,
+      "graph": {
+        "__type_guid": "6a4d82f1-9e3c-4b75-8120-5f7c3d9a2e43",
+        "cut_update_interval": 0.05,
+        "tile_size": 48,
+        "voxel_height": 0.1,
+        "voxel_size": 0.2
+      },
       "graph_asset": "00000000-0000-0000-0000-000000000000",
-      "graph_kind": 1,
-      "layout": 0,
       "max_slope_deg": 45.0,
-      "plane": 0,
       "render_layer_mask": 4294967295,
-      "show_blocked": false,
       "show_overlay": 0,
       "size": [
         26.0,
@@ -612,10 +614,7 @@
         -10.0,
         0.0,
         0.0
-      ],
-      "tile_size": 48,
-      "voxel_height": 0.1,
-      "voxel_size": 0.2
+      ]
     },
     {
       "__type": "32f52908-51a9-4f3b-819b-fc9d8cbc5972",

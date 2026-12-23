@@ -318,7 +318,9 @@ test_nav_agent_climbs_recast_ramp :: proc(t: ^testing.T) {
 	surf := cast(^nav.NavSurface)surf_raw
 	nav.type_reset_NavSurface(surf)
 	surf.enabled = true
-	surf.graph_kind = .Recast
+	rcfg: nav.NavGraph_Recast
+	nav.type_reset_NavGraph_Recast(&rcfg)
+	surf.graph = rcfg
 
 	cfg := rc.config_default({-10, -1, -5}, {10, 6, 5})
 	cfg.tile_size = 0

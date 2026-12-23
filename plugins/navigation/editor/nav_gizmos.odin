@@ -66,8 +66,9 @@ comp_on_draw_gizmos_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_Co
 	}
 	if !s.baked do return
 
+	gkind := nav.nav_surface_graph_kind(s)
 	if draw_overlay {
-		if s.graph_kind == .Point {
+		if gkind == .Point {
 			POINT_EDGE_COLOR :: [4]f32{0.32, 0.72, 0.96, 0.78}
 			POINT_LINK_COLOR :: [4]f32{1.0, 0.65, 0.15, 0.95}
 			lift :: f32(0.08)
@@ -96,7 +97,7 @@ comp_on_draw_gizmos_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_Co
 					gizmos.line(p, q)
 				}
 			}
-		} else if s.graph_kind == .Recast {
+		} else if gkind == .Recast {
 			TILE_BORDER_COLOR :: [4]f32{0.35, 0.72, 0.95, 0.35}
 			recast_lift :: f32(0.04)
 			for &tile in s.navmesh.tiles {
@@ -129,6 +130,7 @@ comp_on_draw_gizmos_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_Co
 			}
 		} else {
 			g := &s.grid
+			gcfg, _ := s.graph.(nav.NavGraph_Grid)
 			if g.width > 0 && g.height > 0 && len(g.cells) > 0 {
 				inset := g.cell_size * 0.46
 				hex_r := g.cell_size * 0.54
@@ -139,7 +141,7 @@ comp_on_draw_gizmos_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_Co
 						cell, ok := nav.grid_cell_get(g, gx, gy)
 						if !ok do continue
 						passable := cell.walkable && cell.blocked_count == 0
-						if !passable && !s.show_blocked do continue
+						if !passable && !gcfg.show_blocked do continue
 
 						c := nav.grid_cell_center(g, gx, gy)
 						if g.layout == .Hex {
@@ -202,7 +204,7 @@ comp_on_draw_gizmos_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_Co
 
 	// Edit-mode Path Test path visualization (interactive handles live in comp_on_scene_handles_NavSurface).
 	if selected && s.test_path {
-		is_xz := s.graph_kind == .Recast || s.grid.plane == .XZ_3D
+		is_xz := gkind == .Recast || gkind == .Point || s.grid.plane == .XZ_3D
 		plane_normal := [3]f32{0, 1, 0} if is_xz else [3]f32{0, 0, 1}
 		PATH_COLOR  :: [4]f32{1.0, 0.92, 0.20, 1.0}
 		RAW_COLOR   :: [4]f32{1.0, 1.0, 1.0, 0.35}
@@ -227,7 +229,7 @@ comp_on_draw_gizmos_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_Co
 		}
 
 		// Optional faint raw path behind simplified/smoothed Grid path for visual comparison.
-		if s.graph_kind == .Grid && (s.test_simplify || s.test_smooth) {
+		if gkind == .Grid && (s.test_simplify || s.test_smooth) {
 			raw: nav.Path_Result
 			defer nav.path_result_destroy(&raw)
 			if nav.grid_find_path(&s.grid, req, &raw, s.step_height, false, false, false) != .Unreachable && len(raw.waypoints) >= 2 {
@@ -245,7 +247,7 @@ comp_on_draw_gizmos_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_Co
 		status := nav.nav_surface_find_path(s, req, &res, s.test_simplify, s.test_smooth, true)
 		if status != .Unreachable && len(res.waypoints) >= 2 {
 			col := PATH_COLOR if status == .Complete else PARTIAL_COL
-			cross_sz := f32(0.22) if s.graph_kind == .Recast else s.grid.cell_size * 0.22
+			cross_sz := f32(0.22) if gkind != .Grid else s.grid.cell_size * 0.22
 			gizmos.with_color(col)
 			for i in 0 ..< len(res.waypoints) - 1 {
 				a := res.waypoints[i] + plane_normal * 0.14
@@ -267,7 +269,8 @@ comp_on_scene_handles_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_
 	h, ok := engine.comp_handle_of(&s.base)
 	if !ok do return
 
-	is_xz := s.graph_kind == .Recast || s.grid.plane == .XZ_3D
+	gkind := nav.nav_surface_graph_kind(s)
+	is_xz := gkind == .Recast || gkind == .Point || s.grid.plane == .XZ_3D
 	plane_normal := [3]f32{0, 1, 0} if is_xz else [3]f32{0, 0, 1}
 	START_COLOR :: [4]f32{0.15, 0.85, 1.0, 1.0}
 	END_COLOR   :: [4]f32{1.0, 0.82, 0.15, 1.0}
@@ -284,7 +287,7 @@ comp_on_scene_handles_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_
 		handles.on_drag_lost(proc(_: rawptr) { undo.edit_session_end(&_nav_edit) })
 	}
 	if ds.dragging || ds.released {
-		if s.graph_kind == .Recast {
+		if gkind == .Recast {
 			ray := handles.frame().ray
 			if hit, _, hok := rc.nav_mesh_raycast(&s.navmesh, ray.origin, ray.direction); hok {
 				s.test_start = hit
@@ -296,7 +299,7 @@ comp_on_scene_handles_NavSurface :: proc(s: ^nav.NavSurface, ctx: handles.Gizmo_
 		}
 	}
 	if de.dragging || de.released {
-		if s.graph_kind == .Recast {
+		if gkind == .Recast {
 			ray := handles.frame().ray
 			if hit, _, hok := rc.nav_mesh_raycast(&s.navmesh, ray.origin, ray.direction); hok {
 				s.test_end = hit
@@ -370,7 +373,10 @@ comp_on_draw_gizmos_NavAgent :: proc(a: ^nav.NavAgent, ctx: handles.Gizmo_Contex
 	AGENT_DEST_COLOR :: [4]f32{1.0, 0.80, 0.18, 1.0}
 
 	s := nav.nav_agent_resolve_surface(a)
-	is_2d := s != nil && s.plane == .XY_2D
+	is_2d := false
+	if s != nil {
+		if gcfg, ok_g := s.graph.(nav.NavGraph_Grid); ok_g && gcfg.plane == .XY_2D do is_2d = true
+	}
 	normal := [3]f32{0, 0, 1} if is_2d else [3]f32{0, 1, 0}
 
 	gizmos.in_world_space()
