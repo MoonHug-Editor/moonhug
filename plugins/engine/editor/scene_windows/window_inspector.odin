@@ -257,60 +257,83 @@ _draw_overrides_button :: proc(host_tH: engine.Transform_Handle) -> bool {
 		clear(&_overrides_selected)
 		im.OpenPopup("##OverridesList")
 	}
-	// Anchor the popup under the button (a dropdown), not at the mouse — which
-	// is where imgui puts a popup by default.
-	btn_min := im.GetItemRectMin()
+	// Anchor right-aligned under the button so the wide side-by-side popup
+	// never clips off the right edge of the Inspector.
 	btn_max := im.GetItemRectMax()
-	im.SetNextWindowPos(im.Vec2{btn_min.x, btn_max.y}, .Appearing)
+	im.SetNextWindowPos(im.Vec2{btn_max.x, btn_max.y}, .Appearing, im.Vec2{1, 0})
 
 	if im.BeginPopup("##OverridesList") {
-		im.TextDisabled("Click to select, ctrl/cmd or shift for multiple")
+		source_path := "(unknown)"
+		if path, ok := engine.asset_db_get_path(uuid.Identifier(ns.source_prefab)); ok {
+			source_path = path
+		}
+		im.Text("Review, Revert or Apply Overrides on \"%s\"", strings.clone_to_cstring(ht.name, context.temp_allocator))
+		im.TextDisabled("Prefab: %s", strings.clone_to_cstring(source_path, context.temp_allocator))
 		im.Separator()
 
 		nodes_for_revert := engine.nested_scene_override_tree(ht.scene, ns, host_tH, entries)
-		if im.BeginChild("##OverridesRows", im.Vec2{460, 260}, {}, {}) {
-			nodes := nodes_for_revert
+		POPUP_W :: f32(760)
+		POPUP_H :: f32(360)
+		left_w := POPUP_W * 0.42
+		right_w := POPUP_W - left_w - im.GetStyle().ItemSpacing.x
 
-			// Every element is separately selectable. Object elements use a
-			// NEGATIVE key (-1 - node_index) so they share one selection map
-			// with the rows without colliding.
-			for node, ni in nodes {
+		ADDED_COLOR :: im.Vec4{0.55, 0.85, 0.45, 1.0}
+
+		// LEFT PANE: collapsible tree grouped by GameObject.
+		if im.BeginChild("##OverridesRows", im.Vec2{left_w, POPUP_H}, {.Borders}, {}) {
+			for node, ni in nodes_for_revert {
 				im.PushIDInt(c.int(ni))
 				if node.depth > 0 do im.Indent(f32(node.depth) * 12)
 
-				obj_key := -1 - ni
-				// Dimmed when the TRANSFORM itself has no overrides — the object
-				// may still be listed for its components or for a descendant, and
-				// stays selectable either way.
-				obj_dim := len(node.own_rows) == 0
-				if obj_dim do im.PushStyleColorImVec4(im.Col.Text, _hierarchy_dimmed_color)
-				if im.Selectable(
-					strings.clone_to_cstring(
-						fmt.tprintf("%s %s##o", _overrides_object_icon(ht.scene, node.tH), node.label),
-						context.temp_allocator),
-					obj_key in _overrides_selected,
-					{.NoAutoClosePopups},
-				) {
-					_overrides_apply_click(obj_key)
-				}
-				if obj_dim do im.PopStyleColor(1)
-
-				// One element per COMPONENT (or the transform), not per field —
-				// three position/rotation/scale changes read as one "Transform".
-				// The group's first row is its selection key.
-				for g in node.groups {
-					if len(g.rows) == 0 do continue
-					key := g.rows[0]
-					im.Indent(14)
-					if im.Selectable(
-						strings.clone_to_cstring(
-							fmt.tprintf("%s##g%d", g.label, key), context.temp_allocator),
-						key in _overrides_selected,
-						{.NoAutoClosePopups},
-					) {
-						_overrides_apply_click(key)
+				tree_label := strings.clone_to_cstring(
+					fmt.tprintf("%s %s##n%d", _overrides_object_icon(ht.scene, node.tH), node.label, ni),
+					context.temp_allocator,
+				)
+				open := im.TreeNodeEx(tree_label, {.DefaultOpen, .SpanAvailWidth})
+				if open {
+					if len(node.own_rows) > 0 {
+						obj_key := -1 - ni
+						tf_label := fmt.tprintf("Transform (%d)##tf", len(node.own_rows)) if len(node.own_rows) > 1 else "Transform##tf"
+						if im.Selectable(
+							strings.clone_to_cstring(tf_label, context.temp_allocator),
+							obj_key in _overrides_selected,
+							{.NoAutoClosePopups},
+						) {
+							_overrides_apply_click(obj_key)
+						}
 					}
-					im.Unindent(14)
+
+					for g in node.groups {
+						if len(g.rows) == 0 do continue
+						key := g.rows[0]
+						row_text: string
+						pushed_col := false
+						#partial switch g.kind {
+						case .Added_Component, .Added_Object:
+							im.PushStyleColorImVec4(.Text, ADDED_COLOR)
+							pushed_col = true
+							row_text = fmt.tprintf("+ %s##g%d", g.label, key)
+						case .Removed_Component, .Removed_Object:
+							im.PushStyleColorImVec4(.Text, im.GetStyleColorVec4(.TextDisabled)^)
+							pushed_col = true
+							row_text = fmt.tprintf("- %s##g%d", g.label, key)
+						case:
+							if len(g.rows) > 1 {
+								row_text = fmt.tprintf("%s (%d)##g%d", g.label, len(g.rows), key)
+							} else {
+								row_text = fmt.tprintf("%s##g%d", g.label, key)
+							}
+						}
+						if im.Selectable(
+							strings.clone_to_cstring(row_text, context.temp_allocator),
+							key in _overrides_selected,
+							{.NoAutoClosePopups},
+						) {
+							_overrides_apply_click(key)
+						}
+						if pushed_col do im.PopStyleColor(1)
+					}
+					im.TreePop()
 				}
 
 				if node.depth > 0 do im.Unindent(f32(node.depth) * 12)
@@ -319,21 +342,27 @@ _draw_overrides_button :: proc(host_tH: engine.Transform_Handle) -> bool {
 		}
 		im.EndChild()
 
-		// Detail panel for a SINGLE selected element (Unity): the source prefab
-		// it came from, and what this element overrides. A multi-selection has
-		// no single subject, so the panel is hidden and only the bulk buttons
-		// below apply.
-		if len(_overrides_selected) == 1 {
-			for key in _overrides_selected {
-				im.Separator()
-				_draw_override_detail(ht.scene, ns, nodes_for_revert, entries, key)
+		im.SameLine()
+
+		// RIGHT PANE: comparison diff table + per-item Revert / Apply.
+		single_mutated := false
+		keep_sel := false
+		if im.BeginChild("##OverridesComparison", im.Vec2{right_w, POPUP_H}, {.Borders}, {}) {
+			if len(_overrides_selected) == 0 {
+				im.TextDisabled("Select an override on the left to compare it with the Prefab.")
+			} else if len(_overrides_selected) > 1 {
+				sel_count := len(_overrides_selected_rows(nodes_for_revert))
+				im.TextDisabled("%d overrides selected.", sel_count)
+				im.TextDisabled("Use Revert Selected or Apply Selected below.")
+			} else {
+				for key in _overrides_selected {
+					single_mutated, keep_sel = _draw_override_detail(ht.scene, ns, host_tH, nodes_for_revert, entries, key)
+				}
 			}
 		}
+		im.EndChild()
 
 		im.Separator()
-		// An object element stands for its OWN rows when reverting (selecting
-		// it and hitting Revert should do something), but it is still a
-		// separate element for selection — clicking it does not select them.
 		sel_rows := _overrides_selected_rows(nodes_for_revert)
 		n_sel := len(sel_rows)
 
@@ -341,6 +370,7 @@ _draw_overrides_button :: proc(host_tH: engine.Transform_Handle) -> bool {
 			_overrides_revert(ht.scene, ns, host_tH, entries, nil)
 			im.CloseCurrentPopup()
 		}
+		widgets.tooltip("Discard every override: the instance returns to its Prefab values")
 		im.SameLine()
 
 		sel_label := n_sel > 0 \
@@ -349,19 +379,15 @@ _draw_overrides_button :: proc(host_tH: engine.Transform_Handle) -> bool {
 		im.BeginDisabled(n_sel == 0)
 		if im.Button(strings.clone_to_cstring(sel_label, context.temp_allocator)) {
 			_overrides_revert(ht.scene, ns, host_tH, entries, &sel_rows)
-			im.CloseCurrentPopup()
+			single_mutated = true
 		}
 		im.EndDisabled()
 
-		// Apply pushes the chosen overrides into a prefab on their chain. Each
-		// button opens a menu listing every prefab all the chosen overrides can
-		// go to, closest first, ending at the file that owns the rows (variants
-		// included) — Unity's Overrides-window Apply targets.
 		im.SameLine()
 		if im.Button("Apply All") do im.OpenPopup("##ApplyAllTargets")
-		applied := false
+		applied_all := false
 		if im.BeginPopup("##ApplyAllTargets") {
-			applied = _overrides_apply_menu(ht.scene, ns, host_tH, entries, nil, "Apply All to '%s'")
+			applied_all = _overrides_apply_menu(ht.scene, ns, host_tH, entries, nil, "Apply All to '%s'")
 			im.EndPopup()
 		}
 
@@ -375,17 +401,24 @@ _draw_overrides_button :: proc(host_tH: engine.Transform_Handle) -> bool {
 		}
 		im.EndDisabled()
 		if im.BeginPopup("##ApplySelTargets") {
-			applied = _overrides_apply_menu(ht.scene, ns, host_tH, entries, &sel_rows, "Apply Selected to '%s'")
+			if _overrides_apply_menu(ht.scene, ns, host_tH, entries, &sel_rows, "Apply Selected to '%s'") {
+				single_mutated = true
+			}
 			im.EndPopup()
 		}
 
-		if applied {
-			// `ns` and every row derived from it are stale now (apply propagates
-			// and re-resolves) — close the dropdown rather than draw from them.
+		if applied_all {
 			clear(&_overrides_selected)
 			_overrides_anchor_valid = false
 			inspector.mark_inspector_changed()
 			im.CloseCurrentPopup()
+		} else if single_mutated {
+			// Keep popup open so the user can review/process remaining overrides.
+			if !keep_sel {
+				clear(&_overrides_selected)
+				_overrides_anchor_valid = false
+			}
+			inspector.mark_inspector_changed()
 		}
 
 		im.EndPopup()
@@ -481,6 +514,7 @@ _overrides_revert :: proc(
 	host_tH: engine.Transform_Handle,
 	entries: []engine.Override_Entry,
 	which: ^map[int]bool,
+	keep_selection := false,
 ) {
 	// One undo step for the whole action, however many rows it touched — the
 	// group is opened first so each row's record lands inside it.
@@ -532,8 +566,10 @@ _overrides_revert :: proc(
 	}
 
 	if reverted {
-		clear(&_overrides_selected)
-		_overrides_anchor_valid = false
+		if !keep_selection {
+			clear(&_overrides_selected)
+			_overrides_anchor_valid = false
+		}
 		// Field reverts restore the live value themselves. The structural kinds
 		// only drop the record — the instance rebuilds from the prefab on the
 		// next resolve, which is how the undo paths handle them too.
@@ -2057,129 +2093,263 @@ _overrides_selected_rows :: proc(nodes: []engine.Override_Node) -> map[int]bool 
 _draw_override_detail :: proc(
 	s: ^engine.Scene,
 	ns: ^engine.NestedScene,
+	host_tH: engine.Transform_Handle,
 	nodes: []engine.Override_Node,
 	entries: []engine.Override_Entry,
 	key: int,
-) {
-	source := "(unknown)"
-	if path, ok := engine.asset_db_get_path(uuid.Identifier(ns.source_prefab)); ok {
-		source = path
-	}
-	im.TextDisabled("Prefab Source")
-	im.BeginDisabled(true)
-	im.SetNextItemWidth(-1)
-	im.InputText("##PrefabSource",
-		strings.clone_to_cstring(source, context.temp_allocator),
-		c.size_t(len(source) + 1), {.ReadOnly})
-	im.EndDisabled()
-
-	// Which object, and which component on it, this element is about.
+) -> (mutated: bool, keep_selection: bool) {
+	// Resolve the selected element into its owning object, rows, kind, and display title.
 	obj_tH := engine.Transform_Handle{}
 	target := engine.PPtr{}
+	item_rows: []int
+	item_kind := engine.Override_Entry_Kind.Modified_Property
+	title := ""
+
 	if key >= 0 {
-		if key >= len(entries) do return
-		obj_tH = entries[key].object_tH
-		target = entries[key].target
+		if key >= len(entries) do return false, false
+		e := entries[key]
+		obj_tH = e.object_tH
+		target = e.target
+		item_kind = e.kind
+		// Find the full Override_Group owning `key` so all modified properties on the component show together.
+		found_group := false
+		for node in nodes {
+			for g in node.groups {
+				if len(g.rows) > 0 && g.rows[0] == key {
+					item_rows = g.rows
+					title = fmt.tprintf("%s > %s", node.label, g.label)
+					found_group = true
+					break
+				}
+			}
+			if found_group do break
+		}
+		if !found_group {
+			tmp := make([]int, 1, context.temp_allocator)
+			tmp[0] = key
+			item_rows = tmp
+			title = fmt.tprintf("%s > %s", e.object_label, e.detail)
+		}
 	} else {
 		ni := -1 - key
-		if ni < 0 || ni >= len(nodes) do return
+		if ni < 0 || ni >= len(nodes) do return false, false
 		if len(nodes[ni].own_rows) == 0 {
-			im.Spacing()
 			im.TextDisabled("No overrides")
-			return
+			return false, false
 		}
 		obj_tH = nodes[ni].tH
-		// An object element is about the TRANSFORM, so the target must come
-		// from its own rows. Taking rows[0] could hand a COMPONENT target to
-		// the left pane while the right drew the transform — the two panes then
-		// described different objects.
-		target = entries[nodes[ni].own_rows[0]].target
+		item_rows = nodes[ni].own_rows
+		target = entries[item_rows[0]].target
+		title = fmt.tprintf("%s > Transform", nodes[ni].label)
 	}
 
-	// Resolve the target ONCE to the live object it names — a transform or a
-	// component on it — so both panes describe the same thing.
-	w := engine.ctx_world()
-	live := engine.nested_override_live_handle(s, ns, target)
-	is_comp := live != {} && live.type_key != .Transform
+	// Build single-item selection set for Revert / Apply actions.
+	item_set := make(map[int]bool, len(item_rows), context.temp_allocator)
+	for ri in item_rows do item_set[ri] = true
 
-	im.Spacing()
-	if im.BeginTable("##OverrideCompare", 2, im.TableFlags_BordersInner | im.TableFlags_SizingStretchSame) {
-		im.TableSetupColumn("Prefab Source")
-		im.TableSetupColumn("Overrides")
-		im.TableHeadersRow()
+	// Header row: title on left, Revert + Apply buttons on right.
+	im.AlignTextToFramePadding()
+	im.TextUnformatted(strings.clone_to_cstring(title, context.temp_allocator))
+
+	targets := engine.nested_scene_apply_targets_common(s, ns, entries, &item_set)
+	style := im.GetStyle()
+	apply_lbl: cstring = "Apply " + icons.ICON_MD_EXPAND_MORE if len(targets) > 1 else "Apply"
+	btns_w := im.CalcTextSize("Revert").x + im.CalcTextSize(apply_lbl).x + style.FramePadding.x * 4 + style.ItemInnerSpacing.x
+	im.SameLine()
+	right_x := im.GetCursorPosX() + im.GetContentRegionAvail().x - btns_w
+	if right_x > im.GetCursorPosX() do im.SetCursorPosX(right_x)
+
+	if im.Button("Revert##item_rev") {
+		_overrides_revert(s, ns, host_tH, entries, &item_set)
+		return true, false
+	}
+	widgets.tooltip("Discard this override: the Prefab's value comes back")
+
+	im.SameLine(0, style.ItemInnerSpacing.x)
+	im.BeginDisabled(len(targets) == 0)
+	if im.Button(apply_lbl) {
+		if len(targets) == 1 {
+			if undo.apply_to_prefab(s, host_tH, targets[0].guid, entries, &item_set) {
+				im.EndDisabled()
+				return true, false
+			}
+		} else if len(targets) > 1 {
+			im.OpenPopup("##SingleApplyTargets")
+		}
+	}
+	im.EndDisabled()
+	if len(targets) == 1 {
+		tname := "Prefab"
+		if p, pok := engine.asset_db_get_path(uuid.Identifier(targets[0].guid)); pok do tname = filepath.base(p)
+		widgets.tooltip(strings.clone_to_cstring(fmt.tprintf("Apply to '%s'", tname), context.temp_allocator))
+	} else if len(targets) > 1 {
+		widgets.tooltip("Choose which Prefab in the chain to apply to")
+	}
+
+	if im.BeginPopup("##SingleApplyTargets") {
+		if _overrides_apply_menu(s, ns, host_tH, entries, &item_set, "Apply to '%s'") {
+			im.EndPopup()
+			return true, false
+		}
+		im.EndPopup()
+	}
+
+	im.Separator()
+
+	// Comparison diff table: Property | Prefab Source | Override (+ per-field revert column for modified properties).
+	show_row_actions := item_kind == .Modified_Property
+	col_count: c.int = 4 if show_row_actions else 3
+	diff_row :: proc(prop, src_val, ov_val: string, highlight_ov := true) {
 		im.TableNextRow()
-
-		// LEFT: the prefab's values, read-only. Asking for the same type_key
-		// the live side draws keeps the two panes comparable.
 		im.TableSetColumnIndex(0)
+		im.TextUnformatted(strings.clone_to_cstring(prop, context.temp_allocator))
+		im.TableSetColumnIndex(1)
+		im.TextWrapped("%s", strings.clone_to_cstring(src_val, context.temp_allocator))
+		im.TableSetColumnIndex(2)
+		if highlight_ov do im.PushStyleColorImVec4(.Text, inspector.OVERRIDE_TEXT_COLOR)
+		im.TextWrapped("%s", strings.clone_to_cstring(ov_val, context.temp_allocator))
+		if highlight_ov do im.PopStyleColor(1)
+	}
+
+	tbl_flags := im.TableFlags_BordersInnerV | im.TableFlags_RowBg | im.TableFlags_SizingStretchProp | im.TableFlags_ScrollY
+	if !im.BeginTable("##OverrideCompare", col_count, tbl_flags) do return false, false
+	defer im.EndTable()
+
+	im.TableSetupColumn("Property", {.WidthStretch}, 0.85)
+	im.TableSetupColumn("Prefab Source", {.WidthStretch}, 1.0)
+	im.TableSetupColumn("Override", {.WidthStretch}, 1.0)
+	if show_row_actions {
+		im.TableSetupColumn("##act", {.WidthFixed, .NoHeaderLabel}, 26)
+	}
+	im.TableSetupScrollFreeze(0, 1)
+	im.TableHeadersRow()
+
+	w := engine.ctx_world()
+	switch item_kind {
+	case .Modified_Property:
+		live := engine.nested_override_live_handle(s, ns, target)
+		is_comp := live != {} && live.type_key != .Transform
 		base_key := live.type_key if is_comp else engine.INVALID_TYPE_KEY
 		base := engine.nested_override_baseline(s, ns, target, base_key)
-		if base.ok {
-			// Clear the nested context for this pane: these are PREFAB values,
-			// not instance content, so nothing here is an override. Leaving the
-			// live context set made the left side mark the same fields bold as
-			// the right, so both panes looked overridden.
-			base_prev_host := engine.inspector_set_nested_host({})
-			base_prev_lid := engine.inspector_set_nested_local_id(0)
-			im.BeginDisabled(true)
-			im.PushID("##base")
-			if drawer := inspector.resolve_property_drawer(base.tid); drawer != nil {
-				drawer(base.ptr, base.tid,
-					strings.clone_to_cstring(base.label, context.temp_allocator))
-			}
-			im.PopID()
-			im.EndDisabled()
-			engine.inspector_set_nested_host(base_prev_host)
-			engine.inspector_set_nested_local_id(base_prev_lid)
-		} else {
-			// An ADDED component or object has no prefab side by definition.
-			im.TextDisabled("(not in prefab)")
-		}
 
-		// RIGHT: the live instance, editable — edits record overrides exactly
-		// as they do in the main inspector, via the same drawers and owner.
-		//
-		// The nested host/local_id context is what tells a field it is prefab
-		// content: without it the drawers cannot mark overrides (bold) or offer
-		// Revert/Apply, and an edit here would not record an override at all.
-		// The main inspector sets the same pair before drawing.
-		im.TableSetColumnIndex(1)
-		host_for_ctx := engine.nested_scene_resolve_host_handle(s, ns)
-		prev_host := engine.inspector_set_nested_host(host_for_ctx)
-		defer engine.inspector_set_nested_host(prev_host)
+		live_ptr: rawptr
+		live_tid: typeid
 		if is_comp {
-			if raw := engine.world_pool_get(w, live); raw != nil {
-				ctid := engine.get_typeid_by_type_key(live.type_key)
-				im.PushID("##live")
-				undo.push_component_owner(live)
-				prev_lid := engine.inspector_set_nested_local_id(
-					(cast(^engine.CompData)raw).local_id)
-				if drawer := inspector.resolve_property_drawer(ctid); drawer != nil {
-					drawer(raw, ctid, strings.clone_to_cstring(
-						fmt.tprintf("%v", live.type_key), context.temp_allocator))
-				}
-				engine.inspector_set_nested_local_id(prev_lid)
-				undo.pop_owner()
-				im.PopID()
-			} else {
-				im.TextDisabled("(not in instance)")
-			}
+			live_ptr = engine.world_pool_get(w, live)
+			live_tid = engine.get_typeid_by_type_key(live.type_key)
 		} else if lt := engine.pool_get(&w.transforms, engine.Handle(obj_tH)); lt != nil {
-			im.PushID("##live")
-			undo.push_transform_owner(obj_tH)
-			prev_lid := engine.inspector_set_nested_local_id(lt.local_id)
-			if drawer := inspector.resolve_property_drawer(typeid_of(engine.Transform)); drawer != nil {
-				drawer(lt, typeid_of(engine.Transform), "Transform")
-			}
-			engine.inspector_set_nested_local_id(prev_lid)
-			undo.pop_owner()
-			im.PopID()
-		} else {
-			// A REMOVED object/component: gone from the instance, still in the
-			// prefab — the left pane is the whole story.
-			im.TextDisabled("(removed from instance)")
+			live_ptr = lt
+			live_tid = typeid_of(engine.Transform)
 		}
 
-		im.EndTable()
+		for ri in item_rows {
+			if ri < 0 || ri >= len(entries) do continue
+			pp := entries[ri].property_path
+			src_txt := engine.nested_override_field_value_text(base.ptr, base.tid, pp) if base.ok else "-"
+			ov_txt := engine.nested_override_field_value_text(live_ptr, live_tid, pp) if live_ptr != nil else "-"
+			im.PushIDInt(c.int(ri))
+			diff_row(pp, src_txt, ov_txt)
+
+			// Helper to keep the component/Transform selected when reverting 1 of N fields.
+			keep_after_row_revert := len(item_rows) > 1
+			rekey_selection :: proc(old_key, removed_ri: int, rows: []int) {
+				if old_key < 0 do return // Transform node index stays valid while own_rows > 0
+				next_key := old_key
+				if removed_ri == old_key && len(rows) > 1 {
+					next_key = rows[1] - 1
+				} else if removed_ri < old_key {
+					next_key = old_key - 1
+				}
+				if next_key != old_key {
+					delete_key(&_overrides_selected, old_key)
+					_overrides_selected[next_key] = true
+				}
+			}
+
+			// Right-click on the property row: per-field Revert / Apply menu.
+			if im.BeginPopupContextItem("##field_ctx") {
+				single_set := make(map[int]bool, 1, context.temp_allocator)
+				single_set[ri] = true
+				im.TextDisabled("%s", strings.clone_to_cstring(pp, context.temp_allocator))
+				im.Separator()
+				if im.MenuItem("Revert") {
+					_overrides_revert(s, ns, host_tH, entries, &single_set, keep_selection = keep_after_row_revert)
+					if keep_after_row_revert do rekey_selection(key, ri, item_rows)
+					im.EndPopup()
+					im.PopID()
+					return true, keep_after_row_revert
+				}
+				if _overrides_apply_menu(s, ns, host_tH, entries, &single_set, "Apply to '%s'") {
+					if keep_after_row_revert do rekey_selection(key, ri, item_rows)
+					im.EndPopup()
+					im.PopID()
+					return true, keep_after_row_revert
+				}
+				im.EndPopup()
+			}
+
+			// Compact inline Revert button in the trailing column.
+			im.TableSetColumnIndex(3)
+			if im.SmallButton(icons.ICON_MD_HISTORY + "##rev_row") {
+				single_set := make(map[int]bool, 1, context.temp_allocator)
+				single_set[ri] = true
+				_overrides_revert(s, ns, host_tH, entries, &single_set, keep_selection = keep_after_row_revert)
+				if keep_after_row_revert do rekey_selection(key, ri, item_rows)
+				im.PopID()
+				return true, keep_after_row_revert
+			}
+			widgets.tooltip(strings.clone_to_cstring(fmt.tprintf("Revert '%s' (right-click row to Apply)", pp), context.temp_allocator))
+			im.PopID()
+		}
+
+	case .Added_Component:
+		e := entries[item_rows[0]]
+		comp_ptr: rawptr
+		comp_tid: typeid
+		if lt := engine.pool_get(&w.transforms, engine.Handle(obj_tH)); lt != nil {
+			for c in lt.components {
+				if raw := engine.world_pool_get(w, c.handle); raw != nil {
+					if (cast(^engine.CompData)raw).local_id == e.local_id {
+						comp_ptr = raw
+						comp_tid = engine.get_typeid_by_type_key(c.handle.type_key)
+						break
+					}
+				}
+			}
+		}
+		fields := engine.nested_override_struct_fields(comp_ptr, comp_tid)
+		if len(fields) == 0 {
+			diff_row("Component", "(not in Prefab)", e.detail)
+		} else {
+			for f in fields {
+				diff_row(f.name, "(not in Prefab)", f.value)
+			}
+		}
+
+	case .Removed_Component:
+		live := engine.nested_override_live_handle(s, ns, target)
+		base := engine.nested_override_baseline(s, ns, target, live.type_key if live != {} else engine.INVALID_TYPE_KEY)
+		fields := engine.nested_override_struct_fields(base.ptr, base.tid)
+		if len(fields) == 0 {
+			diff_row("Component", base.label if base.ok else entries[item_rows[0]].detail, "(Removed)")
+		} else {
+			for f in fields {
+				diff_row(f.name, f.value, "(Removed)")
+			}
+		}
+
+	case .Added_Object:
+		obj_name := entries[item_rows[0]].object_label
+		diff_row("GameObject", "(not in Prefab)", obj_name)
+		if lt := engine.pool_get(&w.transforms, engine.Handle(obj_tH)); lt != nil {
+			for c in lt.components {
+				if c.handle.type_key == engine.INVALID_TYPE_KEY do continue
+				diff_row("Component", "", fmt.tprintf("%v", c.handle.type_key))
+			}
+		}
+
+	case .Removed_Object:
+		diff_row("GameObject", entries[item_rows[0]].object_label, "(Removed)")
 	}
+	return false, false
 }

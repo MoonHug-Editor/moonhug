@@ -14,9 +14,12 @@ package engine
 
 import "core:fmt"
 import "core:mem"
+import "core:path/filepath"
+import "core:reflect"
 import "core:encoding/json"
 import "core:encoding/uuid"
 import "core:strings"
+import "base:runtime"
 
 Override_Entry_Kind :: enum {
     Modified_Property,
@@ -688,6 +691,120 @@ _transform_own_rows :: proc(
         if e.kind != .Modified_Property do continue
         h := nested_override_live_handle(s, ns, e.target)
         if h == {} || h.type_key == .Transform do append(&out, ri)
+    }
+    return out[:]
+}
+
+// --- Human-readable value formatting for the Overrides comparison table ------
+
+Override_Field_Preview :: struct {
+    name:  string,
+    value: string,
+}
+
+// Formats a single reflected value into a concise temp-allocated display string
+// for the Overrides comparison table (`Property | Prefab Source | Override`).
+nested_override_format_any :: proc(ptr: rawptr, tid: typeid) -> string {
+    if ptr == nil || tid == nil do return "-"
+    ti := runtime.type_info_base(type_info_of(tid))
+    if ti == nil do return "-"
+
+    if tid == typeid_of(Asset_GUID) {
+        g := (cast(^Asset_GUID)ptr)^
+        if asset_guid_is_empty(g) do return "None"
+        if p, ok := asset_db_get_path(uuid.Identifier(g)); ok {
+            return strings.clone(filepath.base(p), context.temp_allocator)
+        }
+        return uuid.to_string(uuid.Identifier(g), context.temp_allocator)
+    }
+    if tid == typeid_of(Ref_Local) {
+        r := (cast(^Ref_Local)ptr)^
+        if r.handle == {} do return "None"
+        w := ctx_world()
+        if w != nil {
+            if t := pool_get(&w.transforms, r.handle); t != nil && t.name != "" {
+                return strings.clone(t.name, context.temp_allocator)
+            }
+        }
+        return fmt.tprintf("Object #%d", r.handle.index)
+    }
+    #partial switch info in ti.variant {
+    case ^runtime.Type_Info_Boolean:
+        v := (cast(^bool)ptr)^
+        return "true" if v else "false"
+    case ^runtime.Type_Info_Float:
+        switch ti.size {
+        case 4: return fmt.tprintf("%.3g", (cast(^f32)ptr)^)
+        case 8: return fmt.tprintf("%.4g", (cast(^f64)ptr)^)
+        }
+    case ^runtime.Type_Info_Integer:
+        return fmt.tprintf("%v", any{ptr, tid})
+    case ^runtime.Type_Info_String:
+        s := (cast(^string)ptr)^
+        return "(empty)" if s == "" else fmt.tprintf("%q", s)
+    case ^runtime.Type_Info_Enum:
+        return fmt.tprintf("%v", any{ptr, tid})
+    case ^runtime.Type_Info_Array:
+        if info.elem != nil && info.elem.id == typeid_of(f32) {
+            fs := (cast([^]f32)ptr)[:info.count]
+            switch info.count {
+            case 2: return fmt.tprintf("(%.3g, %.3g)", fs[0], fs[1])
+            case 3: return fmt.tprintf("(%.3g, %.3g, %.3g)", fs[0], fs[1], fs[2])
+            case 4: return fmt.tprintf("(%.3g, %.3g, %.3g, %.3g)", fs[0], fs[1], fs[2], fs[3])
+            }
+        }
+        return fmt.tprintf("[%d items]", info.count)
+    case ^runtime.Type_Info_Slice, ^runtime.Type_Info_Dynamic_Array:
+        raw_slice := cast(^runtime.Raw_Slice)ptr
+        n := raw_slice.len
+        if n == 0 do return "[]"
+        elem_ti: ^runtime.Type_Info
+        if sinfo, ok := ti.variant.(^runtime.Type_Info_Slice); ok do elem_ti = sinfo.elem
+        else if dinfo, ok := ti.variant.(^runtime.Type_Info_Dynamic_Array); ok do elem_ti = dinfo.elem
+        if elem_ti != nil && elem_ti.id == typeid_of(Asset_GUID) && n <= 4 {
+            guids := (cast([^]Asset_GUID)raw_slice.data)[:n]
+            parts := make([dynamic]string, 0, n, context.temp_allocator)
+            for &g in guids {
+                append(&parts, nested_override_format_any(&g, typeid_of(Asset_GUID)))
+            }
+            return strings.join(parts[:], ", ", context.temp_allocator)
+        }
+        return fmt.tprintf("[%d items]", n)
+    case ^runtime.Type_Info_Union:
+        vtid := reflect.union_variant_typeid(any{ptr, tid})
+        if vtid == nil do return "None"
+        return fmt.tprintf("%v", vtid)
+    }
+    return fmt.tprintf("%v", any{ptr, tid})
+}
+
+// Resolves `property_path` inside `(obj_ptr, obj_tid)` and formats its value.
+nested_override_field_value_text :: proc(obj_ptr: rawptr, obj_tid: typeid, property_path: string) -> string {
+    if obj_ptr == nil || obj_tid == nil || property_path == "" do return "-"
+    fp, ftid, ok := _nested_revert_field_ptr(obj_ptr, obj_tid, property_path)
+    if !ok || fp == nil do return "-"
+    return nested_override_format_any(fp, ftid)
+}
+
+// Enumerates inspectable top-level fields of `(obj_ptr, obj_tid)` for Added/Removed
+// component previews in the Overrides comparison table.
+nested_override_struct_fields :: proc(obj_ptr: rawptr, obj_tid: typeid) -> []Override_Field_Preview {
+    out := make([dynamic]Override_Field_Preview, context.temp_allocator)
+    if obj_ptr == nil || obj_tid == nil do return out[:]
+    ti := runtime.type_info_base(type_info_of(obj_tid))
+    sinfo, ok := ti.variant.(^runtime.Type_Info_Struct)
+    if !ok do return out[:]
+
+    for i in 0 ..< int(sinfo.field_count) {
+        name := sinfo.names[i]
+        if name == "base" || name == "using base" do continue
+        tag := sinfo.tags[i]
+        if strings.contains(tag, `inspect:"-"`) || strings.contains(tag, `json:"-"`) do continue
+        fp := rawptr(uintptr(obj_ptr) + sinfo.offsets[i])
+        append(&out, Override_Field_Preview{
+            name  = name,
+            value = nested_override_format_any(fp, sinfo.types[i].id),
+        })
     }
     return out[:]
 }
