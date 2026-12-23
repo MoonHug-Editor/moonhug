@@ -268,6 +268,37 @@ _apply_scene_light :: proc() {
 WIREFRAME_COLOR :: [4]f32{0.85, 0.85, 0.85, 1}
 OVERDRAW_LAYER  :: [4]f32{1, 1, 1, 0.12} // each surface adds this much, so brighter = more overdraw
 
+// Editor In-Context Prefab Mode filter: dims or hides scenes other than
+// `_render_context_focus` while keeping scene lighting and the prefab's world
+// position intact (so switching Normal / Gray / Hidden never jumps the camera).
+Render_Context_Filter :: enum u8 {
+	None,
+	Gray,
+	Hidden,
+}
+
+@(private = "file")
+_render_context_focus: ^Scene
+@(private = "file")
+_render_context_mode: Render_Context_Filter
+@(private = "file")
+_render_context_active: bool
+
+render_set_context_filter :: proc(focus: ^Scene, mode: Render_Context_Filter) {
+	_render_context_focus = focus
+	_render_context_mode = mode
+}
+
+@(private = "file")
+_render_cmd_context_state :: proc(owner: Transform_Handle) -> (skip, gray: bool) {
+	if !_render_context_active || _render_context_mode == .None || _render_context_focus == nil do return false, false
+	w := ctx_world()
+	if w == nil do return false, false
+	t := pool_get(&w.transforms, Handle(owner))
+	if t == nil || t.scene == _render_context_focus do return false, false
+	return _render_context_mode == .Hidden, _render_context_mode == .Gray
+}
+
 // What render_execute draws: the opaque meshes, the alpha-blended quads, or
 // both. The scene steps draw one phase each (render_steps.odin).
 Render_Phase :: enum u8 {
@@ -318,6 +349,7 @@ _execute_meshes :: proc(view: Render_View, commands: []Render_Command) {
 	for &cmd in commands {
 		d, is_mesh := cmd.variant.(Draw_Mesh)
 		if !is_mesh do continue
+		if skip, _ := _render_cmd_context_state(cmd.owner); skip do continue
 		mesh, ok := mesh_load(d.mesh, d.part)
 		if !ok do continue
 		_inspect_draw(cmd)
@@ -340,20 +372,33 @@ _execute_meshes :: proc(view: Render_View, commands: []Render_Command) {
 	// about a twentieth of this one's for each element type.
 	slice.sort(keys[:])
 
+	gray_shader := ""
+	if _render_context_mode == .Gray {
+		gray_shader, _, _, _, _ = _resolve_material({}, .Lit)
+	}
 	for key in keys {
 		it := items[u32(key)]
 		d := it.cmd.variant.(Draw_Mesh)
 		sub := it.loaded.submeshes[it.sub]
 		gpu := d.skinned != nil ? d.skinned^ : it.loaded.gpu
 		m := _mesh_mat(&mats, it.material)
+		_, is_gray := _render_cmd_context_state(it.cmd.owner)
 		switch view.mode {
 		case .Shaded:
 			probe := probe_for_point({d.model[0, 3], d.model[1, 3], d.model[2, 3]}) // render_probes.odin
-			gfx.draw_mesh(gpu, m.tex, d.model, m.color, m.shader, sub.first_index, sub.index_count, m.data, m.extra, alpha_cutoff = m.cutoff, cull = it.cull, mirrored = it.mirrored, probe = probe, layers = d.layers)
+			if is_gray {
+				gfx.draw_mesh(gpu, nil, d.model, {0.44, 0.44, 0.47, 1}, gray_shader, sub.first_index, sub.index_count, cull = it.cull, mirrored = it.mirrored, probe = probe, layers = d.layers)
+			} else {
+				gfx.draw_mesh(gpu, m.tex, d.model, m.color, m.shader, sub.first_index, sub.index_count, m.data, m.extra, alpha_cutoff = m.cutoff, cull = it.cull, mirrored = it.mirrored, probe = probe, layers = d.layers)
+			}
 		case .Wireframe:
 			gfx.draw_mesh(gpu, nil, d.model, WIREFRAME_COLOR, gfx.DEFAULT_SHADER, sub.first_index, sub.index_count, wire = true)
 		case .Unlit:
-			gfx.draw_mesh(gpu, m.tex, d.model, m.color, gfx.DEFAULT_SHADER, sub.first_index, sub.index_count, alpha_cutoff = m.cutoff, cull = it.cull, mirrored = it.mirrored)
+			if is_gray {
+				gfx.draw_mesh(gpu, nil, d.model, {0.44, 0.44, 0.47, 1}, gfx.DEFAULT_SHADER, sub.first_index, sub.index_count, cull = it.cull, mirrored = it.mirrored)
+			} else {
+				gfx.draw_mesh(gpu, m.tex, d.model, m.color, gfx.DEFAULT_SHADER, sub.first_index, sub.index_count, alpha_cutoff = m.cutoff, cull = it.cull, mirrored = it.mirrored)
+			}
 		case .Normals:
 			gfx.draw_mesh(gpu, m.tex, d.model, {1, 1, 1, 1}, gfx.NORMALS_SHADER, sub.first_index, sub.index_count, alpha_cutoff = m.cutoff, cull = it.cull, mirrored = it.mirrored)
 		case .Overdraw:
@@ -379,6 +424,7 @@ _execute_transparent_meshes :: proc(view: Render_View, commands: []Render_Comman
 	for &cmd in commands {
 		d, is_mesh := cmd.variant.(Draw_Mesh)
 		if !is_mesh do continue
+		if skip, _ := _render_cmd_context_state(cmd.owner); skip do continue
 		mesh, ok := mesh_load(d.mesh, d.part)
 		if !ok do continue
 		for _, i in mesh.submeshes {
@@ -391,6 +437,10 @@ _execute_transparent_meshes :: proc(view: Render_View, commands: []Render_Comman
 	}
 	if len(items) == 0 do return
 	slice.sort_by(items[:], proc(a, b: Item) -> bool { return a.dist > b.dist })
+	gray_shader := ""
+	if _render_context_mode == .Gray {
+		gray_shader, _, _, _, _ = _resolve_material({}, .Lit)
+	}
 	for it in items {
 		_inspect_draw(it.cmd^)
 		d := it.cmd.variant.(Draw_Mesh)
@@ -398,14 +448,23 @@ _execute_transparent_meshes :: proc(view: Render_View, commands: []Render_Comman
 		gpu := d.skinned != nil ? d.skinned^ : it.loaded.gpu
 		m := _mesh_mat(&mats, it.material)
 		mirrored := render_mirrored(d.model)
+		_, is_gray := _render_cmd_context_state(it.cmd.owner)
 		switch view.mode {
 		case .Shaded:
 			probe := probe_for_point({d.model[0, 3], d.model[1, 3], d.model[2, 3]})
-			gfx.draw_mesh(gpu, m.tex, d.model, m.color, m.shader, sub.first_index, sub.index_count, m.data, m.extra, alpha_cutoff = m.cutoff, cull = m.cull, mirrored = mirrored, blend = true, probe = probe, layers = d.layers)
+			if is_gray {
+				gfx.draw_mesh(gpu, nil, d.model, {0.44, 0.44, 0.47, m.color.a * 0.7}, gray_shader, sub.first_index, sub.index_count, cull = m.cull, mirrored = mirrored, blend = true, probe = probe, layers = d.layers)
+			} else {
+				gfx.draw_mesh(gpu, m.tex, d.model, m.color, m.shader, sub.first_index, sub.index_count, m.data, m.extra, alpha_cutoff = m.cutoff, cull = m.cull, mirrored = mirrored, blend = true, probe = probe, layers = d.layers)
+			}
 		case .Wireframe:
 			gfx.draw_mesh(gpu, nil, d.model, WIREFRAME_COLOR, gfx.DEFAULT_SHADER, sub.first_index, sub.index_count, wire = true)
 		case .Unlit:
-			gfx.draw_mesh(gpu, m.tex, d.model, m.color, gfx.DEFAULT_SHADER, sub.first_index, sub.index_count, alpha_cutoff = m.cutoff, cull = m.cull, mirrored = mirrored, blend = true)
+			if is_gray {
+				gfx.draw_mesh(gpu, nil, d.model, {0.44, 0.44, 0.47, m.color.a * 0.7}, gfx.DEFAULT_SHADER, sub.first_index, sub.index_count, cull = m.cull, mirrored = mirrored, blend = true)
+			} else {
+				gfx.draw_mesh(gpu, m.tex, d.model, m.color, gfx.DEFAULT_SHADER, sub.first_index, sub.index_count, alpha_cutoff = m.cutoff, cull = m.cull, mirrored = mirrored, blend = true)
+			}
 		case .Normals:
 			gfx.draw_mesh(gpu, m.tex, d.model, {1, 1, 1, 1}, gfx.NORMALS_SHADER, sub.first_index, sub.index_count, alpha_cutoff = m.cutoff, cull = m.cull, mirrored = mirrored)
 		case .Overdraw:
@@ -472,6 +531,7 @@ render_execute_depth :: proc(commands: []Render_Command) {
 	for &cmd in commands {
 		d, is_mesh := cmd.variant.(Draw_Mesh)
 		if !is_mesh do continue
+		if skip, _ := _render_cmd_context_state(cmd.owner); skip do continue
 		mesh, ok := mesh_load(d.mesh, d.part)
 		if !ok do continue
 		_inspect_draw(cmd)
@@ -558,7 +618,10 @@ _execute_quads :: proc(view: Render_View, commands: []Render_Command) {
 	prof.zone()
 	quads := make([dynamic]^Render_Command, 0, len(commands), context.temp_allocator)
 	for &cmd in commands {
-		if _, is_quad := cmd.variant.(Draw_Quad); is_quad do append(&quads, &cmd)
+		if _, is_quad := cmd.variant.(Draw_Quad); is_quad {
+			if skip, _ := _render_cmd_context_state(cmd.owner); skip do continue
+			append(&quads, &cmd)
+		}
 	}
 	slice.sort_by(quads[:], proc(a, b: ^Render_Command) -> bool {
 		return sort_key_less(a.key, b.key)
@@ -751,6 +814,8 @@ render_world_cameras :: proc(target: ^gfx.Render_Target = nil, overlay: proc() =
 // its gizmos over it. The commands are collected here, so the caller never
 // sees them.
 render_scene_view :: proc(target: ^gfx.Render_Target, view: Render_View, slot: string, clear: [4]f32, overlay_under, overlay_over: proc()) {
+	_render_context_active = true
+	defer _render_context_active = false
 	commands := make([dynamic]Render_Command, 0, 64, context.temp_allocator)
 	render_collect_commands(view, &commands)
 	ctx := Render_Ctx{

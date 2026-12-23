@@ -619,6 +619,9 @@ scene_window_draw :: proc(w: ^wnd.Window) {
 		}
 		_scene_camera_follow_scene()
 
+		// Optional 1-row banner above the viewport and overlays (e.g. Prefab Mode breadcrumb bar).
+		session.scene_windows_draw_scene_header()
+
 		// Docked toolbar strips take their space first; the image gets what
 		// is left, so a strip sits beside the render instead of over it.
 		overlays_measure_bars()

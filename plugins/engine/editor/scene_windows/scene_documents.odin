@@ -31,7 +31,7 @@ _scene_documents_list :: proc(out: ^[dynamic]session.Document) {
 @(private = "file")
 _scene_document_save :: proc(key: rawptr) -> bool {
 	scene := (^engine.Scene)(key)
-	return engine.scene_save(scene, scene.path)
+	return prefab_mode_save_scene(scene)
 }
 
 @(private = "file")

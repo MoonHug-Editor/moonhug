@@ -29,6 +29,7 @@ install_scene_windows :: proc() {
 			_hv.rename_target = _HANDLE_NONE
 			_hv.rename_just_finished = false
 		},
+		draw_scene_header    = prefab_mode_draw_scene_bar,
 	})
 }
 

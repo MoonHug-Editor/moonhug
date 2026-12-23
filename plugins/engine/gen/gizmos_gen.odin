@@ -262,6 +262,7 @@ _write_row :: proc(b: ^strings.Builder, r: _Row, call: string, selected_only: bo
 		fmt.sbprintf(b, "\t\tit := engine.pool_iterator(engine.pool_get_%s(w))\n", r.component)
 		strings.write_string(b, "\t\tfor c, _ in engine.pool_next(&it) {\n")
 		strings.write_string(b, "\t\t\tif !c.enabled do continue\n")
+		strings.write_string(b, "\t\t\tif !gizmo_owner_visible(engine.Transform_Handle(c.owner)) do continue\n")
 		strings.write_string(b, "\t\t\tctx := gizmo_context(engine.Transform_Handle(c.owner))\n")
 		if selected_only {
 			strings.write_string(b, "\t\t\tif .Selected not_in ctx.state do continue\n")
@@ -277,6 +278,7 @@ _write_row :: proc(b: ^strings.Builder, r: _Row, call: string, selected_only: bo
 		comp_ref := fmt.tprintf("%s.%s", r.comp_pkg, r.component)
 		fmt.sbprintf(b, "\t\t\t\tc := cast(^%s)ptr\n", comp_ref)
 		strings.write_string(b, "\t\t\t\tif !c.enabled do return\n")
+		strings.write_string(b, "\t\t\t\tif !gizmo_owner_visible(engine.Transform_Handle(c.owner)) do return\n")
 		strings.write_string(b, "\t\t\t\tctx := gizmo_context(engine.Transform_Handle(c.owner))\n")
 		if selected_only {
 			strings.write_string(b, "\t\t\t\tif .Selected not_in ctx.state do return\n")

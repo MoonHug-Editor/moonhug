@@ -5,6 +5,7 @@ package navigation
 
 import "core:encoding/uuid"
 import "core:math/linalg"
+import "core:time"
 import "moonhug:libs/log"
 import engine "moonhug:packages/engine"
 import rc "moonhug:packages/navigation/recast"
@@ -180,6 +181,7 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 	if s == nil do return false
 	w := engine.ctx_world()
 	if w == nil do return false
+	t0 := time.tick_now()
 
 	center := engine.transform_world(engine.Transform_Handle(s.owner)).position
 	half := s.size * 0.5
@@ -262,8 +264,9 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 		}
 		edge_count := 0
 		for &n in s.point.nodes do edge_count += len(n.edges)
-		log.infof("[Navigation] Baked PointGraph (%d nodes, %d edges, LOS=%v)",
-			len(s.point.nodes), edge_count / 2, pcfg.check_los)
+		elapsed_ms := time.duration_milliseconds(time.tick_since(t0))
+		log.infof("[Navigation] Baked PointGraph (%d nodes, %d edges, LOS=%v) in %.2f ms",
+			len(s.point.nodes), edge_count / 2, pcfg.check_los, elapsed_ms)
 		return true
 	}
 
@@ -353,8 +356,9 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 				nav_graph_asset_save_recast_file(path, &s.navmesh)
 			}
 		}
-		log.infof("[Navigation] Baked Recast NavMesh (%dx%d tiles, %d polys from %d tris)",
-			s.navmesh.tiles_x, s.navmesh.tiles_z, rc.nav_mesh_poly_count(&s.navmesh), len(tris))
+		elapsed_ms := time.duration_milliseconds(time.tick_since(t0))
+		log.infof("[Navigation] Baked Recast NavMesh (%dx%d tiles, %d polys from %d tris) in %.2f ms",
+			s.navmesh.tiles_x, s.navmesh.tiles_z, rc.nav_mesh_poly_count(&s.navmesh), len(tris), elapsed_ms)
 		return true
 	}
 
@@ -401,8 +405,9 @@ nav_surface_bake :: proc(s: ^NavSurface) -> bool {
 		}
 	}
 	walkable, blocked := grid_walkable_count(&s.grid)
-	log.infof("[Navigation] Baked %dx%d %v grid (%d tris): %d walkable, %d blocked",
-		s.grid.width, s.grid.height, gcfg.layout, len(tris), walkable, blocked)
+	elapsed_ms := time.duration_milliseconds(time.tick_since(t0))
+	log.infof("[Navigation] Baked %dx%d %v grid (%d tris): %d walkable, %d blocked in %.2f ms",
+		s.grid.width, s.grid.height, gcfg.layout, len(tris), walkable, blocked, elapsed_ms)
 	return true
 }
 

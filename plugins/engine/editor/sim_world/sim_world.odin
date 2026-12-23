@@ -114,10 +114,11 @@ _capture :: proc() -> (snapshot: []byte, scene: engine.Scene_Ref, ok: bool) {
 			if sc == nil do continue
 			l := _Loaded_Scene{id = sc.session_id, path = strings.clone(sc.path), dirty = sc.dirty}
 			// The other loaded scenes too: the run can change any of them.
+			// Use persistent allocator (never temp_allocator): scene_serialize
+			// recaptures persistent ns.overrides using context.allocator.
 			if sc != active {
-				if other, other_ok := _scene_bytes(sc, context.temp_allocator); other_ok {
-					l.bytes = make([]byte, len(other))
-					copy(l.bytes, other)
+				if other, other_ok := _scene_bytes(sc); other_ok {
+					l.bytes = other
 				}
 			}
 			append(&snap.loaded, l)
@@ -166,7 +167,8 @@ _restore :: proc(snapshot: []byte) -> (scene: engine.Scene_Ref, ok: bool) {
 			sc = engine.scene_load(l.path, additive = true)
 			if sc == nil do continue
 		} else if l.bytes != nil {
-			now, now_ok := _scene_bytes(sc, context.temp_allocator)
+			now, now_ok := _scene_bytes(sc)
+			defer if now_ok do delete(now)
 			if now_ok && string(now) == string(l.bytes) do continue // the run left it alone
 		}
 		if l.bytes == nil do continue

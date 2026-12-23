@@ -274,8 +274,8 @@ scene_window_band_query :: proc(view: engine.Render_View, rmin, rmax: [2]f32) ->
 	// Package shapes (handles.pick_register).
 	for provider in handles.pick_providers() do provider.band(view, rmin, rmax, &out)
 
-	// Locked objects are passed over (pick_lock.odin).
-	if len(pick_locks.entries) > 0 {
+	// Locked objects (or background context scenes in Prefab Mode) are passed over.
+	if len(pick_locks.entries) > 0 || _pick_only_scene != nil {
 		n := 0
 		for h in out do if !pick_locked(h) {
 			out[n] = h

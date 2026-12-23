@@ -43,6 +43,8 @@ Scene_Windows :: struct {
 	rename_active:        proc() -> bool,
 	// Clears the hierarchy's keyboard gates (the Input Debug window's rescue button).
 	reset_input_gates:    proc(),
+	// Optional single-row banner above the Scene viewport (e.g. Prefab Mode breadcrumb bar).
+	draw_scene_header:    proc(),
 }
 
 @(private) _scene_windows: Scene_Windows
@@ -101,4 +103,8 @@ hierarchy_rename_active :: proc() -> bool {
 
 reset_input_gates :: proc() {
 	if _scene_windows.reset_input_gates != nil do _scene_windows.reset_input_gates()
+}
+
+scene_windows_draw_scene_header :: proc() {
+	if _scene_windows.draw_scene_header != nil do _scene_windows.draw_scene_header()
 }

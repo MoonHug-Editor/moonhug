@@ -84,9 +84,14 @@ _hierarchy_rows_build :: proc(hv: ^Hierarchy_Window, filter: []string) {
 	sm := engine.ctx_scene_manager()
 	walk := _Walk{hv = hv, filtered = len(filter) > 0}
 	if walk.filtered do walk.plain, walk.tagged = widgets.search_split(filter)
+	pm_active := prefab_mode_active()
+	active_scene := engine.sm_scene_get_active()
 	for i in 0 ..< sm.count {
 		scene := sm.loaded[i]
 		if scene == nil || !engine.sm_scene_is_valid(scene) do continue
+		// In Prefab Mode, focus the Hierarchy on the active prefab scene only
+		// (context scenes stay rendered in the Scene View, hidden from tree).
+		if pm_active && scene != active_scene do continue
 		open := !hv.scenes_closed[scene]
 		append(&hv.rows, Hier_Row{kind = .Scene, section = scene, scene = scene, open = open, has_children = true})
 		if !open do continue
@@ -517,14 +522,13 @@ _draw_scene_row :: proc(hv: ^Hierarchy_Window, look: ^_Look, dl: ^im.DrawList, r
 		}
 	}
 
-	// Inside an entered nested scene: back to the scene it was entered from,
-	// left of the menu.
+	// Inside an entered nested scene: back 1 level button, left of the menu.
 	back_min_x := rmax.x - look.chevron_w * 2
 	over_back := len(_edit_stack) > 0 && hovered && look.mouse.x >= back_min_x && look.mouse.x < rmax.x - look.chevron_w
 	if len(_edit_stack) > 0 {
 		im.DrawList_AddText(dl, im.Vec2{back_min_x + (look.chevron_w - im.CalcTextSize(icons.ICON_MD_CHEVRON_LEFT).x) * 0.5, rmin.y + look.text_pad}, active_col if over_back else look.text, icons.ICON_MD_CHEVRON_LEFT)
 		if over_back {
-			widgets.tooltip_unchecked("Back to the scene this one was entered from")
+			widgets.tooltip_unchecked("Exit Prefab Mode (back one level)")
 			if pressed {
 				_hierarchy_exit_scene()
 				return false
@@ -718,9 +722,9 @@ _draw_object_row :: proc(hv: ^Hierarchy_Window, look: ^_Look, dl: ^im.DrawList, 
 		im.DrawList_AddText(dl, im.Vec2{enter_min.x + (look.chevron_w - im.CalcTextSize(icons.ICON_MD_CHEVRON_RIGHT).x) * 0.5, rmin.y + look.text_pad}, enter_col, icons.ICON_MD_CHEVRON_RIGHT)
 		if over_enter && im.IsMouseClicked(.Left) {
 			if src_path, ok := engine.asset_db_get_path(uuid.Identifier(row.ns.source_prefab)); ok {
-				// Entering replaces the open scene: every row of this frame's
-				// list is gone.
-				_hierarchy_enter_scene(src_path, row.ns.source_prefab)
+				// Entering opens the prefab in context: this frame's row list
+				// switches to the prefab scene.
+				_hierarchy_enter_scene(src_path, row.ns.source_prefab, tH)
 				return false
 			}
 		}
@@ -960,7 +964,7 @@ _scene_menu_popup :: proc(scene: ^engine.Scene) -> bool {
 	if im.BeginPopup("##SceneHeaderMenu") {
 		if im.MenuItem("Save") {
 			if len(scene.path) > 0 {
-				engine.scene_save(scene, scene.path)
+				prefab_mode_save_scene(scene)
 			} else {
 				_save_as_open = true
 				_save_as_pending = true

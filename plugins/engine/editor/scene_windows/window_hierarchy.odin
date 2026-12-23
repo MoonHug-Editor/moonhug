@@ -11,6 +11,8 @@ import im "moonhug:external/odin-imgui"
 import engine "moonhug:packages/engine"
 import core "moonhug:libs/core"
 import "moonhug:editor/menu"
+import "moonhug:libs/log"
+import "moonhug:packages/engine/editor/scene_tools"
 import undo "moonhug:packages/engine/editor/undo"
 import "moonhug:editor/drag"
 import "moonhug:editor/simulate"
@@ -154,16 +156,50 @@ _hierarchy_window_free :: proc(hv: ^Hierarchy_Window) {
 // can reload it. Editor-only state; the engine is unchanged.
 
 Scene_Edit_Frame :: struct {
-	path: string,             // owned; cloned on push, freed on pop/clear
-	guid: engine.Asset_GUID,
+	path:               string,                  // owned; cloned on push, freed on pop/clear
+	guid:               engine.Asset_GUID,
+	parent_scene:       ^engine.Scene,           // live parent scene kept loaded as context
+	parent_session_id:  u32,                     // stable across Play/Stop in-place reload
+	host_tH:            engine.Transform_Handle, // entered prefab instance root in parent_scene
+	host_local_id:      engine.Local_ID,         // fallback to re-find host_tH after propagation
+	host_was_active:    bool,
+	parent_was_active:  bool,
+	prefab_scene:       ^engine.Scene,           // additively loaded prefab scene being edited
+	prefab_session_id:  u32,                     // stable across Play/Stop in-place reload
+	prefab_orig_pos:    [3]f32,
+	prefab_orig_rot:    [4]f32,
+	prefab_orig_scale:  [3]f32,
+	context_pos:        [3]f32,
+	context_rot:        [4]f32,
+	context_scale:      [3]f32,
+	has_context_pose:   bool,
+	aligned_in_context: bool,
 }
 
 @(private)
 _edit_stack: [dynamic]Scene_Edit_Frame
 
 // Reset the edit stack (fresh navigation, e.g. opening a scene from the project
-// panel). Frees owned paths.
+// panel). Restores pick-lock isolation and frees owned paths.
 hierarchy_edit_stack_clear :: proc() {
+	scene_tools.pick_only_scene_set(nil)
+	scene_tools.gizmo_only_scene_set(nil)
+	engine.render_set_context_filter(nil, .None)
+	if engine.ctx_get() != nil {
+		w := engine.ctx_world()
+		for &f in _edit_stack {
+			if f.parent_scene != nil && engine.sm_scene_is_valid(f.parent_scene) {
+				if pr := engine.pool_get(&w.transforms, f.parent_scene.root.handle); pr != nil {
+					pr.is_active = f.parent_was_active
+				}
+				if f.host_tH != {} && engine.pool_valid(&w.transforms, engine.Handle(f.host_tH)) {
+					if ht := engine.pool_get(&w.transforms, engine.Handle(f.host_tH)); ht != nil {
+						ht.is_active = f.host_was_active
+					}
+				}
+			}
+		}
+	}
 	for &f in _edit_stack do delete(f.path)
 	clear(&_edit_stack)
 }
@@ -191,35 +227,79 @@ _edit_stack_guid_present :: proc(guid: engine.Asset_GUID) -> bool {
 	return false
 }
 
-// Enter a nested scene: open its source asset, pushing the current scene so `<`
-// can return. Cycle guard: if `source_guid` is already open or on the stack,
-// reload it WITHOUT pushing (a prefab can't contain itself; keep finite).
+// Enter a nested scene in context: keeps the host scene loaded as visual
+// context, hides only the entered instance `host_tH`, loads the prefab
+// additively aligned to `host_tH`'s world transform, and isolates Scene View
+// picking to the prefab. Cycle guard prevents entering a prefab already on the
+// edit stack.
 @(private)
-_hierarchy_enter_scene :: proc(source_path: string, source_guid: engine.Asset_GUID) {
-	push := !_edit_stack_guid_present(source_guid)
-	if push {
-		cur := engine.sm_scene_get_active()
-		if cur != nil && len(cur.path) > 0 {
-			frame := Scene_Edit_Frame{ path = strings.clone(cur.path), guid = cur.asset_guid }
-			append(&_edit_stack, frame)
-		}
+_hierarchy_enter_scene :: proc(source_path: string, source_guid: engine.Asset_GUID, host_tH: engine.Transform_Handle = {}) {
+	if engine.application_is_playing() {
+		log.warning("[Prefab] Stop simulation before editing a prefab in context")
+		return
 	}
-	undo.purge_scenes(undo.get())
-	session.select_clear()
-	scene := engine.scene_load(source_path)
-	engine.sm_scene_set_active(scene)
+	if _edit_stack_guid_present(source_guid) {
+		log.warning("[Prefab] Already editing this prefab in the current stack")
+		return
+	}
+
+	cur := engine.sm_scene_get_active()
+	w := engine.ctx_world()
+	if cur == nil || host_tH == {} {
+		// Fallback (no host instance): isolated load.
+		undo.purge_scenes(undo.get())
+		session.select_clear()
+		scene := engine.scene_load(source_path)
+		engine.sm_scene_set_active(scene)
+		return
+	}
+
+	ht := engine.pool_get(&w.transforms, engine.Handle(host_tH))
+	if ht == nil do return
+	parent_scene := ht.scene if ht.scene != nil else cur
+	parent_root := engine.pool_get(&w.transforms, parent_scene.root.handle)
+	parent_was_active := parent_root.is_active if parent_root != nil else true
+	host_was_active := ht.is_active
+	host_lid := ht.local_id
+	host_world := engine.transform_world(host_tH)
+
+	prefab_scene := engine.scene_load(source_path, additive = true)
+	if prefab_scene == nil do return
+
+	frame := Scene_Edit_Frame{
+		path              = strings.clone(parent_scene.path),
+		guid              = parent_scene.asset_guid,
+		parent_scene      = parent_scene,
+		parent_session_id = parent_scene.session_id,
+		host_tH           = host_tH,
+		host_local_id     = host_lid,
+		host_was_active   = host_was_active,
+		parent_was_active = parent_was_active,
+		prefab_scene      = prefab_scene,
+		prefab_session_id = prefab_scene.session_id,
+		context_pos       = host_world.position,
+		context_rot       = host_world.rotation,
+		context_scale     = host_world.scale,
+		has_context_pose  = true,
+	}
+	if pr := engine.pool_get(&w.transforms, prefab_scene.root.handle); pr != nil {
+		frame.prefab_orig_pos = pr.position
+		frame.prefab_orig_rot = pr.rotation
+		frame.prefab_orig_scale = pr.scale
+	}
+
+	append(&_edit_stack, frame)
+	_prefab_mode_apply_context()
+	engine.sm_scene_set_active(prefab_scene)
+	scene_tools.pick_only_scene_set(prefab_scene)
+	session.select_only(engine.Transform_Handle(prefab_scene.root.handle))
 }
 
-// Exit one level: reload the parent scene recorded on the stack top.
+// Exit one level of Prefab Mode (prompting if unsaved changes exist).
 @(private)
 _hierarchy_exit_scene :: proc() {
 	if len(_edit_stack) == 0 do return
-	frame := pop(&_edit_stack)
-	defer delete(frame.path)
-	undo.purge_scenes(undo.get())
-	session.select_clear()
-	scene := engine.scene_load(frame.path)
-	engine.sm_scene_set_active(scene)
+	prefab_mode_request_exit(len(_edit_stack) - 1)
 }
 
 // Discard: reload one scene from its file, dropping every unsaved edit. Enter
@@ -299,6 +379,9 @@ hierarchy_window_draw :: proc(w: ^wnd.Window) {
 		drag.target(drag.Hierarchy_Place{index = -1})
 		im.EndDragDropTarget()
 	}
+
+	// Unsaved Prefab Mode exit confirmation modal (when exited via Hierarchy `<`).
+	_prefab_mode_draw_exit_modal()
 
 	// The toolbar: "+" creates an object under the active scene's root, then
 	// the filter. "x" or Esc clears it. A word is part of a name, or "c:" and
