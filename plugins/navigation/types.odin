@@ -35,14 +35,14 @@ _set_tag_name_buf :: proc(buf: ^[32]u8, s: string) {
 
 nav_tags_reset_defaults :: proc() {
 	palette := [8][4]f32{
-		{0.20, 0.82, 0.42, 0.34}, // 0: Walkable
-		{0.25, 0.65, 0.95, 0.36}, // 1: Water
-		{0.85, 0.60, 0.22, 0.36}, // 2: Mud
-		{0.75, 0.38, 0.90, 0.36}, // 3: Special
-		{0.92, 0.85, 0.25, 0.36}, // 4: Sand
-		{0.30, 0.85, 0.82, 0.36}, // 5: Ice
-		{0.92, 0.48, 0.65, 0.36}, // 6: Hazard
-		{0.65, 0.82, 0.30, 0.36}, // 7: Grass
+		{0.14, 0.38, 0.68, 0.36}, // 0: Walkable (steel blue)
+		{0.10, 0.58, 0.72, 0.38}, // 1: Water (teal)
+		{0.82, 0.54, 0.18, 0.38}, // 2: Mud (amber)
+		{0.68, 0.34, 0.86, 0.36}, // 3: Special (purple)
+		{0.88, 0.78, 0.24, 0.36}, // 4: Sand (yellow)
+		{0.34, 0.80, 0.88, 0.36}, // 5: Ice (ice blue)
+		{0.88, 0.32, 0.46, 0.38}, // 6: Hazard (crimson)
+		{0.26, 0.64, 0.36, 0.36}, // 7: Grass (muted green)
 	}
 	defaults := [8]string{"Walkable", "Water", "Mud", "Special", "Sand", "Ice", "Hazard", "Grass"}
 	penalties := [8]f32{0.0, 2.0, 5.0, 1.0, 1.5, 0.5, 10.0, 0.0}

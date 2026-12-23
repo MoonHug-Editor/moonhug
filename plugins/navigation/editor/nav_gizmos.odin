@@ -19,7 +19,7 @@ _nav_edit: undo.Edit_Session
 
 SURFACE_BOUNDS_COLOR :: [4]f32{0.35, 0.72, 0.95, 0.65}
 CELL_BLOCKED_COLOR   :: [4]f32{0.90, 0.25, 0.22, 0.26}
-CELL_WIRE_COLOR      :: [4]f32{0.15, 0.85, 0.45, 0.45}
+CELL_WIRE_COLOR      :: [4]f32{0.28, 0.62, 0.95, 0.48}
 
 @(private = "file")
 _tag_color :: proc(tag: u8) -> [4]f32 {
@@ -315,7 +315,7 @@ comp_on_draw_gizmos_NavAgent :: proc(a: ^nav.NavAgent, ctx: handles.Gizmo_Contex
 
 	tw := engine.transform_world(engine.Transform_Handle(a.owner))
 	AGENT_RING_COLOR :: [4]f32{0.20, 0.88, 1.0, 0.90}
-	AGENT_PATH_COLOR :: [4]f32{0.20, 0.92, 1.0, 1.0}
+	AGENT_PATH_COLOR :: [4]f32{1.0, 0.92, 0.20, 1.0}
 	AGENT_DEST_COLOR :: [4]f32{1.0, 0.80, 0.18, 1.0}
 
 	s := nav.nav_agent_resolve_surface(a)
@@ -328,15 +328,17 @@ comp_on_draw_gizmos_NavAgent :: proc(a: ^nav.NavAgent, ctx: handles.Gizmo_Contex
 
 	if nav.nav_agent_has_path(a) {
 		wps := a.path.waypoints[:]
+		gizmos.with_depth_test(false)
 		gizmos.with_color(AGENT_PATH_COLOR)
 		if a.waypoint_index < len(wps) {
-			gizmos.line(tw.position + normal * 0.12, wps[a.waypoint_index] + normal * 0.12)
+			gizmos.line(tw.position + normal * 0.16, wps[a.waypoint_index] + normal * 0.16)
 			for i := a.waypoint_index; i + 1 < len(wps); i += 1 {
-				gizmos.line(wps[i] + normal * 0.12, wps[i + 1] + normal * 0.12)
+				gizmos.line(wps[i] + normal * 0.16, wps[i + 1] + normal * 0.16)
+				gizmos.line_cross(wps[i] + normal * 0.16, 0.14)
 			}
 		}
 		gizmos.with_color(AGENT_DEST_COLOR)
-		gizmos.line_cross(a.destination + normal * 0.12, max(a.radius * 0.6, f32(0.25)))
+		gizmos.line_cross(a.destination + normal * 0.16, max(a.radius * 0.6, f32(0.25)))
 	}
 }
 
