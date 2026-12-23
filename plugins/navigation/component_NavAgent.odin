@@ -238,6 +238,23 @@ _is_link_start :: proc(spans: []Path_Link_Span, idx: int) -> bool {
 	return false
 }
 
+// Returns true when `pos` has crossed the corner bisector plane at `wp` between
+// `prev_wp -> wp` and `wp -> next_wp`, within `pass_margin`. Prevents an agent
+// that slightly rounded a corner from being pulled backwards to `wp`.
+@(private = "file")
+_corner_passed :: proc(plane: Nav_Plane, pos, prev_wp, wp, next_wp: [3]f32, pass_margin: f32) -> bool {
+	if linalg.length(_planar_delta(plane, wp, pos)) > pass_margin do return false
+	in_seg := _planar_delta(plane, prev_wp, wp)
+	out_seg := _planar_delta(plane, wp, next_wp)
+	in_len := linalg.length(in_seg)
+	out_len := linalg.length(out_seg)
+	if in_len < 1e-4 || out_len < 1e-4 do return false
+	bisector := in_seg / in_len + out_seg / out_len
+	b_len := linalg.length(bisector)
+	if b_len < 1e-4 do return false
+	return linalg.dot(_planar_delta(plane, wp, pos), bisector / b_len) >= 0
+}
+
 // Returns true when `pos` has already progressed past `wp` along the outgoing segment
 // `wp -> next_wp` within `pass_margin`, preventing agents from turning back to a
 // slightly missed intermediate waypoint on smoothed curves or periodic repaths.
@@ -473,7 +490,7 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 
 	wps := a.path.waypoints[:]
 	stop_dist := max(a.stopping_distance, f32(0.05))
-	wp_reach := max(stop_dist, cell_sz * 0.25)
+	wp_reach := max(stop_dist, a.radius * 0.75, cell_sz * 0.35)
 
 	// Advance past reached or passed intermediate waypoints; enter off-mesh NavLink when reaching its start.
 	pass_margin := max(wp_reach * 2.5, a.radius * 2.0)
@@ -482,6 +499,9 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 		is_link := _is_link_start(a.path.link_spans[:], a.waypoint_index)
 		reached := linalg.length(d) <= wp_reach
 		passed := !is_link && _waypoint_passed(plane, pos, wps[a.waypoint_index], wps[a.waypoint_index + 1], pass_margin)
+		if !passed && !is_link && a.waypoint_index > 0 {
+			passed = _corner_passed(plane, pos, wps[a.waypoint_index - 1], wps[a.waypoint_index], wps[a.waypoint_index + 1], pass_margin)
+		}
 		if reached || passed {
 			// Check if segment `waypoint_index -> waypoint_index + 1` is an off-mesh link.
 			if is_link {
@@ -528,6 +548,20 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 			brake_dist := max(a.remaining_distance - stop_dist, f32(0))
 			max_brake_speed := math.sqrt(2.0 * a.acceleration * brake_dist)
 			target_speed = min(target_speed, max(max_brake_speed, a.speed * 0.15))
+		}
+		// Slow down into sharp corners so momentum doesn't carry the agent past the waypoint.
+		if a.acceleration > 0 && a.waypoint_index < len(wps) - 1 && !_is_link_start(a.path.link_spans[:], a.waypoint_index) {
+			next_seg := _planar_delta(plane, a.next_waypoint, wps[a.waypoint_index + 1])
+			if next_len := linalg.length(next_seg); next_len > 1e-4 {
+				cos_turn := linalg.dot(dir, next_seg / next_len)
+				if cos_turn < 0.85 {
+					corner_factor := clamp((cos_turn + 1.0) * 0.5, f32(0.2), f32(1.0))
+					corner_speed := a.speed * corner_factor
+					turn_dist := max(dist_wp - wp_reach, f32(0))
+					max_turn_speed := math.sqrt(corner_speed * corner_speed + 2.0 * a.acceleration * turn_dist)
+					target_speed = min(target_speed, max_turn_speed)
+				}
+			}
 		}
 		a.desired_velocity = dir * target_speed
 	} else {
@@ -621,14 +655,43 @@ comp_update_NavAgent :: proc(dt: f32, a: ^NavAgent) {
 		}
 	}
 
-	// Accelerate current velocity toward steer_vel.
-	dv := steer_vel - a.velocity
-	dv_len := linalg.length(dv)
-	max_dv := a.acceleration * dt
-	if a.acceleration <= 0 || dv_len <= max_dv {
+	// Accelerate current velocity toward steer_vel with crisper lateral damping
+	// so turning a corner doesn't slide sideways off the path.
+	if a.acceleration <= 0 {
 		a.velocity = steer_vel
+	} else if steer_spd := linalg.length(steer_vel); steer_spd > 1e-4 {
+		steer_dir := steer_vel / steer_spd
+		v_fwd := linalg.dot(a.velocity, steer_dir)
+		v_lat := a.velocity - steer_dir * v_fwd
+
+		// Forward component uses acceleration (slightly stronger when reversing).
+		fwd_diff := steer_spd - v_fwd
+		fwd_rate := a.acceleration * (f32(2.0) if v_fwd < 0 else f32(1.0))
+		max_fwd := fwd_rate * dt
+		if abs(fwd_diff) <= max_fwd {
+			v_fwd = steer_spd
+		} else {
+			v_fwd += math.sign(fwd_diff) * max_fwd
+		}
+
+		// Lateral component damps quickly to eliminate corner overshoot.
+		lat_len := linalg.length(v_lat)
+		max_lat := max(a.acceleration * 3.0, a.speed * 4.0) * dt
+		if lat_len <= max_lat {
+			v_lat = {}
+		} else {
+			v_lat -= (v_lat / lat_len) * max_lat
+		}
+		a.velocity = steer_dir * v_fwd + v_lat
 	} else {
-		a.velocity += (dv / dv_len) * max_dv
+		dv := steer_vel - a.velocity
+		dv_len := linalg.length(dv)
+		max_dv := a.acceleration * dt
+		if dv_len <= max_dv {
+			a.velocity = steer_vel
+		} else {
+			a.velocity += (dv / dv_len) * max_dv
+		}
 	}
 
 	if a.update_position {
