@@ -11,6 +11,7 @@ package simulate
 
 import "base:runtime"
 import core "moonhug:libs/core"
+import "moonhug:libs/crash_journal"
 import "moonhug:libs/log"
 import "moonhug:editor/undo"
 
@@ -170,7 +171,8 @@ start :: proc(paused := false) -> bool {
 
     in_stage := world_in_prefab_stage()
     main_guard := world_main_begin()
-    defer world_main_end(main_guard)
+    guard_active := true
+    defer if guard_active do world_main_end(main_guard)
 
     // The world logs why a capture fails (no active scene, serialize error).
     snapshot, captured, ok := world_capture()
@@ -194,7 +196,14 @@ start :: proc(paused := false) -> bool {
     // From here undo only walks through what the run records (undo.play_begin).
     undo.play_begin(undo.get())
     _state = paused ? .Paused : .Running
-    _sync_context()
+    if fault, crashed := crash_journal.try_run(_sync_context); crashed {
+        log.errorf("Simulate: crashed during Start (%s) — stopping simulation", crash_journal.fault_format(fault))
+        // Release main_world guard before stop() re-acquires it cleanly.
+        guard_active = false
+        world_main_end(main_guard)
+        stop()
+        return false
+    }
     world_reset_time()
     _fire(.EnteredPlayMode)
     return true
@@ -223,7 +232,8 @@ stop :: proc() {
 
     in_stage := world_in_prefab_stage()
     main_guard := world_main_begin()
-    defer world_main_end(main_guard)
+    guard_active := true
+    defer if guard_active do world_main_end(main_guard)
 
     _fire(.ExitingPlayMode)
 
@@ -241,7 +251,9 @@ stop :: proc() {
     // first, while the run's objects are all alive, and the restore after it
     // destroys and reloads in edit mode.
     _state = .Stopped
-    _sync_context()
+    if fault, crashed := crash_journal.try_run(_sync_context); crashed {
+        log.errorf("Simulate: crashed during Stop teardown (%s) — continuing restore", crash_journal.fault_format(fault))
+    }
 
     // Back to the scene set of Start, then the captured scene reverts. Objects
     // the game destroyed are absent from the restored scene too, so they do
@@ -292,6 +304,15 @@ step :: proc() {
     _step_pending = true
 }
 
+@(private = "file") _tick_host: Host
+@(private = "file") _tick_dt: f32
+@(private = "file") _tick_step: bool
+
+@(private = "file")
+_run_host_tick :: proc() {
+    _tick_host.tick(_tick_dt, _tick_step)
+}
+
 // Advance the simulation for one frame through the host's own tick, so the
 // order is the game's. A step advances exactly one fixed tick and one frame
 // tick, ignoring the accumulator.
@@ -304,9 +325,21 @@ tick :: proc(dt: f32) {
 
     host, ok := active_host()
     if !ok || host.tick == nil do return
-    main_guard := world_main_begin()
-    defer world_main_end(main_guard)
-    host.tick(dt, step)
+    crashed_msg: string
+    {
+        main_guard := world_main_begin()
+        defer world_main_end(main_guard)
+        _tick_host = host
+        _tick_dt = dt
+        _tick_step = step
+        if fault, crashed := crash_journal.try_run(_run_host_tick); crashed {
+            crashed_msg = crash_journal.fault_format(fault)
+        }
+    }
+    if crashed_msg != "" {
+        log.errorf("Simulate: crashed during tick (%s) — stopping simulation", crashed_msg)
+        stop()
+    }
 }
 
 hosts :: proc() -> []Host {

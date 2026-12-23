@@ -17,3 +17,21 @@ breadcrumb_clear :: proc() {}
 write_test_entry :: proc(reason: string) {}
 path :: proc() -> string { return "" }
 test_crash :: proc() {}
+
+Fault_Info :: struct {
+	reason:  string,
+	file:    string,
+	line:    i32,
+	proc_nm: string,
+	addr:    rawptr,
+	signal:  bool,
+}
+
+try_run :: proc(fn: proc()) -> (fault: Fault_Info, crashed: bool) {
+	if fn != nil do fn()
+	return {}, false
+}
+
+fault_format :: proc(f: Fault_Info, allocator := context.temp_allocator) -> string {
+	return f.reason
+}

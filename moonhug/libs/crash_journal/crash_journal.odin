@@ -42,7 +42,7 @@ foreign libc {
 
 // Static, process-owned: the handler must not touch an allocator, a context,
 // or any engine state that could be mid-mutation when the fault hit.
-@(private = "file") _crash: struct {
+@(private) _crash: struct {
 	installed:        bool,
 	in_handler:       bool,
 	alt_stack:        [posix.SIGSTKSZ]byte,
@@ -107,7 +107,7 @@ init :: proc(version := "", install := true) {
 	for sig in SIGNALS do posix.sigaction(sig, &act, nil)
 }
 
-@(private = "file")
+@(private)
 SIGNALS := [?]posix.Signal{.SIGSEGV, .SIGBUS, .SIGILL, .SIGFPE, .SIGABRT, SIGTRAP}
 
 // Takes the handlers off again. For a process that outlives the library the
@@ -148,8 +148,12 @@ breadcrumb_clear :: proc() {
 
 // --- Handler ---------------------------------------------------------------
 
-@(private = "file")
+@(private)
 _crash_signal_handler :: proc "c" (sig: posix.Signal, info: ^posix.siginfo_t, ctx: rawptr) {
+	// If an in-process recovery boundary (e.g. editor Simulation) is armed,
+	// recover cleanly instead of terminating the editor process.
+	if _recover_handle_signal(sig, info) do return
+
 	// Faulting again inside the handler means the journal itself is unsafe
 	// (corrupt state, bad fd). Give up and let the OS handle it normally.
 	if _crash.in_handler {
