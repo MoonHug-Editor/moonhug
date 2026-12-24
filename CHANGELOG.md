@@ -1,3 +1,9 @@
+## [0.206.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.205.0...v0.206.0) (2026-12-24)
+
+### Features
+
+* **simulate:** recover from game panics, asserts, and hardware faults without crashing the editor ([fe274a0](https://github.com/MoonHug-Editor/moonhug/commit/fe274a051f5a396c191b09c561a93d8dd2c96ce5))
+
 ## [0.205.0](https://github.com/MoonHug-Editor/moonhug/compare/v0.204.0...v0.205.0) (2026-12-23)
 
 ### Features
